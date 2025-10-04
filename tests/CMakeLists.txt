@@ -1,0 +1,15 @@
+include(CTest)
+
+function(add_test_executable target)
+    add_executable(${target} ${target}.cpp)
+    target_compile_options(${target} PUBLIC -DBOOST_TEST_DYN_LINK)
+    target_link_libraries(${target} PUBLIC scoof_trading Boost::unit_test_framework Boost::json)
+
+    target_include_directories(${target} PUBLIC ../lib)
+    add_test(NAME ${target} COMMAND ${target})
+    if (GCOVR_FOUND)
+        add_dependencies(coverage ${target})
+    endif()
+endfunction()
+
+add_test_executable(test_server_connector)
