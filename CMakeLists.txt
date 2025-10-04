@@ -7,6 +7,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 include(cmake/Boost.cmake)
 include(cmake/OpenSSL.cmake)
 include(cmake/BuildType.cmake)
+include(cmake/TA-Lib.cmake)
 
 set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
 set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -Wall -Wextra -Wpedantic -Werror -Wno-unused-parameter -Wno-unused-variable")
@@ -31,7 +32,7 @@ add_executable(example main.cpp
 )
 
 target_compile_options(boost_json PUBLIC "-fPIC")
-target_link_libraries(example PUBLIC scoof_trading Boost::json Boost::program_options)
+target_link_libraries(example PUBLIC scoof_trading Boost::json Boost::program_options ta-lib-static)
 
 enable_testing()
 add_subdirectory(tests)
