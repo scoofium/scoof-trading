@@ -4,16 +4,15 @@
 #include <boost/json.hpp>
 #include <boost/asio/co_spawn.hpp>
 
-#include <net/Session.h>
+#include <net/HttpSession.h>
 
 namespace net = boost::asio;            // from <boost/asio.hpp>
 namespace ssl = boost::asio::ssl;       // from <boost/asio/ssl.hpp>
 using tcp = boost::asio::ip::tcp;       // from <boost/asio/ip/tcp.hpp>
 
 static net::awaitable<boost::json::object> request() {
-    auto session = co_await core::Session::create("api.binance.com", "443");
-    co_await session.get("/api/v3/ticker/price?symbol=BTCUSDT");
-    const auto res = co_await session.request();
+    auto session = co_await core::HttpSession::create("api.binance.com", "443");
+    auto res = co_await session.get("/api/v3/ticker/price?symbol=BTCUSDT");
     co_return boost::json::parse(res.body()).as_object();
 }
 

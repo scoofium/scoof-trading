@@ -1,14 +1,11 @@
-#include "net/Session.h"
+#include "net/HttpSession.h"
 
 #include <iostream>
 #include <boost/beast/core.hpp>
 #include <boost/beast/http.hpp>
 #include <boost/beast/ssl.hpp>
-#include <boost/beast/version.hpp>
 #include <boost/asio/as_tuple.hpp>
 #include <boost/asio/awaitable.hpp>
-#include <boost/asio/co_spawn.hpp>
-#include <boost/asio/detached.hpp>
 #include <boost/asio/use_awaitable.hpp>
 
 namespace beast = boost::beast;         // from <boost/beast.hpp>
@@ -19,27 +16,32 @@ using tcp = boost::asio::ip::tcp;       // from <boost/asio/ip/tcp.hpp>
 
 
 namespace core {
-    boost::asio::awaitable<Session::dynamic_response> Session::request() {
+    boost::asio::awaitable<HttpSession::str_response> HttpSession::request() {
         beast::flat_buffer b;
-        dynamic_response res;
+        str_response res;
         co_await http::async_read(m_stream, b, res);
         co_return res;
     }
 
-    boost::asio::awaitable<void> Session::get(const std::string &request) {
+    boost::asio::awaitable<HttpSession::str_response> HttpSession::get(const std::string &request) {
         // Set up an HTTP GET request message
-        http::request<http::string_body> req{http::verb::get, request, 11};
-        req.set(http::field::host, m_host);
-        req.set(http::field::user_agent, BOOST_BEAST_VERSION_STRING);
-        req.set(http::field::body, request);
-
-        // Set the timeout.
-        beast::get_lowest_layer(m_stream).expires_after(std::chrono::seconds(30));
-        // Send the HTTP request to the remote host
-        co_await http::async_write(m_stream, req);
+        str_request http_req{http::verb::get, request, 11};
+        co_return co_await get(std::move(http_req));
     }
 
-    boost::asio::awaitable<Session> Session::create(std::string&& host, const std::string& port) {
+    boost::asio::awaitable<HttpSession::str_response> HttpSession::get(str_request&& http_req) {
+        http_req.set(http::field::host, m_host);
+
+        // Set the timeout.
+        beast::get_lowest_layer(m_stream)
+            .expires_after(std::chrono::seconds(30));
+        // Send the HTTP request to the remote host
+        co_await http::async_write(m_stream, http_req);
+        auto res = co_await request();
+        co_return res;
+    }
+
+    boost::asio::awaitable<HttpSession> HttpSession::create(std::string&& host, const std::string& port) {
         auto resolver = boost::asio::use_awaitable_t<>::as_default_on(tcp::resolver(co_await net::this_coro::executor));
         auto ssl_resolver = boost::asio::use_awaitable_t<>::as_default_on(beast::tcp_stream(co_await net::this_coro::executor));
 
@@ -68,6 +70,6 @@ namespace core {
         // Perform the SSL handshake
         co_await stream.async_handshake(ssl::stream_base::client);
 
-        co_return Session(std::move(host), std::move(stream), std::move(ctx));
+        co_return HttpSession(std::move(host), std::move(stream), std::move(ctx));
     }
 }

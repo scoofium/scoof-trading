@@ -1,7 +1,3 @@
-#include <boost/beast/core.hpp>
-#include <boost/beast/http.hpp>
-#include <boost/beast/ssl.hpp>
-#include <boost/asio/as_tuple.hpp>
 #include <boost/asio/awaitable.hpp>
 #include <boost/asio/co_spawn.hpp>
 
@@ -9,7 +5,9 @@
 #include <iostream>
 #include <string>
 
-#include "net/Session.h"
+#include "bin/cli/Config.h"
+#include "net/HttpSession.h"
+#include "okx/OkxConnector.h"
 
 namespace beast = boost::beast;         // from <boost/beast.hpp>
 namespace http = beast::http;           // from <boost/beast/http.hpp>
@@ -18,11 +16,17 @@ namespace ssl = boost::asio::ssl;       // from <boost/asio/ssl.hpp>
 using tcp = boost::asio::ip::tcp;       // from <boost/asio/ip/tcp.hpp>
 
 //------------------------------------------------------------------------------
-static net::awaitable<void> exec() {
-    auto session = co_await core::Session::create("api.binance.com", "443");
-    co_await session.get("/api/v3/ticker/price?symbol=BTCUSDT");
-    const auto res = co_await session.request();
+static net::awaitable<void> exec(const Config& config) {
+    auto session = co_await core::HttpSession::create("eea.okx.com", "443");
+    const core::okx::OkxConnector connector(session, config.secret_key(), config.api_key(), config.passphrase());
+    const auto res = co_await connector.system_time();
     std::cout << res << std::endl;
+
+    const auto inst = co_await connector.instruments("SPOT");
+    std::cout << inst << std::endl;
+
+    const auto currencies = co_await connector.currencies("BTC");
+    std::cout << currencies << std::endl;
 }
 
 static void exception_handler(const std::exception_ptr& e) {
@@ -34,11 +38,14 @@ static void exception_handler(const std::exception_ptr& e) {
     }
 }
 
-int main(int argc, char** argv) {
-    // The io_context is required for all I/O
-    net::io_context ioc;
+int main(const int argc, char** argv) {
+    const auto config = Config::parse(argc, argv);
+    if (!config) {
+        return EXIT_FAILURE;
+    }
 
-    net::co_spawn(ioc, exec(), exception_handler);
+    net::io_context ioc;
+    net::co_spawn(ioc, exec(config.value()), exception_handler);
     ioc.run();
     return EXIT_SUCCESS;
 }

@@ -1,0 +1,39 @@
+#pragma once
+#include <string>
+
+#include <boost/asio/ssl/context.hpp>
+#include <boost/asio/use_awaitable.hpp>
+#include <boost/beast/core.hpp>
+#include <boost/beast/http.hpp>
+#include <boost/beast/ssl.hpp>
+
+namespace core {
+    class HttpSession final {
+    public:
+        using executor_with_default = boost::asio::use_awaitable_t<>::executor_with_default<boost::asio::any_io_executor>;
+        using tcp_stream = boost::beast::tcp_stream::rebind_executor<executor_with_default>::other;
+        using ssl_stream = boost::beast::ssl_stream<boost::beast::tcp_stream>;
+        using str_request = boost::beast::http::request<boost::beast::http::string_body>;
+        using str_response = boost::beast::http::response<boost::beast::http::string_body>;
+
+    private:
+        explicit HttpSession(std::string&& host, ssl_stream&& stream, boost::asio::ssl::context&& ctx) noexcept:
+            m_host(host),
+            m_ctx(std::move(ctx)),
+            m_stream(std::move(stream)) {}
+
+    public:
+        boost::asio::awaitable<str_response> get(const std::string& request);
+
+        boost::asio::awaitable<str_response> get(str_request&& http_req);
+
+        static boost::asio::awaitable<HttpSession> create(std::string&& host, const std::string& port);
+
+    private:
+        boost::asio::awaitable<str_response> request();
+
+        std::string m_host;
+        boost::asio::ssl::context m_ctx;
+        ssl_stream m_stream;
+    };
+}
