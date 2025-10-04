@@ -27,7 +27,7 @@ std::optional<Config> Config::parse(const int argc, char **argv) {
     po::store(po::parse_command_line(argc, argv, desc), vm);
     po::notify(vm);
 
-    if (vm.contains("help")) {
+    if (argc <= 1 || vm.contains("help")) {
         std::cout << desc << std::endl;
         return std::nullopt;
     }

@@ -1,4 +1,3 @@
-#include <boost/asio/awaitable.hpp>
 #include <boost/asio/co_spawn.hpp>
 
 #include <cstdlib>
