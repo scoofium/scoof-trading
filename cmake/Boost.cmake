@@ -2,9 +2,8 @@ include(FetchContent)
 
 FetchContent_Declare(
         boostorg
-        GIT_REPOSITORY https://github.com/boostorg/boost.git
-        GIT_TAG        boost-1.89.0
-        GIT_SHALLOW    TRUE
+        URL https://github.com/boostorg/boost/releases/download/boost-1.89.0/boost-1.89.0-cmake.7z
+        URL_HASH SHA256=252149f583054515b10688855b24ca1c16072b5118e603b8fe017894d319c262
 )
 
 FetchContent_MakeAvailable(boostorg)
