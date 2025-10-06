@@ -1,17 +1,17 @@
 #pragma once
 #include "OkxMessages.h"
-#include "net/HttpSession.h"
+#include "net/HttpClient.h"
 
 
 namespace core::okx {
     class OkxConnector final {
-        using executor_with_default = HttpSession::executor_with_default;
-        using tcp_stream = HttpSession::tcp_stream;
-        using ssl_stream = HttpSession::ssl_stream;
-        using str_response = HttpSession::str_response;
+        using executor_with_default = HttpClient::executor_with_default;
+        using tcp_stream = HttpClient::tcp_stream;
+        using ssl_stream = HttpClient::ssl_stream;
+        using str_response = HttpClient::str_response;
 
     public:
-        explicit OkxConnector(HttpSession& session, std::string_view secret_key, std::string_view api_key, std::string_view passphrase) noexcept:
+        explicit OkxConnector(HttpClient& session, std::string_view secret_key, std::string_view api_key, std::string_view passphrase) noexcept:
             m_session(session),
             m_secret_key(secret_key),
             m_api_key(api_key),
@@ -33,7 +33,7 @@ namespace core::okx {
 
         boost::asio::awaitable<boost::json::value> currencies(std::string_view instType) const;
     private:
-        HttpSession& m_session;
+        HttpClient& m_session;
         std::string m_secret_key;
         std::string m_api_key;
         std::string m_passphrase;

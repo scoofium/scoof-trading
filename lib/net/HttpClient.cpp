@@ -1,9 +1,5 @@
-#include "net/HttpSession.h"
+#include "net/HttpClient.h"
 
-#include <iostream>
-#include <boost/beast/core.hpp>
-#include <boost/beast/http.hpp>
-#include <boost/beast/ssl.hpp>
 #include <boost/asio/as_tuple.hpp>
 #include <boost/asio/awaitable.hpp>
 #include <boost/asio/use_awaitable.hpp>
@@ -16,20 +12,20 @@ using tcp = boost::asio::ip::tcp;       // from <boost/asio/ip/tcp.hpp>
 
 
 namespace core {
-    boost::asio::awaitable<HttpSession::str_response> HttpSession::request() {
+    boost::asio::awaitable<HttpClient::str_response> HttpClient::request() {
         beast::flat_buffer b;
         str_response res;
         co_await http::async_read(m_stream, b, res);
         co_return res;
     }
 
-    boost::asio::awaitable<HttpSession::str_response> HttpSession::get(const std::string &request) {
+    boost::asio::awaitable<HttpClient::str_response> HttpClient::get(const std::string &request) {
         // Set up an HTTP GET request message
         str_request http_req{http::verb::get, request, 11};
         co_return co_await get(std::move(http_req));
     }
 
-    boost::asio::awaitable<HttpSession::str_response> HttpSession::get(str_request&& http_req) {
+    boost::asio::awaitable<HttpClient::str_response> HttpClient::get(str_request&& http_req) {
         http_req.set(http::field::host, m_host);
 
         // Set the timeout.
@@ -41,7 +37,7 @@ namespace core {
         co_return res;
     }
 
-    boost::asio::awaitable<HttpSession> HttpSession::create(std::string&& host, const std::string& port) {
+    boost::asio::awaitable<HttpClient> HttpClient::create(std::string&& host, const std::string& port) {
         auto resolver = boost::asio::use_awaitable_t<>::as_default_on(tcp::resolver(co_await net::this_coro::executor));
         auto ssl_resolver = boost::asio::use_awaitable_t<>::as_default_on(beast::tcp_stream(co_await net::this_coro::executor));
 
@@ -70,6 +66,6 @@ namespace core {
         // Perform the SSL handshake
         co_await stream.async_handshake(ssl::stream_base::client);
 
-        co_return HttpSession(std::move(host), std::move(stream), std::move(ctx));
+        co_return HttpClient(std::move(host), std::move(stream), std::move(ctx));
     }
 }

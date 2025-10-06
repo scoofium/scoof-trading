@@ -16,13 +16,15 @@ set(LAUNCHER_NAME example)
 set(LIBRARY_NAME scoof_trading)
 
 add_library(${LIBRARY_NAME} SHARED
-        lib/net/HttpSession.h
-        lib/net/HttpSession.cpp
+        lib/net/HttpClient.h
+        lib/net/HttpClient.cpp
         lib/okx/OkxConnector.cpp
         lib/okx/OkxConnector.h
         lib/okx/OkxMessages.h
         lib/okx/OkxMessages.cpp
         lib/Crypto.h
+        lib/net/WebSocketClient.cpp
+        lib/net/WebSocketClient.h
 )
 
 target_include_directories(${LIBRARY_NAME} PUBLIC lib)

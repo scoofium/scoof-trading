@@ -8,7 +8,7 @@
 #include <boost/beast/ssl.hpp>
 
 namespace core {
-    class HttpSession final {
+    class HttpClient final {
     public:
         using executor_with_default = boost::asio::use_awaitable_t<>::executor_with_default<boost::asio::any_io_executor>;
         using tcp_stream = boost::beast::tcp_stream::rebind_executor<executor_with_default>::other;
@@ -17,19 +17,23 @@ namespace core {
         using str_response = boost::beast::http::response<boost::beast::http::string_body>;
 
     private:
-        explicit HttpSession(std::string&& host, ssl_stream&& stream, boost::asio::ssl::context&& ctx) noexcept:
+        explicit HttpClient(std::string&& host, ssl_stream&& stream, boost::asio::ssl::context&& ctx) noexcept:
             m_host(host),
             m_ctx(std::move(ctx)),
             m_stream(std::move(stream)) {}
 
     public:
+        [[nodiscard]]
         boost::asio::awaitable<str_response> get(const std::string& request);
 
+        [[nodiscard]]
         boost::asio::awaitable<str_response> get(str_request&& http_req);
 
-        static boost::asio::awaitable<HttpSession> create(std::string&& host, const std::string& port);
+        [[nodiscard]]
+        static boost::asio::awaitable<HttpClient> create(std::string&& host, const std::string& port);
 
     private:
+        [[nodiscard]]
         boost::asio::awaitable<str_response> request();
 
         std::string m_host;

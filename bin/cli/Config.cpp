@@ -45,6 +45,7 @@ std::optional<Config> Config::parse(const int argc, char **argv) {
 std::optional<Config> Config::parse_json(const std::string &filename) {
     std::ifstream file(filename);
     if (!file.is_open()) {
+        std::cerr << "Coudn't open file: " << filename << std::endl;
         return std::nullopt;
     }
     const auto json_file = boost::json::parse(file);

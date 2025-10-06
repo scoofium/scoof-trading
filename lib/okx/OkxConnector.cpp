@@ -16,13 +16,13 @@ namespace core::okx {
 
     boost::asio::awaitable<boost::json::value> OkxConnector::instruments(std::string_view instType) const {
         const auto req = std::format("/api/v5/public/instruments?instType={}&instId=BTC-EUR", instType);
-        const auto responce = co_await m_session.get(req);
-        co_return boost::json::parse(responce.body());
+        const auto message = co_await m_session.get(req);
+        co_return boost::json::parse(message.body());
     }
 
     boost::asio::awaitable<boost::json::value> OkxConnector::currencies(std::string_view instType) const {
         const auto req = std::format("/api/v5/asset/currencies?ccy={}", instType);
-        HttpSession::str_request http_req{boost::beast::http::verb::get, req, 11};
+        HttpClient::str_request http_req{boost::beast::http::verb::get, req, 11};
 
         const auto timestamp = crypto::get_current_time_iso();
         const auto signature = create_signature(timestamp + "GET" + req, m_secret_key);
@@ -36,5 +36,4 @@ namespace core::okx {
         const auto responce = co_await m_session.get(std::move(http_req));
         co_return boost::json::parse(responce.body());
     }
-
 }

@@ -8,7 +8,8 @@
 #include "ta_func.h"
 
 #include "bin/cli/Config.h"
-#include "net/HttpSession.h"
+#include "net/HttpClient.h"
+#include "net/WebSocketClient.h"
 #include "okx/OkxConnector.h"
 
 namespace beast = boost::beast;         // from <boost/beast.hpp>
@@ -18,8 +19,15 @@ namespace ssl = boost::asio::ssl;       // from <boost/asio/ssl.hpp>
 using tcp = boost::asio::ip::tcp;       // from <boost/asio/ip/tcp.hpp>
 
 //------------------------------------------------------------------------------
-static net::awaitable<void> exec(const Config& config) {
-    auto session = co_await core::HttpSession::create("eea.okx.com", "443");
+static net::awaitable<void> exec(net::io_context& ioc, const Config& config) {
+    auto websocket = co_await WebSocketClient::create("wseea.okx.com", "8443", ioc);
+    std::string subscribe = R"({"op": "subscribe","args": [{"channel": "instruments", "instType": "SPOT"}]})";
+    auto answer = co_await websocket.send("/ws/v5/public", subscribe);
+    std::cout << beast::make_printable(answer.data()) << std::endl;
+
+     co_await websocket.close();
+
+    auto session = co_await core::HttpClient::create("eea.okx.com", "443");
     const core::okx::OkxConnector connector(session, config.secret_key(), config.api_key(), config.passphrase());
     const auto res = co_await connector.system_time();
     std::cout << res << std::endl;
@@ -47,19 +55,17 @@ int main(const int argc, char** argv) {
     }
 
     net::io_context ioc;
-    net::co_spawn(ioc, exec(config.value()), exception_handler);
+    net::co_spawn(ioc, exec(ioc, config.value()), exception_handler);
     ioc.run();
-
+/*
     TA_Real    closePrice[400];
     TA_Real    out[400];
     TA_Integer outBeg;
     TA_Integer outNbElement;
-    /* ... initialize your closing price here... */
     TA_MA(0, 399, &closePrice[0], 30, TA_MAType_SMA, &outBeg, &outNbElement, &out[0]);
-    /* The output is displayed here */
     for( int i=0; i < outNbElement; i++ ) {
         printf( "Day %d = %f\n", outBeg+i, out[i] );
     }
-
+*/
     return EXIT_SUCCESS;
 }
