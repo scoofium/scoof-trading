@@ -37,7 +37,8 @@ namespace core {
         co_return res;
     }
 
-    boost::asio::awaitable<HttpClient> HttpClient::create(std::string&& host, const std::string& port) {
+    boost::asio::awaitable<HttpClient> HttpClient::create(std::string_view host, std::string_view port) {
+        auto name = std::string(host);
         auto resolver = boost::asio::use_awaitable_t<>::as_default_on(tcp::resolver(co_await net::this_coro::executor));
         auto ssl_resolver = boost::asio::use_awaitable_t<>::as_default_on(beast::tcp_stream(co_await net::this_coro::executor));
 
@@ -49,23 +50,19 @@ namespace core {
         ssl_stream stream{ std::move(ssl_resolver), ctx};
 
         // Set SNI Hostname (many hosts need this to handshake successfully)
-        if (!SSL_set_tlsext_host_name(stream.native_handle(), host.c_str())) {
+        if (!SSL_set_tlsext_host_name(stream.native_handle(), name.c_str())) {
             throw boost::system::system_error(static_cast<int>(::ERR_get_error()), net::error::get_ssl_category());
         }
         // Look up the domain name
         auto const results = co_await resolver.async_resolve(host, port);
 
-        // Set the timeout.
-        beast::get_lowest_layer(stream)
-            .expires_after(std::chrono::seconds(30));
-
+        auto& lowes_layer = beast::get_lowest_layer(stream);
+        lowes_layer.expires_after(std::chrono::seconds(30));
         // Make the connection on the IP address we get from a lookup
-        co_await beast::get_lowest_layer(stream)
-            .async_connect(results);
+        co_await lowes_layer.async_connect(results);
 
         // Perform the SSL handshake
         co_await stream.async_handshake(ssl::stream_base::client);
-
-        co_return HttpClient(std::move(host), std::move(stream), std::move(ctx));
+        co_return HttpClient(std::move(name), std::move(stream), std::move(ctx));
     }
 }

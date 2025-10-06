@@ -20,25 +20,31 @@ using tcp = boost::asio::ip::tcp;       // from <boost/asio/ip/tcp.hpp>
 
 //------------------------------------------------------------------------------
 static net::awaitable<void> exec(net::io_context& ioc, const Config& config) {
-    auto websocket = co_await WebSocketClient::create("wseea.okx.com", "8443", ioc);
+    auto websocket_aw = WebSocketClient::create("wseea.okx.com", "8443", ioc);
     std::string subscribe = R"({"op": "subscribe","args": [{"channel": "instruments", "instType": "SPOT"}]})";
-    auto answer = co_await websocket.send("/ws/v5/public", subscribe);
-    std::cout << beast::make_printable(answer.data()) << std::endl;
-
-    co_await websocket.close();
 
     auto session = co_await core::HttpClient::create("eea.okx.com", "443");
     const core::okx::OkxConnector connector(session, config.secret_key(), config.api_key(), config.passphrase());
     const auto res = co_await connector.system_time();
     std::cout << res << std::endl;
 
-    const auto inst = co_await connector.instruments("SPOT");
+    auto inst_aw = connector.instruments("SPOT");
+    auto currencies_aw = connector.currencies("BTC");
+    auto history_aw = connector.history_candles("BTC-USDT");
+
+    const auto inst = co_await std::move(inst_aw);
     std::cout << inst << std::endl;
 
-    const auto currencies = co_await connector.currencies("BTC");
+    const auto currencies = co_await std::move(currencies_aw);
     std::cout << currencies << std::endl;
 
-    const auto history = co_await connector.history_candles("BTC-USDT");
+    auto websocket = co_await std::move(websocket_aw);
+    auto answer = co_await websocket.send("/ws/v5/public", subscribe);
+    std::cout << beast::make_printable(answer.data()) << std::endl;
+
+    co_await websocket.close();
+
+    const auto history = co_await std::move(history_aw);
     std::cout << history << std::endl;
 }
 

@@ -43,7 +43,7 @@ namespace core::okx {
          * Retrieve history candlestick charts from recent years(It is last 3 months supported for 1s candlestick).
          * https://www.okx.com/docs-v5/en/#order-book-trading-market-data-get-candlesticks
          */
-        boost::asio::awaitable<boost::json::value> history_candles(const std::string& instId) const;
+        boost::asio::awaitable<boost::json::value> history_candles(std::string_view instId) const;
 
     private:
         HttpClient::str_request prepare_credentials(const std::string &req) const;

@@ -30,7 +30,7 @@ namespace core {
         boost::asio::awaitable<str_response> get(str_request&& http_req);
 
         [[nodiscard]]
-        static boost::asio::awaitable<HttpClient> create(std::string&& host, const std::string& port);
+        static boost::asio::awaitable<HttpClient> create(std::string_view host, std::string_view port);
 
     private:
         [[nodiscard]]

@@ -20,7 +20,7 @@ private:
 
 public:
     [[nodiscard]]
-    boost::asio::awaitable<boost::beast::flat_buffer> send(const std::string &url, const std::string& request);
+    boost::asio::awaitable<boost::beast::flat_buffer> send(std::string_view url, std::string_view request);
 
     [[nodiscard]]
     boost::asio::awaitable<boost::beast::flat_buffer> read();
@@ -29,7 +29,7 @@ public:
     boost::asio::awaitable<void> close();
 
     [[nodiscard]]
-    static boost::asio::awaitable<WebSocketClient> create(std::string&& host, const std::string& port, boost::asio::io_context& ioc);
+    static boost::asio::awaitable<WebSocketClient> create(std::string_view host, std::string_view port, boost::asio::io_context& ioc);
 
 private:
     websocket_t m_ws;

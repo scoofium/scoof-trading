@@ -28,8 +28,8 @@ namespace core::okx {
         co_return boost::json::parse(message.body());
     }
 
-    boost::asio::awaitable<boost::json::value> OkxConnector::history_candles(const std::string &instId) const {
-        const auto req = std::format("/api/v5/market/candles?instId={}", instId);
+    boost::asio::awaitable<boost::json::value> OkxConnector::history_candles(std::string_view instId) const {
+        const auto req = std::format("/api/v5/market/candles?instId={}", std::move(instId));
         auto http_req = prepare_credentials(req);
         const auto message = co_await m_session.get(std::move(http_req));
         co_return boost::json::parse(message.body());
