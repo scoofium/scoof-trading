@@ -31,8 +31,23 @@ namespace core::okx {
          */
         boost::asio::awaitable<boost::json::value> instruments(std::string_view instType) const;
 
+        /**
+         * Get currencies
+         * Retrieve a list of all currencies available which are related to the current account's KYC entity.
+         * https://www.okx.com/docs-v5/en/#funding-account-rest-api-get-currencies
+         */
         boost::asio::awaitable<boost::json::value> currencies(std::string_view instType) const;
+
+        /**
+         * GET / Candlesticks history
+         * Retrieve history candlestick charts from recent years(It is last 3 months supported for 1s candlestick).
+         * https://www.okx.com/docs-v5/en/#order-book-trading-market-data-get-candlesticks
+         */
+        boost::asio::awaitable<boost::json::value> history_candles(const std::string& instId) const;
+
     private:
+        HttpClient::str_request prepare_credentials(const std::string &req) const;
+
         HttpClient& m_session;
         std::string m_secret_key;
         std::string m_api_key;

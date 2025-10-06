@@ -25,7 +25,7 @@ static net::awaitable<void> exec(net::io_context& ioc, const Config& config) {
     auto answer = co_await websocket.send("/ws/v5/public", subscribe);
     std::cout << beast::make_printable(answer.data()) << std::endl;
 
-     co_await websocket.close();
+    co_await websocket.close();
 
     auto session = co_await core::HttpClient::create("eea.okx.com", "443");
     const core::okx::OkxConnector connector(session, config.secret_key(), config.api_key(), config.passphrase());
@@ -37,6 +37,9 @@ static net::awaitable<void> exec(net::io_context& ioc, const Config& config) {
 
     const auto currencies = co_await connector.currencies("BTC");
     std::cout << currencies << std::endl;
+
+    const auto history = co_await connector.history_candles("BTC-USDT");
+    std::cout << history << std::endl;
 }
 
 static void exception_handler(const std::exception_ptr& e) {

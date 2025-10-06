@@ -25,6 +25,8 @@ add_library(${LIBRARY_NAME} SHARED
         lib/Crypto.h
         lib/net/WebSocketClient.cpp
         lib/net/WebSocketClient.h
+        lib/okx/OkxCandlesExtractor.cpp
+        lib/okx/OkxCandlesExtractor.h
 )
 
 target_include_directories(${LIBRARY_NAME} PUBLIC lib)
@@ -33,6 +35,8 @@ target_link_libraries(${LIBRARY_NAME} PUBLIC Boost::json Boost::beast OpenSSL::C
 add_executable(${LAUNCHER_NAME} main.cpp
         bin/cli/Config.cpp
         bin/cli/Config.h
+        lib/algo/Candles.cpp
+        lib/algo/Candles.h
 )
 
 target_compile_options(boost_json PRIVATE "-fPIC")
