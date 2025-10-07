@@ -7,6 +7,6 @@
 namespace core::okx {
     class OkxCandlesExtractor final {
     public:
-        static algo::Candles extract(const boost::json::value& json) noexcept;
+        static algo::Candles extract(std::string_view message) noexcept;
     };
 }

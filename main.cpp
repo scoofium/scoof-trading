@@ -45,7 +45,7 @@ static net::awaitable<void> exec(net::io_context& ioc, const Config& config) {
     co_await websocket.close();
 
     const auto history = co_await std::move(history_aw);
-    std::cout << history << std::endl;
+    history.to_csv(std::cout);
 }
 
 static void exception_handler(const std::exception_ptr& e) {

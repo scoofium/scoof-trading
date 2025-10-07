@@ -1,7 +1,7 @@
 #include "OkxConnector.h"
 
 #include "Crypto.h"
-#include "../../cmake-build-release/_deps/boostorg-src/libs/fusion/include/boost/fusion/container/list/cons.hpp"
+#include "OkxCandlesExtractor.h"
 
 namespace core::okx {
     static std::string create_signature(const std::string& message, const std::string& secret_key) {
@@ -23,16 +23,14 @@ namespace core::okx {
 
     boost::asio::awaitable<boost::json::value> OkxConnector::currencies(std::string_view instType) const {
         const auto req = std::format("/api/v5/asset/currencies?ccy={}", instType);
-        auto http_req = prepare_credentials(req);
-        const auto message = co_await m_session.get(std::move(http_req));
+        const auto message = co_await m_session.get(prepare_credentials(req));
         co_return boost::json::parse(message.body());
     }
 
-    boost::asio::awaitable<boost::json::value> OkxConnector::history_candles(std::string_view instId) const {
-        const auto req = std::format("/api/v5/market/candles?instId={}", std::move(instId));
-        auto http_req = prepare_credentials(req);
-        const auto message = co_await m_session.get(std::move(http_req));
-        co_return boost::json::parse(message.body());
+    boost::asio::awaitable<algo::Candles> OkxConnector::history_candles(std::string_view instId) const {
+        const auto req = std::format("/api/v5/market/history-candles?instId={}", std::move(instId));
+        const auto message = co_await m_session.get(prepare_credentials(req));
+        co_return OkxCandlesExtractor::extract(message.body());
     }
 
     HttpClient::str_request OkxConnector::prepare_credentials(const std::string& req) const {
