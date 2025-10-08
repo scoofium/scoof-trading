@@ -18,25 +18,28 @@ set(LIBRARY_NAME scoof_trading)
 add_library(${LIBRARY_NAME} SHARED
         lib/net/HttpClient.h
         lib/net/HttpClient.cpp
-        lib/okx/OkxConnector.cpp
-        lib/okx/OkxConnector.h
-        lib/okx/OkxMessages.h
-        lib/okx/OkxMessages.cpp
-        lib/Crypto.h
+        lib/connector/okx/OkxConnector.cpp
+        lib/connector/okx/OkxConnector.h
+        lib/connector/okx/OkxMessages.h
+        lib/connector/okx/OkxMessages.cpp
+        lib/algo/Candles.cpp
+        lib/algo/Candles.h
+        lib/utils/Crypto.cpp
+        lib/utils/Timestamp.cpp
+        lib/utils/Timestamp.h
         lib/net/WebSocketClient.cpp
         lib/net/WebSocketClient.h
-        lib/okx/OkxCandlesExtractor.cpp
-        lib/okx/OkxCandlesExtractor.h
+        lib/connector/okx/OkxCandlesExtractor.cpp
+        lib/connector/okx/OkxCandlesExtractor.h
 )
 
 target_include_directories(${LIBRARY_NAME} PUBLIC lib)
 target_link_libraries(${LIBRARY_NAME} PUBLIC Boost::json Boost::beast OpenSSL::Crypto OpenSSL::SSL)
 
 add_executable(${LAUNCHER_NAME} main.cpp
-        bin/cli/Config.cpp
-        bin/cli/Config.h
-        lib/algo/Candles.cpp
-        lib/algo/Candles.h
+        lib/connector/BridgeCredentials.h
+        bin/cli/Command.cpp
+        bin/cli/Command.h
 )
 
 target_compile_options(boost_json PRIVATE "-fPIC")

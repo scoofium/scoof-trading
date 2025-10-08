@@ -1,7 +1,8 @@
 #include "OkxConnector.h"
 
-#include "Crypto.h"
+#include "utils/Crypto.h"
 #include "OkxCandlesExtractor.h"
+#include "utils/Timestamp.h"
 
 namespace core::okx {
     static std::string create_signature(const std::string& message, const std::string& secret_key) {
@@ -35,7 +36,7 @@ namespace core::okx {
 
     HttpClient::str_request OkxConnector::prepare_credentials(const std::string& req) const {
         HttpClient::str_request http_req{boost::beast::http::verb::get, req, 11};
-        const auto timestamp = crypto::get_current_time_iso();
+        const auto timestamp = timestamp::get_current_time_iso();
         const auto signature = create_signature(timestamp + "GET" + req, m_secret_key);
         http_req.set("OK-ACCESS-KEY", m_api_key);
         http_req.set("OK-ACCESS-SIGN", signature);

@@ -4,7 +4,6 @@
 #include <iosfwd>
 
 namespace core::algo {
-
     class Candles final {
     public:
         void reverse(std::size_t size);
