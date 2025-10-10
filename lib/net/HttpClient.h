@@ -18,7 +18,7 @@ namespace core {
 
     private:
         explicit HttpClient(std::string&& host, ssl_stream&& stream, boost::asio::ssl::context&& ctx) noexcept:
-            m_host(host),
+            m_host(std::move(host)),
             m_ctx(std::move(ctx)),
             m_stream(std::move(stream)) {}
 
@@ -39,5 +39,6 @@ namespace core {
         std::string m_host;
         boost::asio::ssl::context m_ctx;
         ssl_stream m_stream;
+        boost::beast::flat_buffer m_flat_buffer;
     };
 }

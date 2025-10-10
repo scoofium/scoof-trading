@@ -3,6 +3,8 @@
 #include <ranges>
 #include <ostream>
 
+#include "utils/Timestamp.h"
+
 namespace core::algo {
     void Candles::reverse(const std::size_t size) {
         m_timestamps.reserve(size);
@@ -13,7 +15,7 @@ namespace core::algo {
         m_volume.reserve(size);
     }
 
-    void Candles::add_candle(const std::size_t timestamp, const double open_price, const double high_price, const double low_price, const double close_price, const double volume) {
+    void Candles::add_candle(const std::chrono::milliseconds timestamp, const double open_price, const double high_price, const double low_price, const double close_price, const double volume) {
         m_timestamps.push_back(timestamp);
         m_open_prices.push_back(open_price);
         m_high_prices.push_back(high_price);
@@ -25,7 +27,8 @@ namespace core::algo {
     void Candles::to_csv(std::ostream &os) const {
         os << "timestamp,open_price,high_price,low_price,close_price,volume" << std::endl;
         for (const auto idx: std::ranges::iota_view{0LU, m_timestamps.size()}) {
-            os << m_timestamps[idx] << ",";
+            const auto str = timestamp::timestamp_to_string(m_timestamps[idx]);
+            os << str << ",";
             os << m_open_prices[idx] << ",";
             os << m_high_prices[idx] << ",";
             os << m_low_prices[idx] << ",";

@@ -1,12 +1,12 @@
 #include "Timestamp.h"
 
 #include <chrono>
-#include <ctime>
 #include <iomanip>
 
 namespace core::timestamp {
-    std::size_t timestamp() noexcept {
-        return std::time(nullptr);
+    std::chrono::milliseconds timestamp_ms() noexcept {
+        const auto now = std::chrono::system_clock::now();
+        return std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch());
     }
 
     std::string get_current_time_iso() {
@@ -21,11 +21,23 @@ namespace core::timestamp {
         return ss.str();
     }
 
-    static int get_time(const std::string& timerange) {
-        return std::strtoul(timerange.data(), nullptr, 10);
+    static tm* get_tm(const std::size_t milliseconds) {
+        const time_t seconds = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::milliseconds(milliseconds)).count();
+        return localtime(&seconds);
     }
 
-    std::optional<std::size_t> parse_timerange(const std::string &timerange) {
+    std::string timestamp_to_string(const std::chrono::milliseconds timestamp) {
+        const auto tm = get_tm(timestamp.count());
+        std::stringstream ss;
+        ss << std::put_time(tm, "%Y-%m-%dT%H:%M:%SZ");
+        return ss.str();
+    }
+
+    static long get_time(const std::string& timerange) {
+        return std::strtol(timerange.data(), nullptr, 10);
+    }
+
+    std::optional<std::chrono::milliseconds> parse_timerange(const std::string &timerange) {
         if (timerange.empty()) {
             return std::nullopt;
         }
@@ -40,6 +52,6 @@ namespace core::timestamp {
             case 'y': now -= std::chrono::years(t); break;
             default: return std::nullopt;
         }
-        return static_cast<std::size_t>(now.time_since_epoch().count());
+        return std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch());
     }
 }

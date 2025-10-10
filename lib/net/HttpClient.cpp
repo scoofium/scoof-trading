@@ -13,9 +13,9 @@ using tcp = boost::asio::ip::tcp;       // from <boost/asio/ip/tcp.hpp>
 
 namespace core {
     boost::asio::awaitable<HttpClient::str_response> HttpClient::request() {
-        beast::flat_buffer b;
+        m_flat_buffer.clear();
         str_response res;
-        co_await http::async_read(m_stream, b, res);
+        co_await http::async_read(m_stream, m_flat_buffer, res);
         co_return res;
     }
 
@@ -28,13 +28,9 @@ namespace core {
     boost::asio::awaitable<HttpClient::str_response> HttpClient::get(str_request&& http_req) {
         http_req.set(http::field::host, m_host);
 
-        // Set the timeout.
-        beast::get_lowest_layer(m_stream)
-            .expires_after(std::chrono::seconds(30));
         // Send the HTTP request to the remote host
         co_await http::async_write(m_stream, http_req);
-        auto res = co_await request();
-        co_return res;
+        co_return co_await request();
     }
 
     boost::asio::awaitable<HttpClient> HttpClient::create(std::string_view host, std::string_view port) {

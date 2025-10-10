@@ -25,12 +25,12 @@ protected:
 
 class DownloadData final : public Command {
 public:
-    explicit DownloadData(BridgeCredentials&& cfg, const std::size_t timerange) noexcept:
+    explicit DownloadData(BridgeCredentials&& cfg, const std::chrono::milliseconds timerange) noexcept:
         Command(std::move(cfg)),
         m_timerange(timerange) {}
 
     boost::asio::awaitable<void> exec() override;
 
 private:
-    std::size_t m_timerange;
+    std::chrono::milliseconds m_timerange;
 };

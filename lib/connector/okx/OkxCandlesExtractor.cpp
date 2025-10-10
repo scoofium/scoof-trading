@@ -1,28 +1,50 @@
 #include "OkxCandlesExtractor.h"
 
 namespace core::okx {
-    algo::Candles OkxCandlesExtractor::extract(const std::string_view message) noexcept {
-        const auto json = boost::json::parse(message);
+    static std::time_t get_long_element(const boost::json::value& str) {
+        return std::strtoll(str.as_string().c_str(), nullptr, 10);
+    }
 
-        algo::Candles candles;
+    static std::double_t get_double_element(const boost::json::value& str) {
+        return std::strtod(str.as_string().c_str(), nullptr);
+    }
+
+    void OkxCandlesExtractor::extract(const std::string_view message) {
+        const auto json = boost::json::parse(message);
         assert(json.is_object());
         const auto& js_object = json.as_object();
+        if (!js_object.contains("data")) {
+            throw std::runtime_error(message.data());
+        }
         assert(js_object.contains("data"));
         const auto& data = js_object.at("data");
         assert(data.is_array());
-        candles.reverse(data.as_array().size());
+        m_candles.reverse(m_candles.size()+data.as_array().size());
 
-        for (const auto& candle : data.as_array()) {
-            const auto& ohlc = candle.as_array();
-            const auto timestamp = std::atoll(ohlc[0].as_string().c_str());
-            const auto open_price = std::atof(ohlc[1].as_string().c_str());
-            const auto high_price = std::atof(ohlc[2].as_string().c_str());
-            const auto low_price = std::atof(ohlc[3].as_string().c_str());
-            const auto close_price = std::atof(ohlc[4].as_string().c_str());
-            const auto volume = std::atof(ohlc[5].as_string().c_str());
+        extract_from_array(data);
+    }
 
-            candles.add_candle(timestamp, open_price, high_price, low_price, close_price, volume);
+    algo::Candles OkxCandlesExtractor::final() noexcept {
+#ifndef NDEBUG
+        // Must be sorted
+        for (size_t i = 1; i < m_candles.size(); ++i) {
+            assert(m_candles.timestamp(i) < m_candles.timestamp(i-1));
         }
-        return candles;
+#endif
+        return std::move(m_candles);
+    }
+
+    void OkxCandlesExtractor::extract_from_array(const boost::json::value &array) {
+        for (const auto& candle: array.as_array()) {
+            const auto& ohlc = candle.as_array();
+            const auto timestamp = get_long_element(ohlc[0]);
+            const auto open_price = get_double_element(ohlc[1]);
+            const auto high_price = get_double_element(ohlc[2]);
+            const auto low_price = get_double_element(ohlc[3]);
+            const auto close_price = get_double_element(ohlc[4]);
+            const auto volume = get_double_element(ohlc[5]);
+
+            m_candles.add_candle(std::chrono::milliseconds(timestamp), open_price, high_price, low_price, close_price, volume);
+        }
     }
 }

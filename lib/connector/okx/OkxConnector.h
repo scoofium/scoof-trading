@@ -23,6 +23,7 @@ namespace core::okx {
         * Retrieve API server time.
         * https://my.okx.com/docs-v5/en/#public-data-rest-api-get-system-time
         */
+        [[nodiscard]]
         boost::asio::awaitable<SystemTime> system_time() const;
 
         /**
@@ -30,6 +31,7 @@ namespace core::okx {
          * Retrieve a list of instruments with open contracts.
          * https://my.okx.com/docs-v5/en/#public-data-rest-api-get-instruments
          */
+        [[nodiscard]]
         boost::asio::awaitable<boost::json::value> instruments(std::string_view instType) const;
 
         /**
@@ -37,6 +39,7 @@ namespace core::okx {
          * Retrieve a list of all currencies available which are related to the current account's KYC entity.
          * https://www.okx.com/docs-v5/en/#funding-account-rest-api-get-currencies
          */
+        [[nodiscard]]
         boost::asio::awaitable<boost::json::value> currencies(std::string_view instType) const;
 
         /**
@@ -44,9 +47,11 @@ namespace core::okx {
          * Retrieve history candlestick charts from recent years(It is last 3 months supported for 1s candlestick).
          * https://www.okx.com/docs-v5/en/#order-book-trading-market-data-get-candlesticks
          */
-        boost::asio::awaitable<algo::Candles> history_candles(std::string_view instId) const;
+        [[nodiscard]]
+        boost::asio::awaitable<algo::Candles> history_candles(std::string_view instId, std::chrono::milliseconds before) const;
 
     private:
+        [[nodiscard]]
         HttpClient::str_request prepare_credentials(const std::string &req) const;
 
         HttpClient& m_session;

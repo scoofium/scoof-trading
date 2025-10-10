@@ -100,7 +100,7 @@ boost::asio::awaitable<void> DownloadData::exec() {
     auto session = co_await core::HttpClient::create("eea.okx.com", "443");
     const core::okx::OkxConnector connector(session, m_credentials.secret_key(), m_credentials.api_key(), m_credentials.passphrase());
 
-    auto history_aw = connector.history_candles("BTC-USDT");
+    auto history_aw = connector.history_candles("BTC-USDT", m_timerange);
     if (!std::filesystem::exists(".data")) {
         std::filesystem::create_directory(".data");
         std::filesystem::create_directory(".data/history");
@@ -114,4 +114,6 @@ boost::asio::awaitable<void> DownloadData::exec() {
 
     const auto history = co_await std::move(history_aw);
     history.to_csv(fstream);
+
+    std::cout << "Data saved to " << file_name << std::endl;
 }
