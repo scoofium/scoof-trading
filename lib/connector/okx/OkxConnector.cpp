@@ -55,7 +55,7 @@ namespace core::okx {
 /*
 #ifndef NDEBUG
         const auto len_of_series = (std::chrono::duration_cast<std::chrono::seconds>(timestamp_ms)-stop_timestamp).count();
-        assert(len_of_series == extractor.size());
+        assertion(len_of_series == extractor.size());
 #endif
 */
         co_return extractor.final();

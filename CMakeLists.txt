@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.28)
 project(boost)
 
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 include(cmake/OpenSSL.cmake)
@@ -31,10 +31,12 @@ add_library(${LIBRARY_NAME} SHARED
         lib/net/WebSocketClient.h
         lib/connector/okx/OkxCandlesExtractor.cpp
         lib/connector/okx/OkxCandlesExtractor.h
+        lib/utils/Error.cpp
+        lib/utils/Error.h
 )
 
 target_include_directories(${LIBRARY_NAME} PUBLIC lib)
-target_link_libraries(${LIBRARY_NAME} PUBLIC Boost::json Boost::beast OpenSSL::Crypto OpenSSL::SSL)
+target_link_libraries(${LIBRARY_NAME} PUBLIC Boost::json Boost::beast OpenSSL::Crypto OpenSSL::SSL stdc++exp)
 
 add_executable(${LAUNCHER_NAME} main.cpp
         lib/connector/BridgeCredentials.h

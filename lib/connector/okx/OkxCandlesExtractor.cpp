@@ -1,5 +1,7 @@
 #include "OkxCandlesExtractor.h"
 
+#include "utils/Error.h"
+
 namespace core::okx {
     static std::time_t get_long_element(const boost::json::value& str) {
         return std::strtoll(str.as_string().c_str(), nullptr, 10);
@@ -11,14 +13,14 @@ namespace core::okx {
 
     void OkxCandlesExtractor::extract(const std::string_view message) {
         const auto json = boost::json::parse(message);
-        assert(json.is_object());
+        assertion(json.is_object(), "invariant");
         const auto& js_object = json.as_object();
         if (!js_object.contains("data")) {
             throw std::runtime_error(message.data());
         }
-        assert(js_object.contains("data"));
+        assertion(js_object.contains("data"), "invariant");
         const auto& data = js_object.at("data");
-        assert(data.is_array());
+        assertion(data.is_array(), "invariant");
         m_candles.reverse(m_candles.size()+data.as_array().size());
 
         extract_from_array(data);
@@ -28,7 +30,7 @@ namespace core::okx {
 #ifndef NDEBUG
         // Must be sorted
         for (size_t i = 1; i < m_candles.size(); ++i) {
-            assert(m_candles.timestamp(i) < m_candles.timestamp(i-1));
+            assertion(m_candles.timestamp(i) < m_candles.timestamp(i-1), "must be sorted");
         }
 #endif
         return std::move(m_candles);

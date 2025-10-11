@@ -8,6 +8,7 @@
 #include "net/HttpClient.h"
 #include "net/WebSocketClient.h"
 #include "connector/okx/OkxConnector.h"
+#include "utils/Error.h"
 
 static void exception_handler(const std::exception_ptr& e) {
     if (!e) return;
@@ -19,6 +20,7 @@ static void exception_handler(const std::exception_ptr& e) {
 }
 
 int main(const int argc, char** argv) {
+    error::setup_terminate_handler();
     const auto config = CLIParser::parse(argc, argv);
     if (!config) {
         return EXIT_FAILURE;
