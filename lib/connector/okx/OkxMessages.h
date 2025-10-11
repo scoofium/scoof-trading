@@ -11,4 +11,15 @@ namespace core::okx {
 
         std::size_t ts;
     };
+
+    class Balance final {
+    public:
+        static Balance deserialize(const boost::json::value& json);
+
+        friend std::ostream& operator<<(std::ostream& os, const Balance& t);
+
+        double balance;
+        double frozen_balance;
+        double available_balance;
+    };
 }

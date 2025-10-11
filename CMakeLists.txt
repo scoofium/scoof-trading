@@ -38,8 +38,10 @@ target_link_libraries(${LIBRARY_NAME} PUBLIC Boost::json Boost::beast OpenSSL::C
 
 add_executable(${LAUNCHER_NAME} main.cpp
         lib/connector/BridgeCredentials.h
-        bin/cli/Command.cpp
-        bin/cli/Command.h
+        bin/command/Command.cpp
+        bin/command/Command.h
+        bin/command/CLIParser.cpp
+        bin/command/CLIParser.h
 )
 
 target_compile_options(boost_json PRIVATE "-fPIC")

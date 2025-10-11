@@ -15,11 +15,7 @@ public:
 
     virtual boost::asio::awaitable<void> exec() = 0;
 
-    static std::optional<std::unique_ptr<Command>> parse(int argc, char** argv);
-
 protected:
-    static std::optional<BridgeCredentials> parse_credentials(const std::string& filename);
-
     BridgeCredentials m_credentials;
 };
 
@@ -33,4 +29,12 @@ public:
 
 private:
     std::chrono::milliseconds m_timerange;
+};
+
+class Playground final: public Command {
+public:
+    explicit Playground(BridgeCredentials&& credentials) noexcept:
+        Command(std::move(credentials)) {}
+
+    boost::asio::awaitable<void> exec() override;
 };
