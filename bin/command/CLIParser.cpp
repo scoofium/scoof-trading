@@ -30,8 +30,13 @@ std::optional<std::unique_ptr<Command>> CLIParser::parse(const int argc, char **
         ("playground", "Run playground");
 
     po::variables_map vm;
-    po::store(po::parse_command_line(argc, argv, desc), vm);
-    po::notify(vm);
+    try {
+        po::store(po::parse_command_line(argc, argv, desc), vm);
+        po::notify(vm);
+    } catch (const po::unknown_option& e) {
+        std::cerr << e.what() << std::endl << desc << std::endl;
+        return std::nullopt;
+    }
 
     if (argc <= 1 || vm.contains("help")) {
         std::cout << desc << std::endl;

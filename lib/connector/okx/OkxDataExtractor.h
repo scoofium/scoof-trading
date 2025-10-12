@@ -1,0 +1,55 @@
+#pragma once
+
+#include <expected>
+#include <boost/json.hpp>
+
+#include "OkxError.h"
+#include "OkxMessages.h"
+#include "algo/Candles.h"
+
+namespace core::okx {
+    class CommonExtractor {
+    public:
+        static std::expected<boost::json::array const*, OkxError> get_data(const boost::json::value &json);
+    };
+
+    class OkxCandleExtractor final: public CommonExtractor {
+    public:
+        explicit OkxCandleExtractor(const std::chrono::milliseconds start) noexcept:
+            m_start(start) {}
+
+        std::expected<std::chrono::milliseconds, OkxError> extract(const boost::json::value& json);
+
+        algo::Candles final() noexcept;
+
+    private:
+        std::expected<std::chrono::milliseconds, OkxError> extract_data(const boost::json::array *data_ptr);
+
+        void extract_from_array(const boost::json::value &array);
+
+        [[nodiscard]]
+        std::chrono::milliseconds latest_timestamp() const noexcept {
+            if (m_candles.empty()) {
+                return m_start;
+            }
+
+            return m_candles.timestamp(m_candles.size()-1);
+        }
+
+        algo::Candles m_candles;
+        std::chrono::milliseconds m_start;
+    };
+
+    class SystemTimeExtractor final: public CommonExtractor {
+    public:
+        static std::expected<SystemTime, OkxError> extract(const boost::json::value& json);
+
+    private:
+        static std::expected<SystemTime, OkxError> extract_data(const boost::json::array* data_ptr);
+    };
+
+    class BalanceExtractor final: public CommonExtractor {
+    public:
+        static std::expected<Balance, OkxError> extract(const boost::json::value& json);
+    };
+}

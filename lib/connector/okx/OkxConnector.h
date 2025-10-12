@@ -6,13 +6,31 @@
 
 
 namespace core::okx {
+    enum class OkxMode: std::uint8_t {
+        PROD,
+        DEMO,
+    };
+
+    enum class OkxOrderType: std::uint8_t {
+        BUY,
+        SELL,
+    };
+
+    inline std::string_view to_string(const OkxOrderType type) noexcept {
+        switch (type) {
+            case OkxOrderType::BUY:  return "buy";
+            case OkxOrderType::SELL: return "sell";
+            default: std::unreachable();
+        }
+    }
+
     class OkxConnector final {
         using executor_with_default = HttpClient::executor_with_default;
         using tcp_stream = HttpClient::tcp_stream;
         using ssl_stream = HttpClient::ssl_stream;
         using str_response = HttpClient::str_response;
 
-        explicit OkxConnector(HttpClient&& session, const BridgeCredentials& credentials);
+        explicit OkxConnector(HttpClient&& session, const BridgeCredentials& credentials, OkxMode mode);
 
     public:
         /**
@@ -21,7 +39,7 @@ namespace core::okx {
         * https://my.okx.com/docs-v5/en/#public-data-rest-api-get-system-time
         */
         [[nodiscard]]
-        boost::asio::awaitable<SystemTime> system_time();
+        boost::asio::awaitable<std::expected<SystemTime, OkxError>> system_time();
 
         /**
          * Get instruments
@@ -45,19 +63,36 @@ namespace core::okx {
          * https://www.okx.com/docs-v5/en/#order-book-trading-market-data-get-candlesticks
          */
         [[nodiscard]]
-        boost::asio::awaitable<algo::Candles> history_candles(std::string_view instId, std::chrono::milliseconds before);
+        boost::asio::awaitable<std::expected<algo::Candles, OkxError>> history_candles(std::string_view instId, std::chrono::milliseconds before);
+
+        /**
+        * Get balance
+        * Retrieve the funding account balances of all the assets and the amount that is available or on hold.
+        * https://my.okx.com/docs-v5/en/#funding-account-rest-api-get-balance
+        */
+        [[nodiscard]]
+        boost::asio::awaitable<std::expected<Balance, OkxError>> balance(std::string_view ccy);
+
 
         [[nodiscard]]
-        boost::asio::awaitable<Balance> balance(std::string_view ccy);
+        boost::asio::awaitable<boost::json::value> place_order(std::string_view instId, OkxOrderType type, double amount, double price);
 
         [[nodiscard]]
-        static boost::asio::awaitable<OkxConnector> create(const BridgeCredentials& credentials);
+        boost::asio::awaitable<boost::json::value> orders_history(std::string_view instType);
+
+        [[nodiscard]]
+        static boost::asio::awaitable<OkxConnector> create_production_connection(const BridgeCredentials& credentials);
+
+        [[nodiscard]]
+        static boost::asio::awaitable<OkxConnector> create_demo_connection(const BridgeCredentials& credentials);
 
     private:
         [[nodiscard]]
-        HttpClient::str_request prepare_credentials(const std::string &req) const;
+        HttpClient::str_request prepare_credentials_get(const std::string &req) const;
+        HttpClient::str_request prepare_credentials_post(const std::string& url, const std::string& body) const;
 
         HttpClient m_session;
         const BridgeCredentials& m_credentials;
+        OkxMode m_mode;
     };
 }

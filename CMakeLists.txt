@@ -29,14 +29,16 @@ add_library(${LIBRARY_NAME} SHARED
         lib/utils/Timestamp.h
         lib/net/WebSocketClient.cpp
         lib/net/WebSocketClient.h
-        lib/connector/okx/OkxCandlesExtractor.cpp
-        lib/connector/okx/OkxCandlesExtractor.h
+        lib/connector/okx/OkxDataExtractor.cpp
+        lib/connector/okx/OkxDataExtractor.h
         lib/utils/Error.cpp
         lib/utils/Error.h
+        lib/connector/okx/OkxError.cpp
+        lib/connector/okx/OkxError.h
 )
 
 target_include_directories(${LIBRARY_NAME} PUBLIC lib)
-target_link_libraries(${LIBRARY_NAME} PUBLIC Boost::json Boost::beast OpenSSL::Crypto OpenSSL::SSL stdc++exp)
+target_link_libraries(${LIBRARY_NAME} PUBLIC Boost::log Boost::json Boost::beast OpenSSL::Crypto OpenSSL::SSL stdc++exp)
 
 add_executable(${LAUNCHER_NAME} main.cpp
         lib/connector/BridgeCredentials.h
@@ -46,7 +48,6 @@ add_executable(${LAUNCHER_NAME} main.cpp
         bin/command/CLIParser.h
 )
 
-target_compile_options(boost_json PRIVATE "-fPIC")
 target_link_libraries(${LAUNCHER_NAME} PRIVATE scoof_trading Boost::json Boost::program_options ta-lib-static)
 set_target_properties(${LAUNCHER_NAME} PROPERTIES INSTALL_RPATH "$ORIGIN:$ORIGIN/../lib64")
 

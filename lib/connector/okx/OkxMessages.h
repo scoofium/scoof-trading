@@ -1,12 +1,13 @@
 #pragma once
 #include <cstddef>
+#include <expected>
 #include <boost/json.hpp>
+
+#include "OkxError.h"
 
 namespace core::okx {
     class SystemTime final {
     public:
-        static SystemTime deserialize(const boost::json::value& json);
-
         friend std::ostream& operator<<(std::ostream& os, const SystemTime& t);
 
         std::size_t ts;
@@ -14,8 +15,6 @@ namespace core::okx {
 
     class Balance final {
     public:
-        static Balance deserialize(const boost::json::value& json);
-
         friend std::ostream& operator<<(std::ostream& os, const Balance& t);
 
         double balance;

@@ -33,6 +33,13 @@ namespace core {
         co_return co_await request();
     }
 
+    boost::asio::awaitable<HttpClient::str_response> HttpClient::post(str_request &&http_req) {
+        http_req.set(http::field::host, m_host);
+        // Send the HTTP request to the remote host
+        co_await http::async_write(m_stream, http_req);
+        co_return co_await request();
+    }
+
     boost::asio::awaitable<HttpClient> HttpClient::create(std::string_view host, std::string_view port) {
         auto name = std::string(host);
         auto resolver = boost::asio::use_awaitable_t<>::as_default_on(tcp::resolver(co_await net::this_coro::executor));
