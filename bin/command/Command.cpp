@@ -35,7 +35,7 @@ boost::asio::awaitable<void> DownloadData::exec() {
 
 boost::asio::awaitable<void> Playground::exec() {
     auto connector = co_await core::okx::OkxConnector::create_demo_connection(m_credentials);
-    const auto balance = co_await connector.balance("USDT");
+    const auto balance = co_await connector.balance("TON");
     if (!balance.has_value()) {
         BOOST_LOG_TRIVIAL(error) << "Server sent error: \"" << balance.error().what() << '"';
         std::cerr << "Couldn't get balance" << std::endl;
@@ -44,7 +44,7 @@ boost::asio::awaitable<void> Playground::exec() {
 
     std::cout << balance.value() << std::endl;
 
-    const auto order = co_await connector.place_order("BTC-USDT", core::okx::OkxOrderType::BUY, 0.01, 0.01);
+    const auto order = co_await connector.place_order("BTC-USDT", core::okx::OkxOrderType::BUY, 0.001, 100000);
     std::cout << order << std::endl;
 
     const auto order_history = co_await connector.orders_history("SPOT");

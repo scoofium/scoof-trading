@@ -35,6 +35,7 @@ namespace core {
 
     boost::asio::awaitable<HttpClient::str_response> HttpClient::post(str_request &&http_req) {
         http_req.set(http::field::host, m_host);
+        http_req.prepare_payload();
         // Send the HTTP request to the remote host
         co_await http::async_write(m_stream, http_req);
         co_return co_await request();

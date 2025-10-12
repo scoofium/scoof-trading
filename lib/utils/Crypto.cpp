@@ -14,10 +14,8 @@ namespace core::crypto {
     }
 
     uint8_t * hmac_sha256(const std::string &message, const std::string_view secret_key) {
-        uint8_t* hmac_digest = HMAC(EVP_sha256(),
-                                    secret_key.data(), static_cast<int>(secret_key.size()),
+        return HMAC(EVP_sha256(), secret_key.data(), static_cast<int>(secret_key.size()),
                                     reinterpret_cast<const uint8_t*>(message.data()), message.size(),
                                     nullptr, nullptr);
-        return hmac_digest;
     }
 }

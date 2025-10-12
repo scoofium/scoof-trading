@@ -81,8 +81,8 @@ namespace core::okx {
     }
 
     boost::asio::awaitable<boost::json::value> OkxConnector::place_order(std::string_view instId, const OkxOrderType type, double amount, double price) {
-        const auto req = "{\"instId\":\"BTC-USDT\",\"tdMode\":\"cash\",\"side\":\"buy\",\"ordType\":\"limit\",\"px\":\"2.15\"}";
-        const auto message = co_await m_session.post(prepare_credentials_post("/api/v5/trade/order", req));
+        const auto req = "{\"instId\":\"TON-EUR\",\"tdMode\":\"cash\",\"side\":\"sell\",\"ordType\":\"limit\",\"px\":\"2004\",\"sz\":\"0.001\"}";
+        const auto message = co_await m_session.post(prepare_credentials_post("/api/v5/trade/order-algo", req));
         co_return boost::json::parse(message.body());
     }
 
