@@ -35,7 +35,7 @@ boost::asio::awaitable<void> DownloadData::exec() {
 
 boost::asio::awaitable<void> Playground::exec() {
     auto connector = co_await core::okx::OkxConnector::create_demo_connection(m_credentials);
-    const auto balance = co_await connector.balance("TON");
+    const auto balance = co_await connector.balance("BTC");
     if (!balance.has_value()) {
         BOOST_LOG_TRIVIAL(error) << "Server sent error: \"" << balance.error().what() << '"';
         std::cerr << "Couldn't get balance" << std::endl;

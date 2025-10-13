@@ -24,7 +24,7 @@ namespace core::okx {
             co_return std::unexpected(sys_time.error());
         }
 
-        co_return std::move(sys_time.value());
+        co_return sys_time.value();
     }
 
     boost::asio::awaitable<boost::json::value> OkxConnector::instruments(std::string_view instType) {
@@ -35,7 +35,7 @@ namespace core::okx {
 
     boost::asio::awaitable<boost::json::value> OkxConnector::currencies(std::string_view instType) {
         const auto req = std::format("/api/v5/asset/currencies?ccy={}", instType);
-        const auto message = co_await m_session.get(prepare_credentials_get(req));
+        const auto message = co_await m_session.get(prepare_get_request(req));
         co_return boost::json::parse(message.body());
     }
 
@@ -47,7 +47,7 @@ namespace core::okx {
 
         while (true) {
             const auto req = std::format("/api/v5/market/history-candles?instId={}&before={}&bar=1s&after={}", instId, before.count(), iter_after.count());
-            const auto message = co_await m_session.get(prepare_credentials_get(req));
+            const auto message = co_await m_session.get(prepare_get_request(req));
             const auto json = boost::json::parse(message.body());
             const auto latest_timestamp = extractor.extract(json);
             if (!latest_timestamp.has_value()) {
@@ -70,25 +70,25 @@ namespace core::okx {
 
     boost::asio::awaitable<std::expected<Balance, OkxError>> OkxConnector::balance(std::string_view ccy) {
         const auto req = std::format("/api/v5/asset/balances?ccy={}", ccy);
-        const auto message = co_await m_session.get(prepare_credentials_get(req));
+        const auto message = co_await m_session.get(prepare_get_request(req));
         const auto json = boost::json::parse(message.body());
         auto bal = BalanceExtractor::extract(json);
         if (!bal.has_value()) {
             co_return std::unexpected(bal.error());
         }
 
-        co_return std::move(bal.value());
+        co_return bal.value();
     }
 
     boost::asio::awaitable<boost::json::value> OkxConnector::place_order(std::string_view instId, const OkxOrderType type, double amount, double price) {
-        const auto req = "{\"instId\":\"TON-EUR\",\"tdMode\":\"cash\",\"side\":\"sell\",\"ordType\":\"limit\",\"px\":\"2004\",\"sz\":\"0.001\"}";
-        const auto message = co_await m_session.post(prepare_credentials_post("/api/v5/trade/order-algo", req));
+        auto req = std::format(R"({{"instId":"{}","tdMode":"cash","side":"{}","ordType":"limit","px":"{}","sz":"{}"}})", instId, to_string(type), price, amount);
+        const auto message = co_await m_session.post(prepare_post_request("/api/v5/trade/order", std::move(req)));
         co_return boost::json::parse(message.body());
     }
 
     boost::asio::awaitable<boost::json::value> OkxConnector::orders_history(std::string_view instType) {
         const auto req = std::format("/api/v5/trade/orders-history?instType={}", instType);
-        const auto message = co_await m_session.get(prepare_credentials_get(req));
+        const auto message = co_await m_session.get(prepare_get_request(req));
         co_return boost::json::parse(message.body());
     }
 
@@ -102,26 +102,27 @@ namespace core::okx {
         co_return OkxConnector(std::move(session), credentials, OkxMode::DEMO);
     }
 
-    HttpClient::str_request OkxConnector::prepare_credentials_get(const std::string& req) const {
+    HttpClient::str_request OkxConnector::prepare_get_request(const std::string& req) const {
         HttpClient::str_request http_req{boost::beast::http::verb::get, req, 11};
         const auto timestamp = timestamp::get_current_time_iso();
         const auto signature = create_signature(timestamp + "GET" + req, m_credentials.secret_key());
-        http_req.set("OK-ACCESS-KEY", m_credentials.api_key());
-        http_req.set("OK-ACCESS-SIGN", signature);
-        http_req.set("OK-ACCESS-TIMESTAMP", timestamp);
-        http_req.set("OK-ACCESS-PASSPHRASE", m_credentials.passphrase());
-        if (m_mode == OkxMode::DEMO) {
-            http_req.set("x-simulated-trading", "1");
-        }
-
-        http_req.set(boost::beast::http::field::content_type, "application/json");
+        prepare_credentials(http_req, timestamp, signature);
         return http_req;
     }
 
-    HttpClient::str_request OkxConnector::prepare_credentials_post(const std::string& url, const std::string& body) const {
+    HttpClient::str_request OkxConnector::prepare_post_request(const std::string_view url, std::string&& body) const {
         HttpClient::str_request http_req{boost::beast::http::verb::post, url, 11};
         const auto timestamp = timestamp::get_current_time_iso();
-        const auto signature = create_signature(timestamp + "POST" + url + body, m_credentials.secret_key());
+
+        std::stringstream ss;
+        ss << timestamp << "POST" << url << body;
+        const auto signature = create_signature(ss.str(), m_credentials.secret_key());
+        prepare_credentials(http_req, timestamp, signature);
+        http_req.body() = std::move(body);
+        return http_req;
+    }
+
+    void OkxConnector::prepare_credentials(HttpClient::str_request& http_req, const std::string &timestamp, const std::string& signature) const {
         http_req.set("OK-ACCESS-KEY", m_credentials.api_key());
         http_req.set("OK-ACCESS-SIGN", signature);
         http_req.set("OK-ACCESS-TIMESTAMP", timestamp);
@@ -131,7 +132,5 @@ namespace core::okx {
         }
 
         http_req.set(boost::beast::http::field::content_type, "application/json");
-        http_req.set(boost::beast::http::field::body, body);
-        return http_req;
     }
 }
