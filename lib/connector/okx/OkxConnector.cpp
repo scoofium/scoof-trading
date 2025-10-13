@@ -28,7 +28,7 @@ namespace core::okx {
     }
 
     boost::asio::awaitable<boost::json::value> OkxConnector::instruments(std::string_view instType) {
-        const auto req = std::format("/api/v5/public/instruments?instType={}&instId=BTC-EUR", instType);
+        const auto req = std::format("/api/v5/public/instruments?instType={}", instType);
         const auto message = co_await m_session.get(req);
         co_return boost::json::parse(message.body());
     }
@@ -80,10 +80,22 @@ namespace core::okx {
         co_return bal.value();
     }
 
-    boost::asio::awaitable<boost::json::value> OkxConnector::place_order(std::string_view instId, const OkxOrderType type, double amount, double price) {
-        auto req = std::format(R"({{"instId":"{}","tdMode":"cash","side":"{}","ordType":"limit","px":"{}","sz":"{}"}})", instId, to_string(type), price, amount);
+    boost::asio::awaitable<std::expected<std::vector<Order>, OkxError>> OkxConnector::orders_pending() {
+        const auto message = co_await m_session.get(prepare_get_request("/api/v5/trade/orders-pending"));
+        const auto json = boost::json::parse(message.body());
+        co_return PendingOrdersExtractor::extract(json);
+    }
+
+    boost::asio::awaitable<std::expected<Order, OkxError>> OkxConnector::place_order(const algo::Instrument instId, const OkxOrderType type, double amount, double price) {
+        auto req = std::format(R"({{"instId":"{}","tdMode":"cash","side":"{}","ordType":"limit","sz":{},"px":{}}})", to_string(instId), to_string(type), amount, price);
         const auto message = co_await m_session.post(prepare_post_request("/api/v5/trade/order", std::move(req)));
-        co_return boost::json::parse(message.body());
+        const auto json = boost::json::parse(message.body());
+        const auto orderId = PlaceOrderExtractor::extract(json);
+        if (!orderId.has_value()) {
+            co_return std::unexpected(orderId.error());
+        }
+
+        co_return Order(amount, price, orderId.value(), instId);
     }
 
     boost::asio::awaitable<boost::json::value> OkxConnector::orders_history(std::string_view instType) {

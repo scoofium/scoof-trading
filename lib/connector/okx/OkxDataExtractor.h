@@ -9,7 +9,7 @@
 
 namespace core::okx {
     class CommonExtractor {
-    public:
+    protected:
         static std::expected<boost::json::array const*, OkxError> get_data(const boost::json::value &json);
     };
 
@@ -51,5 +51,21 @@ namespace core::okx {
     class BalanceExtractor final: public CommonExtractor {
     public:
         static std::expected<Balance, OkxError> extract(const boost::json::value& json);
+    };
+
+    class PendingOrdersExtractor final: public CommonExtractor {
+    public:
+        static std::expected<std::vector<Order>, OkxError> extract(const boost::json::value& json);
+
+    private:
+        static std::expected<std::vector<Order>, OkxError> extract_data(const boost::json::array* data_ptr);
+    };
+
+    class PlaceOrderExtractor final: public CommonExtractor {
+    public:
+        static std::expected<std::size_t, OkxError> extract(const boost::json::value& json);
+
+    private:
+        static std::expected<std::size_t, OkxError> extract_data(const boost::json::array* data_ptr);
     };
 }

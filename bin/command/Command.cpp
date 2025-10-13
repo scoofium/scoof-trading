@@ -33,20 +33,43 @@ boost::asio::awaitable<void> DownloadData::exec() {
     std::cout << "Data saved to " << file_name << std::endl;
 }
 
+template<typename T>
+[[nodiscard]]
+static bool handle_error(const std::expected<T, core::okx::OkxError>& opt, std::string_view message) {
+    if (opt.has_value()) {
+        return false;
+    }
+
+    BOOST_LOG_TRIVIAL(error) << "Server sent error: \"" << opt.error().what() << '"';
+    std::cerr << message << std::endl;
+    return true;
+}
+
 boost::asio::awaitable<void> Playground::exec() {
     auto connector = co_await core::okx::OkxConnector::create_demo_connection(m_credentials);
     const auto balance = co_await connector.balance("BTC");
-    if (!balance.has_value()) {
-        BOOST_LOG_TRIVIAL(error) << "Server sent error: \"" << balance.error().what() << '"';
-        std::cerr << "Couldn't get balance" << std::endl;
-        co_return;
-    }
+    if (handle_error(balance, "Couldn't get balance")) co_return;
 
     std::cout << balance.value() << std::endl;
 
-    const auto order = co_await connector.place_order("BTC-USDT", core::okx::OkxOrderType::BUY, 0.001, 100000);
-    std::cout << order << std::endl;
+   // const auto instruments = co_await connector.instruments("SPOT");
+    //std::cout << instruments << std::endl;
+
+    //const auto currencies = co_await connector.currencies("SPOT");
+
+    //std::cout << balance.value() << std::endl;
+
+    //const auto order = co_await connector.place_order(core::algo::Instrument::ETH_EUR, core::okx::OkxOrderType::BUY, 0.0001, 3700);
+   // if (handle_error(order, "Couldn't place order")) co_return;
+    //std::cout << order.value() << std::endl;
 
     const auto order_history = co_await connector.orders_history("SPOT");
     std::cout << order_history << std::endl;
+
+    const auto order_pending = co_await connector.orders_pending();
+    if (handle_error(order_pending, "Couldn't get order pending")) co_return;
+
+    for (auto& ord: order_pending.value()) {
+        std::cout << ord << std::endl;
+    }
 }

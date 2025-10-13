@@ -1,4 +1,7 @@
 #pragma once
+#include <expected>
+
+#include "OkxError.h"
 #include "OkxMessages.h"
 #include "algo/Candles.h"
 #include "connector/BridgeCredentials.h"
@@ -66,16 +69,23 @@ namespace core::okx {
         boost::asio::awaitable<std::expected<algo::Candles, OkxError>> history_candles(std::string_view instId, std::chrono::milliseconds before);
 
         /**
-        * Get balance
-        * Retrieve the funding account balances of all the assets and the amount that is available or on hold.
-        * https://my.okx.com/docs-v5/en/#funding-account-rest-api-get-balance
-        */
+         * Get balance
+         * Retrieve the funding account balances of all the assets and the amount that is available or on hold.
+         * https://my.okx.com/docs-v5/en/#funding-account-rest-api-get-balance
+         */
         [[nodiscard]]
         boost::asio::awaitable<std::expected<Balance, OkxError>> balance(std::string_view ccy);
 
-
         [[nodiscard]]
-        boost::asio::awaitable<boost::json::value> place_order(std::string_view instId, OkxOrderType type, double amount, double price);
+        boost::asio::awaitable<std::expected<std::vector<Order>, OkxError>> orders_pending();
+
+        /**
+         * Place order
+         * You can place an order only if you have sufficient funds.
+         * https://my.okx.com/docs-v5/en/#order-book-trading-trade-post-place-order
+         */
+        [[nodiscard]]
+        boost::asio::awaitable<std::expected<Order, OkxError>> place_order(algo::Instrument instId, OkxOrderType type, double amount, double price);
 
         [[nodiscard]]
         boost::asio::awaitable<boost::json::value> orders_history(std::string_view instType);

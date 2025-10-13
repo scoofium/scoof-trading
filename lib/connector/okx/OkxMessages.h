@@ -1,24 +1,33 @@
 #pragma once
 #include <cstddef>
-#include <expected>
 #include <boost/json.hpp>
 
-#include "OkxError.h"
+#include "algo/Instrument.h"
 
 namespace core::okx {
     class SystemTime final {
     public:
         friend std::ostream& operator<<(std::ostream& os, const SystemTime& t);
 
-        std::size_t ts;
+        const std::size_t ts;
     };
 
     class Balance final {
     public:
         friend std::ostream& operator<<(std::ostream& os, const Balance& t);
 
-        double balance;
-        double frozen_balance;
-        double available_balance;
+        const std::double_t balance;
+        const std::double_t frozen_balance;
+        const std::double_t available_balance;
+    };
+
+    class Order final {
+    public:
+        friend std::ostream& operator<<(std::ostream& os, const Order& t);
+
+        const std::double_t amount;
+        const std::double_t price;
+        const std::size_t ordId;
+        const algo::Instrument instrument;
     };
 }

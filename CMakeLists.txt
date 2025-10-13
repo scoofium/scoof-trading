@@ -18,27 +18,36 @@ set(LIBRARY_NAME scoof_trading)
 add_library(${LIBRARY_NAME} SHARED
         lib/net/HttpClient.h
         lib/net/HttpClient.cpp
+        lib/net/WebSocketClient.cpp
+        lib/net/WebSocketClient.h
         lib/connector/okx/OkxConnector.cpp
         lib/connector/okx/OkxConnector.h
         lib/connector/okx/OkxMessages.h
         lib/connector/okx/OkxMessages.cpp
+        lib/connector/okx/OkxError.cpp
+        lib/connector/okx/OkxError.h
+        lib/connector/okx/OkxDataExtractor.cpp
+        lib/connector/okx/OkxDataExtractor.h
         lib/algo/Candles.cpp
         lib/algo/Candles.h
+        lib/algo/Instrument.h
+        lib/algo/Instrument.cpp
         lib/utils/Crypto.cpp
         lib/utils/Timestamp.cpp
         lib/utils/Timestamp.h
-        lib/net/WebSocketClient.cpp
-        lib/net/WebSocketClient.h
-        lib/connector/okx/OkxDataExtractor.cpp
-        lib/connector/okx/OkxDataExtractor.h
         lib/utils/Error.cpp
         lib/utils/Error.h
-        lib/connector/okx/OkxError.cpp
-        lib/connector/okx/OkxError.h
 )
 
 target_include_directories(${LIBRARY_NAME} PUBLIC lib)
-target_link_libraries(${LIBRARY_NAME} PUBLIC Boost::log Boost::json Boost::beast OpenSSL::Crypto OpenSSL::SSL stdc++exp)
+target_link_libraries(${LIBRARY_NAME} PUBLIC
+        Boost::log
+        Boost::json
+        Boost::beast
+        OpenSSL::Crypto
+        OpenSSL::SSL
+        stdc++exp
+)
 
 add_executable(${LAUNCHER_NAME} main.cpp
         lib/connector/BridgeCredentials.h
