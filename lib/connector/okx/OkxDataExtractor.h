@@ -68,4 +68,12 @@ namespace core::okx {
     private:
         static std::expected<std::size_t, OkxError> extract_data(const boost::json::array* data_ptr);
     };
+
+    class OrderDetailsExtractor final: public CommonExtractor {
+    public:
+        static std::expected<OrderState, OkxError> extract(const boost::json::value& json);
+
+    private:
+        static std::expected<OrderState, OkxError> extract_data(const boost::json::array* data_ptr);
+    };
 }

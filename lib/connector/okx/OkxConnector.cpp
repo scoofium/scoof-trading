@@ -98,6 +98,19 @@ namespace core::okx {
         co_return Order(amount, price, orderId.value(), instId);
     }
 
+    boost::asio::awaitable<std::expected<OrderState, OkxError>> OkxConnector::order_details(const algo::Instrument instId, std::size_t ordId) {
+        const auto req = std::format("/api/v5/trade/order?instId={}&ordId={}", to_string(instId), ordId);
+        const auto message = co_await m_session.get(prepare_get_request(req));
+        const auto json = boost::json::parse(message.body());
+        co_return OrderDetailsExtractor::extract(json);
+    }
+
+    boost::asio::awaitable<boost::json::value> OkxConnector::ticker(const algo::Instrument instId) {
+        const auto req = std::format("/api/v5/market/ticker?instId={}", to_string(instId));
+        const auto message = co_await m_session.get(prepare_get_request(req));
+        co_return boost::json::parse(message.body());
+    }
+
     boost::asio::awaitable<boost::json::value> OkxConnector::orders_history(std::string_view instType) {
         const auto req = std::format("/api/v5/trade/orders-history?instType={}", instType);
         const auto message = co_await m_session.get(prepare_get_request(req));

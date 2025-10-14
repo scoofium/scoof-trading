@@ -12,4 +12,8 @@ namespace core::okx {
     std::ostream& operator<<(std::ostream& os, const Order& t) {
         return os << "amount: " << t.amount << " price: " << t.price << " ordId: " << t.ordId << " instrument: " << algo::to_string(t.instrument);
     }
+
+    std::ostream & operator<<(std::ostream &os, const OrderState &t) {
+        return os << to_string(t);
+    }
 }

@@ -134,6 +134,21 @@ namespace core::okx {
         return to_uint(ordId);
     }
 
+    std::expected<OrderState, OkxError> OrderDetailsExtractor::extract(const boost::json::value &json) {
+        return get_data(json).and_then(extract_data);
+    }
+
+    std::expected<OrderState, OkxError> OrderDetailsExtractor::extract_data(const boost::json::array *data_ptr) {
+        const auto& data = *data_ptr;
+        assertion(data.size() == 1, "invariant");
+        assertion(data[0].is_object(), "invariant");
+        assertion(data[0].as_object().contains("state"), "invariant");
+
+        const auto& ordId = data[0].as_object().at("state");
+        assertion(ordId.is_string(), "invariant");
+        return to_order_state(ordId.as_string());
+    }
+
     std::expected<SystemTime, OkxError> SystemTimeExtractor::extract_data(const boost::json::array *data_ptr) {
         const auto& data = *data_ptr;
         assertion(data.size() == 1, "invariant");

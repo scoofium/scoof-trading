@@ -1,9 +1,6 @@
 #pragma once
 
-#include <optional>
-#include <cstddef>
 #include <boost/asio/awaitable.hpp>
-
 #include "connector/BridgeCredentials.h"
 
 class Command {
@@ -13,7 +10,7 @@ public:
 
     virtual ~Command() = default;
 
-    virtual boost::asio::awaitable<void> exec() = 0;
+    virtual boost::asio::awaitable<void> exec(boost::asio::io_context& ioc) = 0;
 
 protected:
     BridgeCredentials m_credentials;
@@ -25,7 +22,7 @@ public:
         Command(std::move(cfg)),
         m_timerange(timerange) {}
 
-    boost::asio::awaitable<void> exec() override;
+    boost::asio::awaitable<void> exec(boost::asio::io_context& ioc) override;
 
 private:
     std::chrono::milliseconds m_timerange;
@@ -36,5 +33,5 @@ public:
     explicit Playground(BridgeCredentials&& credentials) noexcept:
         Command(std::move(credentials)) {}
 
-    boost::asio::awaitable<void> exec() override;
+    boost::asio::awaitable<void> exec(boost::asio::io_context& ioc) override;
 };

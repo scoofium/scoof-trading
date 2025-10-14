@@ -5,10 +5,12 @@
 #include <iostream>
 
 #include "boost/log/trivial.hpp"
+#include <boost/asio/deadline_timer.hpp>
+
 #include "connector/okx/OkxConnector.h"
 #include "utils/Timestamp.h"
 
-boost::asio::awaitable<void> DownloadData::exec() {
+boost::asio::awaitable<void> DownloadData::exec(boost::asio::io_context& ioc) {
     auto connector = co_await core::okx::OkxConnector::create_demo_connection(m_credentials);
     auto history_aw = connector.history_candles("BTC-USDT", m_timerange);
     if (!std::filesystem::exists(".data")) {
@@ -45,7 +47,7 @@ static bool handle_error(const std::expected<T, core::okx::OkxError>& opt, std::
     return true;
 }
 
-boost::asio::awaitable<void> Playground::exec() {
+boost::asio::awaitable<void> Playground::exec(boost::asio::io_context& ioc) {
     auto connector = co_await core::okx::OkxConnector::create_demo_connection(m_credentials);
     const auto balance = co_await connector.balance("BTC");
     if (handle_error(balance, "Couldn't get balance")) co_return;
@@ -71,5 +73,19 @@ boost::asio::awaitable<void> Playground::exec() {
 
     for (auto& ord: order_pending.value()) {
         std::cout << ord << std::endl;
+
+        const auto order_details = co_await connector.order_details(ord.instrument, ord.ordId);
+        if (handle_error(order_details, "Couldn't get order details")) co_return;
+        std::cout << order_details.value() << std::endl;
+    }
+
+    boost::asio::deadline_timer t(ioc);
+
+    for (auto i = 0; i < 10; i++) {
+        const auto tick = co_await connector.ticker(core::algo::Instrument::BTC_EUR);
+        std::cout << tick << std::endl;
+
+        t.expires_from_now(boost::posix_time::milliseconds(100));
+        co_await t.async_wait(boost::asio::use_awaitable);
     }
 }

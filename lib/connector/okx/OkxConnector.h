@@ -87,6 +87,22 @@ namespace core::okx {
         [[nodiscard]]
         boost::asio::awaitable<std::expected<Order, OkxError>> place_order(algo::Instrument instId, OkxOrderType type, double amount, double price);
 
+        /*
+         * GET / Order details
+         * Retrieve order details.
+         * https://my.okx.com/docs-v5/en/#order-book-trading-trade-get-order-details
+         */
+        [[nodiscard]]
+        boost::asio::awaitable<std::expected<OrderState, OkxError>> order_details(algo::Instrument instId, std::size_t ordId);
+
+        /*
+         * GET / Ticker
+         * Retrieve the latest price snapshot, best bid/ask price, and trading volume in the last 24 hours. Best ask price may be lower than the best bid price during the pre-open period.
+         * https://my.okx.com/docs-v5/en/#order-book-trading-market-data-get-ticker
+         */
+        [[nodiscard]]
+        boost::asio::awaitable<boost::json::value> ticker(algo::Instrument instId);
+
         [[nodiscard]]
         boost::asio::awaitable<boost::json::value> orders_history(std::string_view instType);
 

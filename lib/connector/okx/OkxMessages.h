@@ -30,4 +30,34 @@ namespace core::okx {
         const std::size_t ordId;
         const algo::Instrument instrument;
     };
+
+    enum class OrderState: std::uint8_t {
+        Canceled,
+        Live,
+        Partially_filled,
+        Filled,
+        Mmp_canceled,
+    };
+
+    inline std::string_view to_string(const OrderState state) noexcept {
+        switch (state) {
+            case OrderState::Canceled:         return "canceled";
+            case OrderState::Live:             return "live";
+            case OrderState::Partially_filled: return "partially_filled";
+            case OrderState::Filled:           return "filled";
+            case OrderState::Mmp_canceled:     return "mmp_canceled";
+            default: std::unreachable();
+        }
+    }
+
+    inline OrderState to_order_state(const std::string_view name) noexcept {
+        if (name == "canceled") return OrderState::Canceled;
+        if (name == "live") return OrderState::Live;
+        if (name == "partially_filled") return OrderState::Partially_filled;
+        if (name == "filled") return OrderState::Filled;
+        if (name == "mmp_canceled") return OrderState::Mmp_canceled;
+        std::unreachable();
+    }
+
+    std::ostream& operator<<(std::ostream& os, const OrderState& t);
 }

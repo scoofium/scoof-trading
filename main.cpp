@@ -27,7 +27,7 @@ int main(const int argc, char** argv) {
     }
 
     boost::asio::io_context ioc;
-    co_spawn(ioc, config.value()->exec(), exception_handler);
+    co_spawn(ioc, config.value()->exec(ioc), exception_handler);
     ioc.run();
     return EXIT_SUCCESS;
 }
