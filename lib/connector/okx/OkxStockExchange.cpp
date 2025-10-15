@@ -13,11 +13,11 @@ namespace core::okx {
         co_return bal.value();
     }
 
-    boost::asio::awaitable<OkxConnector> OkxStockExchange::create_production_connection(const BridgeCredentials &credentials) {
-        co_return co_await OkxConnector::create_production_connection(credentials);
+    boost::asio::awaitable<OkxStockExchange> OkxStockExchange::create_production_connection(const BridgeCredentials &credentials) {
+        co_return OkxStockExchange(co_await OkxConnector::create_production_connection(credentials));
     }
 
-    boost::asio::awaitable<OkxConnector> OkxStockExchange::create_demo_connection(const BridgeCredentials &credentials) {
-        co_return co_await OkxConnector::create_demo_connection(credentials);
+    boost::asio::awaitable<OkxStockExchange> OkxStockExchange::create_demo_connection(const BridgeCredentials &credentials) {
+        co_return OkxStockExchange(co_await OkxConnector::create_demo_connection(credentials));
     }
 }

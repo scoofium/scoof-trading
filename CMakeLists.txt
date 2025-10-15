@@ -20,6 +20,7 @@ add_library(${LIBRARY_NAME} SHARED
         lib/net/HttpClient.cpp
         lib/net/WebSocketClient.cpp
         lib/net/WebSocketClient.h
+        lib/connector/BridgeCredentials.h
         lib/connector/okx/OkxConnector.cpp
         lib/connector/okx/OkxConnector.h
         lib/connector/okx/OkxError.cpp
@@ -32,16 +33,18 @@ add_library(${LIBRARY_NAME} SHARED
         lib/algo/Candles.h
         lib/algo/Instrument.h
         lib/algo/Instrument.cpp
-        lib/algo/StockExchange.cpp
         lib/algo/StockExchange.h
         lib/algo/StockMessages.h
         lib/algo/StockMessages.cpp
+        lib/algo/strategy/Strategy.h
+        lib/algo/strategy/MAStrategy.h
         lib/utils/Crypto.cpp
         lib/utils/Timestamp.cpp
         lib/utils/Timestamp.h
         lib/utils/Error.cpp
         lib/utils/Error.h
 )
+try_setup_coverage_options(${LIBRARY_NAME})
 
 target_include_directories(${LIBRARY_NAME} PUBLIC lib)
 target_link_libraries(${LIBRARY_NAME} PUBLIC
@@ -54,12 +57,14 @@ target_link_libraries(${LIBRARY_NAME} PUBLIC
 )
 
 add_executable(${LAUNCHER_NAME} main.cpp
-        lib/connector/BridgeCredentials.h
         bin/command/Command.cpp
         bin/command/Command.h
         bin/command/CLIParser.cpp
         bin/command/CLIParser.h
+        bin/command/DemoTrading.h
+        bin/command/DemoTrading.cpp
 )
+try_setup_coverage_options(${LAUNCHER_NAME})
 
 target_link_libraries(${LAUNCHER_NAME} PRIVATE scoof_trading Boost::json Boost::program_options ta-lib-static)
 set_target_properties(${LAUNCHER_NAME} PROPERTIES INSTALL_RPATH "$ORIGIN:$ORIGIN/../lib64")

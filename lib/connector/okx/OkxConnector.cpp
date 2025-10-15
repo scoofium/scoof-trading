@@ -19,12 +19,7 @@ namespace core::okx {
     boost::asio::awaitable<std::expected<algo::SystemTime, OkxError>> OkxConnector::system_time() {
         const auto response = co_await m_session.get("/api/v5/public/time");
         const auto json = boost::json::parse(response.body());
-        auto sys_time = extractor::SystemTimeExtractor::extract(json);
-        if (!sys_time.has_value()) {
-            co_return std::unexpected(sys_time.error());
-        }
-
-        co_return sys_time.value();
+        co_return extractor::SystemTimeExtractor::extract(json);
     }
 
     boost::asio::awaitable<boost::json::value> OkxConnector::instruments(std::string_view instType) {
@@ -72,12 +67,7 @@ namespace core::okx {
         const auto req = std::format("/api/v5/asset/balances?ccy={}", ccy);
         const auto message = co_await m_session.get(prepare_get_request(req));
         const auto json = boost::json::parse(message.body());
-        auto bal = extractor::BalanceExtractor::extract(json);
-        if (!bal.has_value()) {
-            co_return std::unexpected(bal.error());
-        }
-
-        co_return bal.value();
+        co_return extractor::BalanceExtractor::extract(json);
     }
 
     boost::asio::awaitable<std::expected<std::vector<algo::Order>, OkxError>> OkxConnector::orders_pending() {
