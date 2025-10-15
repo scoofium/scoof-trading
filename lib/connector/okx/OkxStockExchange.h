@@ -1,0 +1,26 @@
+#pragma once
+#include "OkxConnector.h"
+#include "algo/StockExchange.h"
+
+namespace core::okx {
+    class OkxStockExchange final: public algo::StockExchange<OkxStockExchange> {
+        explicit OkxStockExchange(OkxConnector &&connector) noexcept:
+            m_connector(std::move(connector)) {}
+
+    protected:
+        [[nodiscard]]
+        boost::asio::awaitable<algo::Balance> balance_impl(std::string_view ccy);
+
+    public:
+        [[nodiscard]]
+        static boost::asio::awaitable<OkxConnector> create_production_connection(const BridgeCredentials& credentials);
+
+        [[nodiscard]]
+        static boost::asio::awaitable<OkxConnector> create_demo_connection(const BridgeCredentials& credentials);
+
+    private:
+        friend class StockExchange;
+
+        OkxConnector m_connector;
+    };
+}

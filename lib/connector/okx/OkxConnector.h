@@ -2,38 +2,24 @@
 #include <expected>
 
 #include "OkxError.h"
-#include "OkxMessages.h"
+#include "algo/StockMessages.h"
 #include "algo/Candles.h"
 #include "connector/BridgeCredentials.h"
 #include "net/HttpClient.h"
 
 
 namespace core::okx {
-    enum class OkxMode: std::uint8_t {
-        PROD,
-        DEMO,
-    };
-
-    enum class OkxOrderType: std::uint8_t {
-        BUY,
-        SELL,
-    };
-
-    inline std::string_view to_string(const OkxOrderType type) noexcept {
-        switch (type) {
-            case OkxOrderType::BUY:  return "buy";
-            case OkxOrderType::SELL: return "sell";
-            default: std::unreachable();
-        }
-    }
-
+    /** *
+     * Okx REST API async client
+     * https://www.okx.com/docs-v5/en/
+     */
     class OkxConnector final {
         using executor_with_default = HttpClient::executor_with_default;
         using tcp_stream = HttpClient::tcp_stream;
         using ssl_stream = HttpClient::ssl_stream;
         using str_response = HttpClient::str_response;
 
-        explicit OkxConnector(HttpClient&& session, const BridgeCredentials& credentials, OkxMode mode);
+        explicit OkxConnector(HttpClient&& session, const BridgeCredentials& credentials, algo::TradingMode mode);
 
     public:
         /**
@@ -42,7 +28,7 @@ namespace core::okx {
         * https://my.okx.com/docs-v5/en/#public-data-rest-api-get-system-time
         */
         [[nodiscard]]
-        boost::asio::awaitable<std::expected<SystemTime, OkxError>> system_time();
+        boost::asio::awaitable<std::expected<algo::SystemTime, OkxError>> system_time();
 
         /**
          * Get instruments
@@ -74,10 +60,10 @@ namespace core::okx {
          * https://my.okx.com/docs-v5/en/#funding-account-rest-api-get-balance
          */
         [[nodiscard]]
-        boost::asio::awaitable<std::expected<Balance, OkxError>> balance(std::string_view ccy);
+        boost::asio::awaitable<std::expected<algo::Balance, OkxError>> balance(std::string_view ccy);
 
         [[nodiscard]]
-        boost::asio::awaitable<std::expected<std::vector<Order>, OkxError>> orders_pending();
+        boost::asio::awaitable<std::expected<std::vector<algo::Order>, OkxError>> orders_pending();
 
         /**
          * Place order
@@ -85,7 +71,7 @@ namespace core::okx {
          * https://my.okx.com/docs-v5/en/#order-book-trading-trade-post-place-order
          */
         [[nodiscard]]
-        boost::asio::awaitable<std::expected<Order, OkxError>> place_order(algo::Instrument instId, OkxOrderType type, double amount, double price);
+        boost::asio::awaitable<std::expected<algo::Order, OkxError>> place_order(algo::Instrument instId, algo::OrderType type, double amount, double price);
 
         /*
          * GET / Order details
@@ -93,7 +79,7 @@ namespace core::okx {
          * https://my.okx.com/docs-v5/en/#order-book-trading-trade-get-order-details
          */
         [[nodiscard]]
-        boost::asio::awaitable<std::expected<OrderState, OkxError>> order_details(algo::Instrument instId, std::size_t ordId);
+        boost::asio::awaitable<std::expected<algo::OrderState, OkxError>> order_details(algo::Instrument instId, std::size_t ordId);
 
         /*
          * GET / Ticker
@@ -120,6 +106,6 @@ namespace core::okx {
 
         HttpClient m_session;
         const BridgeCredentials& m_credentials;
-        OkxMode m_mode;
+        algo::TradingMode m_mode;
     };
 }

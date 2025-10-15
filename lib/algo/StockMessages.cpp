@@ -1,6 +1,7 @@
-#include "OkxMessages.h"
+#include "StockMessages.h"
 
-namespace core::okx {
+
+namespace core::algo {
     std::ostream &operator<<(std::ostream &os, const SystemTime &t) {
         return os << "ts: " << t.ts;
     }

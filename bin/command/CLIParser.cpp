@@ -67,7 +67,7 @@ std::optional<std::unique_ptr<Command>> CLIParser::parse(const int argc, char **
     return std::nullopt;
 }
 
-std::optional<std::unique_ptr<DownloadData>> CLIParser::parse_download_data(BridgeCredentials&& conf, const po::variables_map& vm) {
+std::optional<std::unique_ptr<DownloadData>> CLIParser::parse_download_data(core::BridgeCredentials&& conf, const po::variables_map& vm) {
     const auto& timerange = vm[DOWNLOAD_DATA].as<std::string>();
     const auto time = core::timestamp::parse_timerange(timerange);
     if (!time.has_value()) {
@@ -78,7 +78,7 @@ std::optional<std::unique_ptr<DownloadData>> CLIParser::parse_download_data(Brid
     return std::make_unique<DownloadData>(std::move(conf), time.value());
 }
 
-std::optional<BridgeCredentials> CLIParser::parse_credentials(const std::string &filename) {
+std::optional<core::BridgeCredentials> CLIParser::parse_credentials(const std::string &filename) {
     std::ifstream file(filename);
     if (!file.is_open()) {
         std::cerr << "Couldn't open file: " << filename << std::endl;
@@ -105,5 +105,5 @@ std::optional<BridgeCredentials> CLIParser::parse_credentials(const std::string 
     const auto& secret_key = json_obj.at(SECRET_KEY_FIELD).as_string();
     const auto& api_key = json_obj.at(API_KEY_FIELD).as_string();
     const auto& passphrase = json_obj.at(PASSPHRASE_FIELD).as_string();
-    return BridgeCredentials(secret_key.data(), api_key.data(), passphrase.data());
+    return core::BridgeCredentials(secret_key.data(), api_key.data(), passphrase.data());
 }

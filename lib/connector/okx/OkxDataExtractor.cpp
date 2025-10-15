@@ -1,9 +1,8 @@
 #include "OkxDataExtractor.h"
 
 #include "utils/Error.h"
-#include <boost/lexical_cast.hpp>
 
-namespace core::okx {
+namespace core::okx::extractor {
     static std::time_t to_time(const boost::json::value& str) {
         assertion(str.is_string(), "expected str");
         return std::strtoll(str.as_string().c_str(), nullptr, 10);
@@ -29,7 +28,7 @@ namespace core::okx {
             }
         }
         if (const auto msg_opt = obj.try_at("data"); msg_opt.has_value()) {
-            return & msg_opt.value().as_array();
+            return &msg_opt.value().as_array();
         }
         die("internal error in message parsing");
     }
@@ -73,7 +72,15 @@ namespace core::okx {
         }
     }
 
-    std::expected<Balance, OkxError> BalanceExtractor::extract(const boost::json::value &json) {
+    std::chrono::milliseconds OkxCandleExtractor::latest_timestamp() const noexcept {
+        if (m_candles.empty()) {
+            return m_start;
+        }
+
+        return m_candles.timestamp(m_candles.size()-1);
+    }
+
+    std::expected<algo::Balance, OkxError> BalanceExtractor::extract(const boost::json::value &json) {
         const auto& data_opt = get_data(json);
         if (!data_opt.has_value()) {
             return std::unexpected(data_opt.error());
@@ -96,17 +103,17 @@ namespace core::okx {
         assertion(avail.is_string(), "invariant");
         const auto avail_res = std::strtod(avail.as_string().c_str(), nullptr);
 
-        return Balance(res, frozen_res, avail_res);
+        return algo::Balance(res, frozen_res, avail_res);
     }
 
-    std::expected<std::vector<Order>, OkxError> PendingOrdersExtractor::extract(const boost::json::value &json) {
+    std::expected<std::vector<algo::Order>, OkxError> PendingOrdersExtractor::extract(const boost::json::value &json) {
         return get_data(json).and_then(extract_data);
     }
 
-    std::expected<std::vector<Order>, OkxError> PendingOrdersExtractor::extract_data(const boost::json::array *data_ptr) {
+    std::expected<std::vector<algo::Order>, OkxError> PendingOrdersExtractor::extract_data(const boost::json::array *data_ptr) {
         const auto& data = *data_ptr;
 
-        std::vector<Order> orders;
+        std::vector<algo::Order> orders;
         orders.reserve(data.size());
         for (const auto& order_val: data) {
             const auto ordId = to_uint(order_val.at("ordId"));
@@ -114,7 +121,7 @@ namespace core::okx {
             const auto amount = to_double(order_val.at("sz"));
             const auto instrument = algo::from_string(order_val.at("instId").as_string());
 
-            orders.push_back(Order(amount, price, ordId, instrument.value()));
+            orders.push_back(algo::Order(amount, price, ordId, instrument.value()));
         }
 
         return orders;
@@ -134,11 +141,11 @@ namespace core::okx {
         return to_uint(ordId);
     }
 
-    std::expected<OrderState, OkxError> OrderDetailsExtractor::extract(const boost::json::value &json) {
+    std::expected<algo::OrderState, OkxError> OrderDetailsExtractor::extract(const boost::json::value &json) {
         return get_data(json).and_then(extract_data);
     }
 
-    std::expected<OrderState, OkxError> OrderDetailsExtractor::extract_data(const boost::json::array *data_ptr) {
+    std::expected<algo::OrderState, OkxError> OrderDetailsExtractor::extract_data(const boost::json::array *data_ptr) {
         const auto& data = *data_ptr;
         assertion(data.size() == 1, "invariant");
         assertion(data[0].is_object(), "invariant");
@@ -146,22 +153,21 @@ namespace core::okx {
 
         const auto& ordId = data[0].as_object().at("state");
         assertion(ordId.is_string(), "invariant");
-        return to_order_state(ordId.as_string());
+        return algo::to_order_state(ordId.as_string());
     }
 
-    std::expected<SystemTime, OkxError> SystemTimeExtractor::extract_data(const boost::json::array *data_ptr) {
+    std::expected<algo::SystemTime, OkxError> SystemTimeExtractor::extract_data(const boost::json::array *data_ptr) {
         const auto& data = *data_ptr;
         assertion(data.size() == 1, "invariant");
         assertion(data[0].is_object(), "invariant");
         assertion(data[0].as_object().contains("ts"), "invariant");
         const auto& ts = data[0].as_object().at("ts");
 
-        assertion(ts.is_string(), "invariant");
-        const auto res = std::strtol(ts.as_string().c_str(), nullptr, 10);
-        return SystemTime(res);
+        const auto res = to_uint(ts);
+        return algo::SystemTime(res);
     }
 
-    std::expected<SystemTime, OkxError> SystemTimeExtractor::extract(const boost::json::value &json) {
+    std::expected<algo::SystemTime, OkxError> SystemTimeExtractor::extract(const boost::json::value &json) {
         return get_data(json).and_then(extract_data);
     }
 }

@@ -5,7 +5,7 @@
 
 class Command {
 public:
-    explicit Command(BridgeCredentials&& credentials) noexcept:
+    explicit Command(core::BridgeCredentials&& credentials) noexcept:
         m_credentials(std::move(credentials)) {}
 
     virtual ~Command() = default;
@@ -13,12 +13,12 @@ public:
     virtual boost::asio::awaitable<void> exec(boost::asio::io_context& ioc) = 0;
 
 protected:
-    BridgeCredentials m_credentials;
+    core::BridgeCredentials m_credentials;
 };
 
 class DownloadData final : public Command {
 public:
-    explicit DownloadData(BridgeCredentials&& cfg, const std::chrono::milliseconds timerange) noexcept:
+    explicit DownloadData(core::BridgeCredentials&& cfg, const std::chrono::milliseconds timerange) noexcept:
         Command(std::move(cfg)),
         m_timerange(timerange) {}
 
@@ -30,7 +30,7 @@ private:
 
 class Playground final: public Command {
 public:
-    explicit Playground(BridgeCredentials&& credentials) noexcept:
+    explicit Playground(core::BridgeCredentials&& credentials) noexcept:
         Command(std::move(credentials)) {}
 
     boost::asio::awaitable<void> exec(boost::asio::io_context& ioc) override;

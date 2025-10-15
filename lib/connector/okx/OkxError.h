@@ -7,11 +7,12 @@ namespace core::okx {
      * Okx REST API error code
      * https://my.okx.com/docs-v5/en/#error-code-rest-api
      */
-    class OkxError {
+    class OkxError final {
     public:
         explicit OkxError(const std::size_t code) noexcept:
             m_code(code) {}
 
+        [[nodiscard]]
         std::string_view what() const noexcept;
 
     private:

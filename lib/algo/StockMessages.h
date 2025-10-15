@@ -4,7 +4,7 @@
 
 #include "algo/Instrument.h"
 
-namespace core::okx {
+namespace core::algo {
     class SystemTime final {
     public:
         friend std::ostream& operator<<(std::ostream& os, const SystemTime& t);
@@ -28,7 +28,7 @@ namespace core::okx {
         const std::double_t amount;
         const std::double_t price;
         const std::size_t ordId;
-        const algo::Instrument instrument;
+        const Instrument instrument;
     };
 
     enum class OrderState: std::uint8_t {
@@ -60,4 +60,22 @@ namespace core::okx {
     }
 
     std::ostream& operator<<(std::ostream& os, const OrderState& t);
+
+    enum class TradingMode: std::uint8_t {
+        PROD,
+        DEMO,
+    };
+
+    enum class OrderType: std::uint8_t {
+        BUY,
+        SELL,
+    };
+
+    inline std::string_view to_string(const OrderType type) noexcept {
+        switch (type) {
+            case OrderType::BUY:  return "buy";
+            case OrderType::SELL: return "sell";
+            default: std::unreachable();
+        }
+    }
 }

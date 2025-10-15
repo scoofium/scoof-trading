@@ -4,10 +4,14 @@
 #include <boost/json.hpp>
 
 #include "OkxError.h"
-#include "OkxMessages.h"
+#include "algo/StockMessages.h"
 #include "algo/Candles.h"
 
-namespace core::okx {
+namespace core::okx::extractor {
+    /** *
+     * Extractors for Okx REST API responses
+     * https://www.okx.com/docs-v5/en/
+     */
     class CommonExtractor {
     protected:
         static std::expected<boost::json::array const*, OkxError> get_data(const boost::json::value &json);
@@ -28,13 +32,7 @@ namespace core::okx {
         void extract_from_array(const boost::json::value &array);
 
         [[nodiscard]]
-        std::chrono::milliseconds latest_timestamp() const noexcept {
-            if (m_candles.empty()) {
-                return m_start;
-            }
-
-            return m_candles.timestamp(m_candles.size()-1);
-        }
+        std::chrono::milliseconds latest_timestamp() const noexcept;
 
         algo::Candles m_candles;
         std::chrono::milliseconds m_start;
@@ -42,23 +40,23 @@ namespace core::okx {
 
     class SystemTimeExtractor final: public CommonExtractor {
     public:
-        static std::expected<SystemTime, OkxError> extract(const boost::json::value& json);
+        static std::expected<algo::SystemTime, OkxError> extract(const boost::json::value& json);
 
     private:
-        static std::expected<SystemTime, OkxError> extract_data(const boost::json::array* data_ptr);
+        static std::expected<algo::SystemTime, OkxError> extract_data(const boost::json::array* data_ptr);
     };
 
     class BalanceExtractor final: public CommonExtractor {
     public:
-        static std::expected<Balance, OkxError> extract(const boost::json::value& json);
+        static std::expected<algo::Balance, OkxError> extract(const boost::json::value& json);
     };
 
     class PendingOrdersExtractor final: public CommonExtractor {
     public:
-        static std::expected<std::vector<Order>, OkxError> extract(const boost::json::value& json);
+        static std::expected<std::vector<algo::Order>, OkxError> extract(const boost::json::value& json);
 
     private:
-        static std::expected<std::vector<Order>, OkxError> extract_data(const boost::json::array* data_ptr);
+        static std::expected<std::vector<algo::Order>, OkxError> extract_data(const boost::json::array* data_ptr);
     };
 
     class PlaceOrderExtractor final: public CommonExtractor {
@@ -71,9 +69,9 @@ namespace core::okx {
 
     class OrderDetailsExtractor final: public CommonExtractor {
     public:
-        static std::expected<OrderState, OkxError> extract(const boost::json::value& json);
+        static std::expected<algo::OrderState, OkxError> extract(const boost::json::value& json);
 
     private:
-        static std::expected<OrderState, OkxError> extract_data(const boost::json::array* data_ptr);
+        static std::expected<algo::OrderState, OkxError> extract_data(const boost::json::array* data_ptr);
     };
 }

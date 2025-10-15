@@ -22,16 +22,20 @@ add_library(${LIBRARY_NAME} SHARED
         lib/net/WebSocketClient.h
         lib/connector/okx/OkxConnector.cpp
         lib/connector/okx/OkxConnector.h
-        lib/connector/okx/OkxMessages.h
-        lib/connector/okx/OkxMessages.cpp
         lib/connector/okx/OkxError.cpp
         lib/connector/okx/OkxError.h
         lib/connector/okx/OkxDataExtractor.cpp
         lib/connector/okx/OkxDataExtractor.h
+        lib/connector/okx/OkxStockExchange.h
+        lib/connector/okx/OkxStockExchange.cpp
         lib/algo/Candles.cpp
         lib/algo/Candles.h
         lib/algo/Instrument.h
         lib/algo/Instrument.cpp
+        lib/algo/StockExchange.cpp
+        lib/algo/StockExchange.h
+        lib/algo/StockMessages.h
+        lib/algo/StockMessages.cpp
         lib/utils/Crypto.cpp
         lib/utils/Timestamp.cpp
         lib/utils/Timestamp.h
