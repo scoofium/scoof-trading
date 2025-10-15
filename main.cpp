@@ -2,7 +2,6 @@
 #include <iostream>
 
 #include <boost/asio/co_spawn.hpp>
-#include <boost/thread.hpp>
 
 #include "bin/command/CLIParser.h"
 #include "bin/command/Command.h"
@@ -32,11 +31,6 @@ int main(const int argc, char** argv) {
     boost::asio::io_context ioc;
     co_spawn(ioc, config.value()->exec(ioc), exception_handler);
 
-    boost::thread_group tg;
-    for (unsigned i = 0; i < 2; ++i) {
-        tg.create_thread(boost::bind(&boost::asio::io_context::run, &ioc));
-    }
-
-    tg.join_all();
+    ioc.run();
     return EXIT_SUCCESS;
 }

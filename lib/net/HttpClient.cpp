@@ -37,7 +37,7 @@ namespace core {
         http_req.set(http::field::host, m_host);
         http_req.prepare_payload();
         // Send the HTTP request to the remote host
-        auto r = co_await http::async_write(m_stream, http_req);
+        co_await http::async_write(m_stream, http_req);
         co_return co_await request();
     }
 
@@ -61,7 +61,7 @@ namespace core {
         auto const results = co_await resolver.async_resolve(host, port);
 
         auto& lowes_layer = beast::get_lowest_layer(stream);
-        lowes_layer.expires_after(std::chrono::seconds(30));
+        lowes_layer.expires_never();
         // Make the connection on the IP address we get from a lookup
         co_await lowes_layer.async_connect(results);
 

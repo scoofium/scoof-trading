@@ -17,4 +17,8 @@ namespace core::algo {
     std::ostream & operator<<(std::ostream &os, const OrderState &t) {
         return os << to_string(t);
     }
+
+    std::ostream &operator<<(std::ostream &os, const Ticker &t) {
+        return os << "lastPrice: " << t.lastPrice << " lastAmount: " << t.lastAmount << " ts: " << t.ts << " instId: " << to_string(t.instId);
+    }
 }

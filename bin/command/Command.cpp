@@ -83,7 +83,8 @@ boost::asio::awaitable<void> Playground::exec(boost::asio::io_context& ioc) {
 
     for (auto i = 0; i < 10; i++) {
         const auto tick = co_await connector.ticker(core::algo::Instrument::BTC_EUR);
-        std::cout << tick << std::endl;
+        if (handle_error(tick, "Couldn't get last tick")) co_return;
+        std::cout << tick.value() << std::endl;
 
         t.expires_from_now(boost::posix_time::milliseconds(100));
         co_await t.async_wait(boost::asio::use_awaitable);

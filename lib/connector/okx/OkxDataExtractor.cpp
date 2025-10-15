@@ -127,10 +127,6 @@ namespace core::okx::extractor {
         return orders;
     }
 
-    std::expected<std::size_t, OkxError> PlaceOrderExtractor::extract(const boost::json::value &json) {
-        return get_data(json).and_then(extract_data);
-    }
-
     std::expected<std::size_t, OkxError> PlaceOrderExtractor::extract_data(const boost::json::array *data_ptr) {
         const auto& data = *data_ptr;
         assertion(data.size() == 1, "invariant");
@@ -139,10 +135,6 @@ namespace core::okx::extractor {
         const auto& ordId = data[0].as_object().at("ordId");
         assertion(ordId.is_string(), "invariant");
         return to_uint(ordId);
-    }
-
-    std::expected<algo::OrderState, OkxError> OrderDetailsExtractor::extract(const boost::json::value &json) {
-        return get_data(json).and_then(extract_data);
     }
 
     std::expected<algo::OrderState, OkxError> OrderDetailsExtractor::extract_data(const boost::json::array *data_ptr) {
@@ -154,6 +146,20 @@ namespace core::okx::extractor {
         const auto& ordId = data[0].as_object().at("state");
         assertion(ordId.is_string(), "invariant");
         return algo::to_order_state(ordId.as_string());
+    }
+
+    std::expected<algo::Ticker, OkxError> TickerExtractor::extract_data(const boost::json::array *data_ptr) {
+        const auto& data = *data_ptr;
+        assertion(data.size() == 1, "invariant");
+        assertion(data[0].is_object(), "invariant");
+        const auto& ticker = data[0].as_object();
+
+        const auto price = to_double(ticker.at("last"));
+        const auto amount = to_double(ticker.at("lastSz"));
+        const auto ts = to_time(ticker.at("ts"));
+        const auto instId = algo::from_string(ticker.at("instId").as_string());
+
+        return algo::Ticker{price, amount, ts, instId.value()};
     }
 
     std::expected<algo::SystemTime, OkxError> SystemTimeExtractor::extract_data(const boost::json::array *data_ptr) {

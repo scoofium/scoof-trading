@@ -95,10 +95,11 @@ namespace core::okx {
         co_return extractor::OrderDetailsExtractor::extract(json);
     }
 
-    boost::asio::awaitable<boost::json::value> OkxConnector::ticker(const algo::Instrument instId) {
+    boost::asio::awaitable<std::expected<algo::Ticker, OkxError>> OkxConnector::ticker(const algo::Instrument instId) {
         const auto req = std::format("/api/v5/market/ticker?instId={}", to_string(instId));
         const auto message = co_await m_session.get(prepare_get_request(req));
-        co_return boost::json::parse(message.body());
+        const auto json = boost::json::parse(message.body());
+        co_return extractor::TickerExtractor::extract(json);
     }
 
     boost::asio::awaitable<boost::json::value> OkxConnector::orders_history(std::string_view instType) {
@@ -145,6 +146,7 @@ namespace core::okx {
         if (m_mode == algo::TradingMode::DEMO) {
             http_req.set("x-simulated-trading", "1");
         }
+        http_req.set(boost::beast::http::field::keep_alive, "true");
 
         http_req.set(boost::beast::http::field::content_type, "application/json");
     }

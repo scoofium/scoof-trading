@@ -15,7 +15,7 @@ namespace core::strategy {
         friend class Strategy<MAStrategy, Exchange>;
 
         boost::asio::awaitable<void> execute_impl(algo::StockExchange<Exchange> &exchange) {
-            const auto bal = co_await exchange.balance("BTC");
+            const auto bal = co_await exchange.ticker(algo::Instrument::BTC_EUR);
             std::cout << bal << std::endl;
         }
     };

@@ -61,7 +61,9 @@ namespace core::okx::extractor {
 
     class PlaceOrderExtractor final: public CommonExtractor {
     public:
-        static std::expected<std::size_t, OkxError> extract(const boost::json::value& json);
+        static std::expected<std::size_t, OkxError> extract(const boost::json::value& json) {
+            return get_data(json).and_then(extract_data);
+        }
 
     private:
         static std::expected<std::size_t, OkxError> extract_data(const boost::json::array* data_ptr);
@@ -69,9 +71,21 @@ namespace core::okx::extractor {
 
     class OrderDetailsExtractor final: public CommonExtractor {
     public:
-        static std::expected<algo::OrderState, OkxError> extract(const boost::json::value& json);
+        static std::expected<algo::OrderState, OkxError> extract(const boost::json::value& json) {
+            return get_data(json).and_then(extract_data);
+        }
 
     private:
         static std::expected<algo::OrderState, OkxError> extract_data(const boost::json::array* data_ptr);
+    };
+
+    class TickerExtractor final: public CommonExtractor {
+    public:
+        static std::expected<algo::Ticker, OkxError> extract(const boost::json::value& json) {
+            return get_data(json).and_then(extract_data);
+        }
+
+    private:
+        static std::expected<algo::Ticker, OkxError> extract_data(const boost::json::array* data_ptr);
     };
 }

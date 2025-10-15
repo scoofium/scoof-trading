@@ -87,7 +87,7 @@ namespace core::okx {
          * https://my.okx.com/docs-v5/en/#order-book-trading-market-data-get-ticker
          */
         [[nodiscard]]
-        boost::asio::awaitable<boost::json::value> ticker(algo::Instrument instId);
+        boost::asio::awaitable<std::expected<algo::Ticker, OkxError>> ticker(algo::Instrument instId);
 
         [[nodiscard]]
         boost::asio::awaitable<boost::json::value> orders_history(std::string_view instType);

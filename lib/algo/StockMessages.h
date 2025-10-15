@@ -78,4 +78,14 @@ namespace core::algo {
             default: std::unreachable();
         }
     }
+
+    class Ticker final {
+    public:
+        friend std::ostream &operator<<(std::ostream &os, const Ticker &t);
+
+        double lastPrice;
+        double lastAmount;
+        std::time_t ts;
+        Instrument instId;
+    };
 }

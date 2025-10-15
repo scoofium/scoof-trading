@@ -21,5 +21,15 @@ namespace core::algo {
         boost::asio::awaitable<OrderState> order_details(Instrument instId, std::size_t ordId) {
             return static_cast<Derived*>(this)->order_details_impl(instId, ordId);
         }
+
+        [[nodiscard]]
+        boost::asio::awaitable<std::vector<Order>> orders_pending() {
+            return static_cast<Derived*>(this)->orders_pending_impl();
+        }
+
+        [[nodiscard]]
+        boost::asio::awaitable<Ticker> ticker(const Instrument instId) {
+            return static_cast<Derived*>(this)->ticker_impl(instId);
+        }
     };
 }

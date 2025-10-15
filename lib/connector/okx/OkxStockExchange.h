@@ -11,6 +11,15 @@ namespace core::okx {
         [[nodiscard]]
         boost::asio::awaitable<algo::Balance> balance_impl(std::string_view ccy);
 
+        [[nodiscard]]
+        boost::asio::awaitable<algo::OrderState> order_details_impl(algo::Instrument instId, std::size_t ordId);
+
+        [[nodiscard]]
+        boost::asio::awaitable<std::vector<algo::Order>> orders_pending_impl();
+
+        [[nodiscard]]
+        boost::asio::awaitable<algo::Ticker> ticker_impl(algo::Instrument instId);
+
     public:
         [[nodiscard]]
         static boost::asio::awaitable<OkxStockExchange> create_production_connection(const BridgeCredentials& credentials);

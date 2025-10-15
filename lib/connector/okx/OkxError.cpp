@@ -10,6 +10,7 @@ namespace core::okx {
             case 50000: return "Body for POST request cannot be empty";
             case 50100: return "API frozen, please contact customer service";
             case 50101: return "APIKey does not match current environment";
+            case 50011: return "Too Many Requests";
             default: die("unknown error code {}", m_code);
         }
     }
