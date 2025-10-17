@@ -4,8 +4,8 @@
 
 #include "algo/strategy/MAStrategy.h"
 #include "connector/okx/OkxStockExchange.h"
-#include <boost/asio/signal_set.hpp>
 
+#include <boost/asio/signal_set.hpp>
 #include "boost/log/trivial.hpp"
 
 
@@ -25,7 +25,7 @@ boost::asio::awaitable<void> DemoTrading::exec(boost::asio::io_context &ioc) {
     m_running.test_and_set();
     while (m_running.test()) {
         co_await strategy.execute();
-        t.expires_from_now(boost::posix_time::milliseconds(100));
+        t.expires_from_now(boost::posix_time::milliseconds(50));
         co_await t.async_wait(boost::asio::deferred);
     }
 }

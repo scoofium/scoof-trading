@@ -5,6 +5,7 @@
 #include "utils/Timestamp.h"
 #include <boost/log/trivial.hpp>
 
+
 namespace core::okx {
     static std::string create_signature(const std::string& message, const std::string_view secret_key) {
         const auto hmac_digest = crypto::hmac_sha256(message, secret_key);
@@ -110,11 +111,13 @@ namespace core::okx {
 
     boost::asio::awaitable<OkxConnector> OkxConnector::create_production_connection(const BridgeCredentials& credentials) {
         auto session = co_await HttpClient::create("eea.okx.com", "443");
+        co_await session.open_connection();
         co_return OkxConnector(std::move(session), credentials, algo::TradingMode::PROD);
     }
 
     boost::asio::awaitable<OkxConnector> OkxConnector::create_demo_connection(const BridgeCredentials& credentials) {
         auto session = co_await HttpClient::create("eea.okx.com", "443");
+        co_await session.open_connection();
         co_return OkxConnector(std::move(session), credentials, algo::TradingMode::DEMO);
     }
 
@@ -146,8 +149,7 @@ namespace core::okx {
         if (m_mode == algo::TradingMode::DEMO) {
             http_req.set("x-simulated-trading", "1");
         }
-        http_req.set(boost::beast::http::field::keep_alive, "true");
-
+        http_req.keep_alive(true);
         http_req.set(boost::beast::http::field::content_type, "application/json");
     }
 }

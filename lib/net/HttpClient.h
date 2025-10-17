@@ -17,18 +17,34 @@ namespace core {
         using str_response = boost::beast::http::response<boost::beast::http::string_body>;
 
     private:
-        explicit HttpClient(std::string&& host, ssl_stream&& stream, boost::asio::ssl::context&& ctx) noexcept:
+        explicit HttpClient(std::string&& host, std::string port, boost::asio::ssl::context&& ctx) noexcept:
             m_host(std::move(host)),
-            m_ctx(std::move(ctx)),
-            m_stream(std::move(stream)) {}
+            m_port(std::move(port)),
+            m_ctx(std::move(ctx)) {}
 
     public:
+        /** *
+         * Open connection to the server
+         */
+        boost::asio::awaitable<void> open_connection();
+
+        /**
+         * Close connection to the server
+         */
+        boost::asio::awaitable<void> close_connection();
+
+        /**
+         * Send GET request
+         */
         [[nodiscard]]
         boost::asio::awaitable<str_response> get(const std::string& request);
 
         [[nodiscard]]
         boost::asio::awaitable<str_response> get(str_request&& http_req);
 
+        /** *
+         * Send POST request
+         */
         [[nodiscard]]
         boost::asio::awaitable<str_response> post(str_request&& http_req);
 
@@ -39,9 +55,12 @@ namespace core {
         [[nodiscard]]
         boost::asio::awaitable<str_response> request();
 
+        ssl_stream& stream();
+
         std::string m_host;
+        std::string m_port;
         boost::asio::ssl::context m_ctx;
-        ssl_stream m_stream;
+        std::optional<ssl_stream> m_stream;
         boost::beast::flat_buffer m_flat_buffer;
     };
 }
