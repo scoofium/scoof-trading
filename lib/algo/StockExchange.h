@@ -3,6 +3,7 @@
 #include <string_view>
 #include <boost/asio/awaitable.hpp>
 
+#include "Candles.h"
 #include "StockMessages.h"
 
 namespace core::algo {
@@ -30,6 +31,11 @@ namespace core::algo {
         [[nodiscard]]
         boost::asio::awaitable<Ticker> ticker(const Instrument instId) {
             return static_cast<Derived*>(this)->ticker_impl(instId);
+        }
+
+        [[nodiscard]]
+        boost::asio::awaitable<Candles> candles(const Instrument instId, std::chrono::milliseconds before) {
+            return static_cast<Derived*>(this)->candles_impl(instId, before);
         }
     };
 }

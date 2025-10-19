@@ -63,6 +63,9 @@ add_executable(${LAUNCHER_NAME} main.cpp
         bin/command/CLIParser.h
         bin/command/DemoTrading.h
         bin/command/DemoTrading.cpp
+        lib/algo/indicators/Ma.h
+        lib/algo/indicators/Rsi.h
+        lib/algo/indicators/TechAnalysis.h
 )
 try_setup_coverage_options(${LAUNCHER_NAME})
 

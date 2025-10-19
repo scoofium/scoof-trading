@@ -35,14 +35,14 @@ namespace core::okx {
         co_return boost::json::parse(message.body());
     }
 
-    boost::asio::awaitable<std::expected<algo::Candles, OkxError>> OkxConnector::history_candles(std::string_view instId, const std::chrono::milliseconds before) {
+    boost::asio::awaitable<std::expected<algo::Candles, OkxError>> OkxConnector::history_candles(const algo::Instrument instId, const std::chrono::milliseconds before) {
         const auto timestamp_ms = timestamp::timestamp_ms();
         extractor::OkxCandleExtractor extractor(timestamp_ms);
         auto iter_after = timestamp_ms;
-        const auto stop_timestamp = std::chrono::duration_cast<std::chrono::seconds>(before)+std::chrono::seconds(1);
+        const auto stop_timestamp = std::chrono::duration_cast<std::chrono::seconds>(before)+std::chrono::minutes(1);
 
         while (true) {
-            const auto req = std::format("/api/v5/market/history-candles?instId={}&before={}&bar=1s&after={}", instId, before.count(), iter_after.count());
+            const auto req = std::format("/api/v5/market/history-candles?instId={}&before={}&bar=1m&after={}", to_string(instId), before.count(), iter_after.count());
             const auto message = co_await m_session.get(prepare_get_request(req));
             const auto json = boost::json::parse(message.body());
             const auto latest_timestamp = extractor.extract(json);

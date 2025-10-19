@@ -1,8 +1,10 @@
 #pragma once
 
 #include <iostream>
-
 #include "Strategy.h"
+#include "algo/indicators/Ma.h"
+#include "algo/indicators/Rsi.h"
+#include "utils/Timestamp.h"
 
 namespace core::strategy {
     template<typename Exchange>
@@ -15,8 +17,11 @@ namespace core::strategy {
         friend class Strategy<MAStrategy, Exchange>;
 
         boost::asio::awaitable<void> execute_impl(algo::StockExchange<Exchange> &exchange) {
-            const auto bal = co_await exchange.ticker(algo::Instrument::BTC_EUR);
-            std::cout << bal << std::endl;
+            const auto now = timestamp::timestamp_ms();
+            const auto candles = co_await exchange.candles(algo::Instrument::BTC_EUR, now - std::chrono::minutes(60));
+
+            std::cout << "MA: " << indicator::Ma::eval(candles.close()) << std::endl;
+            std::cout << "RSI: " << indicator::Rsi::eval(candles.open()) << std::endl;
         }
     };
 }

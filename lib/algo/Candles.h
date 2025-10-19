@@ -21,6 +21,16 @@ namespace core::algo {
         }
 
         [[nodiscard]]
+        std::span<double const> close() const noexcept {
+            return m_close_prices;
+        }
+
+        [[nodiscard]]
+        std::span<double const> open() const noexcept {
+            return m_open_prices;
+        }
+
+        [[nodiscard]]
         std::chrono::milliseconds timestamp(const std::size_t idx) const noexcept {
             return m_timestamps[idx];
         }

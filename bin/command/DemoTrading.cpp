@@ -1,16 +1,16 @@
 #include "DemoTrading.h"
 
 #include <boost/asio/deadline_timer.hpp>
-
-#include "algo/strategy/MAStrategy.h"
-#include "connector/okx/OkxStockExchange.h"
-
 #include <boost/asio/signal_set.hpp>
 #include "boost/log/trivial.hpp"
 
+#include "algo/strategy/MAStrategy.h"
+#include "connector/okx/OkxStockExchange.h"
+#include "algo/indicators/TechAnalysis.h"
+
 
 boost::asio::awaitable<void> DemoTrading::exec(boost::asio::io_context &ioc) {
-    auto connector = co_await core::okx::OkxStockExchange::create_demo_connection(m_credentials);
+    auto connector = co_await core::okx::OkxStockExchange::create_production_connection(m_credentials);
     core::strategy::MAStrategy strategy(connector);
 
     boost::asio::signal_set signals(ioc, SIGINT, SIGTERM);
@@ -21,6 +21,8 @@ boost::asio::awaitable<void> DemoTrading::exec(boost::asio::io_context &ioc) {
     signals.async_wait(handler);
 
     boost::asio::deadline_timer t(ioc);
+
+    core::indicator::TechAnalysis _t;
 
     m_running.test_and_set();
     while (m_running.test()) {
@@ -34,7 +36,7 @@ void DemoTrading::signal_handler(const boost::system::error_code &error, const i
     if (!error) {
         BOOST_LOG_TRIVIAL(info) << "SIG" << sigabbrev_np(signal_number) << " received";
     } else {
-        BOOST_LOG_TRIVIAL(error) << "Error: " << error << std::endl;
+        BOOST_LOG_TRIVIAL(error) << "Error: " << error.message() << std::endl;
     }
 
     m_running.clear();

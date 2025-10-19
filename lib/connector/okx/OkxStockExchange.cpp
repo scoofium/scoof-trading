@@ -43,6 +43,16 @@ namespace core::okx {
         co_return ticker.value();
     }
 
+    boost::asio::awaitable<algo::Candles> OkxStockExchange::candles_impl(const algo::Instrument instId, const std::chrono::milliseconds before) {
+        auto candles = co_await m_connector.history_candles(instId, before);
+        if (!candles.has_value()) {
+            BOOST_LOG_TRIVIAL(error) << "Server sent error: \"" << candles.error().what() << '"';
+            throw std::runtime_error("Couldn't get ticker");
+        }
+
+        co_return std::move(candles.value());
+    }
+
     boost::asio::awaitable<OkxStockExchange> OkxStockExchange::create_production_connection(const BridgeCredentials &credentials) {
         co_return OkxStockExchange(co_await OkxConnector::create_production_connection(credentials));
     }

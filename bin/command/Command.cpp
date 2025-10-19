@@ -12,7 +12,7 @@
 
 boost::asio::awaitable<void> DownloadData::exec(boost::asio::io_context& ioc) {
     auto connector = co_await core::okx::OkxConnector::create_demo_connection(m_credentials);
-    auto history_aw = connector.history_candles("BTC-USDT", m_timerange);
+    auto history_aw = connector.history_candles(core::algo::Instrument::BTC_EUR, m_timerange);
     if (!std::filesystem::exists(".data")) {
         std::filesystem::create_directory(".data");
         std::filesystem::create_directory(".data/history");

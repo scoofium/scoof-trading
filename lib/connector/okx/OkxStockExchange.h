@@ -20,6 +20,9 @@ namespace core::okx {
         [[nodiscard]]
         boost::asio::awaitable<algo::Ticker> ticker_impl(algo::Instrument instId);
 
+        [[nodiscard]]
+        boost::asio::awaitable<algo::Candles> candles_impl(algo::Instrument instId, std::chrono::milliseconds before);
+
     public:
         [[nodiscard]]
         static boost::asio::awaitable<OkxStockExchange> create_production_connection(const BridgeCredentials& credentials);

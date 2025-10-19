@@ -52,7 +52,7 @@ namespace core::okx {
          * https://www.okx.com/docs-v5/en/#order-book-trading-market-data-get-candlesticks
          */
         [[nodiscard]]
-        boost::asio::awaitable<std::expected<algo::Candles, OkxError>> history_candles(std::string_view instId, std::chrono::milliseconds before);
+        boost::asio::awaitable<std::expected<algo::Candles, OkxError>> history_candles(algo::Instrument instId, std::chrono::milliseconds before);
 
         /**
          * Get balance
