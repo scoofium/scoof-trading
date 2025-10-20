@@ -2,6 +2,7 @@
 
 #include <iostream>
 #include "Strategy.h"
+#include "algo/indicators/ADX.h"
 #include "algo/indicators/Ma.h"
 #include "algo/indicators/Rsi.h"
 #include "utils/Timestamp.h"
@@ -18,10 +19,13 @@ namespace core::strategy {
 
         boost::asio::awaitable<void> execute_impl(algo::StockExchange<Exchange> &exchange) {
             const auto now = timestamp::timestamp_ms();
-            const auto candles = co_await exchange.candles(algo::Instrument::BTC_EUR, now - std::chrono::minutes(60));
+            constexpr algo::TimeBar bar{1, algo::TimeResolution::SEC};
+            const auto candles = co_await exchange.candles(algo::Instrument::BTC_EUR, bar, now - std::chrono::seconds(100));
 
+            const auto adx = indicator::ADX::eval(candles.high(), candles.low(), candles.close());
             std::cout << "MA: " << indicator::Ma::eval(candles.close()) << std::endl;
-            std::cout << "RSI: " << indicator::Rsi::eval(candles.open()) << std::endl;
+            std::cout << "RSI: " << indicator::Rsi::eval(candles.close()) << std::endl;
+            std::cout << "ADX: " << adx << std::endl;
         }
     };
 }

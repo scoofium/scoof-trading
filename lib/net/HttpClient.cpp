@@ -25,7 +25,7 @@ namespace core {
         co_return res;
     }
 
-    HttpClient::ssl_stream & HttpClient::stream() {
+    HttpClient::ssl_stream &HttpClient::stream() {
         if (!m_stream.has_value()) {
             throw std::runtime_error("Connection is not opened");
         }
@@ -86,7 +86,7 @@ namespace core {
         co_return co_await request();
     }
 
-    boost::asio::awaitable<HttpClient> HttpClient::create(std::string_view host, std::string_view _port) {
+    boost::asio::awaitable<HttpClient> HttpClient::create(const std::string_view host, std::string_view _port) {
         auto name = std::string(host);
         auto port = std::string(_port);
         // The SSL context is required, and holds certificates

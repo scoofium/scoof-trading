@@ -27,7 +27,7 @@ boost::asio::awaitable<void> DemoTrading::exec(boost::asio::io_context &ioc) {
     m_running.test_and_set();
     while (m_running.test()) {
         co_await strategy.execute();
-        t.expires_from_now(boost::posix_time::milliseconds(50));
+        t.expires_from_now(boost::posix_time::seconds(1));
         co_await t.async_wait(boost::asio::deferred);
     }
 }

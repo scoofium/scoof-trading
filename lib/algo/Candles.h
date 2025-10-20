@@ -31,6 +31,16 @@ namespace core::algo {
         }
 
         [[nodiscard]]
+        std::span<double const> high() const noexcept {
+            return m_high_prices;
+        }
+
+        [[nodiscard]]
+        std::span<double const> low() const noexcept {
+            return m_low_prices;
+        }
+
+        [[nodiscard]]
         std::chrono::milliseconds timestamp(const std::size_t idx) const noexcept {
             return m_timestamps[idx];
         }

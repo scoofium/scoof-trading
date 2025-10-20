@@ -45,7 +45,7 @@ namespace core::okx::extractor {
 #ifndef NDEBUG
         // Must be sorted
         for (size_t i = 1; i < m_candles.size(); ++i) {
-            assertion(m_candles.timestamp(i) < m_candles.timestamp(i-1), "must be sorted");
+            assertion(m_candles.timestamp(i) > m_candles.timestamp(i-1), "must be sorted");
         }
 #endif
         return std::move(m_candles);
@@ -59,7 +59,8 @@ namespace core::okx::extractor {
     }
 
     void OkxCandleExtractor::extract_from_array(const boost::json::value &array) {
-        for (const auto& candle: array.as_array()) {
+        for (auto idx = array.as_array().size()-1; idx != static_cast<std::size_t>(-1); --idx) {
+            auto& candle = array.as_array().at(idx);
             const auto& ohlc = candle.as_array();
             const auto timestamp = to_time(ohlc[0]);
             const auto open_price = to_double(ohlc[1]);
@@ -77,7 +78,7 @@ namespace core::okx::extractor {
             return m_start;
         }
 
-        return m_candles.timestamp(m_candles.size()-1);
+        return m_candles.timestamp(0);
     }
 
     std::expected<algo::Balance, OkxError> BalanceExtractor::extract(const boost::json::value &json) {
@@ -154,12 +155,16 @@ namespace core::okx::extractor {
         assertion(data[0].is_object(), "invariant");
         const auto& ticker = data[0].as_object();
 
-        const auto price = to_double(ticker.at("last"));
-        const auto amount = to_double(ticker.at("lastSz"));
+        const auto price = to_double(ticker.at("askPx"));
+        const auto amount = to_double(ticker.at("askSz"));
+
+        const auto bidPrice = to_double(ticker.at("bidPx"));
+        const auto bidSize = to_double(ticker.at("bidSz"));
+
         const auto ts = to_time(ticker.at("ts"));
         const auto instId = algo::from_string(ticker.at("instId").as_string());
 
-        return algo::Ticker{price, amount, ts, instId.value()};
+        return algo::Ticker{price, amount, bidPrice, bidSize, ts, instId.value()};
     }
 
     std::expected<algo::SystemTime, OkxError> SystemTimeExtractor::extract_data(const boost::json::array *data_ptr) {

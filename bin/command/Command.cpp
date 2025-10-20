@@ -12,7 +12,7 @@
 
 boost::asio::awaitable<void> DownloadData::exec(boost::asio::io_context& ioc) {
     auto connector = co_await core::okx::OkxConnector::create_demo_connection(m_credentials);
-    auto history_aw = connector.history_candles(core::algo::Instrument::BTC_EUR, m_timerange);
+    auto history_aw = connector.history_candles(core::algo::Instrument::BTC_EUR, core::algo::TimeBar(1, core::algo::TimeResolution::SEC), m_timerange);
     if (!std::filesystem::exists(".data")) {
         std::filesystem::create_directory(".data");
         std::filesystem::create_directory(".data/history");
@@ -82,11 +82,10 @@ boost::asio::awaitable<void> Playground::exec(boost::asio::io_context& ioc) {
     boost::asio::deadline_timer t(ioc);
 
     for (auto i = 0; i < 10; i++) {
-        const auto tick = co_await connector.ticker(core::algo::Instrument::BTC_EUR);
-        if (handle_error(tick, "Couldn't get last tick")) co_return;
-        std::cout << tick.value() << std::endl;
+        const auto tick = co_await connector.candles(core::algo::Instrument::BTC_EUR);
+        std::cout << tick << std::endl;
 
-        t.expires_from_now(boost::posix_time::milliseconds(100));
+        t.expires_from_now(boost::posix_time::milliseconds(1000));
         co_await t.async_wait(boost::asio::use_awaitable);
     }
 }

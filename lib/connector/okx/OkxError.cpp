@@ -11,6 +11,8 @@ namespace core::okx {
             case 50100: return "API frozen, please contact customer service";
             case 50101: return "APIKey does not match current environment";
             case 50011: return "Too Many Requests";
+            case 51000: return "Parameter {param0} error";
+            case 51054: return "Request timed out. Please try again";
             default: die("unknown error code {}", m_code);
         }
     }

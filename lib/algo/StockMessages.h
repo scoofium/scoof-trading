@@ -83,9 +83,63 @@ namespace core::algo {
     public:
         friend std::ostream &operator<<(std::ostream &os, const Ticker &t);
 
-        double lastPrice;
-        double lastAmount;
+        const std::double_t askPrice;
+        const std::double_t askAmount;
+
+        const std::double_t bidPrice;
+        const std::double_t bidAmount;
+
         std::time_t ts;
         Instrument instId;
+    };
+
+    enum class TimeResolution: std::uint8_t {
+        SEC,
+        MIN,
+        HOUR,
+        DAY,
+    };
+
+    inline char to_char(const TimeResolution resolution) noexcept {
+        switch (resolution) {
+            case TimeResolution::SEC:  return 's';
+            case TimeResolution::MIN:  return 'm';
+            case TimeResolution::HOUR: return 'h';
+            case TimeResolution::DAY:  return 'd';
+            default: std::unreachable();
+        }
+    }
+
+    class TimeBar final {
+    public:
+        explicit constexpr TimeBar(const std::size_t count, const TimeResolution resolution) noexcept:
+            m_count(count),
+            m_resolution(resolution) {}
+
+        [[nodiscard]]
+        std::chrono::milliseconds time() const noexcept {
+            switch (m_resolution) {
+                case TimeResolution::SEC:  return std::chrono::seconds(m_count);
+                case TimeResolution::MIN:  return std::chrono::minutes(m_count);
+                case TimeResolution::HOUR: return std::chrono::hours(m_count);
+                case TimeResolution::DAY:  return std::chrono::days(m_count);
+                default: std::unreachable();
+            }
+        }
+
+        [[nodiscard]]
+        TimeResolution resolution() const noexcept {
+            return m_resolution;
+        }
+
+        [[nodiscard]]
+        std::size_t count() const noexcept {
+            return m_count;
+        }
+
+
+    private:
+        std::size_t m_count;
+        TimeResolution m_resolution;
     };
 }

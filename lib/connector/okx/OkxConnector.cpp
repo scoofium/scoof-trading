@@ -5,6 +5,8 @@
 #include "utils/Timestamp.h"
 #include <boost/log/trivial.hpp>
 
+#include "utils/Error.h"
+
 
 namespace core::okx {
     static std::string create_signature(const std::string& message, const std::string_view secret_key) {
@@ -35,14 +37,14 @@ namespace core::okx {
         co_return boost::json::parse(message.body());
     }
 
-    boost::asio::awaitable<std::expected<algo::Candles, OkxError>> OkxConnector::history_candles(const algo::Instrument instId, const std::chrono::milliseconds before) {
+    boost::asio::awaitable<std::expected<algo::Candles, OkxError>> OkxConnector::history_candles(const algo::Instrument instId, algo::TimeBar bar, const std::chrono::milliseconds before) {
         const auto timestamp_ms = timestamp::timestamp_ms();
         extractor::OkxCandleExtractor extractor(timestamp_ms);
         auto iter_after = timestamp_ms;
-        const auto stop_timestamp = std::chrono::duration_cast<std::chrono::seconds>(before)+std::chrono::minutes(1);
+        const auto stop_timestamp = std::chrono::duration_cast<std::chrono::seconds>(before+bar.time());
 
         while (true) {
-            const auto req = std::format("/api/v5/market/history-candles?instId={}&before={}&bar=1m&after={}", to_string(instId), before.count(), iter_after.count());
+            const auto req = std::format("/api/v5/market/history-candles?instId={}&before={}&bar={}{}&after={}&limit=300", to_string(instId), before.count(), bar.count(), to_char(bar.resolution()), iter_after.count());
             const auto message = co_await m_session.get(prepare_get_request(req));
             const auto json = boost::json::parse(message.body());
             const auto latest_timestamp = extractor.extract(json);
@@ -51,17 +53,26 @@ namespace core::okx {
             }
 
             iter_after = latest_timestamp.value();
-            if (std::chrono::duration_cast<std::chrono::seconds>(iter_after) <= stop_timestamp) {
+            const auto a = std::chrono::floor<std::chrono::seconds>(iter_after);
+            const auto b = std::chrono::floor<std::chrono::seconds>(stop_timestamp);
+            if (a <= b) {
                 break;
             }
         }
 /*
 #ifndef NDEBUG
-        const auto len_of_series = (std::chrono::duration_cast<std::chrono::seconds>(timestamp_ms)-stop_timestamp).count();
-        assertion(len_of_series == extractor.size());
+        const auto len_of_series = (std::chrono::ceil<std::chrono::seconds>(timestamp_ms)-stop_timestamp).count();
+        assertion(len_of_series == extractor.size(), "invariant failed: expected {} candles, got {}", len_of_series, extractor.size());
 #endif
 */
         co_return extractor.final();
+    }
+
+    boost::asio::awaitable<boost::json::value> OkxConnector::candles(const algo::Instrument instId) {
+        const auto timestamp_ms = timestamp::timestamp_ms() - std::chrono::seconds(7);
+        const auto req = std::format("/api/v5/market/candles?instId={}&before={}&limit=10", algo::to_string(instId), std::chrono::duration_cast<std::chrono::milliseconds>(timestamp_ms).count());
+        const auto message = co_await m_session.get(prepare_get_request(req));
+        co_return boost::json::parse(message.body());
     }
 
     boost::asio::awaitable<std::expected<algo::Balance, OkxError>> OkxConnector::balance(std::string_view ccy) {

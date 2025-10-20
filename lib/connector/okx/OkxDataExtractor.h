@@ -24,6 +24,11 @@ namespace core::okx::extractor {
 
         std::expected<std::chrono::milliseconds, OkxError> extract(const boost::json::value& json);
 
+        [[nodiscard]]
+        std::size_t size() const noexcept {
+            return m_candles.size();
+        }
+
         algo::Candles final() noexcept;
 
     private:
