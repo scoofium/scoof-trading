@@ -11,6 +11,10 @@ namespace core::strategy {
         explicit Strategy(algo::StockExchange<Exchange>& exchange) noexcept:
             m_exchange(exchange) {}
 
+        boost::asio::awaitable<void> setup() {
+            return static_cast<Derived*>(this)->setup_impl(m_exchange);
+        }
+
         boost::asio::awaitable<void> execute() {
             return static_cast<Derived*>(this)->execute_impl(m_exchange);
         }

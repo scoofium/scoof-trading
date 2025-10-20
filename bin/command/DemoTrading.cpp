@@ -10,7 +10,7 @@
 
 
 boost::asio::awaitable<void> DemoTrading::exec(boost::asio::io_context &ioc) {
-    auto connector = co_await core::okx::OkxStockExchange::create_production_connection(m_credentials);
+    auto connector = co_await core::okx::OkxStockExchange::create_demo_connection(m_credentials);
     core::strategy::MAStrategy strategy(connector);
 
     boost::asio::signal_set signals(ioc, SIGINT, SIGTERM);
@@ -21,9 +21,9 @@ boost::asio::awaitable<void> DemoTrading::exec(boost::asio::io_context &ioc) {
     signals.async_wait(handler);
 
     boost::asio::deadline_timer t(ioc);
-
     core::indicator::TechAnalysis _t;
 
+    co_await strategy.setup();
     m_running.test_and_set();
     while (m_running.test()) {
         co_await strategy.execute();
