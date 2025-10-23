@@ -61,7 +61,7 @@ namespace core {
     }
 
     boost::asio::awaitable<void> HttpClient::close_connection() {
-        auto [ec] = co_await stream().async_shutdown(net::as_tuple(net::use_awaitable));
+        co_await stream().async_shutdown(net::as_tuple(net::use_awaitable));
     }
 
     boost::asio::awaitable<HttpClient::str_response> HttpClient::get(const std::string &request) {

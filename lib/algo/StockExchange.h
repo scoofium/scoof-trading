@@ -37,5 +37,10 @@ namespace core::algo {
         boost::asio::awaitable<Candles> candles(const Instrument instId, TimeBar bar, std::chrono::milliseconds before) {
             return static_cast<Derived*>(this)->candles_impl(instId, bar, before);
         }
+
+        [[nodiscard]]
+        boost::asio::awaitable<Order> place_order(Instrument instId, OrderType type, double amount, double price) {
+            return static_cast<Derived*>(this)->place_order_impl(instId, type, amount, price);
+        }
     };
 }

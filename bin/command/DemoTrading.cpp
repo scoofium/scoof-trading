@@ -4,14 +4,14 @@
 #include <boost/asio/signal_set.hpp>
 #include "boost/log/trivial.hpp"
 
-#include "algo/strategy/MAStrategy.h"
+#include "algo/strategy/PrimalStrategy.h"
 #include "connector/okx/OkxStockExchange.h"
 #include "algo/indicators/TechAnalysis.h"
 
 
 boost::asio::awaitable<void> DemoTrading::exec(boost::asio::io_context &ioc) {
     auto connector = co_await core::okx::OkxStockExchange::create_demo_connection(m_credentials);
-    core::strategy::MAStrategy strategy(connector);
+    core::strategy::PrimalStrategy strategy(connector);
 
     boost::asio::signal_set signals(ioc, SIGINT, SIGTERM);
 

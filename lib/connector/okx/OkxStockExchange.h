@@ -23,6 +23,9 @@ namespace core::okx {
         [[nodiscard]]
         boost::asio::awaitable<algo::Candles> candles_impl(algo::Instrument instId, algo::TimeBar bar, std::chrono::milliseconds before);
 
+        [[nodiscard]]
+        boost::asio::awaitable<algo::Order> place_order_impl(algo::Instrument instId, algo::OrderType type, double amount, double price);
+
     public:
         [[nodiscard]]
         static boost::asio::awaitable<OkxStockExchange> create_production_connection(const BridgeCredentials& credentials);

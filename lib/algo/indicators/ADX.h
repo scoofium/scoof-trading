@@ -6,7 +6,7 @@
 #include "utils/Error.h"
 
 namespace core::indicator {
-    class ADX final {
+    class ADX final { //TODO code duplication
     public:
         // Note: ADX requires High/Low/Close. Here, the second argument is treated as Low.
         static double eval(const std::span<double const> high,

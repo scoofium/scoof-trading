@@ -53,6 +53,16 @@ namespace core::okx {
         co_return std::move(candles.value());
     }
 
+    boost::asio::awaitable<algo::Order> OkxStockExchange::place_order_impl(const algo::Instrument instId, const algo::OrderType type, const double amount, const double price) {
+        auto order = co_await m_connector.place_order(instId, type, amount, price);
+        if (!order.has_value()) {
+            BOOST_LOG_TRIVIAL(error) << "Server sent error: \"" << order.error().what() << '"';
+            throw std::runtime_error("Couldn't place order");
+        }
+
+        co_return order.value();
+    }
+
     boost::asio::awaitable<OkxStockExchange> OkxStockExchange::create_production_connection(const BridgeCredentials &credentials) {
         co_return OkxStockExchange(co_await OkxConnector::create_production_connection(credentials));
     }

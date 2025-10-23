@@ -37,7 +37,7 @@ add_library(${LIBRARY_NAME} SHARED
         lib/algo/StockMessages.h
         lib/algo/StockMessages.cpp
         lib/algo/strategy/Strategy.h
-        lib/algo/strategy/MAStrategy.h
+        lib/algo/strategy/PrimalStrategy.h
         lib/utils/Crypto.cpp
         lib/utils/Timestamp.cpp
         lib/utils/Timestamp.h
@@ -66,6 +66,8 @@ add_executable(${LAUNCHER_NAME} main.cpp
         lib/algo/indicators/Ma.h
         lib/algo/indicators/Rsi.h
         lib/algo/indicators/TechAnalysis.h
+        lib/algo/indicators/PlusDI.h
+        lib/algo/indicators/MinusDI.h
 )
 try_setup_coverage_options(${LAUNCHER_NAME})
 
