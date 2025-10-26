@@ -11,7 +11,7 @@
 #include "utils/Timestamp.h"
 
 boost::asio::awaitable<void> DownloadData::exec(boost::asio::io_context& ioc) {
-    auto connector = co_await core::okx::OkxConnector::create_demo_connection(m_credentials);
+    auto connector = co_await core::okx::OkxConnector::create_connection(core::algo::TradingMode::DEMO, m_credentials);
     auto history_aw = connector.history_candles(core::algo::Instrument::BTC_EUR, core::algo::TimeBar(1, core::algo::TimeResolution::SEC), m_timerange);
     if (!std::filesystem::exists(".data")) {
         std::filesystem::create_directory(".data");
@@ -48,7 +48,7 @@ static bool handle_error(const std::expected<T, core::okx::OkxError>& opt, std::
 }
 
 boost::asio::awaitable<void> Playground::exec(boost::asio::io_context& ioc) {
-    auto connector = co_await core::okx::OkxConnector::create_demo_connection(m_credentials);
+    auto connector = co_await core::okx::OkxConnector::create_connection(core::algo::TradingMode::DEMO, m_credentials);
     const auto balance = co_await connector.balance("BTC");
     if (handle_error(balance, "Couldn't get balance")) co_return;
 

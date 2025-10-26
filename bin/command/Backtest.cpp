@@ -1,16 +1,16 @@
-#include "DemoTrading.h"
+#include "Backtest.h"
 
-#include <boost/asio/deadline_timer.hpp>
 #include <boost/asio/signal_set.hpp>
 #include "boost/log/trivial.hpp"
 
-#include "algo/strategy/PrimalStrategy.h"
-#include "connector/okx/OkxStockExchange.h"
+#include "algo/backtest/BacktestExchange.h"
 #include "algo/indicators/TechAnalysis.h"
+#include "algo/strategy/PrimalStrategy.h"
 
 
-boost::asio::awaitable<void> DemoTrading::exec(boost::asio::io_context &ioc) {
-    auto connector = co_await core::okx::OkxStockExchange::create_demo_connection(m_credentials);
+boost::asio::awaitable<void> Backtest::exec(boost::asio::io_context &ioc) {
+    constexpr core::algo::Balance bal(1000.0, 0.0, 1000.0);
+    auto connector = co_await core::backtest::BacktestExchange::create_connection(bal);
     core::strategy::PrimalStrategy strategy(connector);
 
     boost::asio::signal_set signals(ioc, SIGINT, SIGTERM);
@@ -20,19 +20,17 @@ boost::asio::awaitable<void> DemoTrading::exec(boost::asio::io_context &ioc) {
     };
     signals.async_wait(handler);
 
-    boost::asio::deadline_timer t(ioc);
     core::indicator::TechAnalysis _t;
 
     co_await strategy.setup();
     m_running.test_and_set();
     while (m_running.test()) {
-        co_await strategy.execute();
-        t.expires_from_now(boost::posix_time::seconds(1));
-        co_await t.async_wait(boost::asio::deferred);
+        const auto now = core::timestamp::timestamp_ms();
+        co_await strategy.execute(now);
     }
 }
 
-void DemoTrading::signal_handler(const boost::system::error_code &error, const int signal_number) {
+void Backtest::signal_handler(const boost::system::error_code &error, const int signal_number) {
     if (!error) {
         BOOST_LOG_TRIVIAL(info) << "SIG" << sigabbrev_np(signal_number) << " received";
     } else {

@@ -96,10 +96,7 @@ namespace core::okx {
         boost::asio::awaitable<boost::json::value> orders_history(std::string_view instType);
 
         [[nodiscard]]
-        static boost::asio::awaitable<OkxConnector> create_production_connection(const BridgeCredentials& credentials);
-
-        [[nodiscard]]
-        static boost::asio::awaitable<OkxConnector> create_demo_connection(const BridgeCredentials& credentials);
+        static boost::asio::awaitable<OkxConnector> create_connection(algo::TradingMode mode, const BridgeCredentials& credentials);
 
     private:
         [[nodiscard]]

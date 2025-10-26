@@ -43,6 +43,12 @@ add_library(${LIBRARY_NAME} SHARED
         lib/utils/Timestamp.h
         lib/utils/Error.cpp
         lib/utils/Error.h
+        lib/algo/indicators/Ma.h
+        lib/algo/indicators/Rsi.h
+        lib/algo/indicators/TechAnalysis.h
+        lib/algo/indicators/PlusDI.h
+        lib/algo/indicators/MinusDI.h
+        lib/algo/backtest/BacktestExchange.h
 )
 try_setup_coverage_options(${LIBRARY_NAME})
 
@@ -61,13 +67,10 @@ add_executable(${LAUNCHER_NAME} main.cpp
         bin/command/Command.h
         bin/command/CLIParser.cpp
         bin/command/CLIParser.h
-        bin/command/DemoTrading.h
-        bin/command/DemoTrading.cpp
-        lib/algo/indicators/Ma.h
-        lib/algo/indicators/Rsi.h
-        lib/algo/indicators/TechAnalysis.h
-        lib/algo/indicators/PlusDI.h
-        lib/algo/indicators/MinusDI.h
+        bin/command/Trading.h
+        bin/command/Trading.cpp
+        bin/command/Backtest.cpp
+        bin/command/Backtest.h
 )
 try_setup_coverage_options(${LAUNCHER_NAME})
 

@@ -15,8 +15,8 @@ namespace core::strategy {
             return static_cast<Derived*>(this)->setup_impl(m_exchange);
         }
 
-        boost::asio::awaitable<void> execute() {
-            return static_cast<Derived*>(this)->execute_impl(m_exchange);
+        boost::asio::awaitable<void> execute(const std::chrono::milliseconds& now) {
+            return static_cast<Derived*>(this)->execute_impl(now, m_exchange);
         }
 
     protected:

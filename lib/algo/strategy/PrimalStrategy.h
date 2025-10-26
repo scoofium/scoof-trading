@@ -54,10 +54,8 @@ namespace core::strategy {
             BOOST_LOG_TRIVIAL(info) << "PrimalStrategy setup complete";
         }
 
-        boost::asio::awaitable<void> execute_impl(algo::StockExchange<Exchange> &exchange) {
+        boost::asio::awaitable<void> execute_impl(const std::chrono::milliseconds& now, algo::StockExchange<Exchange> &exchange) {
             auto aw = handle_filled_order(exchange);
-
-            const auto now = timestamp::timestamp_ms();
             constexpr algo::TimeBar bar{1, algo::TimeResolution::SEC};
             const auto candles = co_await exchange.candles(algo::Instrument::BTC_EUR, bar, now - std::chrono::seconds(100));
             co_await std::move(aw);

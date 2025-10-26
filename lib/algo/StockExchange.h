@@ -29,11 +29,6 @@ namespace core::algo {
         }
 
         [[nodiscard]]
-        boost::asio::awaitable<Ticker> ticker(const Instrument instId) {
-            return static_cast<Derived*>(this)->ticker_impl(instId);
-        }
-
-        [[nodiscard]]
         boost::asio::awaitable<Candles> candles(const Instrument instId, TimeBar bar, std::chrono::milliseconds before) {
             return static_cast<Derived*>(this)->candles_impl(instId, bar, before);
         }

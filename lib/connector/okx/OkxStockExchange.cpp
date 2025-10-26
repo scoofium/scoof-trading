@@ -63,11 +63,7 @@ namespace core::okx {
         co_return order.value();
     }
 
-    boost::asio::awaitable<OkxStockExchange> OkxStockExchange::create_production_connection(const BridgeCredentials &credentials) {
-        co_return OkxStockExchange(co_await OkxConnector::create_production_connection(credentials));
-    }
-
-    boost::asio::awaitable<OkxStockExchange> OkxStockExchange::create_demo_connection(const BridgeCredentials &credentials) {
-        co_return OkxStockExchange(co_await OkxConnector::create_demo_connection(credentials));
+    boost::asio::awaitable<OkxStockExchange> OkxStockExchange::create_connection(const algo::TradingMode mode, const BridgeCredentials &credentials) {
+        co_return OkxStockExchange(co_await OkxConnector::create_connection(mode, credentials));
     }
 }

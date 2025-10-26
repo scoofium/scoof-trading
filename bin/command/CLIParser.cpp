@@ -10,7 +10,7 @@
 #include <boost/program_options/value_semantic.hpp>
 #include <boost/program_options/variables_map.hpp>
 
-#include "DemoTrading.h"
+#include "Trading.h"
 #include "utils/Timestamp.h"
 
 namespace po = boost::program_options;
@@ -22,6 +22,7 @@ static constexpr std::string PASSPHRASE_FIELD = "passphrase";
 static constexpr std::string DOWNLOAD_DATA = "download-data";
 static constexpr std::string PLAY = "playground";
 static constexpr std::string DEMO = "demo";
+static constexpr std::string PROD = "prod";
 
 std::optional<std::unique_ptr<Command>> CLIParser::parse(const int argc, char **argv) {
     po::options_description desc("Allowed options");
@@ -30,7 +31,8 @@ std::optional<std::unique_ptr<Command>> CLIParser::parse(const int argc, char **
         ("credentials", po::value<std::string>(), "OKX config file in .json format")
         ("download-data", po::value<std::string>()->implicit_value("1m"), "Download data from bridge after given time")
         ("playground", "Run playground")
-        ("demo", "Run demo trading");
+        ("demo", "Run demo trading")
+        ("prod", "Run production trading");
 
     po::variables_map vm;
     try {
@@ -65,7 +67,10 @@ std::optional<std::unique_ptr<Command>> CLIParser::parse(const int argc, char **
         return std::make_unique<Playground>(std::move(conf.value()));
     }
     if (vm.contains(DEMO)) {
-        return std::make_unique<DemoTrading>(std::move(conf.value()));
+        return std::make_unique<Trading>(core::algo::TradingMode::DEMO, std::move(conf.value()));
+    }
+    if (vm.contains(PROD)) {
+        return std::make_unique<Trading>(core::algo::TradingMode::PROD, std::move(conf.value()));
     }
 
     std::cerr << "Command is not specified" << std::endl;

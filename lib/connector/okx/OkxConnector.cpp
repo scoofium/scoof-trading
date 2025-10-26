@@ -120,16 +120,10 @@ namespace core::okx {
         co_return boost::json::parse(message.body());
     }
 
-    boost::asio::awaitable<OkxConnector> OkxConnector::create_production_connection(const BridgeCredentials& credentials) {
+    boost::asio::awaitable<OkxConnector> OkxConnector::create_connection(const algo::TradingMode mode, const BridgeCredentials& credentials) {
         auto session = co_await HttpClient::create("eea.okx.com", "443");
         co_await session.open_connection();
-        co_return OkxConnector(std::move(session), credentials, algo::TradingMode::PROD);
-    }
-
-    boost::asio::awaitable<OkxConnector> OkxConnector::create_demo_connection(const BridgeCredentials& credentials) {
-        auto session = co_await HttpClient::create("eea.okx.com", "443");
-        co_await session.open_connection();
-        co_return OkxConnector(std::move(session), credentials, algo::TradingMode::DEMO);
+        co_return OkxConnector(std::move(session), credentials, mode);
     }
 
     HttpClient::str_request OkxConnector::prepare_get_request(const std::string& req) const {

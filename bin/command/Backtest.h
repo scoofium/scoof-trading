@@ -1,10 +1,11 @@
 #pragma once
-
 #include "Command.h"
+#include "algo/StockMessages.h"
 
-class DemoTrading final: public Command {
+
+class Backtest final: public Command {
 public:
-    explicit DemoTrading(core::BridgeCredentials&& credentials) noexcept:
+    explicit Backtest(core::BridgeCredentials&& credentials) noexcept:
         Command(std::move(credentials)) {}
 
     boost::asio::awaitable<void> exec(boost::asio::io_context& ioc) override;
