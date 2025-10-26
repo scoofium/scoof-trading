@@ -14,7 +14,7 @@ namespace core::okx {
         return crypto::base64_encode(hmac_digest, SHA256_DIGEST_LENGTH);
     }
 
-    OkxConnector::OkxConnector(HttpClient &&session, const BridgeCredentials &credentials, algo::TradingMode mode):
+    OkxConnector::OkxConnector(HttpClient &&session, const Credentials &credentials, algo::TradingMode mode):
         m_session(std::move(session)),
         m_credentials(credentials),
         m_mode(mode) {}
@@ -120,7 +120,7 @@ namespace core::okx {
         co_return boost::json::parse(message.body());
     }
 
-    boost::asio::awaitable<OkxConnector> OkxConnector::create_connection(const algo::TradingMode mode, const BridgeCredentials& credentials) {
+    boost::asio::awaitable<OkxConnector> OkxConnector::create_connection(const algo::TradingMode mode, const Credentials& credentials) {
         auto session = co_await HttpClient::create("eea.okx.com", "443");
         co_await session.open_connection();
         co_return OkxConnector(std::move(session), credentials, mode);

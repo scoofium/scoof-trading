@@ -14,9 +14,9 @@ namespace core::indicator {
             // Keep allocations small and predictable; follow the style of other indicators.
             assertion(high.size() == low.size() && low.size() == close.size(), "MinusDI: input spans must have equal length");
             assertion(!high.empty(), "MinusDI: input spans must be non-empty");
-            assertion(high.size() < 1024, "MinusDI: too many elements ({}), expected < 1024", high.size());
+            assertion(high.size() < 4096, "MinusDI: too many elements ({}), expected < 1024", high.size());
 
-            TA_Real    out[1024];
+            TA_Real    out[4096];
             TA_Integer outBeg{};
             TA_Integer outNbElement{};
 

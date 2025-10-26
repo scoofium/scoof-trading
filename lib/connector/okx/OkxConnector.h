@@ -4,7 +4,7 @@
 #include "OkxError.h"
 #include "algo/StockMessages.h"
 #include "algo/Candles.h"
-#include "connector/BridgeCredentials.h"
+#include "connector/Credentials.h"
 #include "net/HttpClient.h"
 
 
@@ -19,7 +19,7 @@ namespace core::okx {
         using ssl_stream = HttpClient::ssl_stream;
         using str_response = HttpClient::str_response;
 
-        explicit OkxConnector(HttpClient&& session, const BridgeCredentials& credentials, algo::TradingMode mode);
+        explicit OkxConnector(HttpClient&& session, const Credentials& credentials, algo::TradingMode mode);
 
     public:
         /**
@@ -96,7 +96,7 @@ namespace core::okx {
         boost::asio::awaitable<boost::json::value> orders_history(std::string_view instType);
 
         [[nodiscard]]
-        static boost::asio::awaitable<OkxConnector> create_connection(algo::TradingMode mode, const BridgeCredentials& credentials);
+        static boost::asio::awaitable<OkxConnector> create_connection(algo::TradingMode mode, const Credentials& credentials);
 
     private:
         [[nodiscard]]
@@ -105,7 +105,7 @@ namespace core::okx {
         void prepare_credentials(HttpClient::str_request& http_req, const std::string &timestamp, const std::string& signature) const;
 
         HttpClient m_session;
-        const BridgeCredentials& m_credentials;
+        const Credentials& m_credentials;
         algo::TradingMode m_mode;
     };
 }

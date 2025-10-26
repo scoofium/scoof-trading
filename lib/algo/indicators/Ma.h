@@ -9,8 +9,8 @@ namespace core::indicator {
     class Ma final {
     public:
         static double eval(const std::span<double const> dataframe) noexcept {
-            assertion(dataframe.size() < 1024, "should be");
-            TA_Real    out[1024];
+            assertion(dataframe.size() < 4096, "should be");
+            TA_Real    out[4096];
             TA_Integer outBeg;
             TA_Integer outNbElement;
 

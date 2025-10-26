@@ -20,7 +20,8 @@ add_library(${LIBRARY_NAME} SHARED
         lib/net/HttpClient.cpp
         lib/net/WebSocketClient.cpp
         lib/net/WebSocketClient.h
-        lib/connector/BridgeCredentials.h
+        lib/connector/Credentials.h
+        lib/connector/Credentials.cpp
         lib/connector/okx/OkxConnector.cpp
         lib/connector/okx/OkxConnector.h
         lib/connector/okx/OkxError.cpp
@@ -63,7 +64,7 @@ target_link_libraries(${LIBRARY_NAME} PUBLIC
 )
 
 add_executable(${LAUNCHER_NAME} main.cpp
-        bin/command/Command.cpp
+        bin/command/DownloadData.cpp
         bin/command/Command.h
         bin/command/CLIParser.cpp
         bin/command/CLIParser.h
@@ -71,6 +72,8 @@ add_executable(${LAUNCHER_NAME} main.cpp
         bin/command/Trading.cpp
         bin/command/Backtest.cpp
         bin/command/Backtest.h
+        tests/utils/Utils.h
+        bin/command/DownloadData.h
 )
 try_setup_coverage_options(${LAUNCHER_NAME})
 

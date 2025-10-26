@@ -5,7 +5,7 @@
 
 class Backtest final: public Command {
 public:
-    explicit Backtest(core::BridgeCredentials&& credentials) noexcept:
+    explicit Backtest(core::Credentials&& credentials) noexcept:
         Command(std::move(credentials)) {}
 
     boost::asio::awaitable<void> exec(boost::asio::io_context& ioc) override;

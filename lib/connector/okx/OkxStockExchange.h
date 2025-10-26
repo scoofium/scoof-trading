@@ -28,7 +28,7 @@ namespace core::okx {
 
     public:
         [[nodiscard]]
-        static boost::asio::awaitable<OkxStockExchange> create_connection(algo::TradingMode mode, const BridgeCredentials& credentials);
+        static boost::asio::awaitable<OkxStockExchange> create_connection(algo::TradingMode mode, const Credentials& credentials);
 
     private:
         friend class StockExchange;

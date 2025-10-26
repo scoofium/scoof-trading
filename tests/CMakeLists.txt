@@ -13,3 +13,4 @@ function(add_test_executable target)
 endfunction()
 
 add_test_executable(test_server_connector)
+add_test_executable(test_okx_connector)

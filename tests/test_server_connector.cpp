@@ -6,25 +6,27 @@
 
 #include <net/HttpClient.h>
 
-namespace net = boost::asio;            // from <boost/asio.hpp>
-namespace ssl = boost::asio::ssl;       // from <boost/asio/ssl.hpp>
-using tcp = boost::asio::ip::tcp;       // from <boost/asio/ip/tcp.hpp>
+namespace net = boost::asio;
+namespace ssl = boost::asio::ssl;
+using tcp = boost::asio::ip::tcp;
 
 static net::awaitable<boost::json::object> request() {
     auto session = co_await core::HttpClient::create("api.binance.com", "443");
+    co_await session.open_connection();
     auto res = co_await session.get("/api/v3/ticker/price?symbol=BTCUSDT");
     co_return boost::json::parse(res.body()).as_object();
 }
 
 static void exception_handler(const std::exception_ptr &e, const boost::json::object &json) {
     if (!e) {
-        BOOST_ASSERT(json.contains("price"));
+        BOOST_TEST(json.contains("price"));
         return;
     }
     try {
         std::rethrow_exception(e);
     } catch (std::exception &ex) {
         std::cerr << "Error: " << ex.what() << "\n";
+        BOOST_TEST(false);
     }
 }
 

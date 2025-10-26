@@ -5,7 +5,7 @@
 
 class Trading final: public Command {
 public:
-    explicit Trading(const core::algo::TradingMode mode, core::BridgeCredentials&& credentials) noexcept:
+    explicit Trading(const core::algo::TradingMode mode, core::Credentials&& credentials) noexcept:
         Command(std::move(credentials)),
         m_mode(mode) {}
 
