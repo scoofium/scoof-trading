@@ -31,10 +31,10 @@ namespace core::backtest {
         }
 
         [[nodiscard]]
-        boost::asio::awaitable<algo::Candles> candles_impl(const algo::Instrument instId, algo::TimeBar bar, std::chrono::milliseconds before) {
+        boost::asio::awaitable<algo::Candles> candles_impl(const algo::Instrument instId, algo::TimeBar bar, const std::chrono::milliseconds now, const std::chrono::milliseconds diff) {
             for (std::size_t i = 0; i < m_full_candles.size(); ++i) {
                 const auto ts = m_full_candles.timestamp(i);
-                if (ts + bar.time() > before) {
+                if (ts + bar.time() > now-diff) {
                     algo::Candles result;
                     for (std::size_t j = i; j < m_full_candles.size(); ++j) {
                         result.add_candle(

@@ -93,4 +93,14 @@ namespace core::okx::extractor {
     private:
         static std::expected<algo::Ticker, OkxError> extract_data(const boost::json::array* data_ptr);
     };
+
+    class CancelOrderExtractor final: public CommonExtractor {
+    public:
+        static std::expected<std::size_t, OkxError> extract(const boost::json::value& json) {
+            return get_data(json).and_then(extract_data);
+        }
+
+    private:
+        static std::expected<std::size_t, OkxError> extract_data(const boost::json::array* data_ptr);
+    };
 }

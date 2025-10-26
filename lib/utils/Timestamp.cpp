@@ -43,15 +43,13 @@ namespace core::timestamp {
         }
 
         const auto t = get_time(timerange);
-        auto now = std::chrono::system_clock::now();
         switch (timerange.back()) {
-            case 's': now -= std::chrono::seconds(t); break;
-            case 'm': now -= std::chrono::minutes(t); break;
-            case 'h': now -= std::chrono::hours(t); break;
-            case 'd': now -= std::chrono::days(t); break;
-            case 'y': now -= std::chrono::years(t); break;
+            case 's': return std::chrono::seconds(t);
+            case 'm': return std::chrono::minutes(t);
+            case 'h': return std::chrono::hours(t);
+            case 'd': return std::chrono::days(t);
+            case 'y': return std::chrono::years(t);
             default: return std::nullopt;
         }
-        return std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch());
     }
 }

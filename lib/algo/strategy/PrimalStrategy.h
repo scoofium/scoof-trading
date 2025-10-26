@@ -57,7 +57,7 @@ namespace core::strategy {
         boost::asio::awaitable<void> execute_impl(const std::chrono::milliseconds& now, algo::StockExchange<Exchange> &exchange) {
             auto aw = handle_filled_order(exchange);
             constexpr algo::TimeBar bar{1, algo::TimeResolution::SEC};
-            const auto candles = co_await exchange.candles(algo::Instrument::BTC_EUR, bar, now - std::chrono::seconds(100));
+            const auto candles = co_await exchange.candles(algo::Instrument::BTC_EUR, bar, now, std::chrono::seconds(100));
             co_await std::move(aw);
 
             const auto indicators = calculate_indicators(candles);

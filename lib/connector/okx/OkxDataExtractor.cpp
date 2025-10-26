@@ -78,7 +78,7 @@ namespace core::okx::extractor {
             return m_start;
         }
 
-        return m_candles.timestamp(0);
+        return m_candles.timestamp(m_candles.size()-1);
     }
 
     std::expected<algo::Balance, OkxError> BalanceExtractor::extract(const boost::json::value &json) {
@@ -165,6 +165,18 @@ namespace core::okx::extractor {
         const auto instId = algo::from_string(ticker.at("instId").as_string());
 
         return algo::Ticker{price, amount, bidPrice, bidSize, ts, instId.value()};
+    }
+
+    std::expected<std::size_t, OkxError> CancelOrderExtractor::extract_data(const boost::json::array *data_ptr) {
+        const auto& data = *data_ptr;
+        assertion(data.size() == 1, "invariant");
+        assertion(data[0].is_object(), "invariant");
+        const auto& obj = data[0].as_object();
+
+        const auto& ordId = obj.at("ordId");
+        assertion(ordId.is_string(), "invariant");
+
+        return to_uint(ordId);
     }
 
     std::expected<algo::SystemTime, OkxError> SystemTimeExtractor::extract_data(const boost::json::array *data_ptr) {

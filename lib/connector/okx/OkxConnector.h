@@ -52,7 +52,7 @@ namespace core::okx {
          * https://www.okx.com/docs-v5/en/#order-book-trading-market-data-get-candlesticks
          */
         [[nodiscard]]
-        boost::asio::awaitable<std::expected<algo::Candles, OkxError>> history_candles(algo::Instrument instId, algo::TimeBar bar, std::chrono::milliseconds before);
+        boost::asio::awaitable<std::expected<algo::Candles, OkxError>> history_candles(algo::Instrument instId, algo::TimeBar bar, std::chrono::milliseconds now, std::chrono::milliseconds diff);
 
         [[nodiscard]]
         boost::asio::awaitable<boost::json::value> candles(algo::Instrument instId);
@@ -75,6 +75,14 @@ namespace core::okx {
          */
         [[nodiscard]]
         boost::asio::awaitable<std::expected<algo::Order, OkxError>> place_order(algo::Instrument instId, algo::OrderType type, double amount, double price);
+
+        /**
+         * POST / Cancel order
+         * Cancel an incomplete order.
+         * https://my.okx.com/docs-v5/en/#order-book-trading-trade-post-cancel-order
+         */
+        [[nodiscard]]
+        boost::asio::awaitable<std::expected<std::size_t, OkxError>> cancel_order(algo::Instrument instId, std::size_t orderId);
 
         /*
          * GET / Order details

@@ -118,11 +118,27 @@ namespace core::algo {
 
         [[nodiscard]]
         std::chrono::milliseconds time() const noexcept {
+            return time_ticks(m_count);
+        }
+
+        [[nodiscard]]
+        std::chrono::milliseconds time_ticks(const std::size_t count) const noexcept {
             switch (m_resolution) {
-                case TimeResolution::SEC:  return std::chrono::seconds(m_count);
-                case TimeResolution::MIN:  return std::chrono::minutes(m_count);
-                case TimeResolution::HOUR: return std::chrono::hours(m_count);
-                case TimeResolution::DAY:  return std::chrono::days(m_count);
+                case TimeResolution::SEC:  return std::chrono::seconds(count);
+                case TimeResolution::MIN:  return std::chrono::minutes(count);
+                case TimeResolution::HOUR: return std::chrono::hours(count);
+                case TimeResolution::DAY:  return std::chrono::days(count);
+                default: std::unreachable();
+            }
+        }
+
+        [[nodiscard]]
+        std::chrono::milliseconds duration_cast(const std::chrono::milliseconds duration) const noexcept {
+            switch (m_resolution) {
+                case TimeResolution::SEC:  return std::chrono::duration_cast<std::chrono::seconds>(duration);
+                case TimeResolution::MIN:  return std::chrono::duration_cast<std::chrono::minutes>(duration);
+                case TimeResolution::HOUR: return std::chrono::duration_cast<std::chrono::hours>(duration);
+                case TimeResolution::DAY:  return std::chrono::duration_cast<std::chrono::days>(duration);
                 default: std::unreachable();
             }
         }

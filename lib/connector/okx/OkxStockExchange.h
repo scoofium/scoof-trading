@@ -21,7 +21,7 @@ namespace core::okx {
         boost::asio::awaitable<algo::Ticker> ticker_impl(algo::Instrument instId);
 
         [[nodiscard]]
-        boost::asio::awaitable<algo::Candles> candles_impl(algo::Instrument instId, algo::TimeBar bar, std::chrono::milliseconds before);
+        boost::asio::awaitable<algo::Candles> candles_impl(algo::Instrument instId, algo::TimeBar bar, std::chrono::milliseconds now, std::chrono::milliseconds diff);
 
         [[nodiscard]]
         boost::asio::awaitable<algo::Order> place_order_impl(algo::Instrument instId, algo::OrderType type, double amount, double price);

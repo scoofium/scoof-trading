@@ -43,8 +43,8 @@ namespace core::okx {
         co_return ticker.value();
     }
 
-    boost::asio::awaitable<algo::Candles> OkxStockExchange::candles_impl(const algo::Instrument instId, algo::TimeBar bar, const std::chrono::milliseconds before) {
-        auto candles = co_await m_connector.history_candles(instId, bar, before);
+    boost::asio::awaitable<algo::Candles> OkxStockExchange::candles_impl(const algo::Instrument instId, algo::TimeBar bar, const std::chrono::milliseconds now, const std::chrono::milliseconds diff) {
+        auto candles = co_await m_connector.history_candles(instId, bar, now, diff);
         if (!candles.has_value()) {
             BOOST_LOG_TRIVIAL(error) << "Server sent error: \"" << candles.error().what() << '"';
             throw std::runtime_error("Couldn't get ticker");
