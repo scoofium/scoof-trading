@@ -12,5 +12,8 @@ function(add_test_executable target)
     endif()
 endfunction()
 
+file(COPY test_resources DESTINATION ${CMAKE_BINARY_DIR}/tests)
+
 add_test_executable(test_server_connector)
 add_test_executable(test_okx_connector)
+add_test_executable(test_backtesting)
