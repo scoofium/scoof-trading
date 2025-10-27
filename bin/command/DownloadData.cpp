@@ -7,6 +7,7 @@
 #include "boost/log/trivial.hpp"
 #include <boost/asio/deadline_timer.hpp>
 
+#include "algo/candle/OhlcvCsvFile.h"
 #include "connector/okx/OkxConnector.h"
 #include "utils/Timestamp.h"
 
@@ -32,6 +33,6 @@ boost::asio::awaitable<void> DownloadData::exec(boost::asio::io_context& ioc) {
         co_return;
     }
 
-    history->to_csv(fstream);
+    core::algo::OhlcvCsvFile::save(history.value(), fstream);
     std::cout << "Data saved to " << file_name << std::endl;
 }

@@ -69,7 +69,8 @@ namespace core::okx::extractor {
             const auto close_price = to_double(ohlc[4]);
             const auto volume = to_double(ohlc[5]);
 
-            m_candles.add_candle(std::chrono::milliseconds(timestamp), open_price, high_price, low_price, close_price, volume);
+            const auto secs = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::milliseconds(timestamp));
+            m_candles.add_candle(secs, open_price, high_price, low_price, close_price, volume);
         }
     }
 

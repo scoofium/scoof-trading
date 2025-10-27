@@ -11,7 +11,10 @@ namespace core::timestamp {
 
     std::string get_current_time_iso(const char* pattern);
 
-    std::string timestamp_to_string(std::chrono::milliseconds timestamp);
+    std::string timestamp_to_string(std::chrono::seconds timestamp);
 
     std::optional<std::chrono::milliseconds> parse_timerange(const std::string &timerange);
+
+    [[nodiscard]]
+    std::optional<std::chrono::seconds> string_to_timestamp(std::string_view timestamp);
 }

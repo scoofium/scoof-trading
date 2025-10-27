@@ -30,8 +30,10 @@ add_library(${LIBRARY_NAME} SHARED
         lib/connector/okx/OkxDataExtractor.h
         lib/connector/okx/OkxStockExchange.h
         lib/connector/okx/OkxStockExchange.cpp
-        lib/algo/Candles.cpp
-        lib/algo/Candles.h
+        lib/algo/candle/OhlcvCsvFile.cpp
+        lib/algo/candle/OhlcvCsvFile.h
+        lib/algo/candle/Candles.cpp
+        lib/algo/candle/Candles.h
         lib/algo/Instrument.h
         lib/algo/Instrument.cpp
         lib/algo/StockExchange.h
