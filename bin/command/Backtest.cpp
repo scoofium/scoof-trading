@@ -10,7 +10,8 @@
 
 boost::asio::awaitable<void> Backtest::exec(boost::asio::io_context &ioc) {
     constexpr core::algo::Balance bal(1000.0, 0.0, 1000.0);
-    auto connector = co_await core::backtest::BacktestExchange::create_connection(bal);
+    core::algo::Candles candles;
+    auto connector = core::backtest::BacktestExchange::create_connection(bal, std::move(candles));
     core::strategy::PrimalStrategy strategy(connector);
 
     boost::asio::signal_set signals(ioc, SIGINT, SIGTERM);

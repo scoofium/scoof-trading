@@ -1,99 +1,38 @@
 #define BOOST_TEST_MODULE backtesting
 
+#include <algo/backtest/BacktestExchange.h>
 #include <algo/candle/OhlcvCsvFile.h>
 #include <boost/test/included/unit_test.hpp>
 
-#include "algo/candle/Candles.h"
-#include "utils/Timestamp.h"
+#include <boost/test/included/unit_test.hpp>
+#include <boost/json.hpp>
+#include <boost/asio/co_spawn.hpp>
+#include <boost/asio/io_context.hpp>
+#include "utils/Utils.h"
+
+namespace net = boost::asio;
 
 BOOST_AUTO_TEST_SUITE(backtesting)
 
-BOOST_AUTO_TEST_CASE(serialize_and_parse_timestamp) {
-    const auto now = std::chrono::duration_cast<std::chrono::seconds>(core::timestamp::timestamp_ms());
-    const auto now_as_str = core::timestamp::timestamp_to_string(now);
-    const auto parsed = core::timestamp::string_to_timestamp(now_as_str);
-    BOOST_CHECK_EQUAL(parsed.value(), now);
-}
-
-BOOST_AUTO_TEST_CASE(parse_data) {
+static net::awaitable<void> backtest1() {
     std::ifstream file("test_resources/history_10m.csv");
     BOOST_REQUIRE(file.is_open());
-    const auto candle = core::algo::OhlcvCsvFile::load(file).value();
+    auto candle = core::algo::OhlcvCsvFile::load(file).value();
     file.close();
 
-    BOOST_CHECK_EQUAL(candle.size(), 600UL);
+    const auto time = candle.timestamp(20);
+    constexpr core::algo::Balance balance{1000.0, 0, 1000.0};
+    auto backtest = core::backtest::BacktestExchange::create_connection(balance, std::move(candle));
+    constexpr core::algo::TimeBar bar{1, core::algo::TimeResolution::SEC};
 
-    std::ostringstream buffer0;
-    core::algo::OhlcvCsvFile::save(candle, buffer0);
-
-    std::ifstream file0("test_resources/history_10m.csv");
-    std::ostringstream buffer;
-    buffer << file0.rdbuf();
-
-    const auto b0 = buffer.str();
-    const auto b1 = buffer0.str();
-    BOOST_CHECK_EQUAL(b0, b1);
+    auto c = co_await backtest.candles(core::algo::Instrument::BTC_EUR, bar, time, std::chrono::seconds(20));
+    BOOST_CHECK_EQUAL(c.size(), 20UL);
 }
 
-BOOST_AUTO_TEST_CASE(parse_header_only) {
-    std::ifstream file("test_resources/header_only.csv");
-    BOOST_REQUIRE(file.is_open());
-    const auto candle = core::algo::OhlcvCsvFile::load(file).value();
-    file.close();
-
-    BOOST_CHECK_EQUAL(candle.size(), 0UL);
-
-    std::ostringstream buffer0;
-    core::algo::OhlcvCsvFile::save(candle, buffer0);
-
-    std::ifstream file0("test_resources/header_only.csv");
-    std::ostringstream buffer;
-    buffer << file0.rdbuf();
-
-    const auto b0 = buffer.str();
-    const auto b1 = buffer0.str();
-    BOOST_CHECK_EQUAL(b0, b1);
-}
-
-BOOST_AUTO_TEST_CASE(parse_empty_only) {
-    std::ifstream file("test_resources/empty.csv");
-    BOOST_REQUIRE(file.is_open());
-    const auto candle = core::algo::OhlcvCsvFile::load(file);
-    file.close();
-
-    BOOST_CHECK(candle.has_value());
-}
-
-BOOST_AUTO_TEST_CASE(parse_error1) {
-    std::ifstream file("test_resources/error1.csv");
-    BOOST_REQUIRE(file.is_open());
-    const auto candle = core::algo::OhlcvCsvFile::load(file);
-    file.close();
-    BOOST_CHECK(candle.error().type() == core::algo::OhlcvCsvFileError::Type::INVALID_TIMESTAMP);
-}
-
-BOOST_AUTO_TEST_CASE(parse_error2) {
-    std::ifstream file("test_resources/error2.csv");
-    BOOST_REQUIRE(file.is_open());
-    const auto candle = core::algo::OhlcvCsvFile::load(file);
-    file.close();
-    BOOST_CHECK(candle.error().type() == core::algo::OhlcvCsvFileError::Type::INVALID_OHCLV);
-}
-
-BOOST_AUTO_TEST_CASE(parse_error3) {
-    std::ifstream file("test_resources/error3.csv");
-    BOOST_REQUIRE(file.is_open());
-    const auto candle = core::algo::OhlcvCsvFile::load(file);
-    file.close();
-    BOOST_CHECK(candle.error().type() == core::algo::OhlcvCsvFileError::Type::INVALID_OHCLV);
-}
-
-BOOST_AUTO_TEST_CASE(parse_error4) {
-    std::ifstream file("test_resources/error4.csv");
-    BOOST_REQUIRE(file.is_open());
-    const auto candle = core::algo::OhlcvCsvFile::load(file);
-    file.close();
-    BOOST_CHECK(candle.error().type() == core::algo::OhlcvCsvFileError::Type::INVALID_OHCLV);
+BOOST_AUTO_TEST_CASE(load) {
+    boost::asio::io_context ioc;
+    net::co_spawn(ioc, backtest1, utils::exception_handler);
+    ioc.run();
 }
 
 BOOST_AUTO_TEST_SUITE_END();

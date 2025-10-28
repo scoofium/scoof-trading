@@ -5,11 +5,12 @@
 namespace core::backtest {
     class BacktestExchange final: public algo::StockExchange<BacktestExchange> {
     public:
-        explicit BacktestExchange(const algo::Balance& bal) noexcept:
-            m_balance(bal) {}
+        explicit BacktestExchange(const algo::Balance& bal, algo::Candles&& candles) noexcept:
+            m_balance(bal),
+            m_candles(std::move(candles)) {}
 
-        static boost::asio::awaitable<BacktestExchange> create_connection(const algo::Balance& bal) {
-            co_return BacktestExchange(bal);
+        static BacktestExchange create_connection(const algo::Balance& bal, algo::Candles&& candles) {
+            return BacktestExchange(bal, std::move(candles));
         }
 
     private:
@@ -31,23 +32,20 @@ namespace core::backtest {
         }
 
         [[nodiscard]]
-        boost::asio::awaitable<algo::Candles> candles_impl(const algo::Instrument instId, algo::TimeBar bar, const std::chrono::milliseconds now, const std::chrono::milliseconds diff) {
-            for (std::size_t i = 0; i < m_full_candles.size(); ++i) {
-                const auto ts = m_full_candles.timestamp(i);
-                if (ts + bar.time() > now-diff) {
-                    algo::Candles result;
-                    for (std::size_t j = i; j < m_full_candles.size(); ++j) {
-                        result.add_candle(
-                            m_full_candles.timestamp(j),
-                            m_full_candles.open()[j],
-                            m_full_candles.high()[j],
-                            m_full_candles.low()[j],
-                            m_full_candles.close()[j],
-                            0.0
-                        );
-                    }
-                    co_return result;
+        boost::asio::awaitable<algo::Candles> candles_impl(const algo::Instrument instId, algo::TimeBar bar, const std::chrono::milliseconds now, const std::chrono::seconds diff) {
+            for (std::size_t i = m_tick; i < m_candles.size(); ++i) {
+                const auto ts = m_candles.timestamp(i);
+                if (ts <= now) {
+                    continue;
                 }
+
+                algo::Candles result;
+                result.reverse(diff.count());
+
+                for (std::size_t j = i; j < i+diff.count(); ++j) {
+                    result.add_candle(ts, m_candles.open(j), m_candles.high(j), m_candles.low(j), m_candles.close(j), m_candles.volume(j));
+                }
+                co_return result;
             }
             throw std::runtime_error("No candles available before the specified time");
         }
@@ -58,8 +56,9 @@ namespace core::backtest {
         }
 
         algo::Balance m_balance;
-        algo::Candles m_full_candles;
+        algo::Candles m_candles;
         std::unordered_map<std::size_t, algo::Order> m_orders;
         std::unordered_map<std::size_t, algo::OrderState> m_order_states;
+        std::size_t m_tick{};
     };
 }

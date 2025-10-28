@@ -29,7 +29,7 @@ namespace core::algo {
         }
 
         [[nodiscard]]
-        boost::asio::awaitable<Candles> candles(const Instrument instId, TimeBar bar, const std::chrono::milliseconds now, const std::chrono::milliseconds diff) {
+        boost::asio::awaitable<Candles> candles(const Instrument instId, TimeBar bar, const std::chrono::milliseconds now, const std::chrono::seconds diff) {
             return static_cast<Derived*>(this)->candles_impl(instId, bar, now, diff);
         }
 
