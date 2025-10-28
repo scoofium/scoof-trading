@@ -70,12 +70,10 @@ add_executable(${LAUNCHER_NAME} main.cpp
         bin/command/Command.h
         bin/command/CLIParser.cpp
         bin/command/CLIParser.h
-        bin/command/Trading.h
-        bin/command/Trading.cpp
-        bin/command/Backtest.cpp
-        bin/command/Backtest.h
-        tests/utils/Utils.h
+        bin/command/trade/Trading.h
+        bin/command/trade/Backtest.h
         bin/command/DownloadData.h
+        bin/command/trade/TradingBase.h
 )
 try_setup_coverage_options(${LAUNCHER_NAME})
 

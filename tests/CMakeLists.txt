@@ -5,7 +5,7 @@ function(add_test_executable target)
     target_compile_options(${target} PUBLIC -DBOOST_TEST_DYN_LINK)
     target_link_libraries(${target} PUBLIC scoof_trading Boost::unit_test_framework)
 
-    target_include_directories(${target} PUBLIC ../lib)
+    target_include_directories(${target} PUBLIC ../lib utils)
     add_test(NAME ${target} COMMAND ${target})
     if (GCOVR_FOUND)
         add_dependencies(coverage ${target})

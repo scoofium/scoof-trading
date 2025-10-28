@@ -10,7 +10,7 @@
 #include <boost/program_options/variables_map.hpp>
 
 #include "DownloadData.h"
-#include "Trading.h"
+#include "trade/Trading.h"
 #include "utils/Timestamp.h"
 
 namespace po = boost::program_options;
