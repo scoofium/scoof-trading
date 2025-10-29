@@ -10,6 +10,10 @@ namespace core::algo {
         return os << "bal: " << t.balance << " frozen: " << t.frozen_balance << " avail: " << t.available_balance;
     }
 
+    std::ostream &operator<<(std::ostream &os, const AccountBalance &t) {
+        return os << " frozen: " << t.frozen_balance << " avail: " << t.available_balance << " totalEq: " << t.eqUsd;
+    }
+
     std::ostream& operator<<(std::ostream& os, const Order& t) {
         return os << "amount: " << t.amount << " price: " << t.price << " ordId: " << t.ordId << " instrument: " << to_string(t.instrument) << "side: " << to_string(t.order_type);
     }

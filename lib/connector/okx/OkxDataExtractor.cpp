@@ -108,6 +108,23 @@ namespace core::okx::extractor {
         return algo::Balance(res, frozen_res, avail_res);
     }
 
+    std::expected<boost::json::array const *, OkxError> AccountBalanceExtractor::get_details(boost::json::array const *json) {
+        const auto& obj = json->at(0).as_object();
+        if (const auto msg_opt = obj.try_at("details"); msg_opt.has_value()) {
+            return &msg_opt.value().as_array();
+        }
+        die("internal error in message parsing");
+    }
+
+    std::expected<algo::AccountBalance, OkxError> AccountBalanceExtractor::extract_data(const boost::json::array *details_ptr) {
+        const auto& data = details_ptr->at(0);
+
+        const auto availBal = to_double(data.at("availBal"));
+        const auto frozenBal = to_double(data.at("frozenBal"));
+        const auto totalEq = to_double(data.at("eqUsd"));
+        return algo::AccountBalance(totalEq, frozenBal, availBal);
+    }
+
     std::expected<std::vector<algo::Order>, OkxError> PendingOrdersExtractor::extract(const boost::json::value &json) {
         return get_data(json).and_then(extract_data);
     }

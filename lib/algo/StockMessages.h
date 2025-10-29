@@ -40,6 +40,15 @@ namespace core::algo {
         const std::double_t available_balance;
     };
 
+    class AccountBalance final {
+    public:
+        friend std::ostream &operator<<(std::ostream &os, const AccountBalance &t);
+
+        const std::double_t eqUsd;
+        const std::double_t frozen_balance;
+        const std::double_t available_balance;
+    };
+
     class Order final {
     public:
         friend std::ostream& operator<<(std::ostream& os, const Order& t);

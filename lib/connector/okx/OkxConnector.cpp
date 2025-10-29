@@ -94,6 +94,13 @@ namespace core::okx {
         co_return extractor::BalanceExtractor::extract(json);
     }
 
+    boost::asio::awaitable<std::expected<algo::AccountBalance, OkxError>> OkxConnector::account_balance(std::string_view ccy) {
+        const auto req = std::format("/api/v5/account/balance?ccy={}", ccy);
+        const auto message = co_await m_session.get(prepare_get_request(req));
+        const auto json = boost::json::parse(message.body());
+        co_return extractor::AccountBalanceExtractor::extract(json);
+    }
+
     boost::asio::awaitable<std::expected<std::vector<algo::Order>, OkxError>> OkxConnector::orders_pending() {
         const auto message = co_await m_session.get(prepare_get_request("/api/v5/trade/orders-pending"));
         const auto json = boost::json::parse(message.body());

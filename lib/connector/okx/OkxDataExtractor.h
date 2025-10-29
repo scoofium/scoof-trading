@@ -56,6 +56,20 @@ namespace core::okx::extractor {
         static std::expected<algo::Balance, OkxError> extract(const boost::json::value& json);
     };
 
+    class AccountBalanceExtractor final: public CommonExtractor {
+    public:
+        static std::expected<algo::AccountBalance, OkxError> extract(const boost::json::value& json) {
+            return get_data(json)
+                .and_then(get_details)
+                .and_then(extract_data);
+        }
+
+    private:
+        static std::expected<boost::json::array const*, OkxError> get_details(boost::json::array const *json);
+
+        static std::expected<algo::AccountBalance, OkxError> extract_data(const boost::json::array* details_ptr);
+    };
+
     class PendingOrdersExtractor final: public CommonExtractor {
     public:
         static std::expected<std::vector<algo::Order>, OkxError> extract(const boost::json::value& json);

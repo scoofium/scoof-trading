@@ -36,13 +36,10 @@ static net::awaitable<void> place_order() {
     auto candle = core::algo::OhlcvCsvFile::load(file).value();
     file.close();
 
-
     constexpr core::algo::Balance balance{1000.0, 0, 1000.0};
     auto backtest = core::backtest::BacktestExchange::create(balance, std::move(candle), 20);
-    constexpr core::algo::TimeBar bar{1, core::algo::TimeResolution::SEC};
 
     auto c = co_await backtest.place_order(core::algo::Instrument::BTC_EUR, core::algo::OrderType::BUY, 0.0005, 100);
-    const auto _ = backtest.tick();
     const auto orders = co_await backtest.orders_pending();
     BOOST_CHECK_EQUAL(orders.size(), 1UL);
 

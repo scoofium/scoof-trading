@@ -66,6 +66,14 @@ namespace core::okx {
         boost::asio::awaitable<std::expected<algo::Balance, OkxError>> balance(std::string_view ccy);
 
         /**
+         * Get balance
+         * Retrieve a list of assets (with non-zero balance), remaining balance, and available amount in the trading account.
+         * https://my.okx.com/docs-v5/en/#trading-account-rest-api-get-balance
+         */
+        [[nodiscard]]
+        boost::asio::awaitable<std::expected<algo::AccountBalance, OkxError>> account_balance(std::string_view ccy);
+
+        /**
          * GET / Order List
          * Retrieve all incomplete orders under the current account.
          * https://www.okx.com/docs-v5/en/#order-book-trading-trade-get-order-list

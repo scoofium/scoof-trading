@@ -29,7 +29,7 @@ namespace core::backtest {
         }
 
         [[nodiscard]]
-        boost::asio::awaitable<algo::OrderState> order_details_impl(algo::Instrument instId, std::size_t ordId) {
+        boost::asio::awaitable<algo::OrderState> order_details_impl(algo::Instrument instId, const std::size_t ordId) {
             co_return m_order_states.at(ordId);
         }
 
@@ -46,7 +46,7 @@ namespace core::backtest {
         }
 
         [[nodiscard]]
-        boost::asio::awaitable<algo::Candles> candles_impl(const algo::Instrument instId, algo::TimeBar bar, const std::chrono::milliseconds now, const std::chrono::seconds diff) {
+        boost::asio::awaitable<algo::Candles> candles_impl(const algo::Instrument, algo::TimeBar, const std::chrono::milliseconds now, const std::chrono::seconds diff) {
             for (std::size_t i = m_tick; i < m_candles.size(); ++i) {
                 const auto ts = m_candles.timestamp(i);
                 if (ts <= now) {
@@ -64,13 +64,13 @@ namespace core::backtest {
             throw std::runtime_error("No candles available before the specified time");
         }
 
-        void pending_order(const algo::Order& order, algo::OrderState state) {
+        void pending_order(const algo::Order& order, const algo::OrderState state) {
             m_order_states[order.ordId] = state;
             m_orders.emplace(order.ordId, order);
         }
 
         [[nodiscard]]
-        boost::asio::awaitable<algo::Order> place_order_impl(algo::Instrument instId, const algo::OrderType type, const double amount, const double price) {
+        boost::asio::awaitable<algo::Order> place_order_impl(const algo::Instrument instId, const algo::OrderType type, const double amount, const double price) {
             const auto ord_id = m_ord_id_counter++;
             algo::Order ord{amount, price, ord_id, instId, type};
             pending_order(ord, algo::OrderState::Live);
