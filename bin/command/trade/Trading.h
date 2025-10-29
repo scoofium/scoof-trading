@@ -15,7 +15,7 @@ public:
         m_mode(mode) {}
 
     boost::asio::awaitable<void> exec(boost::asio::io_context &ioc) override {
-        auto connector = co_await core::okx::OkxStockExchange::create_connection(m_mode, m_credentials);
+        auto connector = co_await core::okx::OkxStockExchange::create(m_mode, m_credentials);
         core::strategy::PrimalStrategy strategy(connector);
 
         boost::asio::signal_set signals(ioc, SIGINT, SIGTERM);
@@ -31,7 +31,7 @@ public:
         co_await strategy.setup();
         m_running.test_and_set();
         while (m_running.test()) {
-            const auto now = core::timestamp::timestamp_ms();
+            const auto now = connector.tick();
             co_await strategy.execute(now);
             t.expires_from_now(boost::posix_time::seconds(1));
             co_await t.async_wait(boost::asio::deferred);

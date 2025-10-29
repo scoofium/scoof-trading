@@ -2,36 +2,63 @@
 
 #include <algo/backtest/BacktestExchange.h>
 #include <algo/candle/OhlcvCsvFile.h>
-#include <boost/test/included/unit_test.hpp>
 
 #include <boost/test/included/unit_test.hpp>
 #include <boost/json.hpp>
 #include <boost/asio/co_spawn.hpp>
 #include <boost/asio/io_context.hpp>
+
 #include "utils/Utils.h"
 
 namespace net = boost::asio;
 
 BOOST_AUTO_TEST_SUITE(backtesting)
 
-static net::awaitable<void> backtest1() {
+static net::awaitable<void> tick1() {
     std::ifstream file("test_resources/history_10m.csv");
     BOOST_REQUIRE(file.is_open());
     auto candle = core::algo::OhlcvCsvFile::load(file).value();
     file.close();
 
-    const auto time = candle.timestamp(20);
+
     constexpr core::algo::Balance balance{1000.0, 0, 1000.0};
-    auto backtest = core::backtest::BacktestExchange::create_connection(balance, std::move(candle));
+    auto backtest = core::backtest::BacktestExchange::create(balance, std::move(candle), 20);
     constexpr core::algo::TimeBar bar{1, core::algo::TimeResolution::SEC};
 
+    const auto time = backtest.tick();
     auto c = co_await backtest.candles(core::algo::Instrument::BTC_EUR, bar, time, std::chrono::seconds(20));
     BOOST_CHECK_EQUAL(c.size(), 20UL);
 }
 
-BOOST_AUTO_TEST_CASE(load) {
+static net::awaitable<void> place_order() {
+    std::ifstream file("test_resources/history_10m.csv");
+    BOOST_REQUIRE(file.is_open());
+    auto candle = core::algo::OhlcvCsvFile::load(file).value();
+    file.close();
+
+
+    constexpr core::algo::Balance balance{1000.0, 0, 1000.0};
+    auto backtest = core::backtest::BacktestExchange::create(balance, std::move(candle), 20);
+    constexpr core::algo::TimeBar bar{1, core::algo::TimeResolution::SEC};
+
+    auto c = co_await backtest.place_order(core::algo::Instrument::BTC_EUR, core::algo::OrderType::BUY, 0.0005, 100);
+    const auto _ = backtest.tick();
+    const auto orders = co_await backtest.orders_pending();
+    BOOST_CHECK_EQUAL(orders.size(), 1UL);
+
+    const auto details = co_await backtest.order_details(core::algo::Instrument::BTC_EUR, c.ordId);
+    BOOST_CHECK_EQUAL(details, core::algo::OrderState::Live);
+}
+
+BOOST_AUTO_TEST_CASE(get_candles) {
     boost::asio::io_context ioc;
-    net::co_spawn(ioc, backtest1, utils::exception_handler);
+    net::co_spawn(ioc, tick1, utils::exception_handler);
+    ioc.run();
+}
+
+BOOST_AUTO_TEST_CASE(order) {
+    boost::asio::io_context ioc;
+    net::co_spawn(ioc, place_order, utils::exception_handler);
     ioc.run();
 }
 

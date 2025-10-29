@@ -1,8 +1,13 @@
 #include "OkxStockExchange.h"
 
+#include <utils/Timestamp.h>
 #include "boost/log/trivial.hpp"
 
 namespace core::okx {
+    std::chrono::milliseconds OkxStockExchange::tick_impl() {
+        return timestamp::timestamp_ms();
+    }
+
     boost::asio::awaitable<algo::Balance> OkxStockExchange::balance_impl(const std::string_view ccy) {
         auto bal = co_await m_connector.balance(ccy);
         if (!bal.has_value()) {
@@ -63,7 +68,7 @@ namespace core::okx {
         co_return order.value();
     }
 
-    boost::asio::awaitable<OkxStockExchange> OkxStockExchange::create_connection(const algo::TradingMode mode, const Credentials &credentials) {
+    boost::asio::awaitable<OkxStockExchange> OkxStockExchange::create(const algo::TradingMode mode, const Credentials &credentials) {
         co_return OkxStockExchange(co_await OkxConnector::create_connection(mode, credentials));
     }
 }

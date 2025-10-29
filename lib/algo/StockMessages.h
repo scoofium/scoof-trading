@@ -5,6 +5,25 @@
 #include "algo/Instrument.h"
 
 namespace core::algo {
+    enum class OrderType: std::uint8_t {
+        BUY,
+        SELL,
+    };
+
+    inline std::string_view to_string(const OrderType type) noexcept {
+        switch (type) {
+            case OrderType::BUY:  return "buy";
+            case OrderType::SELL: return "sell";
+            default: std::unreachable();
+        }
+    }
+
+    inline OrderType to_order_type(const std::string_view name) noexcept {
+        if (name == "buy") return OrderType::BUY;
+        if (name == "sell") return OrderType::SELL;
+        std::unreachable();
+    }
+
     class SystemTime final {
     public:
         friend std::ostream& operator<<(std::ostream& os, const SystemTime& t);
@@ -29,6 +48,7 @@ namespace core::algo {
         const std::double_t price;
         const std::size_t ordId;
         const Instrument instrument;
+        const OrderType order_type;
     };
 
     enum class OrderState: std::uint8_t {
@@ -65,19 +85,6 @@ namespace core::algo {
         PROD,
         DEMO,
     };
-
-    enum class OrderType: std::uint8_t {
-        BUY,
-        SELL,
-    };
-
-    inline std::string_view to_string(const OrderType type) noexcept {
-        switch (type) {
-            case OrderType::BUY:  return "buy";
-            case OrderType::SELL: return "sell";
-            default: std::unreachable();
-        }
-    }
 
     class Ticker final {
     public:

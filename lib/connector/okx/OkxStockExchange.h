@@ -9,6 +9,9 @@ namespace core::okx {
 
     protected:
         [[nodiscard]]
+        std::chrono::milliseconds tick_impl();
+
+        [[nodiscard]]
         boost::asio::awaitable<algo::Balance> balance_impl(std::string_view ccy);
 
         [[nodiscard]]
@@ -28,7 +31,7 @@ namespace core::okx {
 
     public:
         [[nodiscard]]
-        static boost::asio::awaitable<OkxStockExchange> create_connection(algo::TradingMode mode, const Credentials& credentials);
+        static boost::asio::awaitable<OkxStockExchange> create(algo::TradingMode mode, const Credentials& credentials);
 
     private:
         friend class StockExchange;

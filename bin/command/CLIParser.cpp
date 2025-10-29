@@ -11,6 +11,8 @@
 
 #include "DownloadData.h"
 #include "trade/Trading.h"
+#include "trade/Backtest.h"
+
 #include "utils/Timestamp.h"
 
 namespace po = boost::program_options;
@@ -20,6 +22,7 @@ static constexpr std::string CREDENTIALS = "credentials";
 static constexpr std::string DOWNLOAD_DATA = "download-data";
 static constexpr std::string DEMO = "demo";
 static constexpr std::string PROD = "prod";
+static constexpr std::string BACKTEST = "backtest";
 
 std::optional<std::unique_ptr<Command>> CLIParser::parse(const int argc, char **argv) {
     po::options_description desc("Allowed options");
@@ -28,7 +31,8 @@ std::optional<std::unique_ptr<Command>> CLIParser::parse(const int argc, char **
         ("credentials", po::value<std::string>(), "OKX config file in .json format")
         ("download-data", po::value<std::string>()->implicit_value("1m"), "Download data from bridge after given time")
         ("demo", "Run demo trading")
-        ("prod", "Run production trading");
+        ("prod", "Run production trading")
+        ("backtest", po::value<std::string>(), "Run backtest trading");
 
     po::variables_map vm;
     try {
@@ -72,6 +76,9 @@ std::optional<std::unique_ptr<Command>> CLIParser::parse(const int argc, char **
     if (vm.contains(PROD)) {
         return std::make_unique<Trading>(core::algo::TradingMode::PROD, std::move(conf.value()));
     }
+    if (vm.contains(BACKTEST)) {
+        return parse_backtest_opts(std::move(conf.value()), vm);
+    }
 
     std::cerr << "Command is not specified" << std::endl;
     std::cerr << desc << std::endl;
@@ -87,4 +94,9 @@ std::optional<std::unique_ptr<Command>> CLIParser::parse_download_data(core::Cre
     }
 
     return std::make_unique<DownloadData>(std::move(conf), time.value());
+}
+
+std::optional<std::unique_ptr<Command>> CLIParser::parse_backtest_opts(core::Credentials &&conf, const boost::program_options::variables_map &vm) {
+    auto filename = vm[BACKTEST].as<std::string>();
+    return std::make_unique<Backtest>(std::move(conf), std::move(filename));
 }

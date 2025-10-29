@@ -11,7 +11,7 @@ namespace core::algo {
     }
 
     std::ostream& operator<<(std::ostream& os, const Order& t) {
-        return os << "amount: " << t.amount << " price: " << t.price << " ordId: " << t.ordId << " instrument: " << algo::to_string(t.instrument);
+        return os << "amount: " << t.amount << " price: " << t.price << " ordId: " << t.ordId << " instrument: " << to_string(t.instrument) << "side: " << to_string(t.order_type);
     }
 
     std::ostream & operator<<(std::ostream &os, const OrderState &t) {

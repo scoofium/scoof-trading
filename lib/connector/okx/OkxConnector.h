@@ -65,6 +65,11 @@ namespace core::okx {
         [[nodiscard]]
         boost::asio::awaitable<std::expected<algo::Balance, OkxError>> balance(std::string_view ccy);
 
+        /**
+         * GET / Order List
+         * Retrieve all incomplete orders under the current account.
+         * https://www.okx.com/docs-v5/en/#order-book-trading-trade-get-order-list
+         */
         [[nodiscard]]
         boost::asio::awaitable<std::expected<std::vector<algo::Order>, OkxError>> orders_pending();
 

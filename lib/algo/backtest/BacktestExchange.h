@@ -5,16 +5,23 @@
 namespace core::backtest {
     class BacktestExchange final: public algo::StockExchange<BacktestExchange> {
     public:
-        explicit BacktestExchange(const algo::Balance& bal, algo::Candles&& candles) noexcept:
+        explicit BacktestExchange(const algo::Balance& bal, algo::Candles&& candles, const std::size_t first_tick) noexcept:
             m_balance(bal),
-            m_candles(std::move(candles)) {}
+            m_candles(std::move(candles)),
+            m_tick(first_tick) {}
 
-        static BacktestExchange create_connection(const algo::Balance& bal, algo::Candles&& candles) {
-            return BacktestExchange(bal, std::move(candles));
+        static BacktestExchange create(const algo::Balance& bal, algo::Candles&& candles, const std::size_t first_tick) {
+            return BacktestExchange(bal, std::move(candles), first_tick);
         }
 
     private:
         friend class StockExchange;
+
+        [[nodiscard]]
+        std::chrono::milliseconds tick_impl() {
+            try_fill_pending_orders();
+            return m_candles.timestamp(m_tick++);
+        }
 
         [[nodiscard]]
         boost::asio::awaitable<algo::Balance> balance_impl(std::string_view) {
@@ -28,7 +35,14 @@ namespace core::backtest {
 
         [[nodiscard]]
         boost::asio::awaitable<std::vector<algo::Order>> orders_pending_impl() {
-            co_return std::vector<algo::Order>();
+            std::vector<algo::Order> pending_orders;
+            for (auto& [ord, state]: m_order_states) {
+                if (state == algo::OrderState::Live) {
+                    pending_orders.push_back(m_orders.at(ord));
+                }
+            }
+
+            co_return pending_orders;
         }
 
         [[nodiscard]]
@@ -50,9 +64,44 @@ namespace core::backtest {
             throw std::runtime_error("No candles available before the specified time");
         }
 
+        void pending_order(const algo::Order& order, algo::OrderState state) {
+            m_order_states[order.ordId] = state;
+            m_orders.emplace(order.ordId, order);
+        }
+
         [[nodiscard]]
-        boost::asio::awaitable<algo::Order> place_order_impl(algo::Instrument instId, algo::OrderType type, double amount, double price) {
-            throw std::runtime_error("Not implemented");
+        boost::asio::awaitable<algo::Order> place_order_impl(algo::Instrument instId, const algo::OrderType type, const double amount, const double price) {
+            const auto ord_id = m_ord_id_counter++;
+            algo::Order ord{amount, price, ord_id, instId, type};
+            pending_order(ord, algo::OrderState::Live);
+            co_return ord;
+        }
+
+        void try_fill_pending_orders() {
+            for (const auto& [ord_id, state]: m_order_states) {
+                if (state != algo::OrderState::Live) {
+                    continue;
+                }
+
+                const auto& ord = m_orders.at(ord_id);
+                switch (ord.order_type) {
+                    case algo::OrderType::BUY: {
+                        const auto low = m_candles.low(m_tick+1);
+                        if (ord.price >= low) {
+                            pending_order(ord, algo::OrderState::Filled);
+                        }
+                        break;
+                    }
+                    case algo::OrderType::SELL: {
+                        const auto high = m_candles.high(m_tick+1);
+                        if (ord.price <= high) {
+                            pending_order(ord, algo::OrderState::Filled);
+                        }
+                        break;
+                    }
+                    default: std::unreachable();
+                }
+            }
         }
 
         algo::Balance m_balance;
@@ -60,5 +109,6 @@ namespace core::backtest {
         std::unordered_map<std::size_t, algo::Order> m_orders;
         std::unordered_map<std::size_t, algo::OrderState> m_order_states;
         std::size_t m_tick{};
+        std::size_t m_ord_id_counter{};
     };
 }

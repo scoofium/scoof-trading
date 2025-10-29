@@ -109,7 +109,7 @@ namespace core::okx {
             co_return std::unexpected(orderId.error());
         }
 
-        co_return algo::Order(amount, price, orderId.value(), instId);
+        co_return algo::Order(amount, price, orderId.value(), instId, type);
     }
 
     boost::asio::awaitable<std::expected<std::size_t, OkxError>> OkxConnector::cancel_order(const algo::Instrument instId, const std::size_t orderId) {

@@ -122,8 +122,9 @@ namespace core::okx::extractor {
             const auto price = to_double(order_val.at("px"));
             const auto amount = to_double(order_val.at("sz"));
             const auto instrument = algo::from_string(order_val.at("instId").as_string());
+            const auto order_type = algo::to_order_type(order_val.at("side").as_string());
 
-            orders.push_back(algo::Order(amount, price, ordId, instrument.value()));
+            orders.push_back(algo::Order(amount, price, ordId, instrument.value(), order_type));
         }
 
         return orders;

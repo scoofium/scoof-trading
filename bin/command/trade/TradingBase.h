@@ -4,6 +4,8 @@
 #include <boost/asio/signal_set.hpp>
 #include "boost/log/trivial.hpp"
 
+#include "command/Command.h"
+
 class TradingBase: public Command {
 public:
     explicit TradingBase(core::Credentials&& credentials) noexcept:

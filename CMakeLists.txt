@@ -77,6 +77,7 @@ add_executable(${LAUNCHER_NAME} main.cpp
 )
 try_setup_coverage_options(${LAUNCHER_NAME})
 
+target_include_directories(${LIBRARY_NAME} PUBLIC bin)
 target_link_libraries(${LAUNCHER_NAME} PRIVATE scoof_trading Boost::json Boost::program_options ta-lib-static)
 set_target_properties(${LAUNCHER_NAME} PROPERTIES INSTALL_RPATH "$ORIGIN:$ORIGIN/../lib64")
 

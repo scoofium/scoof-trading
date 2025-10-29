@@ -9,4 +9,5 @@ public:
 
 private:
     static std::optional<std::unique_ptr<Command>> parse_download_data(core::Credentials&& conf, const boost::program_options::variables_map& vm);
+    static std::optional<std::unique_ptr<Command>> parse_backtest_opts(core::Credentials&& conf, const boost::program_options::variables_map& vm);
 };
