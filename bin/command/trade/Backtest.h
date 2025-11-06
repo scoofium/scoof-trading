@@ -1,8 +1,7 @@
 #pragma once
 
 #include "TradingBase.h"
-#include <algo/strategy/PrimalStrategy.h>
-#include <algo/candle/OhlcvCsvFile.h>
+#include "algo/candle/Candles.h"
 
 class Backtest final: public TradingBase {
 public:

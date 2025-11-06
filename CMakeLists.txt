@@ -76,6 +76,7 @@ add_executable(${LAUNCHER_NAME} main.cpp
         bin/command/CLIParser.cpp
         bin/command/CLIParser.h
         bin/command/trade/Trading.h
+        bin/command/trade/Trading.cpp
         bin/command/trade/Backtest.h
         bin/command/trade/Backtest.cpp
         bin/command/DownloadData.h

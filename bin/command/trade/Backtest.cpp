@@ -7,12 +7,14 @@
 #include <algo/indicators/TechAnalysis.h>
 #include "algo/Wallet.h"
 #include "algo/StockMessages.h"
+#include <algo/strategy/PrimalStrategy.h>
+#include <algo/candle/OhlcvCsvFile.h>
 
 boost::asio::awaitable<void> Backtest::exec(boost::asio::io_context &ioc) {
     core::algo::Wallet wallet{
-                {core::algo::Currency::EUR, {1000.0, 0.0, 0.0}},
-                {core::algo::Currency::BTC, {0.0, 0.0, 0.0}},
-            };
+        {core::algo::Currency::EUR, {1000.0, 0.0, 0.0}},
+        {core::algo::Currency::BTC, {0.0, 0.0, 0.0}},
+    };
     const auto init = wallet;
 
     auto candles = load_candles();
