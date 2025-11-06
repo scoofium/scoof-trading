@@ -8,7 +8,7 @@ namespace core::okx {
         return timestamp::timestamp_ms();
     }
 
-    boost::asio::awaitable<algo::Balance> OkxStockExchange::balance_impl(const std::string_view ccy) {
+    boost::asio::awaitable<algo::Balance> OkxStockExchange::balance_impl(const algo::Currency ccy) {
         auto bal = co_await m_connector.balance(ccy);
         if (!bal.has_value()) {
             BOOST_LOG_TRIVIAL(error) << "Server sent error: \"" << bal.error().what() << '"';

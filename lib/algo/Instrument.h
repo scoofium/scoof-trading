@@ -4,13 +4,20 @@
 #include <string_view>
 #include <optional>
 
+#include "Currency.h"
+
 namespace core::algo {
     enum class Instrument: std::uint8_t {
         BTC_EUR,
         ETH_EUR,
     };
 
-    std::string_view to_string(Instrument type) noexcept;
+    [[nodiscard]]
+    std::string_view to_string(Instrument inst) noexcept;
 
-    std::optional<Instrument> from_string(std::string_view name) noexcept;
+    [[nodiscard]]
+    std::optional<Instrument> to_instrument(std::string_view name) noexcept;
+
+    [[nodiscard]]
+    std::pair<Currency, Currency> to_currencies(Instrument inst) noexcept;
 }

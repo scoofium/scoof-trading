@@ -12,7 +12,7 @@ namespace core::okx {
         std::chrono::milliseconds tick_impl();
 
         [[nodiscard]]
-        boost::asio::awaitable<algo::Balance> balance_impl(std::string_view ccy);
+        boost::asio::awaitable<algo::Balance> balance_impl(algo::Currency ccy);
 
         [[nodiscard]]
         boost::asio::awaitable<algo::OrderState> order_details_impl(algo::Instrument instId, std::size_t ordId);

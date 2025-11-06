@@ -2,6 +2,7 @@
 #include <expected>
 
 #include "OkxError.h"
+#include "algo/Currency.h"
 #include "algo/StockMessages.h"
 #include "algo/candle/Candles.h"
 #include "connector/Credentials.h"
@@ -63,7 +64,7 @@ namespace core::okx {
          * https://my.okx.com/docs-v5/en/#funding-account-rest-api-get-balance
          */
         [[nodiscard]]
-        boost::asio::awaitable<std::expected<algo::Balance, OkxError>> balance(std::string_view ccy);
+        boost::asio::awaitable<std::expected<algo::Balance, OkxError>> balance(algo::Currency ccy);
 
         /**
          * Get balance

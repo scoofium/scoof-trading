@@ -1,16 +1,17 @@
 #pragma once
+
 #include "algo/StockExchange.h"
-#include "utils/Timestamp.h"
+#include "algo/Wallet.h"
 
 namespace core::backtest {
     class BacktestExchange final: public algo::StockExchange<BacktestExchange> {
     public:
-        explicit BacktestExchange(const algo::Balance& bal, algo::Candles&& candles, const std::size_t first_tick) noexcept:
+        explicit BacktestExchange(algo::Wallet& bal, algo::Candles&& candles, const std::size_t first_tick) noexcept:
             m_balance(bal),
             m_candles(std::move(candles)),
             m_tick(first_tick) {}
 
-        static BacktestExchange create(const algo::Balance& bal, algo::Candles&& candles, const std::size_t first_tick) {
+        static BacktestExchange create(algo::Wallet& bal, algo::Candles&& candles, const std::size_t first_tick) {
             return BacktestExchange(bal, std::move(candles), first_tick);
         }
 
@@ -18,14 +19,18 @@ namespace core::backtest {
         friend class StockExchange;
 
         [[nodiscard]]
-        std::chrono::milliseconds tick_impl() {
+        std::optional<std::chrono::milliseconds> tick_impl() {
             try_fill_pending_orders();
+            if (m_candles.size() <= m_tick+1) {
+                return std::nullopt;
+            }
+
             return m_candles.timestamp(m_tick++);
         }
 
         [[nodiscard]]
-        boost::asio::awaitable<algo::Balance> balance_impl(std::string_view) {
-            co_return m_balance;
+        boost::asio::awaitable<algo::Balance> balance_impl(const algo::Currency inst) {
+            co_return m_balance.balance(inst);
         }
 
         [[nodiscard]]
@@ -34,35 +39,10 @@ namespace core::backtest {
         }
 
         [[nodiscard]]
-        boost::asio::awaitable<std::vector<algo::Order>> orders_pending_impl() {
-            std::vector<algo::Order> pending_orders;
-            for (auto& [ord, state]: m_order_states) {
-                if (state == algo::OrderState::Live) {
-                    pending_orders.push_back(m_orders.at(ord));
-                }
-            }
-
-            co_return pending_orders;
-        }
+        boost::asio::awaitable<std::vector<algo::Order>> orders_pending_impl();
 
         [[nodiscard]]
-        boost::asio::awaitable<algo::Candles> candles_impl(const algo::Instrument, algo::TimeBar, const std::chrono::milliseconds now, const std::chrono::seconds diff) {
-            for (std::size_t i = m_tick; i < m_candles.size(); ++i) {
-                const auto ts = m_candles.timestamp(i);
-                if (ts <= now) {
-                    continue;
-                }
-
-                algo::Candles result;
-                result.reverse(diff.count());
-
-                for (std::size_t j = i; j < i+diff.count(); ++j) {
-                    result.add_candle(ts, m_candles.open(j), m_candles.high(j), m_candles.low(j), m_candles.close(j), m_candles.volume(j));
-                }
-                co_return result;
-            }
-            throw std::runtime_error("No candles available before the specified time");
-        }
+        boost::asio::awaitable<algo::Candles> candles_impl(algo::Instrument, algo::TimeBar, std::chrono::milliseconds now, std::chrono::seconds diff) const;
 
         void pending_order(const algo::Order& order, const algo::OrderState state) {
             m_order_states[order.ordId] = state;
@@ -77,34 +57,9 @@ namespace core::backtest {
             co_return ord;
         }
 
-        void try_fill_pending_orders() {
-            for (const auto& [ord_id, state]: m_order_states) {
-                if (state != algo::OrderState::Live) {
-                    continue;
-                }
+        void try_fill_pending_orders();
 
-                const auto& ord = m_orders.at(ord_id);
-                switch (ord.order_type) {
-                    case algo::OrderType::BUY: {
-                        const auto low = m_candles.low(m_tick+1);
-                        if (ord.price >= low) {
-                            pending_order(ord, algo::OrderState::Filled);
-                        }
-                        break;
-                    }
-                    case algo::OrderType::SELL: {
-                        const auto high = m_candles.high(m_tick+1);
-                        if (ord.price <= high) {
-                            pending_order(ord, algo::OrderState::Filled);
-                        }
-                        break;
-                    }
-                    default: std::unreachable();
-                }
-            }
-        }
-
-        algo::Balance m_balance;
+        algo::Wallet& m_balance;
         algo::Candles m_candles;
         std::unordered_map<std::size_t, algo::Order> m_orders;
         std::unordered_map<std::size_t, algo::OrderState> m_order_states;

@@ -3,6 +3,7 @@
 #include <string_view>
 #include <boost/asio/awaitable.hpp>
 
+#include "Currency.h"
 #include "candle/Candles.h"
 #include "StockMessages.h"
 
@@ -14,12 +15,12 @@ namespace core::algo {
     class StockExchange {
     public:
         [[nodiscard]]
-        std::chrono::milliseconds tick() {
+        std::optional<std::chrono::milliseconds> tick() {
             return static_cast<Derived*>(this)->tick_impl();
         }
 
         [[nodiscard]]
-        boost::asio::awaitable<Balance> balance(std::string_view ccy) {
+        boost::asio::awaitable<Balance> balance(const Currency ccy) {
             return static_cast<Derived*>(this)->balance_impl(ccy);
         }
 

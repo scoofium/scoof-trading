@@ -1,6 +1,5 @@
 #pragma once
 
-#include <iostream>
 #include "Strategy.h"
 #include "algo/indicators/ADX.h"
 #include "algo/indicators/Ma.h"
@@ -61,13 +60,7 @@ namespace core::strategy {
             co_await std::move(aw);
 
             const auto indicators = calculate_indicators(candles);
-            std::cout << "MA: " << indicators.ma << std::endl;
-            std::cout << "RSI: " << indicators.rsi << std::endl;
-            std::cout << "ADX: " << indicators.adx << std::endl;
-            std::cout << "PlusDI: " << indicators.plus_di << std::endl;
-            std::cout << "MinusDI: " << indicators.minus_di << std::endl;
-
-           const auto new_state = transition_state(indicators);
+            const auto new_state = transition_state(indicators);
             if (new_state != m_trade_state) {
                 BOOST_LOG_TRIVIAL(info) << "Transition from " << to_string(m_trade_state) << " to " << to_string(new_state);
                 m_trade_state = new_state;

@@ -51,7 +51,12 @@ add_library(${LIBRARY_NAME} SHARED
         lib/algo/indicators/TechAnalysis.h
         lib/algo/indicators/PlusDI.h
         lib/algo/indicators/MinusDI.h
+        lib/algo/Wallet.cpp
+        lib/algo/Wallet.h
+        lib/algo/Currency.cpp
+        lib/algo/Currency.h
         lib/algo/backtest/BacktestExchange.h
+        lib/algo/backtest/BacktestExchange.cpp
 )
 try_setup_coverage_options(${LIBRARY_NAME})
 
@@ -72,6 +77,7 @@ add_executable(${LAUNCHER_NAME} main.cpp
         bin/command/CLIParser.h
         bin/command/trade/Trading.h
         bin/command/trade/Backtest.h
+        bin/command/trade/Backtest.cpp
         bin/command/DownloadData.h
         bin/command/trade/TradingBase.h
 )

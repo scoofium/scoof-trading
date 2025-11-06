@@ -32,7 +32,11 @@ public:
         m_running.test_and_set();
         while (m_running.test()) {
             const auto now = connector.tick();
-            co_await strategy.execute(now);
+            if (!now.has_value()) {
+                break;
+            }
+
+            co_await strategy.execute(now.value());
             t.expires_from_now(boost::posix_time::seconds(1));
             co_await t.async_wait(boost::asio::deferred);
         }

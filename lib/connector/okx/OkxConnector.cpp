@@ -87,8 +87,8 @@ namespace core::okx {
         co_return boost::json::parse(message.body());
     }
 
-    boost::asio::awaitable<std::expected<algo::Balance, OkxError>> OkxConnector::balance(std::string_view ccy) {
-        const auto req = std::format("/api/v5/asset/balances?ccy={}", ccy);
+    boost::asio::awaitable<std::expected<algo::Balance, OkxError>> OkxConnector::balance(const algo::Currency ccy) {
+        const auto req = std::format("/api/v5/asset/balances?ccy={}", to_string(ccy));
         const auto message = co_await m_session.get(prepare_get_request(req));
         const auto json = boost::json::parse(message.body());
         co_return extractor::BalanceExtractor::extract(json);

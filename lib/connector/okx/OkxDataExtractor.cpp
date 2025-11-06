@@ -138,7 +138,7 @@ namespace core::okx::extractor {
             const auto ordId = to_uint(order_val.at("ordId"));
             const auto price = to_double(order_val.at("px"));
             const auto amount = to_double(order_val.at("sz"));
-            const auto instrument = algo::from_string(order_val.at("instId").as_string());
+            const auto instrument = algo::to_instrument(order_val.at("instId").as_string());
             const auto order_type = algo::to_order_type(order_val.at("side").as_string());
 
             orders.push_back(algo::Order(amount, price, ordId, instrument.value(), order_type));
@@ -181,7 +181,7 @@ namespace core::okx::extractor {
         const auto bidSize = to_double(ticker.at("bidSz"));
 
         const auto ts = to_time(ticker.at("ts"));
-        const auto instId = algo::from_string(ticker.at("instId").as_string());
+        const auto instId = algo::to_instrument(ticker.at("instId").as_string());
 
         return algo::Ticker{price, amount, bidPrice, bidSize, ts, instId.value()};
     }
