@@ -3,8 +3,8 @@
 
 #include <boost/asio/co_spawn.hpp>
 
-#include "bin/command/CLIParser.h"
-#include "bin/command/Command.h"
+#include "command/CLIParser.h"
+#include "command/Command.h"
 
 #include "net/HttpClient.h"
 #include "net/WebSocketClient.h"

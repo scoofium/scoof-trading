@@ -2,7 +2,6 @@
 
 #include "Strategy.h"
 #include "algo/indicators/ADX.h"
-#include "algo/indicators/Ma.h"
 #include "algo/indicators/MinusDI.h"
 #include "algo/indicators/PlusDI.h"
 #include "algo/indicators/Rsi.h"
@@ -35,7 +34,6 @@ namespace core::strategy {
 
         class IndicatorData final {
         public:
-            double ma;
             double rsi;
             double adx;
             double plus_di;
@@ -120,12 +118,11 @@ namespace core::strategy {
         }
 
         IndicatorData calculate_indicators(const algo::Candles& candles) const {
-            const auto ma = indicator::Ma::eval(candles.close());
             const auto rsi = indicator::Rsi::eval(candles.close());
             const auto adx = indicator::ADX::eval(candles.high(), candles.low(), candles.close());
             const auto plus_di = indicator::PlusDI::eval(candles.high(), candles.low(), candles.close());
             const auto minus_di = indicator::MinusDI::eval(candles.high(), candles.low(), candles.close());
-            return IndicatorData{ma, rsi, adx, plus_di, minus_di};
+            return IndicatorData{rsi, adx, plus_di, minus_di};
         }
 
         static bool enter_trade(const IndicatorData& indicators) {
