@@ -28,7 +28,7 @@ static net::awaitable<void> tick1() {
     constexpr core::algo::TimeBar bar{1, core::algo::TimeResolution::SEC};
 
     const auto time = backtest.tick();
-    auto c = co_await backtest.candles(core::algo::Instrument::BTC_EUR, bar, time, std::chrono::seconds(20));
+    auto c = co_await backtest.candles(core::algo::Instrument::BTC_EUR, bar, time.value(), std::chrono::seconds(20));
     BOOST_CHECK_EQUAL(c.size(), 20UL);
 }
 
@@ -44,7 +44,10 @@ static net::awaitable<void> place_order() {
     };
     auto backtest = core::backtest::BacktestExchange::create(balance, std::move(candle), 20);
     auto c = co_await backtest.place_order(core::algo::Instrument::BTC_EUR, core::algo::OrderType::BUY, 0.0005, 100);
+
+    [[maybe_unused]]
     const auto _1 = backtest.tick();
+
     const auto orders = co_await backtest.orders_pending();
     BOOST_CHECK_EQUAL(orders.size(), 1UL);
 
@@ -52,6 +55,8 @@ static net::awaitable<void> place_order() {
     BOOST_CHECK_EQUAL(details, core::algo::OrderState::Live);
 
     const auto order_to_cancel = co_await backtest.place_order(core::algo::Instrument::BTC_EUR, core::algo::OrderType::BUY, 11, 100);
+
+    [[maybe_unused]]
     const auto _2 = backtest.tick();
 
     const auto orders2 = co_await backtest.orders_pending();
