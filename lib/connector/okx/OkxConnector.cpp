@@ -1,5 +1,7 @@
 #include "OkxConnector.h"
 
+#include <boost/asio/deadline_timer.hpp>
+
 #include "utils/Crypto.h"
 #include "OkxDataExtractor.h"
 #include "utils/Timestamp.h"
@@ -14,9 +16,10 @@ namespace core::okx {
         return crypto::base64_encode(hmac_digest, SHA256_DIGEST_LENGTH);
     }
 
-    OkxConnector::OkxConnector(HttpClient &&session, const Credentials &credentials, algo::TradingMode mode):
+    OkxConnector::OkxConnector(HttpClient &&session, const Credentials &credentials, boost::asio::io_context& ioc, algo::TradingMode mode):
         m_session(std::move(session)),
         m_credentials(credentials),
+        m_ioc(ioc),
         m_mode(mode) {}
 
     boost::asio::awaitable<std::expected<algo::SystemTime, OkxError>> OkxConnector::system_time() {
@@ -46,6 +49,8 @@ namespace core::okx {
         auto iter_after = bar.duration_cast(before) + bar.time_ticks(limit);
         auto iter_before = before;
 
+        boost::asio::deadline_timer request_limit(m_ioc);
+        request_limit.expires_from_now(boost::posix_time::milliseconds(0));
         while (true) {
             const auto req = std::format("/api/v5/market/history-candles?instId={}&before={}&bar={}{}&after={}&limit={}",
                 to_string(instId),
@@ -55,6 +60,8 @@ namespace core::okx {
                 iter_after.count(),
                 limit
             );
+
+            co_await request_limit.async_wait();
 
             const auto message = co_await m_session.get(prepare_get_request(req));
             const auto json = boost::json::parse(message.body());
@@ -75,6 +82,8 @@ namespace core::okx {
             if (a <= b) {
                 break;
             }
+
+            request_limit.expires_from_now(boost::posix_time::milliseconds(10)); //Cause Rate Limit: 20 requests per 2 seconds
         }
 
         co_return extractor.final();
@@ -146,10 +155,10 @@ namespace core::okx {
         co_return boost::json::parse(message.body());
     }
 
-    boost::asio::awaitable<OkxConnector> OkxConnector::create_connection(const algo::TradingMode mode, const Credentials& credentials) {
+    boost::asio::awaitable<OkxConnector> OkxConnector::create_connection(const algo::TradingMode mode, const Credentials& credentials, boost::asio::io_context& ioc) {
         auto session = co_await HttpClient::create("eea.okx.com", "443");
         co_await session.open_connection();
-        co_return OkxConnector(std::move(session), credentials, mode);
+        co_return OkxConnector(std::move(session), credentials, ioc, mode);
     }
 
     HttpClient::str_request OkxConnector::prepare_get_request(const std::string& req) const {

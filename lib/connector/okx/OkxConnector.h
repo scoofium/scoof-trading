@@ -20,7 +20,7 @@ namespace core::okx {
         using ssl_stream = HttpClient::ssl_stream;
         using str_response = HttpClient::str_response;
 
-        explicit OkxConnector(HttpClient&& session, const Credentials& credentials, algo::TradingMode mode);
+        explicit OkxConnector(HttpClient&& session, const Credentials& credentials, boost::asio::io_context& ioc, algo::TradingMode mode);
 
     public:
         /**
@@ -118,7 +118,7 @@ namespace core::okx {
         boost::asio::awaitable<boost::json::value> orders_history(std::string_view instType);
 
         [[nodiscard]]
-        static boost::asio::awaitable<OkxConnector> create_connection(algo::TradingMode mode, const Credentials& credentials);
+        static boost::asio::awaitable<OkxConnector> create_connection(algo::TradingMode mode, const Credentials& credentials, boost::asio::io_context& ioc);
 
     private:
         [[nodiscard]]
@@ -128,6 +128,7 @@ namespace core::okx {
 
         HttpClient m_session;
         const Credentials& m_credentials;
+        boost::asio::io_context& m_ioc;
         algo::TradingMode m_mode;
     };
 }

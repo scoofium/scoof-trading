@@ -5,7 +5,7 @@
 #include "algo/indicators/TechAnalysis.h"
 
 boost::asio::awaitable<void> Trading::exec(boost::asio::io_context &ioc) {
-    auto connector = co_await core::okx::OkxStockExchange::create(m_mode, m_credentials);
+    auto connector = co_await core::okx::OkxStockExchange::create(m_mode, m_credentials, ioc);
     core::strategy::PrimalStrategy strategy(connector);
 
     boost::asio::signal_set signals(ioc, SIGINT, SIGTERM);
