@@ -29,6 +29,9 @@ namespace core::okx {
         [[nodiscard]]
         boost::asio::awaitable<algo::Order> place_order_impl(std::unique_ptr<algo::CauseMessage>&& message, algo::Instrument instId, algo::OrderType type, double amount, double price);
 
+        [[nodiscard]]
+        boost::asio::awaitable<std::size_t> cancel_order_impl(algo::Instrument instId, std::size_t ordId);
+
     public:
         [[nodiscard]]
         static boost::asio::awaitable<OkxStockExchange> create(algo::TradingMode mode, const Credentials& credentials, boost::asio::io_context& ioc);

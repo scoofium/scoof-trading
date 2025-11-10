@@ -32,6 +32,44 @@ namespace core::backtest {
         throw std::runtime_error("No candles available before the specified time");
     }
 
+    void BacktestExchange::adjust_new_order(const algo::Order& ord) {
+        const auto [tradable, stablecoin] = algo::to_currencies(ord.instrument);
+        switch (ord.order_type) {
+            case algo::OrderType::BUY: {
+                const auto [balance, frozen_balance, available_balance] = m_balance.balance(stablecoin);
+                const auto buy_amount = ord.amount*ord.price;
+                if (buy_amount > available_balance) {
+                    pending_order(ord, algo::OrderState::Canceled);
+                    break;
+                }
+
+                const algo::Balance updated_stablecoin{
+                    balance,
+                    frozen_balance+buy_amount,
+                    available_balance-buy_amount
+                };
+                m_balance.update_balance(stablecoin, updated_stablecoin);
+                break;
+            }
+            case algo::OrderType::SELL: {
+                const auto [balance, frozen_balance, available_balance] = m_balance.balance(tradable);
+                if (ord.amount > available_balance) {
+                    pending_order(ord, algo::OrderState::Canceled);
+                    break;
+                }
+
+                const algo::Balance updated_tradable{
+                    balance,
+                    frozen_balance+ord.amount,
+                    available_balance-ord.amount
+                };
+                m_balance.update_balance(tradable, updated_tradable);
+                break;
+            }
+            default: std::unreachable();
+        }
+    }
+
     boost::asio::awaitable<algo::Order> BacktestExchange::place_order_impl(std::unique_ptr<algo::CauseMessage> &&message, const algo::Instrument instId, const algo::OrderType type, const double amount, const double price) {
         const auto ord_id = m_ord_id_counter++;
 
@@ -40,6 +78,51 @@ namespace core::backtest {
 
         algo::Order ord{amount, price, ord_id, instId, type};
         pending_order(ord, algo::OrderState::Live);
+
+        adjust_new_order(ord);
+        co_return ord;
+    }
+
+    boost::asio::awaitable<algo::Order> BacktestExchange::cancel_order_impl(algo::Instrument, const std::size_t ordId) {
+        const auto& ord = m_orders.at(ordId);
+        pending_order(ord, algo::OrderState::Canceled);
+
+        const auto [tradable, stablecoin] = algo::to_currencies(ord.instrument);
+        switch (ord.order_type) {
+            case algo::OrderType::BUY: {
+                const auto [balance, frozen_balance, available_balance] = m_balance.balance(stablecoin);
+                const auto buy_amount = ord.amount*ord.price;
+                if (buy_amount > available_balance) {
+                    pending_order(ord, algo::OrderState::Canceled);
+                    break;
+                }
+
+                const algo::Balance updated_stablecoin{
+                    balance,
+                    frozen_balance+buy_amount,
+                    available_balance-buy_amount
+                };
+                m_balance.update_balance(stablecoin, updated_stablecoin);
+                break;
+            }
+            case algo::OrderType::SELL: {
+                const auto [balance, frozen_balance, available_balance] = m_balance.balance(tradable);
+                if (ord.amount > available_balance) {
+                    pending_order(ord, algo::OrderState::Canceled);
+                    break;
+                }
+
+                const algo::Balance updated_tradable{
+                    balance,
+                    frozen_balance+ord.amount,
+                    available_balance-ord.amount
+                };
+                m_balance.update_balance(tradable, updated_tradable);
+                break;
+            }
+            default: std::unreachable();
+        }
+
         co_return ord;
     }
 
@@ -50,25 +133,51 @@ namespace core::backtest {
             }
 
             const auto& ord = m_orders.at(ord_id);
-            const auto [first, second] = algo::to_currencies(ord.instrument);
+            const auto [tradable, stablecoin] = algo::to_currencies(ord.instrument);
+            const auto bal_tradable = m_balance.balance(tradable);
+            const auto bal_stablecoin = m_balance.balance(stablecoin);
+
             switch (ord.order_type) {
                 case algo::OrderType::BUY: {
                     if (const auto low = m_candles.low(m_tick+1); ord.price >= low) {
                         pending_order(ord, algo::OrderState::Filled);
+                        algo::Balance updated_tradable{
+                            bal_tradable.balance+ord.amount,
+                            bal_tradable.frozen_balance,
+                            bal_tradable.available_balance+ord.amount
+                        };
+                        m_balance.update_balance(tradable, updated_tradable);
+
+                        algo::Balance updated_stablecoin{
+                            bal_stablecoin.balance-(ord.amount*ord.price),
+                            bal_stablecoin.frozen_balance-(ord.amount*ord.price),
+                            bal_stablecoin.available_balance
+                        };
+                        m_balance.update_balance(stablecoin, updated_stablecoin);
                         continue;
                     }
 
-                    const auto price = ord.price * ord.amount;
-                    const auto bal_stablecoin = m_balance.balance(second);
-                    if (price > bal_stablecoin.available_balance) {
+                    if (ord.price > bal_stablecoin.available_balance) {
                         pending_order(ord, algo::OrderState::Canceled);
                     }
                     continue;
                 }
                 case algo::OrderType::SELL: {
-                    const auto bal_tradable = m_balance.balance(first);
                     if (const auto high = m_candles.high(m_tick+1); ord.price <= high) {
                         pending_order(ord, algo::OrderState::Filled);
+                        algo::Balance updated_tradable{
+                            bal_tradable.balance-ord.amount,
+                            bal_tradable.frozen_balance-ord.amount,
+                            bal_tradable.available_balance
+                        };
+                        m_balance.update_balance(tradable, updated_tradable);
+
+                        algo::Balance updated_stablecoin{
+                            bal_stablecoin.balance+(ord.amount*ord.price),
+                            bal_stablecoin.frozen_balance,
+                            bal_stablecoin.available_balance+(ord.amount*ord.price)
+                        };
+                        m_balance.update_balance(stablecoin, updated_stablecoin);
                         continue;
                     }
 

@@ -12,7 +12,7 @@
 
 boost::asio::awaitable<void> Backtest::exec(boost::asio::io_context &ioc) {
     core::algo::Wallet wallet{
-        {core::algo::Currency::EUR, {1000.0, 0.0, 0.0}},
+        {core::algo::Currency::EUR, {1000.0, 0.0, 1000.0}},
         {core::algo::Currency::BTC, {0.0, 0.0, 0.0}},
     };
     const auto init = wallet;

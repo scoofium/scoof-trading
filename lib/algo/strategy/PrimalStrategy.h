@@ -64,6 +64,11 @@ namespace core::strategy {
             BOOST_LOG_TRIVIAL(info) << "PrimalStrategy setup complete";
         }
 
+        boost::asio::awaitable<void> finalize_impl(algo::StockExchange<Exchange> &exchange) {
+            //TODO
+            co_return;
+        }
+
         boost::asio::awaitable<void> execute_impl(const std::chrono::milliseconds& now, algo::StockExchange<Exchange> &exchange) {
             auto aw = handle_filled_order(exchange);
             constexpr algo::TimeBar bar{1, algo::TimeResolution::SEC};

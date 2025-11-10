@@ -43,5 +43,10 @@ namespace core::algo {
         boost::asio::awaitable<Order> place_order(std::unique_ptr<CauseMessage>&& message, Instrument instId, OrderType type, double amount, double price) {
             return static_cast<Derived*>(this)->place_order_impl(std::move(message), instId, type, amount, price);
         }
+
+        [[nodiscard]]
+        boost::asio::awaitable<std::size_t> cancel_order(Instrument instId, std::size_t ordId) {
+            return static_cast<Derived*>(this)->cancel_order_impl(instId, ordId);
+        }
     };
 }

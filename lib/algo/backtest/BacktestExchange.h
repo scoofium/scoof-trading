@@ -44,6 +44,8 @@ namespace core::backtest {
         [[nodiscard]]
         boost::asio::awaitable<algo::Candles> candles_impl(algo::Instrument, algo::TimeBar, std::chrono::milliseconds now, std::chrono::seconds diff) const;
 
+        void adjust_new_order(const algo::Order &ord);
+
         void pending_order(const algo::Order& order, const algo::OrderState state) {
             m_order_states[order.ordId] = state;
             m_orders.emplace(order.ordId, order);
@@ -51,6 +53,9 @@ namespace core::backtest {
 
         [[nodiscard]]
         boost::asio::awaitable<algo::Order> place_order_impl(std::unique_ptr<algo::CauseMessage>&& message, algo::Instrument instId, algo::OrderType type, double amount, double price);
+
+        [[nodiscard]]
+        boost::asio::awaitable<algo::Order> cancel_order_impl(algo::Instrument instId, std::size_t ordId);
 
         void try_fill_pending_orders();
 

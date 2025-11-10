@@ -68,6 +68,16 @@ namespace core::okx {
         co_return order.value();
     }
 
+    boost::asio::awaitable<std::size_t> OkxStockExchange::cancel_order_impl(const algo::Instrument instId, const std::size_t ordId) {
+        auto order = co_await m_connector.cancel_order(instId, ordId);
+        if (!order.has_value()) {
+            BOOST_LOG_TRIVIAL(error) << "Server sent error: \"" << order.error().what() << '"';
+            throw std::runtime_error("Couldn't place order");
+        }
+
+        co_return order.value();
+    }
+
     boost::asio::awaitable<OkxStockExchange> OkxStockExchange::create(const algo::TradingMode mode, const Credentials &credentials, boost::asio::io_context& ioc) {
         co_return OkxStockExchange(co_await OkxConnector::create_connection(mode, credentials, ioc));
     }

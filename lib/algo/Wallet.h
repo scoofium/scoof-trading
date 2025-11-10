@@ -4,6 +4,7 @@
 
 #include "Currency.h"
 #include "StockMessages.h"
+#include "utils/Error.h"
 
 namespace core::algo {
     class Wallet final {
@@ -12,7 +13,7 @@ namespace core::algo {
             m_balances(bals) {}
 
         void update_balance(const Currency currency, const Balance& amount) noexcept {
-            m_balances.emplace(currency, amount);
+            m_balances[currency] = amount;
         }
 
         [[nodiscard]]

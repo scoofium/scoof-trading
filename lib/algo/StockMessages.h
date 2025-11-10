@@ -35,9 +35,9 @@ namespace core::algo {
     public:
         friend std::ostream& operator<<(std::ostream& os, const Balance& t);
 
-        const std::double_t balance;
-        const std::double_t frozen_balance;
-        const std::double_t available_balance;
+        std::double_t balance{};
+        std::double_t frozen_balance{};
+        std::double_t available_balance{};
     };
 
     class AccountBalance final {
