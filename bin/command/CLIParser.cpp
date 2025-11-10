@@ -9,7 +9,12 @@
 #include <boost/program_options/value_semantic.hpp>
 #include <boost/program_options/variables_map.hpp>
 
+#include <boost/log/trivial.hpp>
+#include <boost/log/utility/setup/file.hpp>
+#include <boost/log/utility/setup/common_attributes.hpp>
+
 #include "DownloadData.h"
+#include "LogSettings.h"
 #include "trade/Trading.h"
 #include "trade/Backtest.h"
 
@@ -23,6 +28,45 @@ static constexpr std::string DOWNLOAD_DATA = "download-data";
 static constexpr std::string DEMO = "demo";
 static constexpr std::string PROD = "prod";
 static constexpr std::string BACKTEST = "backtest";
+static constexpr std::string LOG = "log";
+
+namespace logging = boost::log;
+
+static void disable_logging() {
+    logging::core::get()->set_logging_enabled(false);
+}
+
+[[nodiscard]]
+static bool initialize_logging(const LogSettings& settings) {
+    if (settings.level().level == 0) {
+        disable_logging();
+        return true;
+    }
+
+    logging::add_file_log(
+        logging::keywords::file_name = settings.file().name,
+        logging::keywords::format = "[%TimeStamp%] [%ThreadID%] [%Severity%] %Message%"
+    );
+
+    boost::log::trivial::severity_level level{};
+    switch (const auto l = settings.level().level) {
+        case 1: level = boost::log::trivial::severity_level::fatal; break;
+        case 2: level = boost::log::trivial::severity_level::error; break;
+        case 3: level = boost::log::trivial::severity_level::warning; break;
+        case 4: level = boost::log::trivial::severity_level::info; break;
+        case 5: level = boost::log::trivial::severity_level::debug; break;
+        case 6: level = boost::log::trivial::severity_level::trace; break;
+        default: {
+            std::cerr << "unknown log level: " << l << std::endl;
+            return false;
+        }
+    }
+
+    logging::core::get()->set_filter(logging::trivial::severity >= level);
+    logging::add_common_attributes();
+    return true;
+}
+
 
 std::optional<std::unique_ptr<Command>> CLIParser::parse(const int argc, char **argv) {
     po::options_description desc("Allowed options");
@@ -32,7 +76,8 @@ std::optional<std::unique_ptr<Command>> CLIParser::parse(const int argc, char **
         ("download-data", po::value<std::string>()->implicit_value("1m"), "Download data from bridge after given time")
         ("demo", "Run demo trading")
         ("prod", "Run production trading")
-        ("backtest", po::value<std::string>(), "Run backtest trading");
+        ("backtest", po::value<std::string>(), "Run backtest trading")
+        ("log", po::value<std::string>(), "Enable & set logging settings");
 
     po::variables_map vm;
     try {
@@ -65,6 +110,22 @@ std::optional<std::unique_ptr<Command>> CLIParser::parse(const int argc, char **
     if (!conf.has_value()) {
         std::cerr << "Couldn't parse credentials: " << conf.error() << std::endl;
         return std::nullopt;
+    }
+
+    if (vm.contains(LOG)) {
+        const auto& log = vm[LOG].as<std::string>();
+        const auto log_settings = LogSettings::parse_pairs(log);
+        if (!log_settings.has_value()) {
+            std::cerr << "Log settings error: " << log_settings.error().what() << std::endl;
+            return std::nullopt;
+        }
+
+        if (!initialize_logging(log_settings.value())) {
+            return std::nullopt;
+        }
+
+    } else {
+        disable_logging();
     }
 
     if (vm.contains(DOWNLOAD_DATA)) {
