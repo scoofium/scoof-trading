@@ -1,11 +1,11 @@
 #pragma once
 
-#include <string_view>
 #include <boost/asio/awaitable.hpp>
 
 #include "Currency.h"
 #include "candle/Candles.h"
 #include "StockMessages.h"
+#include "CauseMessage.h"
 
 namespace core::algo {
     /** *
@@ -40,8 +40,8 @@ namespace core::algo {
         }
 
         [[nodiscard]]
-        boost::asio::awaitable<Order> place_order(Instrument instId, OrderType type, double amount, double price) {
-            return static_cast<Derived*>(this)->place_order_impl(instId, type, amount, price);
+        boost::asio::awaitable<Order> place_order(std::unique_ptr<CauseMessage>&& message, Instrument instId, OrderType type, double amount, double price) {
+            return static_cast<Derived*>(this)->place_order_impl(std::move(message), instId, type, amount, price);
         }
     };
 }

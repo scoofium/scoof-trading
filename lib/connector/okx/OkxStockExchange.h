@@ -27,7 +27,7 @@ namespace core::okx {
         boost::asio::awaitable<algo::Candles> candles_impl(algo::Instrument instId, algo::TimeBar bar, std::chrono::milliseconds now, std::chrono::seconds diff);
 
         [[nodiscard]]
-        boost::asio::awaitable<algo::Order> place_order_impl(algo::Instrument instId, algo::OrderType type, double amount, double price);
+        boost::asio::awaitable<algo::Order> place_order_impl(std::unique_ptr<algo::CauseMessage>&& message, algo::Instrument instId, algo::OrderType type, double amount, double price);
 
     public:
         [[nodiscard]]

@@ -1,5 +1,7 @@
 #include "BacktestExchange.h"
 
+#include <iostream>
+
 namespace core::backtest {
     boost::asio::awaitable<std::vector<algo::Order>> BacktestExchange::orders_pending_impl() {
         std::vector<algo::Order> pending_orders;
@@ -30,6 +32,17 @@ namespace core::backtest {
         throw std::runtime_error("No candles available before the specified time");
     }
 
+    boost::asio::awaitable<algo::Order> BacktestExchange::place_order_impl(std::unique_ptr<algo::CauseMessage> &&message, const algo::Instrument instId, const algo::OrderType type, const double amount, const double price) {
+        const auto ord_id = m_ord_id_counter++;
+
+        std::cout << "Placed " << to_string(type) <<  " order " << ord_id << " for " << amount << " at price " << price << std::endl;
+        std::cout << "Message: " << message->what() << std::endl;
+
+        algo::Order ord{amount, price, ord_id, instId, type};
+        pending_order(ord, algo::OrderState::Live);
+        co_return ord;
+    }
+
     void BacktestExchange::try_fill_pending_orders() {
         for (const auto& [ord_id, state]: m_order_states) {
             if (state != algo::OrderState::Live) {
@@ -50,18 +63,19 @@ namespace core::backtest {
                     if (price > bal_stablecoin.available_balance) {
                         pending_order(ord, algo::OrderState::Canceled);
                     }
-                    break;
+                    continue;
                 }
                 case algo::OrderType::SELL: {
+                    const auto bal_tradable = m_balance.balance(first);
                     if (const auto high = m_candles.high(m_tick+1); ord.price <= high) {
                         pending_order(ord, algo::OrderState::Filled);
+                        continue;
                     }
 
-                    const auto bal_tradable = m_balance.balance(first);
                     if (ord.amount > bal_tradable.available_balance) {
                         pending_order(ord, algo::OrderState::Canceled);
                     }
-                    break;
+                    continue;
                 }
                 default: std::unreachable();
             }

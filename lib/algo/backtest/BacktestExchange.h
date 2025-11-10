@@ -50,12 +50,7 @@ namespace core::backtest {
         }
 
         [[nodiscard]]
-        boost::asio::awaitable<algo::Order> place_order_impl(const algo::Instrument instId, const algo::OrderType type, const double amount, const double price) {
-            const auto ord_id = m_ord_id_counter++;
-            algo::Order ord{amount, price, ord_id, instId, type};
-            pending_order(ord, algo::OrderState::Live);
-            co_return ord;
-        }
+        boost::asio::awaitable<algo::Order> place_order_impl(std::unique_ptr<algo::CauseMessage>&& message, algo::Instrument instId, algo::OrderType type, double amount, double price);
 
         void try_fill_pending_orders();
 

@@ -24,9 +24,9 @@ std::expected<LogSettings, LogParseError> LogSettings::parse_pairs(const std::st
         }
 
         const auto key = buffer.substr(loc, eq-loc);
-        const auto comma = buffer.find(',', eq + 1);
+        const auto comma = buffer.find(',', eq+1);
         if (comma == std::string_view::npos) {
-            const auto value = buffer.substr(eq + 1);
+            const auto value = buffer.substr(eq+1);
             auto pair = make_pair(key, value);
             if (!pair.has_value()) return std::unexpected(pair.error());
 
@@ -68,7 +68,7 @@ std::expected<std::pair<std::string_view, logpair::Pair>, LogParseError> LogSett
         return LogParseError::invalid_format();
     }
 
-    if (key == "level") {
+    if (key == LEVEL) {
         char* end_ptr{};
         const auto level = std::strtol(value.data(), &end_ptr, 10);
         if (end_ptr != value.end()) {
@@ -77,7 +77,7 @@ std::expected<std::pair<std::string_view, logpair::Pair>, LogParseError> LogSett
 
         return std::make_pair(LEVEL, logpair::LogLevel(level));
     }
-    if (key == "file") {
+    if (key == FILE_LOG) {
         return std::make_pair(FILE_LOG, logpair::LogFile(std::string(value)));
     }
 

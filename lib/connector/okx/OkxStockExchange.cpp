@@ -58,7 +58,7 @@ namespace core::okx {
         co_return std::move(candles.value());
     }
 
-    boost::asio::awaitable<algo::Order> OkxStockExchange::place_order_impl(const algo::Instrument instId, const algo::OrderType type, const double amount, const double price) {
+    boost::asio::awaitable<algo::Order> OkxStockExchange::place_order_impl(std::unique_ptr<algo::CauseMessage>&&, const algo::Instrument instId, const algo::OrderType type, const double amount, const double price) {
         auto order = co_await m_connector.place_order(instId, type, amount, price);
         if (!order.has_value()) {
             BOOST_LOG_TRIVIAL(error) << "Server sent error: \"" << order.error().what() << '"';

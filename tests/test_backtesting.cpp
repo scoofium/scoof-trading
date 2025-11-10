@@ -14,6 +14,14 @@ namespace net = boost::asio;
 
 BOOST_AUTO_TEST_SUITE(backtesting)
 
+class EmptyMessage final: public core::algo::CauseMessage {
+public:
+    [[nodiscard]]
+    std::string what() const noexcept override {
+        return "";
+    }
+};
+
 static net::awaitable<void> tick1() {
     std::ifstream file("test_resources/history_10m.csv");
     BOOST_REQUIRE(file.is_open());
@@ -43,7 +51,7 @@ static net::awaitable<void> place_order() {
             {core::algo::Currency::BTC, {1000.0, 0, 1000.0}}
     };
     auto backtest = core::backtest::BacktestExchange::create(balance, std::move(candle), 20);
-    auto c = co_await backtest.place_order(core::algo::Instrument::BTC_EUR, core::algo::OrderType::BUY, 0.0005, 100);
+    auto c = co_await backtest.place_order(std::make_unique<EmptyMessage>(), core::algo::Instrument::BTC_EUR, core::algo::OrderType::BUY, 0.0005, 100);
 
     [[maybe_unused]]
     const auto _1 = backtest.tick();
@@ -54,7 +62,7 @@ static net::awaitable<void> place_order() {
     const auto details = co_await backtest.order_details(core::algo::Instrument::BTC_EUR, c.ordId);
     BOOST_CHECK_EQUAL(details, core::algo::OrderState::Live);
 
-    const auto order_to_cancel = co_await backtest.place_order(core::algo::Instrument::BTC_EUR, core::algo::OrderType::BUY, 11, 100);
+    const auto order_to_cancel = co_await backtest.place_order(std::make_unique<EmptyMessage>(), core::algo::Instrument::BTC_EUR, core::algo::OrderType::BUY, 11, 100);
 
     [[maybe_unused]]
     const auto _2 = backtest.tick();
