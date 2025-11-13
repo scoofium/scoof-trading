@@ -34,7 +34,7 @@ namespace core::backtest {
         }
 
         [[nodiscard]]
-        boost::asio::awaitable<algo::OrderState> order_details_impl(algo::Instrument instId, const std::size_t ordId) {
+        boost::asio::awaitable<algo::OrderState> order_details_impl(algo::Instrument, const std::size_t ordId) {
             co_return m_order_states.at(ordId);
         }
 
@@ -55,8 +55,9 @@ namespace core::backtest {
         boost::asio::awaitable<algo::Order> place_order_impl(std::unique_ptr<algo::CauseMessage>&& message, algo::Instrument instId, algo::OrderType type, double amount, double price);
 
         [[nodiscard]]
-        boost::asio::awaitable<algo::Order> cancel_order_impl(algo::Instrument instId, std::size_t ordId);
+        boost::asio::awaitable<std::size_t> cancel_order_impl(algo::Instrument instId, std::size_t ordId);
 
+        void cancel_order(const algo::Order &ord);
         void try_fill_pending_orders();
 
         algo::Wallet& m_balance;

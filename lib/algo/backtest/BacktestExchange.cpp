@@ -24,7 +24,7 @@ namespace core::backtest {
             algo::Candles result;
             result.reverse(diff.count());
 
-            for (std::size_t j = i; j < i+diff.count(); ++j) {
+            for (std::size_t j=i; j < i+diff.count(); ++j) {
                 result.add_candle(ts, m_candles.open(j), m_candles.high(j), m_candles.low(j), m_candles.close(j), m_candles.volume(j));
             }
             co_return result;
@@ -83,8 +83,13 @@ namespace core::backtest {
         co_return ord;
     }
 
-    boost::asio::awaitable<algo::Order> BacktestExchange::cancel_order_impl(algo::Instrument, const std::size_t ordId) {
+    boost::asio::awaitable<std::size_t> BacktestExchange::cancel_order_impl(algo::Instrument, const std::size_t ordId) {
         const auto& ord = m_orders.at(ordId);
+        cancel_order(ord);
+        co_return ordId;
+    }
+
+    void BacktestExchange::cancel_order(const algo::Order& ord) {
         pending_order(ord, algo::OrderState::Canceled);
 
         const auto [tradable, stablecoin] = algo::to_currencies(ord.instrument);
@@ -92,38 +97,26 @@ namespace core::backtest {
             case algo::OrderType::BUY: {
                 const auto [balance, frozen_balance, available_balance] = m_balance.balance(stablecoin);
                 const auto buy_amount = ord.amount*ord.price;
-                if (buy_amount > available_balance) {
-                    pending_order(ord, algo::OrderState::Canceled);
-                    break;
-                }
-
                 const algo::Balance updated_stablecoin{
                     balance,
-                    frozen_balance+buy_amount,
-                    available_balance-buy_amount
+                    frozen_balance-buy_amount,
+                    available_balance+buy_amount
                 };
                 m_balance.update_balance(stablecoin, updated_stablecoin);
                 break;
             }
             case algo::OrderType::SELL: {
                 const auto [balance, frozen_balance, available_balance] = m_balance.balance(tradable);
-                if (ord.amount > available_balance) {
-                    pending_order(ord, algo::OrderState::Canceled);
-                    break;
-                }
-
                 const algo::Balance updated_tradable{
                     balance,
-                    frozen_balance+ord.amount,
-                    available_balance-ord.amount
+                    frozen_balance-ord.amount,
+                    available_balance+ord.amount
                 };
                 m_balance.update_balance(tradable, updated_tradable);
                 break;
             }
             default: std::unreachable();
         }
-
-        co_return ord;
     }
 
     void BacktestExchange::try_fill_pending_orders() {
@@ -158,7 +151,7 @@ namespace core::backtest {
                     }
 
                     if (ord.price > bal_stablecoin.available_balance) {
-                        pending_order(ord, algo::OrderState::Canceled);
+                        cancel_order(ord);
                     }
                     continue;
                 }
@@ -182,7 +175,7 @@ namespace core::backtest {
                     }
 
                     if (ord.amount > bal_tradable.available_balance) {
-                        pending_order(ord, algo::OrderState::Canceled);
+                        cancel_order(ord);
                     }
                     continue;
                 }

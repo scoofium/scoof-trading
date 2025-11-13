@@ -84,6 +84,14 @@ static net::awaitable<void> place_order0() {
     BOOST_CHECK_EQUAL(eur_bal.balance, 1000.0);
     BOOST_CHECK_EQUAL(eur_bal.available_balance, 1000.0-0.0005*100);
     BOOST_CHECK_EQUAL(eur_bal.frozen_balance, 0.0005*100);
+
+    const auto canceled = co_await backtest.cancel_order(core::algo::Instrument::BTC_EUR, c.ordId);
+    BOOST_CHECK_EQUAL(canceled, c.ordId);
+
+    const auto eur_bal1 = co_await backtest.balance(core::algo::Currency::EUR);
+    BOOST_CHECK_EQUAL(eur_bal1.balance, 1000.0);
+    BOOST_CHECK_EQUAL(eur_bal1.available_balance, 1000.0);
+    BOOST_CHECK_EQUAL(eur_bal1.frozen_balance, 0.0);
 }
 
 static net::awaitable<void> place_order1() {

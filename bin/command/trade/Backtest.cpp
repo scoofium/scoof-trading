@@ -40,6 +40,7 @@ boost::asio::awaitable<void> Backtest::exec(boost::asio::io_context &ioc) {
 
         co_await strategy.execute(now.value());
     }
+    co_await strategy.finalize();
 
     std::cout << "Before:" << std::endl;
     std::cout << init << std::endl;

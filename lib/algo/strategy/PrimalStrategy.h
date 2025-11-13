@@ -65,8 +65,10 @@ namespace core::strategy {
         }
 
         boost::asio::awaitable<void> finalize_impl(algo::StockExchange<Exchange> &exchange) {
-            //TODO
-            co_return;
+            const auto placed_orders = co_await exchange.orders_pending();
+            for (const auto& order : placed_orders) {
+                co_await exchange.cancel_order(algo::Instrument::BTC_EUR, order.ordId);
+            }
         }
 
         boost::asio::awaitable<void> execute_impl(const std::chrono::milliseconds& now, algo::StockExchange<Exchange> &exchange) {
