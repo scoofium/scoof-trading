@@ -27,6 +27,8 @@ namespace core::backtest {
             for (std::size_t j=i; j < i+diff.count(); ++j) {
                 result.add_candle(ts, m_candles.open(j), m_candles.high(j), m_candles.low(j), m_candles.close(j), m_candles.volume(j));
             }
+
+            assertion(static_cast<std::size_t>(diff.count()) == result.size(), "Must be");
             co_return result;
         }
         throw std::runtime_error("No candles available before the specified time");
@@ -73,8 +75,10 @@ namespace core::backtest {
     boost::asio::awaitable<algo::Order> BacktestExchange::place_order_impl(std::unique_ptr<algo::CauseMessage> &&message, const algo::Instrument instId, const algo::OrderType type, const double amount, const double price) {
         const auto ord_id = m_ord_id_counter++;
 
+        std::cout << "--------" << std::endl;
         std::cout << "Placed " << to_string(type) <<  " order " << ord_id << " for " << amount << " at price " << price << std::endl;
         std::cout << "Message: " << message->what() << std::endl;
+        std::cout << "--------" << std::endl;
 
         algo::Order ord{amount, price, ord_id, instId, type};
         pending_order(ord, algo::OrderState::Live);
@@ -85,11 +89,11 @@ namespace core::backtest {
 
     boost::asio::awaitable<std::size_t> BacktestExchange::cancel_order_impl(algo::Instrument, const std::size_t ordId) {
         const auto& ord = m_orders.at(ordId);
-        cancel_order(ord);
+        cancel_ord(ord);
         co_return ordId;
     }
 
-    void BacktestExchange::cancel_order(const algo::Order& ord) {
+    void BacktestExchange::cancel_ord(const algo::Order& ord) {
         pending_order(ord, algo::OrderState::Canceled);
 
         const auto [tradable, stablecoin] = algo::to_currencies(ord.instrument);
@@ -151,7 +155,7 @@ namespace core::backtest {
                     }
 
                     if (ord.price > bal_stablecoin.available_balance) {
-                        cancel_order(ord);
+                        cancel_ord(ord);
                     }
                     continue;
                 }
@@ -175,7 +179,7 @@ namespace core::backtest {
                     }
 
                     if (ord.amount > bal_tradable.available_balance) {
-                        cancel_order(ord);
+                        cancel_ord(ord);
                     }
                     continue;
                 }

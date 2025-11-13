@@ -18,14 +18,12 @@ namespace core::strategy {
         friend class Strategy<PrimalStrategy, Exchange>;
 
         enum class TrendState {
-            NONE,
             GROWING,
             FAILING,
         };
 
         std::string_view to_string(const TrendState state) const noexcept {
             switch (state) {
-                case TrendState::NONE:    return "NONE";
                 case TrendState::GROWING: return "GROWING";
                 case TrendState::FAILING: return "FAILING";
                 default: std::unreachable();
@@ -74,13 +72,12 @@ namespace core::strategy {
         boost::asio::awaitable<void> execute_impl(const std::chrono::milliseconds& now, algo::StockExchange<Exchange> &exchange) {
             auto aw = handle_filled_order(exchange);
             constexpr algo::TimeBar bar{1, algo::TimeResolution::SEC};
-            const auto candles = co_await exchange.candles(algo::Instrument::BTC_EUR, bar, now, std::chrono::seconds(100));
+            const auto candles = co_await exchange.candles(algo::Instrument::BTC_EUR, bar, now, std::chrono::seconds(60));
             co_await std::move(aw);
 
             const auto indicators = calculate_indicators(candles);
             const auto new_state = transition_state(indicators);
             if (new_state != m_trade_state) {
-                BOOST_LOG_TRIVIAL(info) << "Transition from " << to_string(m_trade_state) << " to " << to_string(new_state);
                 m_trade_state = new_state;
 
                 auto msg = std::make_unique<BuySellEvent>(indicators);
@@ -109,14 +106,22 @@ namespace core::strategy {
         boost::asio::awaitable<void> react_somehow(algo::StockExchange<Exchange> &exchange, std::unique_ptr<algo::CauseMessage>&& message, const algo::Candles& candles) {
             constexpr double amount = 0.0005;
             algo::OrderType ty;
+            std::double_t price_to_trade;
             switch (m_trade_state) {
-                case TrendState::NONE:    co_return;
-                case TrendState::GROWING: ty = algo::OrderType::BUY; break;
-                case TrendState::FAILING: ty = algo::OrderType::SELL; break;
+                case TrendState::GROWING: {
+                    ty = algo::OrderType::BUY;
+                    price_to_trade = candles.low().back();
+                    break;
+                }
+                case TrendState::FAILING: {
+                    ty = algo::OrderType::SELL;
+                    price_to_trade = candles.high().back();
+                    break;
+                }
                 default: std::unreachable();
             }
-            const double price = candles.close().back();
-            const auto order = co_await exchange.place_order(std::move(message), algo::Instrument::BTC_EUR, ty, amount, price);
+
+            const auto order = co_await exchange.place_order(std::move(message), algo::Instrument::BTC_EUR, ty, amount, price_to_trade);
             m_pending_orders.emplace(order.ordId, order);
         }
 
@@ -127,7 +132,7 @@ namespace core::strategy {
             if (exit_trade(indicators)) {
                 return TrendState::FAILING;
             }
-            return TrendState::NONE;
+            return m_trade_state;
         }
 
         IndicatorData calculate_indicators(const algo::Candles& candles) const {
@@ -139,7 +144,7 @@ namespace core::strategy {
         }
 
         static bool enter_trade(const IndicatorData& indicators) {
-            return indicators.rsi > 70.0 && indicators.plus_di > indicators.minus_di && indicators.adx > 25.0;
+            return indicators.rsi > 70.0 && indicators.plus_di > indicators.minus_di;
         }
 
         static bool exit_trade(const IndicatorData& indicators) {
@@ -147,6 +152,6 @@ namespace core::strategy {
         }
 
         std::unordered_map<std::size_t, algo::Order> m_pending_orders;
-        TrendState m_trade_state{TrendState::NONE};
+        TrendState m_trade_state{TrendState::FAILING};
     };
 }

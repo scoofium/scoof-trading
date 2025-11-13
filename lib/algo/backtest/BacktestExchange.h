@@ -57,7 +57,7 @@ namespace core::backtest {
         [[nodiscard]]
         boost::asio::awaitable<std::size_t> cancel_order_impl(algo::Instrument instId, std::size_t ordId);
 
-        void cancel_order(const algo::Order &ord);
+        void cancel_ord(const algo::Order &ord);
         void try_fill_pending_orders();
 
         algo::Wallet& m_balance;
