@@ -15,7 +15,10 @@ namespace core::backtest {
     }
 
     boost::asio::awaitable<algo::Candles> BacktestExchange::candles_impl(const algo::Instrument, algo::TimeBar, const std::chrono::milliseconds now, const std::chrono::seconds diff) const {
-        for (std::size_t i = m_tick; i < m_candles.size(); ++i) {
+        long count = -1;
+        for (std::size_t i = m_tick; count < diff.count(); --i) {
+            count+=1;
+
             const auto ts = m_candles.timestamp(i);
             if (ts <= now) {
                 continue;
@@ -24,8 +27,9 @@ namespace core::backtest {
             algo::Candles result;
             result.reverse(diff.count());
 
-            for (std::size_t j=i; j < i+diff.count(); ++j) {
-                result.add_candle(ts, m_candles.open(j), m_candles.high(j), m_candles.low(j), m_candles.close(j), m_candles.volume(j));
+            for (std::size_t j=i-diff.count(); j < i; ++j) {
+                const auto ts0 = m_candles.timestamp(j);
+                result.add_candle(ts0, m_candles.open(j), m_candles.high(j), m_candles.low(j), m_candles.close(j), m_candles.volume(j));
             }
 
             assertion(static_cast<std::size_t>(diff.count()) == result.size(), "Must be");
@@ -78,6 +82,8 @@ namespace core::backtest {
         std::cout << "--------" << std::endl;
         std::cout << "Placed " << to_string(type) <<  " order " << ord_id << " for " << amount << " at price " << price << std::endl;
         std::cout << "Message: " << message->what() << std::endl;
+        std::cout << "Wallet: " << m_balance.balance(algo::Currency::EUR) << std::endl;
+        std::cout << "Wallet: " << m_balance.balance(algo::Currency::BTC) << std::endl;
         std::cout << "--------" << std::endl;
 
         algo::Order ord{amount, price, ord_id, instId, type};
@@ -136,6 +142,7 @@ namespace core::backtest {
 
             switch (ord.order_type) {
                 case algo::OrderType::BUY: {
+                    const auto trade_volume = ord.amount*ord.price;
                     if (const auto low = m_candles.low(m_tick+1); ord.price >= low) {
                         pending_order(ord, algo::OrderState::Filled);
                         algo::Balance updated_tradable{
@@ -146,15 +153,15 @@ namespace core::backtest {
                         m_balance.update_balance(tradable, updated_tradable);
 
                         algo::Balance updated_stablecoin{
-                            bal_stablecoin.balance-(ord.amount*ord.price),
-                            bal_stablecoin.frozen_balance-(ord.amount*ord.price),
+                            bal_stablecoin.balance-trade_volume,
+                            bal_stablecoin.frozen_balance-trade_volume,
                             bal_stablecoin.available_balance
                         };
                         m_balance.update_balance(stablecoin, updated_stablecoin);
                         continue;
                     }
 
-                    if (ord.price > bal_stablecoin.available_balance) {
+                    if (trade_volume > bal_stablecoin.available_balance) {
                         cancel_ord(ord);
                     }
                     continue;

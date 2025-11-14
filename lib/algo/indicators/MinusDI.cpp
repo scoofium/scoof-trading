@@ -5,7 +5,7 @@
 #include "utils/Error.h"
 
 namespace core::indicator {
-    double MinusDI::eval(const std::span<double const> high, const std::span<double const> low, const std::span<double const> close) noexcept  {
+    double MinusDI::eval(const std::span<double const> high, const std::span<double const> low, const std::span<double const> close) const noexcept  {
         // Keep allocations small and predictable; follow the style of other indicators.
         assertion(high.size() == low.size() && low.size() == close.size(), "MinusDI: input spans must have equal length");
         assertion(!high.empty(), "MinusDI: input spans must be non-empty");
@@ -16,7 +16,7 @@ namespace core::indicator {
         TA_Integer outNbElement{};
 
         const auto endIdx = static_cast<int>(high.size()) - 1;
-        const auto retCode = TA_MINUS_DI(0, endIdx, high.data(), low.data(), close.data(), 20, &outBeg, &outNbElement, &out[0]);
+        const auto retCode = TA_MINUS_DI(0, endIdx, high.data(), low.data(), close.data(), m_opt_time_period, &outBeg, &outNbElement, &out[0]);
 
         assertion(retCode == TA_SUCCESS, "TA_MINUS_DI failed with code {}", static_cast<int>(retCode));
         assertion(outNbElement > 0, "MinusDI: no output elements produced");

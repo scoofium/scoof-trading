@@ -2,9 +2,15 @@
 
 #include <span>
 
+#include "Indicator.h"
+
 namespace core::indicator {
-    class Ma final {
+    class Ma final: public Indicator {
     public:
-        static double eval(std::span<double const> dataframe) noexcept;
+        explicit Ma(const std::int32_t opt_time) noexcept:
+            Indicator(opt_time) {}
+
+        [[nodiscard]]
+        double eval(std::span<double const> dataframe) const noexcept;
     };
 }

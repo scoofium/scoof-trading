@@ -23,6 +23,7 @@ set(HEADER_FILES
         algo/indicators/TechAnalysis.h
         algo/indicators/PlusDI.h
         algo/indicators/MinusDI.h
+        algo/indicators/Indicator.h
         algo/Wallet.h
         algo/Currency.h
         algo/backtest/BacktestExchange.h

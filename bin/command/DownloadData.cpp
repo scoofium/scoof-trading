@@ -12,7 +12,7 @@
 #include "utils/Timestamp.h"
 
 boost::asio::awaitable<void> DownloadData::exec(boost::asio::io_context& ioc) {
-    auto connector = co_await core::okx::OkxConnector::create_connection(core::algo::TradingMode::DEMO, m_credentials, ioc);
+    auto connector = co_await core::okx::OkxConnector::create_connection(core::algo::TradingMode::PROD, m_credentials, ioc);
     const auto now = core::timestamp::timestamp_ms();
     auto history_aw = connector.history_candles(core::algo::Instrument::BTC_EUR, core::algo::TimeBar(1, core::algo::TimeResolution::SEC), now, m_timerange);
     if (!std::filesystem::exists(".data")) {

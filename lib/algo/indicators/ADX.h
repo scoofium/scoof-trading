@@ -2,10 +2,15 @@
 
 #include <span>
 
+#include "Indicator.h"
+
 namespace core::indicator {
-    class ADX final { //TODO code duplication
+    class ADX final: public Indicator { //TODO code duplication
     public:
-        // Note: ADX requires High/Low/Close. Here, the second argument is treated as Low.
-        static double eval(std::span<double const> high, std::span<double const> low, std::span<double const> close) noexcept;
+        explicit ADX(const std::int32_t opt_time) noexcept:
+            Indicator(opt_time) {}
+
+        [[nodiscard]]
+        double eval(std::span<double const> high, std::span<double const> low, std::span<double const> close) const noexcept;
     };
 }

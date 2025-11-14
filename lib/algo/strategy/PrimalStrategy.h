@@ -40,15 +40,17 @@ namespace core::strategy {
 
         class BuySellEvent final: public algo::CauseMessage {
         public:
-            explicit BuySellEvent(const IndicatorData& indicatorData) noexcept:
-                m_data(indicatorData) {}
+            explicit BuySellEvent(const IndicatorData& indicatorData, const std::double_t open) noexcept:
+                m_data(indicatorData),
+                open_price(open) {}
 
             [[nodiscard]]
             std::string what() const noexcept override {
-                return std::format("rsi: {}, adx: {}, plus_di: {}, minus_di: {}", m_data.rsi, m_data.adx, m_data.plus_di, m_data.minus_di);
+                return std::format("rsi: {}, adx: {}, plus_di: {}, minus_di: {}, open_price: {}", m_data.rsi, m_data.adx, m_data.plus_di, m_data.minus_di, open_price);
             }
 
             IndicatorData m_data;
+            std::double_t open_price;
         };
 
         boost::asio::awaitable<void> setup_impl(algo::StockExchange<Exchange> &exchange) {
@@ -80,7 +82,7 @@ namespace core::strategy {
             if (new_state != m_trade_state) {
                 m_trade_state = new_state;
 
-                auto msg = std::make_unique<BuySellEvent>(indicators);
+                auto msg = std::make_unique<BuySellEvent>(indicators, candles.open().back());
                 co_await react_somehow(exchange, std::move(msg), candles);
             }
         }
@@ -104,7 +106,7 @@ namespace core::strategy {
         }
 
         boost::asio::awaitable<void> react_somehow(algo::StockExchange<Exchange> &exchange, std::unique_ptr<algo::CauseMessage>&& message, const algo::Candles& candles) {
-            constexpr double amount = 0.0005;
+            constexpr double amount = 0.001;
             algo::OrderType ty;
             std::double_t price_to_trade;
             switch (m_trade_state) {
@@ -136,19 +138,28 @@ namespace core::strategy {
         }
 
         IndicatorData calculate_indicators(const algo::Candles& candles) const {
-            const auto rsi = indicator::Rsi::eval(candles.close());
-            const auto adx = indicator::ADX::eval(candles.high(), candles.low(), candles.close());
-            const auto plus_di = indicator::PlusDI::eval(candles.high(), candles.low(), candles.close());
-            const auto minus_di = indicator::MinusDI::eval(candles.high(), candles.low(), candles.close());
+            constexpr auto opt_period = 30;
+            indicator::Rsi rsi_ind(opt_period);
+            const auto rsi = rsi_ind.eval(candles.close());
+
+            indicator::ADX adx_ind(opt_period);
+            const auto adx = adx_ind.eval(candles.high(), candles.low(), candles.close());
+
+            indicator::PlusDI plusdi_ind(opt_period);
+            const auto plus_di = plusdi_ind.eval(candles.high(), candles.low(), candles.close());
+
+            indicator::MinusDI minusdi_ind(opt_period);
+            const auto minus_di = minusdi_ind.eval(candles.high(), candles.low(), candles.close());
+
             return IndicatorData{rsi, adx, plus_di, minus_di};
         }
 
         static bool enter_trade(const IndicatorData& indicators) {
-            return indicators.rsi > 70.0 && indicators.plus_di > indicators.minus_di;
+            return indicators.rsi < 30.0 && indicators.plus_di > indicators.minus_di && indicators.adx > 30.0;
         }
 
         static bool exit_trade(const IndicatorData& indicators) {
-            return indicators.rsi > 70.0 || indicators.minus_di > indicators.plus_di;
+            return indicators.rsi > 70.0 && indicators.minus_di > indicators.plus_di;
         }
 
         std::unordered_map<std::size_t, algo::Order> m_pending_orders;

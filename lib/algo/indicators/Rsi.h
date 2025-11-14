@@ -1,10 +1,15 @@
 #pragma once
 
 #include <span>
+#include "Indicator.h"
 
 namespace core::indicator {
-    class Rsi final {
+    class Rsi final: public Indicator {
     public:
-        static double eval(std::span<double const> dataframe) noexcept;
+        explicit Rsi(const std::int32_t opt_time) noexcept:
+            Indicator(opt_time) {}
+
+        [[nodiscard]]
+        double eval(std::span<double const> dataframe) const noexcept;
     };
 }
