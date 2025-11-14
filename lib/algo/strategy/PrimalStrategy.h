@@ -138,11 +138,11 @@ namespace core::strategy {
         }
 
         IndicatorData calculate_indicators(const algo::Candles& candles) const {
-            constexpr auto opt_period = 30;
+            constexpr auto opt_period = 50;
             indicator::Rsi rsi_ind(opt_period);
             const auto rsi = rsi_ind.eval(candles.close());
 
-            indicator::ADX adx_ind(opt_period);
+            indicator::ADX adx_ind(30);
             const auto adx = adx_ind.eval(candles.high(), candles.low(), candles.close());
 
             indicator::PlusDI plusdi_ind(opt_period);
@@ -155,11 +155,11 @@ namespace core::strategy {
         }
 
         static bool enter_trade(const IndicatorData& indicators) {
-            return indicators.rsi < 30.0 && indicators.plus_di > indicators.minus_di && indicators.adx > 30.0;
+            return indicators.rsi < 30.0 && indicators.adx > 35.0 && indicators.plus_di > 50.0;
         }
 
         static bool exit_trade(const IndicatorData& indicators) {
-            return indicators.rsi > 70.0 && indicators.minus_di > indicators.plus_di;
+            return indicators.rsi > 70.0 || (indicators.adx > 35.0 && indicators.minus_di > 50);
         }
 
         std::unordered_map<std::size_t, algo::Order> m_pending_orders;

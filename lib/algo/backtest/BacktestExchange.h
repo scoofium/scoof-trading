@@ -29,7 +29,7 @@ namespace core::backtest {
         }
 
         [[nodiscard]]
-        boost::asio::awaitable<algo::Balance> balance_impl(const algo::Currency inst) {
+        boost::asio::awaitable<algo::Balance> balance_impl(const algo::Currency inst) const {
             co_return m_balance.balance(inst);
         }
 

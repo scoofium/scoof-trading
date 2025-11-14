@@ -26,5 +26,6 @@ add_lib_test_executable(test_server_connector)
 add_lib_test_executable(test_okx_connector)
 add_lib_test_executable(test_ohlcv_csv)
 add_lib_test_executable(test_backtesting)
+add_lib_test_executable(test_indicators)
 
 add_bin_test_executable(test_log_settings)
