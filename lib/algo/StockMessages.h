@@ -53,6 +53,10 @@ namespace core::algo {
     public:
         friend std::ostream& operator<<(std::ostream& os, const Order& t);
 
+        std::double_t trade_amount() const noexcept {
+            return std::floor(amount*price);
+        }
+
         const std::double_t amount;
         const std::double_t price;
         const std::size_t ordId;

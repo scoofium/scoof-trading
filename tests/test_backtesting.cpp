@@ -121,7 +121,6 @@ static net::awaitable<void> place_order1() {
     BOOST_CHECK_EQUAL(details, core::algo::OrderState::Filled);
 
     const auto btc_bal = co_await backtest.balance(core::algo::Currency::BTC);
-
     BOOST_CHECK_EQUAL(btc_bal.balance, 1000.0-btc_amount);
     BOOST_CHECK_EQUAL(btc_bal.available_balance, 1000.0-btc_amount);
     BOOST_CHECK_EQUAL(btc_bal.frozen_balance, 0.0);

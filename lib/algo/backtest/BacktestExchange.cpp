@@ -19,8 +19,7 @@ namespace core::backtest {
         for (std::size_t i = m_tick; count < diff.count(); --i) {
             count+=1;
 
-            const auto ts = m_candles.timestamp(i);
-            if (ts <= now) {
+            if (const auto ts = m_candles.timestamp(i); ts <= now) {
                 continue;
             }
 
@@ -161,10 +160,12 @@ namespace core::backtest {
                         continue;
                     }
 
-                    if (trade_volume > bal_stablecoin.available_balance) {
+                    if (trade_volume > bal_stablecoin.frozen_balance) {
                         cancel_ord(ord);
+                        continue;
                     }
-                    continue;
+
+                    std::unreachable();
                 }
                 case algo::OrderType::SELL: {
                     if (const auto high = m_candles.high(m_tick+1); ord.price <= high) {
@@ -185,10 +186,12 @@ namespace core::backtest {
                         continue;
                     }
 
-                    if (ord.amount > bal_tradable.available_balance) {
+                    if (ord.amount > bal_tradable.frozen_balance) {
                         cancel_ord(ord);
+                        continue;
                     }
-                    continue;
+
+                    std::unreachable();
                 }
                 default: std::unreachable();
             }

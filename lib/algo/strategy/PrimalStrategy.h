@@ -5,6 +5,7 @@
 #include "algo/indicators/MinusDI.h"
 #include "algo/indicators/PlusDI.h"
 #include "algo/indicators/Rsi.h"
+#include "boost/log/trivial.hpp"
 #include "utils/Timestamp.h"
 
 namespace core::strategy {
@@ -97,7 +98,7 @@ namespace core::strategy {
                 to_erase.push_back(ordId);
 
                 if (state != algo::OrderState::Filled) {
-                    BOOST_LOG_TRIVIAL(info) << "Order " << ordId << ": " << algo::to_string(state);
+                    BOOST_LOG_TRIVIAL(info) << algo::to_string(order.order_type) << " Order " << ordId << ": " << algo::to_string(state);
                 }
             }
             for (const auto ordId: to_erase) {
@@ -138,28 +139,28 @@ namespace core::strategy {
         }
 
         IndicatorData calculate_indicators(const algo::Candles& candles) const {
-            constexpr auto opt_period = 50;
-            indicator::Rsi rsi_ind(opt_period);
+            constexpr auto opt_period = 59;
+            const indicator::Rsi rsi_ind(opt_period);
             const auto rsi = rsi_ind.eval(candles.close());
 
-            indicator::ADX adx_ind(30);
+            const indicator::ADX adx_ind(30);
             const auto adx = adx_ind.eval(candles.high(), candles.low(), candles.close());
 
-            indicator::PlusDI plusdi_ind(opt_period);
+            const indicator::PlusDI plusdi_ind(opt_period);
             const auto plus_di = plusdi_ind.eval(candles.high(), candles.low(), candles.close());
 
-            indicator::MinusDI minusdi_ind(opt_period);
+            const indicator::MinusDI minusdi_ind(opt_period);
             const auto minus_di = minusdi_ind.eval(candles.high(), candles.low(), candles.close());
 
             return IndicatorData{rsi, adx, plus_di, minus_di};
         }
 
         static bool enter_trade(const IndicatorData& indicators) {
-            return indicators.rsi < 30.0 && indicators.adx > 35.0 && indicators.plus_di > 50.0;
+            return indicators.rsi < 20.0 && indicators.adx > 80.0;
         }
 
         static bool exit_trade(const IndicatorData& indicators) {
-            return indicators.rsi > 70.0 || (indicators.adx > 35.0 && indicators.minus_di > 50);
+            return indicators.rsi > 80.0 && indicators.adx > 70.0;
         }
 
         std::unordered_map<std::size_t, algo::Order> m_pending_orders;
