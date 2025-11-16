@@ -20,11 +20,10 @@ namespace core::backtest {
 
         [[nodiscard]]
         std::optional<std::chrono::milliseconds> tick_impl() {
-            try_fill_pending_orders();
-            if (m_candles.size() <= m_tick+1) {
+            if (m_candles.size() <= m_tick) {
                 return std::nullopt;
             }
-
+            try_fill_pending_orders();
             return m_candles.timestamp(m_tick++);
         }
 

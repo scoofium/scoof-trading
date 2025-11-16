@@ -2,6 +2,7 @@
 
 #include "Strategy.h"
 #include "algo/indicators/ADX.h"
+#include "algo/indicators/Ma.h"
 #include "algo/indicators/MinusDI.h"
 #include "algo/indicators/PlusDI.h"
 #include "algo/indicators/Rsi.h"
@@ -37,21 +38,20 @@ namespace core::strategy {
             double adx;
             double plus_di;
             double minus_di;
+            double price;
         };
 
         class BuySellEvent final: public algo::CauseMessage {
         public:
-            explicit BuySellEvent(const IndicatorData& indicatorData, const std::double_t open) noexcept:
-                m_data(indicatorData),
-                open_price(open) {}
+            explicit BuySellEvent(const IndicatorData& indicatorData) noexcept:
+                m_data(indicatorData){}
 
             [[nodiscard]]
             std::string what() const noexcept override {
-                return std::format("rsi: {}, adx: {}, plus_di: {}, minus_di: {}, open_price: {}", m_data.rsi, m_data.adx, m_data.plus_di, m_data.minus_di, open_price);
+                return std::format("rsi: {}, adx: {}, plus_di: {}, minus_di: {}, open_price: {}", m_data.rsi, m_data.adx, m_data.plus_di, m_data.minus_di, m_data.price);
             }
 
             IndicatorData m_data;
-            std::double_t open_price;
         };
 
         boost::asio::awaitable<void> setup_impl(algo::StockExchange<Exchange> &exchange) {
@@ -82,8 +82,11 @@ namespace core::strategy {
             const auto new_state = transition_state(indicators);
             if (new_state != m_trade_state) {
                 m_trade_state = new_state;
+                if (m_trade_state == TrendState::GROWING) {
+                    m_buy_indicator = indicators;
+                }
 
-                auto msg = std::make_unique<BuySellEvent>(indicators, candles.open().back());
+                auto msg = std::make_unique<BuySellEvent>(indicators);
                 co_await react_somehow(exchange, std::move(msg), candles);
             }
         }
@@ -130,9 +133,11 @@ namespace core::strategy {
 
         TrendState transition_state(const IndicatorData& indicators) const noexcept {
             if (enter_trade(indicators)) {
+                assertion(exit_trade(indicators) == false, "controversial condition");
                 return TrendState::GROWING;
             }
             if (exit_trade(indicators)) {
+                assertion(enter_trade(indicators) == false, "controversial condition");
                 return TrendState::FAILING;
             }
             return m_trade_state;
@@ -152,18 +157,19 @@ namespace core::strategy {
             const indicator::MinusDI minusdi_ind(opt_period);
             const auto minus_di = minusdi_ind.eval(candles.high(), candles.low(), candles.close());
 
-            return IndicatorData{rsi, adx, plus_di, minus_di};
+            return IndicatorData{rsi, adx, plus_di, minus_di, candles.open().back()};
         }
 
         static bool enter_trade(const IndicatorData& indicators) {
-            return indicators.rsi < 20.0 && indicators.adx > 80.0;
+            return indicators.rsi < 30.0 && indicators.adx > 40.0;
         }
 
-        static bool exit_trade(const IndicatorData& indicators) {
-            return indicators.rsi > 80.0 && indicators.adx > 70.0;
+        bool exit_trade(const IndicatorData& indicators) const {
+            return indicators.rsi > 60.0 && indicators.adx > 40.0 && indicators.price >= m_buy_indicator.price;
         }
 
         std::unordered_map<std::size_t, algo::Order> m_pending_orders;
         TrendState m_trade_state{TrendState::FAILING};
+        IndicatorData m_buy_indicator{};
     };
 }

@@ -2,6 +2,8 @@
 
 #include <iostream>
 
+#include "utils/Amount.h"
+
 namespace core::backtest {
     boost::asio::awaitable<std::vector<algo::Order>> BacktestExchange::orders_pending_impl() {
         std::vector<algo::Order> pending_orders;
@@ -15,26 +17,16 @@ namespace core::backtest {
     }
 
     boost::asio::awaitable<algo::Candles> BacktestExchange::candles_impl(const algo::Instrument, algo::TimeBar, const std::chrono::milliseconds now, const std::chrono::seconds diff) const {
-        long count = -1;
-        for (std::size_t i = m_tick; count < diff.count(); --i) {
-            count+=1;
+        algo::Candles result;
+        result.reverse(diff.count());
 
-            if (const auto ts = m_candles.timestamp(i); ts <= now) {
-                continue;
-            }
-
-            algo::Candles result;
-            result.reverse(diff.count());
-
-            for (std::size_t j=i-diff.count(); j < i; ++j) {
-                const auto ts0 = m_candles.timestamp(j);
-                result.add_candle(ts0, m_candles.open(j), m_candles.high(j), m_candles.low(j), m_candles.close(j), m_candles.volume(j));
-            }
-
-            assertion(static_cast<std::size_t>(diff.count()) == result.size(), "Must be");
-            co_return result;
+        for (std::size_t j=m_tick-diff.count(); j < m_tick; ++j) {
+            const auto ts0 = m_candles.timestamp(j);
+            result.add_candle(ts0, m_candles.open(j), m_candles.high(j), m_candles.low(j), m_candles.close(j), m_candles.volume(j));
         }
-        throw std::runtime_error("No candles available before the specified time");
+
+        assertion(static_cast<std::size_t>(diff.count()) == result.size(), "Must be");
+        co_return result;
     }
 
     void BacktestExchange::adjust_new_order(const algo::Order& ord) {
@@ -142,7 +134,7 @@ namespace core::backtest {
             switch (ord.order_type) {
                 case algo::OrderType::BUY: {
                     const auto trade_volume = ord.amount*ord.price;
-                    if (const auto low = m_candles.low(m_tick+1); ord.price >= low) {
+                    if (const auto low = m_candles.low(m_tick); ord.price >= low) {
                         pending_order(ord, algo::OrderState::Filled);
                         algo::Balance updated_tradable{
                             bal_tradable.balance+ord.amount,
@@ -160,15 +152,14 @@ namespace core::backtest {
                         continue;
                     }
 
-                    if (trade_volume > bal_stablecoin.frozen_balance) {
+                    if (Amount(trade_volume) > Amount(bal_stablecoin.frozen_balance)) {
                         cancel_ord(ord);
-                        continue;
                     }
 
-                    std::unreachable();
+                    continue;
                 }
                 case algo::OrderType::SELL: {
-                    if (const auto high = m_candles.high(m_tick+1); ord.price <= high) {
+                    if (const auto high = m_candles.high(m_tick); ord.price <= high) {
                         pending_order(ord, algo::OrderState::Filled);
                         algo::Balance updated_tradable{
                             bal_tradable.balance-ord.amount,
@@ -186,12 +177,11 @@ namespace core::backtest {
                         continue;
                     }
 
-                    if (ord.amount > bal_tradable.frozen_balance) {
+                    if (Amount(ord.amount) > Amount(bal_tradable.frozen_balance)) {
                         cancel_ord(ord);
-                        continue;
                     }
 
-                    std::unreachable();
+                    continue;
                 }
                 default: std::unreachable();
             }

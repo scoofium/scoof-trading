@@ -53,6 +53,7 @@ set(SOURCE_FILES
         algo/indicators/PlusDI.cpp
         algo/indicators/Rsi.cpp
         algo/indicators/TechAnalysis.cpp
+        utils/Amount.h
 )
 
 add_library(${LIBRARY_NAME} SHARED ${HEADER_FILES} ${SOURCE_FILES})

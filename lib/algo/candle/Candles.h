@@ -3,6 +3,8 @@
 #include <chrono>
 #include <vector>
 
+#include "utils/Error.h"
+
 namespace core::algo {
     class Candles final {
     public:
@@ -23,6 +25,7 @@ namespace core::algo {
 
         [[nodiscard]]
         std::chrono::seconds timestamp(const std::size_t idx) const noexcept {
+            assertion(idx < m_timestamps.size(), "invariant");
             return m_timestamps[idx];
         }
 
@@ -33,6 +36,7 @@ namespace core::algo {
 
         [[nodiscard]]
         double close(const std::size_t idx) const noexcept {
+            assertion(idx < m_close_prices.size(), "invariant");
             return m_close_prices[idx];
         }
 
@@ -43,6 +47,7 @@ namespace core::algo {
 
         [[nodiscard]]
         double open(const std::size_t idx) const noexcept {
+            assertion(idx < m_open_prices.size(), "invariant");
             return m_open_prices[idx];
         }
 
@@ -53,6 +58,7 @@ namespace core::algo {
 
         [[nodiscard]]
         double high(const std::size_t idx) const noexcept {
+            assertion(idx < m_high_prices.size(), "invariant");
             return m_high_prices[idx];
         }
 
@@ -63,6 +69,7 @@ namespace core::algo {
 
         [[nodiscard]]
         double low(const std::size_t idx) const noexcept {
+            assertion(idx < m_low_prices.size(), "invariant");
             return m_low_prices[idx];
         }
 

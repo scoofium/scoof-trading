@@ -43,9 +43,15 @@ namespace core::okx::extractor {
 
     algo::Candles OkxCandleExtractor::final() noexcept {
 #ifndef NDEBUG
+        std::size_t diff{};
+        if (m_candles.size() > 2) {
+            diff = m_candles.timestamp(1).count() - m_candles.timestamp(0).count();
+        }
         // Must be sorted
         for (size_t i = 1; i < m_candles.size(); ++i) {
             assertion(m_candles.timestamp(i) > m_candles.timestamp(i-1), "must be sorted");
+            const auto actual = m_candles.timestamp(i).count() - m_candles.timestamp(i-1).count();
+            assertion(actual == diff, "Must have the same interval: found={}, expected={}", actual, diff);
         }
 #endif
         return std::move(m_candles);
