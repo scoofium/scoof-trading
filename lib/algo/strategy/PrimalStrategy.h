@@ -75,7 +75,7 @@ namespace core::strategy {
         boost::asio::awaitable<void> execute_impl(const std::chrono::milliseconds& now, algo::StockExchange<Exchange> &exchange) {
             auto aw = handle_filled_order(exchange);
             constexpr algo::TimeBar bar{1, algo::TimeResolution::SEC};
-            const auto candles = co_await exchange.candles(algo::Instrument::BTC_EUR, bar, now, std::chrono::seconds(60));
+            const auto candles = co_await exchange.candles(algo::Instrument::BTC_EUR, bar, now, std::chrono::seconds(180));
             co_await std::move(aw);
 
             const auto indicators = calculate_indicators(candles);
@@ -110,7 +110,7 @@ namespace core::strategy {
         }
 
         boost::asio::awaitable<void> react_somehow(algo::StockExchange<Exchange> &exchange, std::unique_ptr<algo::CauseMessage>&& message, const algo::Candles& candles) {
-            constexpr double amount = 0.001;
+            constexpr double amount = 0.003;
             algo::OrderType ty;
             std::double_t price_to_trade;
             switch (m_trade_state) {
@@ -144,11 +144,11 @@ namespace core::strategy {
         }
 
         IndicatorData calculate_indicators(const algo::Candles& candles) const {
-            constexpr auto opt_period = 59;
+            constexpr auto opt_period = 179;
             const indicator::Rsi rsi_ind(opt_period);
             const auto rsi = rsi_ind.eval(candles.close());
 
-            const indicator::ADX adx_ind(30);
+            const indicator::ADX adx_ind(90);
             const auto adx = adx_ind.eval(candles.high(), candles.low(), candles.close());
 
             const indicator::PlusDI plusdi_ind(opt_period);
@@ -161,11 +161,11 @@ namespace core::strategy {
         }
 
         static bool enter_trade(const IndicatorData& indicators) {
-            return indicators.rsi < 30.0 && indicators.adx > 40.0;
+            return (indicators.rsi < 30.0 && indicators.adx > 30.0);
         }
 
         bool exit_trade(const IndicatorData& indicators) const {
-            return indicators.rsi > 60.0 && indicators.adx > 40.0 && indicators.price >= m_buy_indicator.price;
+            return (indicators.rsi > 70.0 && indicators.adx > 30.0) && indicators.price >= m_buy_indicator.price;
         }
 
         std::unordered_map<std::size_t, algo::Order> m_pending_orders;

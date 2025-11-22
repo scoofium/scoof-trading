@@ -48,6 +48,7 @@ namespace core::timestamp {
             case 'm': return std::chrono::minutes(t);
             case 'h': return std::chrono::hours(t);
             case 'd': return std::chrono::days(t);
+            case 'M': return std::chrono::months(t);
             case 'y': return std::chrono::years(t);
             default: return std::nullopt;
         }

@@ -18,7 +18,7 @@ boost::asio::awaitable<void> Backtest::exec(boost::asio::io_context &ioc) {
     const auto init = wallet;
 
     auto candles = load_candles();
-    auto connector = core::backtest::BacktestExchange::create(wallet, std::move(candles), 60);
+    auto connector = core::backtest::BacktestExchange::create(wallet, std::move(candles), 180);
     core::strategy::PrimalStrategy strategy(connector);
 
     boost::asio::signal_set signals(ioc, SIGINT, SIGTERM);
