@@ -1,10 +1,10 @@
 #pragma once
-#include "OkxConnector.h"
+#include "BybitConnector.h"
 #include "algo/StockExchange.h"
 
-namespace core::okx {
-    class OkxStockExchange final: public algo::StockExchange<OkxStockExchange> {
-        explicit OkxStockExchange(OkxConnector &&connector) noexcept:
+namespace core::bybit {
+    class BybitStockExchange final: public algo::StockExchange<BybitStockExchange> {
+        explicit BybitStockExchange(BybitConnector &&connector) noexcept:
             m_connector(std::move(connector)) {}
 
     protected:
@@ -34,11 +34,11 @@ namespace core::okx {
 
     public:
         [[nodiscard]]
-        static boost::asio::awaitable<OkxStockExchange> create(algo::TradingMode mode, const Credentials& credentials, boost::asio::io_context& ioc);
+        static boost::asio::awaitable<BybitStockExchange> create(algo::TradingMode mode, const Credentials& credentials, boost::asio::io_context& ioc);
 
     private:
         friend class StockExchange;
 
-        OkxConnector m_connector;
+        BybitConnector m_connector;
     };
 }

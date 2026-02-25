@@ -4,10 +4,10 @@ set(HEADER_FILES
         net/HttpClient.h
         net/WebSocketClient.h
         connector/Credentials.h
-        connector/okx/OkxConnector.h
-        connector/okx/OkxError.h
-        connector/okx/OkxDataExtractor.h
-        connector/okx/OkxStockExchange.h
+        connector/bybit/BybitConnector.h
+        connector/bybit/BybitError.h
+        connector/bybit/BybitDataExtractor.h
+        connector/bybit/BybitStockExchange.h
         algo/candle/OhlcvCsvFile.h
         algo/candle/Candles.h
         algo/Instrument.h
@@ -33,10 +33,10 @@ set(SOURCE_FILES
         net/HttpClient.cpp
         net/WebSocketClient.cpp
         connector/Credentials.cpp
-        connector/okx/OkxConnector.cpp
-        connector/okx/OkxError.cpp
-        connector/okx/OkxDataExtractor.cpp
-        connector/okx/OkxStockExchange.cpp
+        connector/bybit/BybitConnector.cpp
+        connector/bybit/BybitError.cpp
+        connector/bybit/BybitDataExtractor.cpp
+        connector/bybit/BybitStockExchange.cpp
         algo/candle/OhlcvCsvFile.cpp
         algo/candle/Candles.cpp
         algo/Instrument.cpp
@@ -54,6 +54,7 @@ set(SOURCE_FILES
         algo/indicators/Rsi.cpp
         algo/indicators/TechAnalysis.cpp
         utils/Amount.h
+        connector/bybit/BybitEncryption.h
 )
 
 add_library(${LIBRARY_NAME} SHARED ${HEADER_FILES} ${SOURCE_FILES})

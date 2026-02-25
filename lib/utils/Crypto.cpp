@@ -1,5 +1,7 @@
 #include "Crypto.h"
 
+#include <iomanip>
+#include <ios>
 #include <openssl/evp.h>
 #include <openssl/hmac.h>
 
@@ -11,6 +13,15 @@ namespace core::crypto {
         const auto encoded_size = EVP_EncodeBlock(reinterpret_cast<unsigned char*>(&encoded_str[0]), input, length);
         encoded_str.resize(encoded_size);
         return encoded_str;
+    }
+
+    std::string hex_encode(const unsigned char *input, const int length) {
+        std::ostringstream result;
+        for (size_t i{}; i < length; i++) {
+            result << std::hex << std::setw(2) << std::setfill('0') << static_cast<int>(input[i]);
+        }
+
+        return result.str();
     }
 
     uint8_t * hmac_sha256(const std::string &message, const std::string_view secret_key) {

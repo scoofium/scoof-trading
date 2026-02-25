@@ -72,7 +72,7 @@ std::optional<std::unique_ptr<Command>> CLIParser::parse(const int argc, char **
     po::options_description desc("Allowed options");
     desc.add_options()
         ("help", "produce help message")
-        ("credentials", po::value<std::string>(), "OKX config file in .json format")
+        ("credentials", po::value<std::string>(), "Bybit config file in .json format")
         ("download-data", po::value<std::string>()->implicit_value("1m"), "Download data from bridge after given time")
         ("demo", "Run demo trading")
         ("prod", "Run production trading")

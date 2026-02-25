@@ -23,7 +23,7 @@ endfunction()
 file(COPY test_resources DESTINATION ${CMAKE_BINARY_DIR}/tests)
 
 add_lib_test_executable(test_server_connector)
-add_lib_test_executable(test_okx_connector)
+add_lib_test_executable(test_bybit_connector)
 add_lib_test_executable(test_ohlcv_csv)
 add_lib_test_executable(test_backtesting)
 add_lib_test_executable(test_indicators)

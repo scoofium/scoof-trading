@@ -1,11 +1,11 @@
 #include "Trading.h"
 
 #include "algo/strategy/PrimalStrategy.h"
-#include "connector/okx/OkxStockExchange.h"
+#include "connector/bybit/BybitStockExchange.h"
 #include "algo/indicators/TechAnalysis.h"
 
 boost::asio::awaitable<void> Trading::exec(boost::asio::io_context &ioc) {
-    auto connector = co_await core::okx::OkxStockExchange::create(m_mode, m_credentials, ioc);
+    auto connector = co_await core::bybit::BybitStockExchange::create(m_mode, m_credentials, ioc);
     core::strategy::PrimalStrategy strategy(connector);
 
     boost::asio::signal_set signals(ioc, SIGINT, SIGTERM);

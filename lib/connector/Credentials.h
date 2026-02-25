@@ -13,7 +13,6 @@ namespace core {
         enum class Type: std::uint8_t {
             EMPTY_SECRET_KEY,
             EMPTY_API_KEY,
-            EMPTY_PASSPHRASE,
             INVALID_FORMAT,
         };
 
@@ -32,10 +31,9 @@ namespace core {
 
     class Credentials final {
     public:
-        explicit Credentials(std::string&& secret_key, std::string&& api_key, std::string&& passphrase) noexcept:
+        explicit Credentials(std::string&& secret_key, std::string&& api_key) noexcept:
             m_secret_key(std::move(secret_key)),
-            m_api_key(std::move(api_key)),
-            m_passphrase(std::move(passphrase)) {}
+            m_api_key(std::move(api_key)) {}
 
         [[nodiscard]]
         std::string_view secret_key() const noexcept {
@@ -48,16 +46,10 @@ namespace core {
         }
 
         [[nodiscard]]
-        std::string_view passphrase() const noexcept {
-            return m_passphrase;
-        }
-
-        [[nodiscard]]
         static std::expected<Credentials, CredentialError> load(std::istream &file) noexcept;
 
     private:
         std::string m_secret_key;
         std::string m_api_key;
-        std::string m_passphrase;
     };
 }

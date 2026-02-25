@@ -9,7 +9,6 @@
 #include "net/HttpClient.h"
 #include "net/WebSocketClient.h"
 
-#include "connector/okx/OkxConnector.h"
 #include "utils/Error.h"
 
 static void exception_handler(const std::exception_ptr& e) {
