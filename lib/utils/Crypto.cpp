@@ -6,15 +6,6 @@
 #include <openssl/hmac.h>
 
 namespace core::crypto {
-    std::string base64_encode(const unsigned char *input, const int length) {
-        const auto encoded_length = ((length + 2) / 3) * 4;
-        std::string encoded_str(encoded_length, '\0');
-
-        const auto encoded_size = EVP_EncodeBlock(reinterpret_cast<unsigned char*>(&encoded_str[0]), input, length);
-        encoded_str.resize(encoded_size);
-        return encoded_str;
-    }
-
     std::string hex_encode(const unsigned char *input, const int length) {
         std::ostringstream result;
         for (size_t i{}; i < length; i++) {

@@ -134,6 +134,7 @@ namespace core::bybit {
 
     boost::asio::awaitable<std::expected<std::vector<algo::Order>, BybitError>> BybitConnector::orders_pending() {
         const auto message = co_await m_session.get(prepare_get_request("/v5/order/realtime", "category=spot"));
+        std::cout << message.body() << std::endl;
         const auto json = boost::json::parse(message.body());
         co_return extractor::PendingOrdersExtractor::extract(json);
     }
@@ -190,8 +191,6 @@ namespace core::bybit {
         HttpClient::str_request http_req{boost::beast::http::verb::get, url + '?' + req, 11};
 
         const auto timestamp = std::to_string(timestamp::timestamp_ms().count());
-        // For GET: timestamp + api_key + recv_window + query_string
-
         const auto sign_payload = timestamp + std::string(m_credentials.api_key()) + std::string(RECV_WINDOW) + req;
         const auto signature = create_signature(sign_payload, m_credentials.secret_key());
         prepare_credentials(http_req, timestamp, signature);
@@ -212,12 +211,12 @@ namespace core::bybit {
     }
 
     void BybitConnector::prepare_credentials(HttpClient::str_request& http_req, const std::string &timestamp, const std::string& signature) const {
-        http_req.set("X-BAPI-API-KEY", m_credentials.api_key());
+        const char* host = (m_mode == algo::TradingMode::DEMO) ? "api-testnet.bybit.com" : "api.bybit.com";
+        http_req.set(boost::beast::http::field::host, host);
         http_req.set("X-BAPI-SIGN", signature);
+        http_req.set("X-BAPI-API-KEY", m_credentials.api_key());
         http_req.set("X-BAPI-SIGN-TYPE", "2");
         http_req.set("X-BAPI-TIMESTAMP", timestamp);
         http_req.set("X-BAPI-RECV-WINDOW", RECV_WINDOW);
-        http_req.keep_alive(true);
-        http_req.set(boost::beast::http::field::content_type, "application/json");
     }
 }
