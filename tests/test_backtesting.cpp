@@ -36,7 +36,7 @@ static net::awaitable<void> tick1() {
     constexpr core::algo::TimeBar bar{1, core::algo::TimeResolution::SEC};
 
     const auto time = backtest.tick();
-    auto c = co_await backtest.candles(core::algo::Instrument::BTC_EUR, bar, time.value(), std::chrono::seconds(20));
+    auto c = co_await backtest.candles(core::algo::Instrument::BTC_USDT, bar, time.value(), std::chrono::seconds(20));
     BOOST_CHECK_EQUAL(c.size(), 20UL);
 }
 
@@ -52,7 +52,7 @@ static net::awaitable<void> place_order0() {
     };
 
     auto backtest = core::backtest::BacktestExchange::create(balance, std::move(candle), 20);
-    auto c = co_await backtest.place_order(std::make_unique<EmptyMessage>(), core::algo::Instrument::BTC_EUR, core::algo::OrderType::BUY, 0.0005, 100);
+    auto c = co_await backtest.place_order(std::make_unique<EmptyMessage>(), core::algo::Instrument::BTC_USDT, core::algo::OrderType::BUY, 0.0005, 100);
 
     [[maybe_unused]]
     const auto _1 = backtest.tick();
@@ -60,10 +60,10 @@ static net::awaitable<void> place_order0() {
     const auto orders = co_await backtest.orders_pending();
     BOOST_CHECK_EQUAL(orders.size(), 1UL);
 
-    const auto details = co_await backtest.order_details(core::algo::Instrument::BTC_EUR, c.ordId);
+    const auto details = co_await backtest.order_details(core::algo::Instrument::BTC_USDT, c.ordId);
     BOOST_CHECK_EQUAL(details, core::algo::OrderState::Live);
 
-    const auto order_to_cancel = co_await backtest.place_order(std::make_unique<EmptyMessage>(), core::algo::Instrument::BTC_EUR, core::algo::OrderType::BUY, 11, 100);
+    const auto order_to_cancel = co_await backtest.place_order(std::make_unique<EmptyMessage>(), core::algo::Instrument::BTC_USDT, core::algo::OrderType::BUY, 11, 100);
 
     [[maybe_unused]]
     const auto _2 = backtest.tick();
@@ -71,7 +71,7 @@ static net::awaitable<void> place_order0() {
     const auto orders2 = co_await backtest.orders_pending();
     BOOST_CHECK_EQUAL(orders2.size(), 1UL);
 
-    const auto details1 = co_await backtest.order_details(core::algo::Instrument::BTC_EUR, order_to_cancel.ordId);
+    const auto details1 = co_await backtest.order_details(core::algo::Instrument::BTC_USDT, order_to_cancel.ordId);
     BOOST_CHECK_EQUAL(details1, core::algo::OrderState::Canceled);
 
     const auto btc_bal = co_await backtest.balance(core::algo::Currency::BTC);
@@ -85,7 +85,7 @@ static net::awaitable<void> place_order0() {
     BOOST_CHECK_EQUAL(eur_bal.available_balance, 1000.0-0.0005*100);
     BOOST_CHECK_EQUAL(eur_bal.frozen_balance, 0.0005*100);
 
-    const auto canceled = co_await backtest.cancel_order(core::algo::Instrument::BTC_EUR, c.ordId);
+    const auto canceled = co_await backtest.cancel_order(core::algo::Instrument::BTC_USDT, c.ordId);
     BOOST_CHECK_EQUAL(canceled, c.ordId);
 
     const auto eur_bal1 = co_await backtest.balance(core::algo::Currency::EUR);
@@ -109,7 +109,7 @@ static net::awaitable<void> place_order1() {
     constexpr std::double_t btc_price = 100;
 
     auto backtest = core::backtest::BacktestExchange::create(balance, std::move(candle), 20);
-    auto c = co_await backtest.place_order(std::make_unique<EmptyMessage>(), core::algo::Instrument::BTC_EUR, core::algo::OrderType::SELL, btc_amount, btc_price);
+    auto c = co_await backtest.place_order(std::make_unique<EmptyMessage>(), core::algo::Instrument::BTC_USDT, core::algo::OrderType::SELL, btc_amount, btc_price);
 
     [[maybe_unused]]
     const auto _1 = backtest.tick();
@@ -117,7 +117,7 @@ static net::awaitable<void> place_order1() {
     const auto orders = co_await backtest.orders_pending();
     BOOST_CHECK_EQUAL(orders.size(), 0UL);
 
-    const auto details = co_await backtest.order_details(core::algo::Instrument::BTC_EUR, c.ordId);
+    const auto details = co_await backtest.order_details(core::algo::Instrument::BTC_USDT, c.ordId);
     BOOST_CHECK_EQUAL(details, core::algo::OrderState::Filled);
 
     const auto btc_bal = co_await backtest.balance(core::algo::Currency::BTC);

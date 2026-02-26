@@ -6,15 +6,17 @@
 namespace core::algo {
     static boost::unordered_flat_map<std::string_view, Currency> name_to_currency = {
         {"EUR", Currency::EUR},
+        {"USDT", Currency::USDT},
         {"BTC", Currency::BTC},
         {"ETH", Currency::ETH}
     };
 
     std::string_view to_string(const Currency currency) noexcept {
         switch (currency) {
-            case Currency::BTC: return "BTC";
-            case Currency::EUR: return "EUR";
-            case Currency::ETH: return "ETH";
+            case Currency::BTC:  return "BTC";
+            case Currency::EUR:  return "EUR";
+            case Currency::USDT: return "USDT";
+            case Currency::ETH:  return "ETH";
             default: std::unreachable();
         }
     }

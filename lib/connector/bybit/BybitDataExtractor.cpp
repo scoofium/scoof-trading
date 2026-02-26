@@ -42,18 +42,9 @@ namespace core::bybit::extractor {
     // Convert Bybit instrument format (e.g. "BTCEUR") to internal format (e.g. "BTC-EUR")
     static std::optional<algo::Instrument> bybit_to_instrument(const std::string_view symbol) {
         // Bybit uses formats like BTCEUR, BTCUSDT
-        if (symbol == "BTCEUR") return algo::Instrument::BTC_EUR;
+        if (symbol == "BTCEUR") return algo::Instrument::BTC_USDT;
         if (symbol == "ETHEUR") return algo::Instrument::ETH_EUR;
         return std::nullopt;
-    }
-
-    // Convert internal instrument to Bybit format
-    static std::string_view instrument_to_bybit(const algo::Instrument inst) {
-        switch (inst) {
-            case algo::Instrument::BTC_EUR: return "BTCEUR";
-            case algo::Instrument::ETH_EUR: return "ETHEUR";
-            default: std::unreachable();
-        }
     }
 
     std::expected<boost::json::object const *, BybitError> CommonExtractor::get_result(const boost::json::value &json) {
@@ -278,7 +269,7 @@ namespace core::bybit::extractor {
         const auto symbol = ticker.at("symbol").as_string();
         const auto instId = bybit_to_instrument(symbol);
 
-        return algo::Ticker{askPrice, askSize, bidPrice, bidSize, ts, instId.value_or(algo::Instrument::BTC_EUR)};
+        return algo::Ticker{askPrice, askSize, bidPrice, bidSize, ts, instId.value_or(algo::Instrument::BTC_USDT)};
     }
 
     std::expected<std::size_t, BybitError> CancelOrderExtractor::extract(const boost::json::value& json) {

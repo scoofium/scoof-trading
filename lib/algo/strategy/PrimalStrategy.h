@@ -68,14 +68,14 @@ namespace core::strategy {
         boost::asio::awaitable<void> finalize_impl(algo::StockExchange<Exchange> &exchange) {
             const auto placed_orders = co_await exchange.orders_pending();
             for (const auto& order : placed_orders) {
-                co_await exchange.cancel_order(algo::Instrument::BTC_EUR, order.ordId);
+                co_await exchange.cancel_order(algo::Instrument::BTC_USDT, order.ordId);
             }
         }
 
         boost::asio::awaitable<void> execute_impl(const std::chrono::milliseconds& now, algo::StockExchange<Exchange> &exchange) {
             auto aw = handle_filled_order(exchange);
             constexpr algo::TimeBar bar{1, algo::TimeResolution::SEC};
-            const auto candles = co_await exchange.candles(algo::Instrument::BTC_EUR, bar, now, std::chrono::seconds(180));
+            const auto candles = co_await exchange.candles(algo::Instrument::BTC_USDT, bar, now, std::chrono::seconds(180));
             co_await std::move(aw);
 
             const auto indicators = calculate_indicators(candles);
@@ -127,7 +127,7 @@ namespace core::strategy {
                 default: std::unreachable();
             }
 
-            const auto order = co_await exchange.place_order(std::move(message), algo::Instrument::BTC_EUR, ty, amount, price_to_trade);
+            const auto order = co_await exchange.place_order(std::move(message), algo::Instrument::BTC_USDT, ty, amount, price_to_trade);
             m_pending_orders.emplace(order.ordId, order);
         }
 

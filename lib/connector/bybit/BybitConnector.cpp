@@ -1,15 +1,13 @@
 #include "BybitConnector.h"
 
-#include <iostream>
 #include <boost/asio/deadline_timer.hpp>
-
-#include "utils/Crypto.h"
-#include "BybitDataExtractor.h"
-#include "utils/Timestamp.h"
 #include <boost/log/trivial.hpp>
 
+#include "utils/Crypto.h"
+#include "utils/Timestamp.h"
 #include "utils/Error.h"
 
+#include "BybitDataExtractor.h"
 
 namespace core::bybit {
     static std::string create_signature(const std::string& message, const std::string_view secret_key) {
@@ -25,8 +23,8 @@ namespace core::bybit {
 
     std::string_view BybitConnector::instrument_to_symbol(const algo::Instrument inst) {
         switch (inst) {
-            case algo::Instrument::BTC_EUR: return "BTCEUR";
-            case algo::Instrument::ETH_EUR: return "ETHEUR";
+            case algo::Instrument::BTC_USDT: return "BTCUSDT";
+            case algo::Instrument::ETH_EUR:  return "ETHEUR";
             default: std::unreachable();
         }
     }
@@ -35,15 +33,10 @@ namespace core::bybit {
         // Bybit intervals: 1,3,5,15,30,60,120,240,360,720,D,M,W
         const auto count = bar.count();
         switch (bar.resolution()) {
-            case algo::TimeResolution::SEC:
-                // Bybit doesn't support second intervals, use 1 minute
-                return "1";
-            case algo::TimeResolution::MIN:
-                return std::to_string(count);
-            case algo::TimeResolution::HOUR:
-                return std::to_string(count * 60);
-            case algo::TimeResolution::DAY:
-                return "D";
+            case algo::TimeResolution::SEC:  assert(false); // TODO fail properly
+            case algo::TimeResolution::MIN:  return std::to_string(count);
+            case algo::TimeResolution::HOUR: return std::to_string(count * 60);
+            case algo::TimeResolution::DAY:  return "D";
             default: std::unreachable();
         }
     }
@@ -134,7 +127,6 @@ namespace core::bybit {
 
     boost::asio::awaitable<std::expected<std::vector<algo::Order>, BybitError>> BybitConnector::orders_pending() {
         const auto message = co_await m_session.get(prepare_get_request("/v5/order/realtime", "category=spot"));
-        std::cout << message.body() << std::endl;
         const auto json = boost::json::parse(message.body());
         co_return extractor::PendingOrdersExtractor::extract(json);
     }
@@ -181,20 +173,19 @@ namespace core::bybit {
     }
 
     boost::asio::awaitable<BybitConnector> BybitConnector::create_connection(const algo::TradingMode mode, const Credentials& credentials, boost::asio::io_context& ioc) {
-        const char* host = (mode == algo::TradingMode::DEMO) ? "api-testnet.bybit.com" : "api.bybit.com";
+        const char* host = (mode == algo::TradingMode::DEMO) ? "api-demo.bybit.com" : "api.bybit.com";
         auto session = co_await HttpClient::create(host, "443");
         co_await session.open_connection();
         co_return BybitConnector(std::move(session), credentials, ioc, mode);
     }
 
-    HttpClient::str_request BybitConnector::prepare_get_request(const std::string& url, const std::string& req) const {
-        HttpClient::str_request http_req{boost::beast::http::verb::get, url + '?' + req, 11};
+    HttpClient::str_request BybitConnector::prepare_get_request(const std::string_view url, const std::string& req) const {
+        HttpClient::str_request http_req{boost::beast::http::verb::get, std::format("{}?{}", url, req), 11};
 
         const auto timestamp = std::to_string(timestamp::timestamp_ms().count());
         const auto sign_payload = timestamp + std::string(m_credentials.api_key()) + std::string(RECV_WINDOW) + req;
         const auto signature = create_signature(sign_payload, m_credentials.secret_key());
         prepare_credentials(http_req, timestamp, signature);
-        std::cout << http_req << std::endl;
         return http_req;
     }
 
@@ -211,8 +202,6 @@ namespace core::bybit {
     }
 
     void BybitConnector::prepare_credentials(HttpClient::str_request& http_req, const std::string &timestamp, const std::string& signature) const {
-        const char* host = (m_mode == algo::TradingMode::DEMO) ? "api-testnet.bybit.com" : "api.bybit.com";
-        http_req.set(boost::beast::http::field::host, host);
         http_req.set("X-BAPI-SIGN", signature);
         http_req.set("X-BAPI-API-KEY", m_credentials.api_key());
         http_req.set("X-BAPI-SIGN-TYPE", "2");

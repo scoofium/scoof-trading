@@ -114,7 +114,7 @@ namespace core::bybit {
 
     private:
         [[nodiscard]]
-        HttpClient::str_request prepare_get_request(const std::string &url, const std::string& req) const;
+        HttpClient::str_request prepare_get_request(std::string_view url, const std::string& req) const;
         HttpClient::str_request prepare_post_request(std::string_view url, std::string&& body) const;
         void prepare_credentials(HttpClient::str_request& http_req, const std::string &timestamp, const std::string& signature) const;
 

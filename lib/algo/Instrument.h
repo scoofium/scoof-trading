@@ -8,7 +8,7 @@
 
 namespace core::algo {
     enum class Instrument: std::uint8_t {
-        BTC_EUR,
+        BTC_USDT,
         ETH_EUR,
     };
 

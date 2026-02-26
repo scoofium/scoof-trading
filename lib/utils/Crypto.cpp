@@ -6,7 +6,7 @@
 #include <openssl/hmac.h>
 
 namespace core::crypto {
-    std::string hex_encode(const unsigned char *input, const int length) {
+    std::string hex_encode(const unsigned char *input, const std::size_t length) {
         std::ostringstream result;
         for (size_t i{}; i < length; i++) {
             result << std::hex << std::setw(2) << std::setfill('0') << static_cast<int>(input[i]);

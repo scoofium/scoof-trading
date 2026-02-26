@@ -8,6 +8,7 @@ namespace core::algo {
     enum class Currency: std::uint8_t {
         BTC,
         EUR,
+        USDT,
         ETH,
     };
 

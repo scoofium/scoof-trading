@@ -16,18 +16,18 @@ static net::awaitable<void> create_and_cancel_order(boost::asio::io_context& ioc
     const auto credentials = utils::load_credentials("BYBIT_CREDENTIALS");
     auto connector = co_await core::bybit::BybitConnector::create_connection(core::algo::TradingMode::DEMO, credentials, ioc);
 
-    const auto order = co_await connector.place_order(core::algo::Instrument::BTC_EUR, core::algo::OrderType::BUY, 1, 100);
+    const auto order = co_await connector.place_order(core::algo::Instrument::BTC_USDT, core::algo::OrderType::BUY, 1, 100);
     BOOST_TEST(order.has_value());
 
-    const auto order_details = co_await connector.order_details(core::algo::Instrument::BTC_EUR, order.value().ordId);
+    const auto order_details = co_await connector.order_details(core::algo::Instrument::BTC_USDT, order.value().ordId);
     BOOST_TEST(order_details.has_value());
     BOOST_TEST(order_details.value() == core::algo::OrderState::Live);
 
-    const auto canceled_order = co_await connector.cancel_order(core::algo::Instrument::BTC_EUR, order.value().ordId);
+    const auto canceled_order = co_await connector.cancel_order(core::algo::Instrument::BTC_USDT, order.value().ordId);
     BOOST_TEST(canceled_order.has_value());
     BOOST_TEST(canceled_order.value() == order.value().ordId);
 
-    const auto order_details1 = co_await connector.order_details(core::algo::Instrument::BTC_EUR, order.value().ordId);
+    const auto order_details1 = co_await connector.order_details(core::algo::Instrument::BTC_USDT, order.value().ordId);
     BOOST_TEST(order_details1.has_value());
     BOOST_TEST(order_details1.value() == core::algo::OrderState::Canceled);
 }
@@ -37,7 +37,7 @@ static net::awaitable<void> get_history_min1(boost::asio::io_context& ioc) {
     auto connector = co_await core::bybit::BybitConnector::create_connection(core::algo::TradingMode::DEMO, credentials, ioc);
     const auto now = core::timestamp::timestamp_ms();
     constexpr core::algo::TimeBar bar(1, core::algo::TimeResolution::MIN);
-    const auto history = co_await connector.history_candles(core::algo::Instrument::BTC_EUR, bar, now, std::chrono::minutes(10));
+    const auto history = co_await connector.history_candles(core::algo::Instrument::BTC_USDT, bar, now, std::chrono::minutes(10));
     BOOST_TEST(history.has_value());
     BOOST_TEST(history.value().size() == 10UL);
 }
@@ -47,7 +47,7 @@ static net::awaitable<void> get_history_min2(boost::asio::io_context& ioc) {
     auto connector = co_await core::bybit::BybitConnector::create_connection(core::algo::TradingMode::DEMO, credentials, ioc);
     const auto now = core::timestamp::timestamp_ms();
     constexpr core::algo::TimeBar bar(1, core::algo::TimeResolution::MIN);
-    const auto history = co_await connector.history_candles(core::algo::Instrument::BTC_EUR, bar, now, std::chrono::minutes(3000));
+    const auto history = co_await connector.history_candles(core::algo::Instrument::BTC_USDT, bar, now, std::chrono::minutes(3000));
     BOOST_TEST(history.has_value());
     BOOST_TEST(history.value().size() == 3000UL);
 }
