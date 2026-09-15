@@ -1,3 +1,4 @@
+
 # Register new build types for sanitizers and coverage
 function(register_build_type name flags)
     string(TOUPPER ${name} PREFIX)
@@ -8,24 +9,28 @@ function(register_build_type name flags)
     # Set the flags for the sanitizer
     set(CMAKE_C_FLAGS_${PREFIX} "${CMAKE_C_FLAGS_DEBUG} ${flags}" PARENT_SCOPE)
     set(CMAKE_CXX_FLAGS_${PREFIX} "${CMAKE_CXX_FLAGS_DEBUG} ${flags}" PARENT_SCOPE)
-    set(CMAKE_EXE_LINKER_FLAGS_${PREFIX} "${CMAKE_EXE_LINKER_FLAGS_DEBUG} ${flags}" PARENT_SCOPE)
-    set(CMAKE_SHARED_LINKER_FLAGS_${PREFIX} "${CMAKE_SHARED_LINKER_FLAGS_DEBUG} ${flags}" PARENT_SCOPE)
 endfunction()
 
-# Try to set up coverage options for a target if '-DCMAKE_BUILD_TYPE=Coverage'
-function(try_setup_coverage_options target)
-    if (NOT CMAKE_BUILD_TYPE STREQUAL "Coverage")
-        return()
-    endif ()
+if (MSVC)
+    register_build_type(Asan "/fsanitize=address /DUSE_ASAN")
+    set(EXTRA_BUILD_TYPES Usan)
+else()
+    register_build_type(Asan "-fsanitize=address -DUSE_ASAN")
+    register_build_type(Usan "-fsanitize=undefined -DUSE_USAN")
+    set(EXTRA_BUILD_TYPES Usan Asan)
+endif()
 
-    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-        target_compile_options(${target} PRIVATE -fprofile-arcs -ftest-coverage)
-        target_link_options(${target} PRIVATE -fprofile-arcs -ftest-coverage)
+function(strict_build_mode target)
+    get_target_property(target_type ${target} TYPE)
+    if(target_type STREQUAL "INTERFACE_LIBRARY")
+        set(scope INTERFACE)
     else()
-        message(WARNING "Coverage options are not set for compiler: ${CMAKE_CXX_COMPILER_ID}")
+        set(scope PRIVATE)
+    endif()
+
+    if (MSVC)
+        target_compile_options(${target} ${scope} /W4 /WX)
+    else()
+        target_compile_options(${target} ${scope} -Wall -Wextra -Wpedantic -Werror)
     endif()
 endfunction()
-
-register_build_type(Asan "-fsanitize=address -DUSE_ASAN")
-register_build_type(Usan "-fsanitize=undefined -DUSE_USAN")
-register_build_type(Coverage "") # No specific flags for coverage, handled in try_setup_coverage_options

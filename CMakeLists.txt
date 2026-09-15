@@ -1,22 +1,16 @@
 cmake_minimum_required(VERSION 3.28)
-project(boost)
+project(scoofium VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
+
+# Permanently enable compile commands for cmake debugging purposes
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR})
 
-include(cmake/OpenSSL)
 include(cmake/BuildType)
-include(cmake/Boost)
-include(cmake/TA-Lib)
-
-set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -static-libgcc -static-libstdc++ -Wall -Wextra -Wpedantic -Werror -Wno-unused-parameter -Wno-unused-variable -Wno-dangling-reference")
-set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
-set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
-
-add_subdirectory(lib)
-add_subdirectory(bin)
+include(cmake/GoogleTest)
 
 enable_testing()
-add_subdirectory(tests)
+
+add_subdirectory(libtrading)
