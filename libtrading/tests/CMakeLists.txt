@@ -11,3 +11,5 @@ function(add_test_executable target path)
 endfunction()
 
 add_test_executable(price_test price_test.cpp)
+
+add_test_executable(static_string_test static_string_test.cpp)

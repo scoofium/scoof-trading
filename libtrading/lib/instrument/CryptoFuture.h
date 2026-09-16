@@ -5,5 +5,7 @@ namespace scoof {
     public:
         
     private:
+        Currency _underlying;
+        Currency _quote_currency;
     };
 }
