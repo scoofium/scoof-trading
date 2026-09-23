@@ -124,12 +124,9 @@ TEST(MessageBusPubSub, Unsubscribe) {
     MessageBus bus;
     Recorder r;
     const auto id = bus.subscribe("t", r.handler("a"));
-    EXPECT_TRUE(bus.is_subscribed(id));
     EXPECT_TRUE(bus.has_subscribers("t"));
 
-    EXPECT_TRUE(bus.unsubscribe(id));
-    EXPECT_FALSE(bus.unsubscribe(id));
-    EXPECT_FALSE(bus.is_subscribed(id));
+    EXPECT_TRUE(bus.unsubscribe(id)); // the handle is dead now
     EXPECT_FALSE(bus.has_subscribers("t"));
     EXPECT_EQ(bus.publish("t", std::string("m")), 0u);
     EXPECT_TRUE(r.log.empty());
@@ -148,7 +145,7 @@ TEST(MessageBusPubSub, SubscribeInvalidatesCachedMatches) {
 TEST(MessageBusPubSub, UnsubscribeDuringPublishSkipsRemovedSubscriber) {
     MessageBus bus;
     Recorder r;
-    MessageBus::SubscriptionId second = nullptr;
+    MessageBus::SubscriptionId second; // assigned before any handler runs
     bus.subscribe("t", [&](const std::string&) { bus.unsubscribe(second); }, 1);
     second = bus.subscribe("t", r.handler("second"));
 
@@ -259,7 +256,7 @@ TEST(MessageBusTyped, VariantMessagesDispatchWithoutTypeErasure) {
 TEST(MessageBusPubSub, SelfUnsubscribeDuringNestedPublishIsSafe) {
     MessageBus bus;
     Recorder r;
-    MessageBus::SubscriptionId self = nullptr;
+    MessageBus::SubscriptionId self;
     self = bus.subscribe("outer", [&](const std::string&) {
         bus.publish("inner", "x"); // nested publish must not purge nodes the outer one still uses
         bus.unsubscribe(self);
@@ -270,7 +267,6 @@ TEST(MessageBusPubSub, SelfUnsubscribeDuringNestedPublishIsSafe) {
     EXPECT_EQ(bus.publish("outer", "m"), 2u);
     EXPECT_EQ(r.log, (std::vector<std::string>{"inner:x", "after:m"}));
     EXPECT_EQ(bus.subscription_count(), 2u);
-    EXPECT_FALSE(bus.is_subscribed(self));
     EXPECT_EQ(bus.publish("outer", "m"), 1u);
 }
 
@@ -296,4 +292,44 @@ TEST(MessageBusEndpoint, LookupsAcceptStringView) {
     EXPECT_TRUE(bus.is_registered(name));
     EXPECT_TRUE(bus.send(name, "x"));
     EXPECT_TRUE(bus.deregister_endpoint(name));
+}
+
+TEST(MessageBusPubSub, ThrowingHandlerDoesNotBreakLaterCleanup) {
+    MessageBus bus;
+    auto self = bus.subscribe("t", [&](const std::string&) { throw 1; });
+    EXPECT_THROW(bus.publish("t", "m"), int);
+
+    EXPECT_TRUE(bus.unsubscribe(self)); // depth was restored, so the node is erased right away
+    EXPECT_EQ(bus.subscription_count(), 0u);
+    EXPECT_EQ(bus.publish("t", "m"), 0u);
+}
+
+TEST(MessageBusEndpoint, ServiceMayDeregisterItselfAndReregister) {
+    MessageBus bus;
+    std::string answer;
+    bus.register_service("Svc", [&](scoof::CorrelationId id, const std::string&) {
+        bus.deregister_endpoint("Svc");
+        EXPECT_TRUE(bus.register_service("Svc", [](scoof::CorrelationId, const std::string&) {}));
+        bus.response(id, "done"); // still running from the retired node
+    });
+
+    bus.request("Svc", "a", [&](const std::string& m) { answer = m; });
+    EXPECT_EQ(answer, "done");
+    EXPECT_TRUE(bus.is_registered("Svc"));
+}
+
+TEST(MessageBusPubSub, RepeatedUnsubscribeDuringDispatchReturnsFalse) {
+    MessageBus bus;
+    MessageBus::SubscriptionId self;
+    bool first = false, second = true;
+    self = bus.subscribe("t", [&](const std::string&) {
+        first = bus.unsubscribe(self);
+        second = bus.unsubscribe(self); // node is retired but still alive
+    });
+
+    bus.publish("t", "m");
+    EXPECT_TRUE(first);
+    EXPECT_FALSE(second);
+    EXPECT_EQ(bus.subscription_count(), 0u);
+    EXPECT_EQ(bus.publish("t", "m"), 0u);
 }

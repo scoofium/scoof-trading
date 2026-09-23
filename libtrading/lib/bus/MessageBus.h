@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <iterator>
 #include <list>
 #include <string>
 #include <string_view>
@@ -21,7 +22,9 @@ namespace scoof {
         using MessageHandler = std::function<void(const Message&)>;
         /// Handles a request; answer it (now or later) with MessageBus::response(id, ...).
         using RequestHandler = std::function<void(std::uint64_t id, const Message&)>;
-        using SubscriptionId = const Subscription<Message>*;
+        /// Handle to a subscription. Valid from subscribe() until the first unsubscribe() of it;
+        /// after that it must be discarded (it refers to an erased list node).
+        using SubscriptionId = std::list<Subscription<Message>>::iterator;
 
         /// Registers `handler` at `endpoint`. Returns false if the endpoint is already taken.
         bool register_endpoint(std::string endpoint, MessageHandler handler) {
@@ -35,7 +38,7 @@ namespace scoof {
 
         /// Returns false if nothing was registered at `endpoint`.
         bool deregister_endpoint(const std::string_view endpoint) {
-            return erase_key(_endpoints, endpoint) || erase_key(_services, endpoint);
+            return remove_key(_endpoints, _retired_endpoints, endpoint) || remove_key(_services, _retired_services, endpoint);
         }
 
         [[nodiscard]]
@@ -64,8 +67,8 @@ namespace scoof {
             }
 
             ++_sent_count;
-            const auto handler = it->second; // the handler may deregister itself
-            handler(message);
+            const DispatchGuard guard(*this); // keeps the handler alive if it deregisters itself
+            it->second(message);
             return true;
         }
 
@@ -74,33 +77,28 @@ namespace scoof {
          * Subscribers with a greater `priority` run first; ties run in subscription order.
          */
         SubscriptionId subscribe(std::string pattern, MessageHandler handler, int priority = 0) {
-            const auto& subscription = _subscriptions.emplace_back(std::move(pattern), std::move(handler), priority);
+            _subscriptions.emplace_back(std::move(pattern), std::move(handler), priority);
             ++_active_subscriptions;
             invalidate_cache();
-            return &subscription;
+            return std::prev(_subscriptions.end());
         }
 
-        /// Returns false if the subscription does not exist (e.g. was already removed).
-        bool unsubscribe(SubscriptionId id) {
-            const auto it = std::ranges::find_if(_subscriptions, [id](const auto& s) { return s.active && &s == id; });
-            if (it == _subscriptions.end()) {
+        /// O(1). Returns false if `id` was already unsubscribed while a dispatch was still in flight;
+        /// a handle must not be reused once the dispatch has ended.
+        bool unsubscribe(const SubscriptionId id) {
+            if (!id->active) {
                 return false;
             }
 
-            it->active = false;
+            id->active = false;
             --_active_subscriptions;
-            if (_publish_depth == 0) {
-                _subscriptions.erase(it);
+            if (_dispatch_depth == 0) {
+                _subscriptions.erase(id);
             } else {
-                _purge_pending = true; // an in-flight publish may still point at it
+                _retired_subscriptions.push_back(id); // an in-flight publish may still point at it
             }
             invalidate_cache();
             return true;
-        }
-
-        [[nodiscard]]
-        bool is_subscribed(SubscriptionId id) const {
-            return std::ranges::any_of(_subscriptions, [id](const auto& s) { return s.active && &s == id; });
         }
 
         /// True if any subscription matches the concrete `topic`.
@@ -134,19 +132,12 @@ namespace scoof {
             // Iterated in place: a handler that changes subscriptions retires this cache entry
             // instead of destroying it (see invalidate_cache), and nodes are only erased afterwards.
             const Matches& subs = matching(topic);
-            ++_publish_depth;
+            const DispatchGuard guard(*this);
             std::size_t delivered = 0;
             for (const auto* s: subs) {
                 if (s->active) {
                     s->handler(message);
                     ++delivered;
-                }
-            }
-            if (--_publish_depth == 0) {
-                _retired_caches.clear();
-                if (_purge_pending) {
-                    std::erase_if(_subscriptions, [](const auto& s) { return !s.active; });
-                    _purge_pending = false;
                 }
             }
             return delivered;
@@ -165,8 +156,8 @@ namespace scoof {
             const auto id = ++_next_correlation_id;
             _correlation.emplace(id, std::move(callback));
             ++_req_count;
-            const auto handler = it->second;
-            handler(id, payload);
+            const DispatchGuard guard(*this);
+            it->second(id, payload);
             return id;
         }
 
@@ -238,13 +229,50 @@ namespace scoof {
         using Matches = std::vector<Subscription<Message>*>;
         using TopicCache = StringMap<Matches>;
 
-        template<typename Map>
-        static bool erase_key(Map& map, const std::string_view key) {
+        /// Marks the span in which handlers run. Anything a handler removes is only retired while
+        /// a dispatch is in flight and released when the outermost one ends, even by an exception.
+        class DispatchGuard {
+        public:
+            explicit DispatchGuard(MessageBus& bus) noexcept: _bus(bus) {
+                ++_bus._dispatch_depth;
+            }
+
+            ~DispatchGuard() {
+                if (--_bus._dispatch_depth == 0) {
+                    _bus.release_retired();
+                }
+            }
+
+            DispatchGuard(const DispatchGuard&) = delete;
+            DispatchGuard& operator=(const DispatchGuard&) = delete;
+
+        private:
+            MessageBus& _bus;
+        };
+
+        void release_retired() {
+            _retired_caches.clear();
+            _retired_endpoints.clear();
+            _retired_services.clear();
+            for (const auto id: _retired_subscriptions) {
+                _subscriptions.erase(id);
+            }
+            _retired_subscriptions.clear();
+        }
+
+        template<typename Map, typename Nodes>
+        bool remove_key(Map& map, Nodes& retired, const std::string_view key) {
             const auto it = map.find(key);
             if (it == map.end()) {
                 return false;
             }
-            map.erase(it);
+
+            if (_dispatch_depth == 0) {
+                map.erase(it);
+            } else {
+                // The running handler may be this very entry: keep its node (and address) alive.
+                retired.push_back(map.extract(it));
+            }
             return true;
         }
 
@@ -267,7 +295,7 @@ namespace scoof {
         }
 
         void invalidate_cache() {
-            if (_publish_depth == 0) {
+            if (_dispatch_depth == 0) {
                 _topic_cache.clear();
             } else if (!_topic_cache.empty()) {
                 // Moving a node-based map keeps its element addresses, so in-flight publishes
@@ -282,11 +310,13 @@ namespace scoof {
         std::list<Subscription<Message>> _subscriptions;
         TopicCache _topic_cache;
         std::vector<TopicCache> _retired_caches;
+        std::vector<SubscriptionId> _retired_subscriptions;
+        std::vector<typename StringMap<MessageHandler>::node_type> _retired_endpoints;
+        std::vector<typename StringMap<RequestHandler>::node_type> _retired_services;
         std::unordered_map<CorrelationId, MessageHandler> _correlation;
 
         std::size_t _active_subscriptions{0};
-        std::size_t _publish_depth{0};
-        bool _purge_pending{false};
+        std::size_t _dispatch_depth{0};
         CorrelationId _next_correlation_id{0};
         std::size_t _sent_count{0};
         std::size_t _req_count{0};
