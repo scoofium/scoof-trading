@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -147,7 +148,7 @@ TEST(MessageBusPubSub, SubscribeInvalidatesCachedMatches) {
 TEST(MessageBusPubSub, UnsubscribeDuringPublishSkipsRemovedSubscriber) {
     MessageBus bus;
     Recorder r;
-    scoof::SubscriptionId second = 0;
+    MessageBus::SubscriptionId second = nullptr;
     bus.subscribe("t", [&](const std::string&) { bus.unsubscribe(second); }, 1);
     second = bus.subscribe("t", r.handler("second"));
 
@@ -258,7 +259,7 @@ TEST(MessageBusTyped, VariantMessagesDispatchWithoutTypeErasure) {
 TEST(MessageBusPubSub, SelfUnsubscribeDuringNestedPublishIsSafe) {
     MessageBus bus;
     Recorder r;
-    scoof::SubscriptionId self = 0;
+    MessageBus::SubscriptionId self = nullptr;
     self = bus.subscribe("outer", [&](const std::string&) {
         bus.publish("inner", "x"); // nested publish must not purge nodes the outer one still uses
         bus.unsubscribe(self);
@@ -271,4 +272,28 @@ TEST(MessageBusPubSub, SelfUnsubscribeDuringNestedPublishIsSafe) {
     EXPECT_EQ(bus.subscription_count(), 2u);
     EXPECT_FALSE(bus.is_subscribed(self));
     EXPECT_EQ(bus.publish("outer", "m"), 1u);
+}
+
+TEST(MessageBusPubSub, NestedPublishSeesSubscriberAddedMidPublish) {
+    MessageBus bus;
+    Recorder r;
+    bus.subscribe("inner", r.handler("first"));
+    bus.publish("inner", "warm"); // populate the cache the handler is about to invalidate
+    r.log.clear();
+    bus.subscribe("outer", [&](const std::string&) {
+        bus.subscribe("inner", r.handler("second"));
+        bus.publish("inner", "x");
+    });
+
+    bus.publish("outer", "m");
+    EXPECT_EQ(r.log, (std::vector<std::string>{"first:x", "second:x"}));
+}
+
+TEST(MessageBusEndpoint, LookupsAcceptStringView) {
+    MessageBus bus;
+    bus.register_endpoint("Exec", [](const std::string&) {});
+    constexpr std::string_view name = "Exec";
+    EXPECT_TRUE(bus.is_registered(name));
+    EXPECT_TRUE(bus.send(name, "x"));
+    EXPECT_TRUE(bus.deregister_endpoint(name));
 }

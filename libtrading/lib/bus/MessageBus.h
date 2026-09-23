@@ -12,30 +12,16 @@
 #include <vector>
 
 #include "Subscription.h"
+#include "tools/StringMap.h"
 
 namespace scoof {
-    /**
-     * Three messaging patterns:
-     *  - point-to-point: register()/send() to a named endpoint,
-     *  - publish/subscribe: subscribe()/publish() on topics; subscription patterns support
-     *    '*' (any run of characters) and '?' (exactly one character), and higher priority
-     *    subscribers are invoked first,
-     *  - request/response: request() to an endpoint carries a correlation id; response() invokes
-     *    the callback registered for that id exactly once.
-     *
-     * `Message` is the single message type carried by the bus; use a std::variant (or a common
-     * base) to carry several kinds without type erasure.
-     *
-     * Not thread safe. Handlers may (un)subscribe or send re-entrantly.
-     * Subscriptions live in a std::list, so their addresses are stable; an unsubscribe issued while a
-     * publish is in flight only deactivates the node, and it is erased once the publish unwinds.
-     */
     template<typename Message>
     class MessageBus final {
     public:
         using MessageHandler = std::function<void(const Message&)>;
         /// Handles a request; answer it (now or later) with MessageBus::response(id, ...).
         using RequestHandler = std::function<void(std::uint64_t id, const Message&)>;
+        using SubscriptionId = const Subscription<Message>*;
 
         /// Registers `handler` at `endpoint`. Returns false if the endpoint is already taken.
         bool register_endpoint(std::string endpoint, MessageHandler handler) {
@@ -48,12 +34,12 @@ namespace scoof {
         }
 
         /// Returns false if nothing was registered at `endpoint`.
-        bool deregister_endpoint(const std::string& endpoint) {
-            return _endpoints.erase(endpoint) != 0 || _services.erase(endpoint) != 0;
+        bool deregister_endpoint(const std::string_view endpoint) {
+            return erase_key(_endpoints, endpoint) || erase_key(_services, endpoint);
         }
 
         [[nodiscard]]
-        bool is_registered(const std::string& endpoint) const {
+        bool is_registered(const std::string_view endpoint) const {
             return _endpoints.contains(endpoint) || _services.contains(endpoint);
         }
 
@@ -71,7 +57,7 @@ namespace scoof {
         }
 
         /// Delivers `message` to `endpoint`. Returns false if no such endpoint exists.
-        bool send(const std::string& endpoint, const Message& message) {
+        bool send(const std::string_view endpoint, const Message& message) {
             const auto it = _endpoints.find(endpoint);
             if (it == _endpoints.end()) {
                 return false;
@@ -88,16 +74,15 @@ namespace scoof {
          * Subscribers with a greater `priority` run first; ties run in subscription order.
          */
         SubscriptionId subscribe(std::string pattern, MessageHandler handler, int priority = 0) {
-            const auto id = ++_next_subscription_id;
-            _subscriptions.emplace_back(id, std::move(pattern), std::move(handler), priority);
+            const auto& subscription = _subscriptions.emplace_back(std::move(pattern), std::move(handler), priority);
             ++_active_subscriptions;
-            _topic_cache.clear();
-            return id;
+            invalidate_cache();
+            return &subscription;
         }
 
         /// Returns false if the subscription does not exist (e.g. was already removed).
         bool unsubscribe(SubscriptionId id) {
-            const auto it = std::ranges::find_if(_subscriptions, [id](const auto& s) { return s.active && s.id == id; });
+            const auto it = std::ranges::find_if(_subscriptions, [id](const auto& s) { return s.active && &s == id; });
             if (it == _subscriptions.end()) {
                 return false;
             }
@@ -109,18 +94,18 @@ namespace scoof {
             } else {
                 _purge_pending = true; // an in-flight publish may still point at it
             }
-            _topic_cache.clear();
+            invalidate_cache();
             return true;
         }
 
         [[nodiscard]]
         bool is_subscribed(SubscriptionId id) const {
-            return std::ranges::any_of(_subscriptions, [id](const auto& s) { return s.active && s.id == id; });
+            return std::ranges::any_of(_subscriptions, [id](const auto& s) { return s.active && &s == id; });
         }
 
         /// True if any subscription matches the concrete `topic`.
         [[nodiscard]]
-        bool has_subscribers(std::string_view topic) {
+        bool has_subscribers(const std::string_view topic) {
             return !matching(topic).empty();
         }
 
@@ -146,8 +131,9 @@ namespace scoof {
         /// Delivers `message` to every subscriber matching `topic`. Returns the number of deliveries.
         std::size_t publish(const std::string_view topic, const Message& message) {
             ++_pub_count;
-            // By value: a handler may subscribe/unsubscribe, which clears the cache entry.
-            const auto subs = matching(topic);
+            // Iterated in place: a handler that changes subscriptions retires this cache entry
+            // instead of destroying it (see invalidate_cache), and nodes are only erased afterwards.
+            const Matches& subs = matching(topic);
             ++_publish_depth;
             std::size_t delivered = 0;
             for (const auto* s: subs) {
@@ -156,9 +142,12 @@ namespace scoof {
                     ++delivered;
                 }
             }
-            if (--_publish_depth == 0 && _purge_pending) {
-                std::erase_if(_subscriptions, [](const auto& s) { return !s.active; });
-                _purge_pending = false;
+            if (--_publish_depth == 0) {
+                _retired_caches.clear();
+                if (_purge_pending) {
+                    std::erase_if(_subscriptions, [](const auto& s) { return !s.active; });
+                    _purge_pending = false;
+                }
             }
             return delivered;
         }
@@ -167,7 +156,7 @@ namespace scoof {
          * Sends `payload` to the service at `endpoint` and remembers `callback` under a fresh
          * correlation id, which is returned. Returns 0 (never a valid id) if there is no such service.
          */
-        CorrelationId request(const std::string& endpoint, const Message& payload, MessageHandler callback) {
+        CorrelationId request(const std::string_view endpoint, const Message& payload, MessageHandler callback) {
             const auto it = _services.find(endpoint);
             if (it == _services.end()) {
                 return 0;
@@ -247,11 +236,22 @@ namespace scoof {
 
     private:
         using Matches = std::vector<Subscription<Message>*>;
+        using TopicCache = StringMap<Matches>;
 
-        /// Active subscriptions matching `topic`, best priority first. Returned by value.
-        Matches matching(const std::string_view topic) {
-            const std::string key(topic);
-            if (const auto it = _topic_cache.find(key); it != _topic_cache.end()) {
+        template<typename Map>
+        static bool erase_key(Map& map, const std::string_view key) {
+            const auto it = map.find(key);
+            if (it == map.end()) {
+                return false;
+            }
+            map.erase(it);
+            return true;
+        }
+
+        /// Active subscriptions matching `topic`, best priority first. The reference stays valid
+        /// until the outermost publish returns, even if the cache is invalidated meanwhile.
+        const Matches& matching(const std::string_view topic) {
+            if (const auto it = _topic_cache.find(topic); it != _topic_cache.end()) {
                 return it->second;
             }
 
@@ -263,20 +263,30 @@ namespace scoof {
             }
             // Stable: equal priorities keep subscription order.
             std::ranges::stable_sort(result, [](const auto* a, const auto* b) { return a->priority > b->priority; });
-            _topic_cache.emplace(key, result);
-            return result;
+            return _topic_cache.emplace(std::string(topic), std::move(result)).first->second;
         }
 
-        std::unordered_map<std::string, MessageHandler> _endpoints;
-        std::unordered_map<std::string, RequestHandler> _services;
+        void invalidate_cache() {
+            if (_publish_depth == 0) {
+                _topic_cache.clear();
+            } else if (!_topic_cache.empty()) {
+                // Moving a node-based map keeps its element addresses, so in-flight publishes
+                // holding a reference into it stay valid until the outermost one finishes.
+                _retired_caches.push_back(std::move(_topic_cache));
+                _topic_cache.clear(); // moved-from state is unspecified
+            }
+        }
+
+        StringMap<MessageHandler> _endpoints;
+        StringMap<RequestHandler> _services;
         std::list<Subscription<Message>> _subscriptions;
-        std::unordered_map<std::string, Matches> _topic_cache;
+        TopicCache _topic_cache;
+        std::vector<TopicCache> _retired_caches;
         std::unordered_map<CorrelationId, MessageHandler> _correlation;
 
         std::size_t _active_subscriptions{0};
         std::size_t _publish_depth{0};
         bool _purge_pending{false};
-        SubscriptionId _next_subscription_id{0};
         CorrelationId _next_correlation_id{0};
         std::size_t _sent_count{0};
         std::size_t _req_count{0};
