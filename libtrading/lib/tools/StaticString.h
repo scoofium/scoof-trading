@@ -185,7 +185,6 @@ namespace scoof {
         }
 
         constexpr void clear() noexcept {
-            zero_range(0, _size);
             _size = 0;
         }
 
@@ -240,9 +239,7 @@ namespace scoof {
                 return false;
             }
 
-            const std::uint8_t kept = static_cast<std::uint8_t>(new_size);
-            zero_range(kept, _size);
-            _size = kept;
+            _size = static_cast<std::uint8_t>(new_size);
             return true;
         }
 
@@ -282,13 +279,6 @@ namespace scoof {
             }
 
             _size = cursor;
-        }
-
-        // Restores the '\0' tail over characters that are no longer part of the value.
-        constexpr void zero_range(const std::uint8_t first, const std::uint8_t last) noexcept {
-            for (std::uint8_t i = first; i < last; ++i) {
-                _data[i] = '\0';
-            }
         }
 
         std::uint8_t _size;

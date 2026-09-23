@@ -303,39 +303,6 @@ TEST(StaticString, ResizeOnlyShrinks) {
     EXPECT_TRUE(symbol.empty());
 }
 
-TEST(StaticString, KeepsTheTailZeroed) {
-    StaticString<8> symbol = "BTCUSDT";
-    EXPECT_EQ(symbol.data()[7], '\0');
-
-    ASSERT_TRUE(symbol.resize(3));
-    EXPECT_EQ(symbol.data()[3], '\0');
-    EXPECT_EQ(symbol.data()[6], '\0');
-
-    ASSERT_TRUE(symbol.pop_back());
-    EXPECT_EQ(symbol.data()[2], '\0');
-
-    symbol.clear();
-    for (std::size_t i = 0; i < symbol.capacity(); ++i) {
-        EXPECT_EQ(symbol.data()[i], '\0') << "byte " << i;
-    }
-}
-
-TEST(StaticString, EqualValuesHaveEqualBytes) {
-    // Every path to the same value must produce the same object representation, so
-    // hashing or comparing the raw bytes stays consistent.
-    StaticString<8> built;
-    ASSERT_TRUE(built.append("BTCUSDT"));
-    ASSERT_TRUE(built.resize(3));
-
-    StaticString<8> assigned = "ETHUSDT";
-    ASSERT_TRUE(assigned.assign("BTC"));
-
-    const StaticString<8> literal = "BTC";
-
-    EXPECT_EQ(std::memcmp(&built, &literal, sizeof(literal)), 0);
-    EXPECT_EQ(std::memcmp(&assigned, &literal, sizeof(literal)), 0);
-}
-
 TEST(StaticString, CopiesAreIndependent) {
     StaticString<8> original = "BTC";
     StaticString<8> copy = original;

@@ -1,8 +1,8 @@
 file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS lib/*.h)
 
 add_library(trading INTERFACE
-        lib/bus/Subscription.h
-        lib/tools/StringMap.h)
+        lib/tools/StringMap.h
+)
 target_sources(trading INTERFACE
         FILE_SET HEADERS
         BASE_DIRS lib

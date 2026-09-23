@@ -2,17 +2,15 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <cstdint>
 #include <functional>
 #include <iterator>
 #include <list>
+#include <optional>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
-#include "Subscription.h"
 #include "tools/StringMap.h"
 
 namespace scoof {
@@ -20,43 +18,66 @@ namespace scoof {
     class MessageBus final {
     public:
         using MessageHandler = std::function<void(const Message&)>;
-        /// Handles a request; answer it (now or later) with MessageBus::response(id, ...).
-        using RequestHandler = std::function<void(std::uint64_t id, const Message&)>;
+
+    private:
+        /// A request awaiting its response.
+        struct Correlation final {
+            explicit Correlation(MessageHandler handler) noexcept:
+                handler(std::move(handler)) {}
+
+            MessageHandler handler;
+            bool pending{true};
+        };
+
+        class Subscription final {
+        public:
+            explicit Subscription(std::string pattern, MessageHandler handler, const int priority) noexcept:
+                pattern(std::move(pattern)),
+                handler(std::move(handler)),
+                priority(priority) {}
+
+            std::string pattern;
+            MessageHandler handler;
+            int priority;
+            bool active{true};
+        };
+
+    public:
         /// Handle to a subscription. Valid from subscribe() until the first unsubscribe() of it;
         /// after that it must be discarded (it refers to an erased list node).
-        using SubscriptionId = std::list<Subscription<Message>>::iterator;
+        using SubscriptionId = std::list<Subscription>::iterator;
+        /// Handle to a pending request. Valid from request() until the first response() to it;
+        /// after that it must be discarded (it refers to an erased list node).
+        using CorrelationId = std::list<Correlation>::iterator;
+        /// Handles a request; answer it (now or later) with MessageBus::response(id, ...).
+        using RequestHandler = std::function<void(CorrelationId id, const Message&)>;
 
         /// Registers `handler` at `endpoint`. Returns false if the endpoint is already taken.
+        [[nodiscard]]
         bool register_endpoint(std::string endpoint, MessageHandler handler) {
             return _endpoints.try_emplace(std::move(endpoint), std::move(handler)).second;
         }
 
         /// Registers a request handler at `endpoint`. Returns false if the name is taken by a service.
+        [[nodiscard]]
         bool register_service(std::string endpoint, RequestHandler handler) {
             return _services.try_emplace(std::move(endpoint), std::move(handler)).second;
         }
 
         /// Returns false if nothing was registered at `endpoint`.
+        [[nodiscard]]
         bool deregister_endpoint(const std::string_view endpoint) {
-            return remove_key(_endpoints, _retired_endpoints, endpoint) || remove_key(_services, _retired_services, endpoint);
+            return remove_key(_endpoints, _retired_endpoints, endpoint);
+        }
+
+        [[nodiscard]]
+        bool deregister_service(const std::string_view endpoint) {
+            return remove_key(_services, _retired_services, endpoint);
         }
 
         [[nodiscard]]
         bool is_registered(const std::string_view endpoint) const {
             return _endpoints.contains(endpoint) || _services.contains(endpoint);
-        }
-
-        [[nodiscard]]
-        std::vector<std::string> endpoints() const {
-            std::vector<std::string> result;
-            for (const auto& [name, _]: _endpoints) {
-                result.push_back(name);
-            }
-            for (const auto& [name, _]: _services) {
-                result.push_back(name);
-            }
-            std::ranges::sort(result);
-            return result;
         }
 
         /// Delivers `message` to `endpoint`. Returns false if no such endpoint exists.
@@ -144,32 +165,39 @@ namespace scoof {
         }
 
         /**
-         * Sends `payload` to the service at `endpoint` and remembers `callback` under a fresh
-         * correlation id, which is returned. Returns 0 (never a valid id) if there is no such service.
+         * Sends `payload` to the service at `endpoint` and remembers `callback` until it is answered.
+         * Returns the correlation id, or nothing if there is no such service.
          */
-        CorrelationId request(const std::string_view endpoint, const Message& payload, MessageHandler callback) {
+        std::optional<CorrelationId> request(const std::string_view endpoint, const Message& payload, MessageHandler callback) {
             const auto it = _services.find(endpoint);
             if (it == _services.end()) {
-                return 0;
+                return std::nullopt;
             }
 
-            const auto id = ++_next_correlation_id;
-            _correlation.emplace(id, std::move(callback));
+            _correlation.emplace_back(std::move(callback));
+            ++_pending_requests;
             ++_req_count;
+            const auto id = std::prev(_correlation.end());
             const DispatchGuard guard(*this);
             it->second(id, payload);
             return id;
         }
 
-        /// Completes request `id`. Returns false if unknown or already answered.
-        bool response(CorrelationId id, const Message& message) {
-            const auto it = _correlation.find(id);
-            if (it == _correlation.end()) {
+        /// O(1). Returns false if `id` was already answered while a dispatch was still in flight;
+        /// a handle must not be reused once the dispatch has ended.
+        bool response(const CorrelationId id, const Message& message) {
+            if (!id->pending) {
                 return false;
             }
 
-            const auto callback = std::move(it->second);
-            _correlation.erase(it);
+            id->pending = false;
+            --_pending_requests;
+            const auto callback = std::move(id->handler);
+            if (_dispatch_depth == 0) {
+                _correlation.erase(id);
+            } else {
+                _retired_correlations.push_back(id);
+            }
             ++_res_count;
             callback(message);
             return true;
@@ -177,7 +205,7 @@ namespace scoof {
 
         [[nodiscard]]
         std::size_t pending_requests() const noexcept {
-            return _correlation.size();
+            return _pending_requests;
         }
 
         [[nodiscard]]
@@ -226,7 +254,7 @@ namespace scoof {
         }
 
     private:
-        using Matches = std::vector<Subscription<Message>*>;
+        using Matches = std::vector<Subscription*>;
         using TopicCache = StringMap<Matches>;
 
         /// Marks the span in which handlers run. Anything a handler removes is only retired while
@@ -254,6 +282,10 @@ namespace scoof {
             _retired_caches.clear();
             _retired_endpoints.clear();
             _retired_services.clear();
+            for (const auto id: _retired_correlations) {
+                _correlation.erase(id);
+            }
+            _retired_correlations.clear();
             for (const auto id: _retired_subscriptions) {
                 _subscriptions.erase(id);
             }
@@ -278,6 +310,7 @@ namespace scoof {
 
         /// Active subscriptions matching `topic`, best priority first. The reference stays valid
         /// until the outermost publish returns, even if the cache is invalidated meanwhile.
+        [[nodiscard]]
         const Matches& matching(const std::string_view topic) {
             if (const auto it = _topic_cache.find(topic); it != _topic_cache.end()) {
                 return it->second;
@@ -307,17 +340,18 @@ namespace scoof {
 
         StringMap<MessageHandler> _endpoints;
         StringMap<RequestHandler> _services;
-        std::list<Subscription<Message>> _subscriptions;
+        std::list<Subscription> _subscriptions;
         TopicCache _topic_cache;
         std::vector<TopicCache> _retired_caches;
         std::vector<SubscriptionId> _retired_subscriptions;
         std::vector<typename StringMap<MessageHandler>::node_type> _retired_endpoints;
         std::vector<typename StringMap<RequestHandler>::node_type> _retired_services;
-        std::unordered_map<CorrelationId, MessageHandler> _correlation;
+        std::list<Correlation> _correlation;
+        std::vector<CorrelationId> _retired_correlations;
 
         std::size_t _active_subscriptions{0};
         std::size_t _dispatch_depth{0};
-        CorrelationId _next_correlation_id{0};
+        std::size_t _pending_requests{0};
         std::size_t _sent_count{0};
         std::size_t _req_count{0};
         std::size_t _res_count{0};

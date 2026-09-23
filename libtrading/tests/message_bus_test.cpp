@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -68,9 +69,14 @@ TEST(MessageBusEndpoint, DuplicateRegistrationRejectedAndKeepsOriginal) {
 TEST(MessageBusEndpoint, Deregister) {
     MessageBus bus;
     Recorder r;
-    bus.register_endpoint("B", r.handler("b"));
-    bus.register_endpoint("A", r.handler("a"));
-    EXPECT_EQ(bus.endpoints(), (std::vector<std::string>{"A", "B"}));
+    const auto entry1 = bus.register_endpoint("B", r.handler("b"));
+    EXPECT_TRUE(entry1);
+
+    const auto entry2 = bus.register_endpoint("B", r.handler("b"));
+    EXPECT_FALSE(entry2);
+
+    const auto entry3 = bus.register_endpoint("A", r.handler("a"));
+    EXPECT_TRUE(entry3);
 
     EXPECT_TRUE(bus.deregister_endpoint("A"));
     EXPECT_FALSE(bus.deregister_endpoint("A"));
@@ -81,10 +87,13 @@ TEST(MessageBusEndpoint, Deregister) {
 TEST(MessageBusEndpoint, HandlerMayDeregisterItself) {
     MessageBus bus;
     int calls = 0;
-    bus.register_endpoint("Once", [&](const std::string&) {
+    const auto entry1 = bus.register_endpoint("Once", [&](const std::string&) {
         ++calls;
-        bus.deregister_endpoint("Once");
+        const auto is_removed = bus.deregister_endpoint("Once");
+        EXPECT_TRUE(is_removed);
     });
+
+    EXPECT_TRUE(entry1);
     EXPECT_TRUE(bus.send("Once", "x"));
     EXPECT_FALSE(bus.send("Once", "x"));
     EXPECT_EQ(calls, 1);
@@ -183,57 +192,79 @@ TEST(MessageBusPubSub, PatternsAreDistinctAndSorted) {
 TEST(MessageBusRequestResponse, RoundTrip) {
     MessageBus bus;
     std::string answer;
-    bus.register_service("Svc", [&](const scoof::CorrelationId id, const std::string& req) {
+    const auto registered = bus.register_service("Svc", [&](const MessageBus::CorrelationId id, const std::string& req) {
         EXPECT_EQ(req, "ping");
         bus.response(id, "pong");
     });
-
+    EXPECT_TRUE(registered);
     const auto id = bus.request("Svc", "ping", [&](const std::string& m) { answer = m; });
 
-    EXPECT_NE(id, 0u);
+    EXPECT_TRUE(id.has_value());
     EXPECT_EQ(answer, "pong");
     EXPECT_EQ(bus.pending_requests(), 0u);
     EXPECT_EQ(bus.req_count(), 1u);
     EXPECT_EQ(bus.res_count(), 1u);
 }
 
-TEST(MessageBusRequestResponse, DeferredResponseAndSingleUse) {
+TEST(MessageBusRequestResponse, DeferredResponse) {
     MessageBus bus;
-    scoof::CorrelationId pending = 0;
+    std::optional<MessageBus::CorrelationId> pending;
     int calls = 0;
-    bus.register_service("Svc", [&](const scoof::CorrelationId id, const std::string&) {
+    const auto registered = bus.register_service("Svc", [&](const MessageBus::CorrelationId id, const std::string&) {
         pending = id;
     });
+    EXPECT_TRUE(registered);
 
     const auto id = bus.request("Svc", "a", [&](const std::string&) {
         ++calls;
     });
 
-    EXPECT_EQ(id, pending);
+    ASSERT_TRUE(id.has_value());
+    EXPECT_EQ(*id, pending);
     EXPECT_EQ(bus.pending_requests(), 1u);
     EXPECT_EQ(calls, 0);
 
-    EXPECT_TRUE(bus.response(id, "b"));
-    EXPECT_FALSE(bus.response(id, "b"));
+    EXPECT_TRUE(bus.response(*id, "b")); // the handle is dead now
     EXPECT_EQ(calls, 1);
+    EXPECT_EQ(bus.pending_requests(), 0u);
 }
 
-TEST(MessageBusRequestResponse, UnknownServiceAndIdFail) {
+TEST(MessageBusRequestResponse, RepeatedResponseDuringDispatchReturnsFalse) {
     MessageBus bus;
-    bus.register_endpoint("Plain", [](const std::string&) {});
-    EXPECT_EQ(bus.request("Nope", "a", [](const std::string&) {}), 0u);
-    EXPECT_EQ(bus.request("Plain", "a", [](const std::string&) {}), 0u); // not a service
+    int calls = 0;
+    bool first = false, second = true;
+    const auto registered = bus.register_service("Svc", [&](const MessageBus::CorrelationId id, const std::string&) {
+        first = bus.response(id, "b");
+        second = bus.response(id, "b"); // node is retired but still alive
+    });
+    EXPECT_TRUE(registered);
+
+    bus.request("Svc", "a", [&](const std::string&) { ++calls; });
+    EXPECT_TRUE(first);
+    EXPECT_FALSE(second);
+    EXPECT_EQ(calls, 1);
+    EXPECT_EQ(bus.pending_requests(), 0u);
+    EXPECT_EQ(bus.res_count(), 1u);
+}
+
+TEST(MessageBusRequestResponse, UnknownServiceFails) {
+    MessageBus bus;
+    const auto entry1 = bus.register_endpoint("Plain", [](const std::string&) {});
+    EXPECT_TRUE(entry1);
+    EXPECT_FALSE(bus.request("Nope", "a", [](const std::string&) {}).has_value());
+    EXPECT_FALSE(bus.request("Plain", "a", [](const std::string&) {}).has_value()); // not a service
     EXPECT_EQ(bus.pending_requests(), 0u);
     EXPECT_EQ(bus.req_count(), 0u);
-    EXPECT_FALSE(bus.response(42, "a"));
 }
 
 TEST(MessageBusRequestResponse, CorrelationIdsAreUnique) {
     MessageBus bus;
-    bus.register_service("Svc", [](scoof::CorrelationId, const std::string&) {});
+    const auto registered = bus.register_service("Svc", [](MessageBus::CorrelationId, const std::string&) {});
+    EXPECT_TRUE(registered);
     const auto a = bus.request("Svc", "a", [](const std::string&) {});
     const auto b = bus.request("Svc", "a", [](const std::string&) {});
-    EXPECT_NE(a, b);
+    ASSERT_TRUE(a.has_value() && b.has_value());
+    EXPECT_NE(*a, *b);
     EXPECT_EQ(bus.pending_requests(), 2u);
 }
 
@@ -287,7 +318,8 @@ TEST(MessageBusPubSub, NestedPublishSeesSubscriberAddedMidPublish) {
 
 TEST(MessageBusEndpoint, LookupsAcceptStringView) {
     MessageBus bus;
-    bus.register_endpoint("Exec", [](const std::string&) {});
+    const auto entry1 = bus.register_endpoint("Exec", [](const std::string&) {});
+    EXPECT_TRUE(entry1);
     constexpr std::string_view name = "Exec";
     EXPECT_TRUE(bus.is_registered(name));
     EXPECT_TRUE(bus.send(name, "x"));
@@ -307,12 +339,14 @@ TEST(MessageBusPubSub, ThrowingHandlerDoesNotBreakLaterCleanup) {
 TEST(MessageBusEndpoint, ServiceMayDeregisterItselfAndReregister) {
     MessageBus bus;
     std::string answer;
-    bus.register_service("Svc", [&](scoof::CorrelationId id, const std::string&) {
-        bus.deregister_endpoint("Svc");
-        EXPECT_TRUE(bus.register_service("Svc", [](scoof::CorrelationId, const std::string&) {}));
+    const auto registered = bus.register_service("Svc", [&](const MessageBus::CorrelationId id, const std::string&) {
+        const auto is_removed = bus.deregister_service("Svc");
+        EXPECT_TRUE(is_removed);
+        EXPECT_TRUE(bus.register_service("Svc", [](MessageBus::CorrelationId, const std::string&) {}));
         bus.response(id, "done"); // still running from the retired node
     });
 
+    EXPECT_TRUE(registered);
     bus.request("Svc", "a", [&](const std::string& m) { answer = m; });
     EXPECT_EQ(answer, "done");
     EXPECT_TRUE(bus.is_registered("Svc"));
