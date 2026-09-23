@@ -1,5 +1,9 @@
 #pragma once
 
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <utility>
 
 namespace scoof {
     using CorrelationId = std::uint64_t;

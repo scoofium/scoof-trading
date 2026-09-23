@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
-#include <memory>
+#include <list>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -27,6 +27,8 @@ namespace scoof {
      * base) to carry several kinds without type erasure.
      *
      * Not thread safe. Handlers may (un)subscribe or send re-entrantly.
+     * Subscriptions live in a std::list, so their addresses are stable; an unsubscribe issued while a
+     * publish is in flight only deactivates the node, and it is erased once the publish unwinds.
      */
     template<typename Message>
     class MessageBus final {
@@ -87,38 +89,44 @@ namespace scoof {
          */
         SubscriptionId subscribe(std::string pattern, MessageHandler handler, int priority = 0) {
             const auto id = ++_next_subscription_id;
-            _subscriptions.push_back(std::make_shared<Subscription<Message>>(id, std::move(pattern), std::move(handler), priority));
+            _subscriptions.emplace_back(id, std::move(pattern), std::move(handler), priority);
+            ++_active_subscriptions;
             _topic_cache.clear();
             return id;
         }
 
         /// Returns false if the subscription does not exist (e.g. was already removed).
         bool unsubscribe(SubscriptionId id) {
-            const auto it = std::ranges::find_if(_subscriptions, [id](const auto& s) { return s->id == id; });
+            const auto it = std::ranges::find_if(_subscriptions, [id](const auto& s) { return s.active && s.id == id; });
             if (it == _subscriptions.end()) {
                 return false;
             }
 
-            (*it)->active = false; // in-flight publishes hold a snapshot; skip it there too
-            _subscriptions.erase(it);
+            it->active = false;
+            --_active_subscriptions;
+            if (_publish_depth == 0) {
+                _subscriptions.erase(it);
+            } else {
+                _purge_pending = true; // an in-flight publish may still point at it
+            }
             _topic_cache.clear();
             return true;
         }
 
         [[nodiscard]]
         bool is_subscribed(SubscriptionId id) const {
-            return std::ranges::any_of(_subscriptions, [id](const auto& s) { return s->id == id; });
+            return std::ranges::any_of(_subscriptions, [id](const auto& s) { return s.active && s.id == id; });
         }
 
         /// True if any subscription matches the concrete `topic`.
         [[nodiscard]]
         bool has_subscribers(std::string_view topic) {
-            return !matching(topic)->empty();
+            return !matching(topic).empty();
         }
 
         [[nodiscard]]
         std::size_t subscription_count() const noexcept {
-            return _subscriptions.size();
+            return _active_subscriptions;
         }
 
         /// Distinct subscription patterns, sorted.
@@ -126,7 +134,9 @@ namespace scoof {
         std::vector<std::string> patterns() const {
             std::vector<std::string> result;
             for (const auto& s: _subscriptions) {
-                result.push_back(s->pattern);
+                if (s.active) {
+                    result.push_back(s.pattern);
+                }
             }
             std::ranges::sort(result);
             result.erase(std::ranges::unique(result).begin(), result.end());
@@ -136,13 +146,19 @@ namespace scoof {
         /// Delivers `message` to every subscriber matching `topic`. Returns the number of deliveries.
         std::size_t publish(const std::string_view topic, const Message& message) {
             ++_pub_count;
-            const auto subs = matching(topic); // snapshot: handlers may change subscriptions
+            // By value: a handler may subscribe/unsubscribe, which clears the cache entry.
+            const auto subs = matching(topic);
+            ++_publish_depth;
             std::size_t delivered = 0;
-            for (const auto& s: *subs) {
+            for (const auto* s: subs) {
                 if (s->active) {
                     s->handler(message);
                     ++delivered;
                 }
+            }
+            if (--_publish_depth == 0 && _purge_pending) {
+                std::erase_if(_subscriptions, [](const auto& s) { return !s.active; });
+                _purge_pending = false;
             }
             return delivered;
         }
@@ -230,33 +246,36 @@ namespace scoof {
         }
 
     private:
-        using Matches = std::shared_ptr<const std::vector<std::shared_ptr<Subscription<Message>>>>;
+        using Matches = std::vector<Subscription<Message>*>;
 
+        /// Active subscriptions matching `topic`, best priority first. Returned by value.
         Matches matching(const std::string_view topic) {
             const std::string key(topic);
             if (const auto it = _topic_cache.find(key); it != _topic_cache.end()) {
                 return it->second;
             }
 
-            std::vector<std::shared_ptr<Subscription<Message>>> result;
-            for (const auto& s: _subscriptions) {
-                if (matches(s->pattern, topic)) {
-                    result.push_back(s);
+            Matches result;
+            for (auto& s: _subscriptions) {
+                if (s.active && matches(s.pattern, topic)) {
+                    result.push_back(&s);
                 }
             }
             // Stable: equal priorities keep subscription order.
-            std::ranges::stable_sort(result, [](const auto& a, const auto& b) { return a->priority > b->priority; });
-            auto shared = std::make_shared<const std::vector<std::shared_ptr<Subscription<Message>>>>(std::move(result));
-            _topic_cache.emplace(key, shared);
-            return shared;
+            std::ranges::stable_sort(result, [](const auto* a, const auto* b) { return a->priority > b->priority; });
+            _topic_cache.emplace(key, result);
+            return result;
         }
 
         std::unordered_map<std::string, MessageHandler> _endpoints;
         std::unordered_map<std::string, RequestHandler> _services;
-        std::vector<std::shared_ptr<Subscription<Message>>> _subscriptions;
+        std::list<Subscription<Message>> _subscriptions;
         std::unordered_map<std::string, Matches> _topic_cache;
         std::unordered_map<CorrelationId, MessageHandler> _correlation;
 
+        std::size_t _active_subscriptions{0};
+        std::size_t _publish_depth{0};
+        bool _purge_pending{false};
         SubscriptionId _next_subscription_id{0};
         CorrelationId _next_correlation_id{0};
         std::size_t _sent_count{0};

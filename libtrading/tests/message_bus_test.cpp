@@ -254,3 +254,21 @@ TEST(MessageBusTyped, VariantMessagesDispatchWithoutTypeErasure) {
     EXPECT_EQ(px, 7);
     EXPECT_EQ(qty, 3);
 }
+
+TEST(MessageBusPubSub, SelfUnsubscribeDuringNestedPublishIsSafe) {
+    MessageBus bus;
+    Recorder r;
+    scoof::SubscriptionId self = 0;
+    self = bus.subscribe("outer", [&](const std::string&) {
+        bus.publish("inner", "x"); // nested publish must not purge nodes the outer one still uses
+        bus.unsubscribe(self);
+    });
+    bus.subscribe("outer", r.handler("after"));
+    bus.subscribe("inner", r.handler("inner"));
+
+    EXPECT_EQ(bus.publish("outer", "m"), 2u);
+    EXPECT_EQ(r.log, (std::vector<std::string>{"inner:x", "after:m"}));
+    EXPECT_EQ(bus.subscription_count(), 2u);
+    EXPECT_FALSE(bus.is_subscribed(self));
+    EXPECT_EQ(bus.publish("outer", "m"), 1u);
+}
