@@ -1,7 +1,6 @@
 #pragma once
 
 #include <algorithm>
-#include <any>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -12,12 +11,10 @@
 #include <utility>
 #include <vector>
 
-namespace scoof {
-    using MessageHandler = std::function<void(const std::any&)>;
+#include "Subscription.h"
 
+namespace scoof {
     /**
-     * In-process message bus in the style of nautilus_trader.
-     *
      * Three messaging patterns:
      *  - point-to-point: register()/send() to a named endpoint,
      *  - publish/subscribe: subscribe()/publish() on topics; subscription patterns support
@@ -26,33 +23,45 @@ namespace scoof {
      *  - request/response: request() to an endpoint carries a correlation id; response() invokes
      *    the callback registered for that id exactly once.
      *
+     * `Message` is the single message type carried by the bus; use a std::variant (or a common
+     * base) to carry several kinds without type erasure.
+     *
      * Not thread safe. Handlers may (un)subscribe or send re-entrantly.
      */
+    template<typename Message>
     class MessageBus final {
     public:
-        using CorrelationId = std::uint64_t;
-        using SubscriptionId = std::uint64_t;
+        using MessageHandler = std::function<void(const Message&)>;
+        /// Handles a request; answer it (now or later) with MessageBus::response(id, ...).
+        using RequestHandler = std::function<void(std::uint64_t id, const Message&)>;
 
         /// Registers `handler` at `endpoint`. Returns false if the endpoint is already taken.
         bool register_endpoint(std::string endpoint, MessageHandler handler) {
             return _endpoints.try_emplace(std::move(endpoint), std::move(handler)).second;
         }
 
+        /// Registers a request handler at `endpoint`. Returns false if the name is taken by a service.
+        bool register_service(std::string endpoint, RequestHandler handler) {
+            return _services.try_emplace(std::move(endpoint), std::move(handler)).second;
+        }
+
         /// Returns false if nothing was registered at `endpoint`.
         bool deregister_endpoint(const std::string& endpoint) {
-            return _endpoints.erase(endpoint) != 0;
+            return _endpoints.erase(endpoint) != 0 || _services.erase(endpoint) != 0;
         }
 
         [[nodiscard]]
         bool is_registered(const std::string& endpoint) const {
-            return _endpoints.contains(endpoint);
+            return _endpoints.contains(endpoint) || _services.contains(endpoint);
         }
 
         [[nodiscard]]
         std::vector<std::string> endpoints() const {
             std::vector<std::string> result;
-            result.reserve(_endpoints.size());
             for (const auto& [name, _]: _endpoints) {
+                result.push_back(name);
+            }
+            for (const auto& [name, _]: _services) {
                 result.push_back(name);
             }
             std::ranges::sort(result);
@@ -60,7 +69,7 @@ namespace scoof {
         }
 
         /// Delivers `message` to `endpoint`. Returns false if no such endpoint exists.
-        bool send(const std::string& endpoint, const std::any& message) {
+        bool send(const std::string& endpoint, const Message& message) {
             const auto it = _endpoints.find(endpoint);
             if (it == _endpoints.end()) {
                 return false;
@@ -78,7 +87,7 @@ namespace scoof {
          */
         SubscriptionId subscribe(std::string pattern, MessageHandler handler, int priority = 0) {
             const auto id = ++_next_subscription_id;
-            _subscriptions.push_back(std::make_shared<Subscription>(id, std::move(pattern), std::move(handler), priority));
+            _subscriptions.push_back(std::make_shared<Subscription<Message>>(id, std::move(pattern), std::move(handler), priority));
             _topic_cache.clear();
             return id;
         }
@@ -125,7 +134,7 @@ namespace scoof {
         }
 
         /// Delivers `message` to every subscriber matching `topic`. Returns the number of deliveries.
-        std::size_t publish(std::string_view topic, const std::any& message) {
+        std::size_t publish(const std::string_view topic, const Message& message) {
             ++_pub_count;
             const auto subs = matching(topic); // snapshot: handlers may change subscriptions
             std::size_t delivered = 0;
@@ -139,13 +148,12 @@ namespace scoof {
         }
 
         /**
-         * Sends `request` to `endpoint` and remembers `callback` under a fresh correlation id,
-         * which is returned. Returns 0 (never a valid id) if the endpoint does not exist.
-         * The handler receives the request as a `Request` value.
+         * Sends `payload` to the service at `endpoint` and remembers `callback` under a fresh
+         * correlation id, which is returned. Returns 0 (never a valid id) if there is no such service.
          */
-        CorrelationId request(const std::string& endpoint, std::any payload, MessageHandler callback) {
-            const auto it = _endpoints.find(endpoint);
-            if (it == _endpoints.end()) {
+        CorrelationId request(const std::string& endpoint, const Message& payload, MessageHandler callback) {
+            const auto it = _services.find(endpoint);
+            if (it == _services.end()) {
                 return 0;
             }
 
@@ -153,12 +161,12 @@ namespace scoof {
             _correlation.emplace(id, std::move(callback));
             ++_req_count;
             const auto handler = it->second;
-            handler(Request{id, std::move(payload)});
+            handler(id, payload);
             return id;
         }
 
         /// Completes request `id`. Returns false if unknown or already answered.
-        bool response(CorrelationId id, const std::any& message) {
+        bool response(CorrelationId id, const Message& message) {
             const auto it = _correlation.find(id);
             if (it == _correlation.end()) {
                 return false;
@@ -172,26 +180,33 @@ namespace scoof {
         }
 
         [[nodiscard]]
-        std::size_t pending_requests() const noexcept { return _correlation.size(); }
-
-        /// Payload delivered to endpoint handlers by request().
-        struct Request {
-            CorrelationId id;
-            std::any payload;
-        };
+        std::size_t pending_requests() const noexcept {
+            return _correlation.size();
+        }
 
         [[nodiscard]]
-        std::size_t sent_count() const noexcept { return _sent_count; }
+        std::size_t sent_count() const noexcept {
+            return _sent_count;
+        }
+
         [[nodiscard]]
-        std::size_t req_count() const noexcept { return _req_count; }
+        std::size_t req_count() const noexcept {
+            return _req_count;
+        }
+
         [[nodiscard]]
-        std::size_t res_count() const noexcept { return _res_count; }
+        std::size_t res_count() const noexcept {
+            return _res_count;
+        }
+
         [[nodiscard]]
-        std::size_t pub_count() const noexcept { return _pub_count; }
+        std::size_t pub_count() const noexcept {
+            return _pub_count;
+        }
 
         /// Glob match: '*' matches any run of characters (including none), '?' exactly one.
         [[nodiscard]]
-        static constexpr bool matches(std::string_view pattern, std::string_view topic) noexcept {
+        static constexpr bool matches(const std::string_view pattern, const std::string_view topic) noexcept {
             std::size_t p = 0, t = 0;
             std::size_t star = std::string_view::npos, mark = 0;
             while (t < topic.size()) {
@@ -215,26 +230,15 @@ namespace scoof {
         }
 
     private:
-        struct Subscription {
-            Subscription(SubscriptionId id, std::string pattern, MessageHandler handler, int priority):
-                id(id), pattern(std::move(pattern)), handler(std::move(handler)), priority(priority) {}
+        using Matches = std::shared_ptr<const std::vector<std::shared_ptr<Subscription<Message>>>>;
 
-            SubscriptionId id;
-            std::string pattern;
-            MessageHandler handler;
-            int priority;
-            bool active{true};
-        };
-
-        using Matches = std::shared_ptr<const std::vector<std::shared_ptr<Subscription>>>;
-
-        Matches matching(std::string_view topic) {
+        Matches matching(const std::string_view topic) {
             const std::string key(topic);
             if (const auto it = _topic_cache.find(key); it != _topic_cache.end()) {
                 return it->second;
             }
 
-            std::vector<std::shared_ptr<Subscription>> result;
+            std::vector<std::shared_ptr<Subscription<Message>>> result;
             for (const auto& s: _subscriptions) {
                 if (matches(s->pattern, topic)) {
                     result.push_back(s);
@@ -242,13 +246,14 @@ namespace scoof {
             }
             // Stable: equal priorities keep subscription order.
             std::ranges::stable_sort(result, [](const auto& a, const auto& b) { return a->priority > b->priority; });
-            auto shared = std::make_shared<const std::vector<std::shared_ptr<Subscription>>>(std::move(result));
+            auto shared = std::make_shared<const std::vector<std::shared_ptr<Subscription<Message>>>>(std::move(result));
             _topic_cache.emplace(key, shared);
             return shared;
         }
 
         std::unordered_map<std::string, MessageHandler> _endpoints;
-        std::vector<std::shared_ptr<Subscription>> _subscriptions;
+        std::unordered_map<std::string, RequestHandler> _services;
+        std::vector<std::shared_ptr<Subscription<Message>>> _subscriptions;
         std::unordered_map<std::string, Matches> _topic_cache;
         std::unordered_map<CorrelationId, MessageHandler> _correlation;
 

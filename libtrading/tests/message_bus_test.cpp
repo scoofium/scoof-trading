@@ -1,20 +1,21 @@
 #include <gtest/gtest.h>
 
-#include <any>
 #include <string>
+#include <variant>
 #include <vector>
 
-#include "MessageBus.h"
+#include "../lib/bus/MessageBus.h"
 
-using scoof::MessageBus;
+using Bus = scoof::MessageBus<std::string>;
+using MessageBus = Bus;
 
 namespace {
     struct Recorder {
         std::vector<std::string> log;
 
-        scoof::MessageHandler handler(std::string tag) {
-            return [this, tag = std::move(tag)](const std::any& m) {
-                log.push_back(tag + ":" + std::any_cast<std::string>(m));
+        Bus::MessageHandler handler(std::string tag) {
+            return [this, tag = std::move(tag)](const std::string& m) {
+                log.push_back(tag + ":" + m);
             };
         }
     };
@@ -79,12 +80,12 @@ TEST(MessageBusEndpoint, Deregister) {
 TEST(MessageBusEndpoint, HandlerMayDeregisterItself) {
     MessageBus bus;
     int calls = 0;
-    bus.register_endpoint("Once", [&](const std::any&) {
+    bus.register_endpoint("Once", [&](const std::string&) {
         ++calls;
         bus.deregister_endpoint("Once");
     });
-    EXPECT_TRUE(bus.send("Once", 0));
-    EXPECT_FALSE(bus.send("Once", 0));
+    EXPECT_TRUE(bus.send("Once", "x"));
+    EXPECT_FALSE(bus.send("Once", "x"));
     EXPECT_EQ(calls, 1);
 }
 
@@ -146,8 +147,8 @@ TEST(MessageBusPubSub, SubscribeInvalidatesCachedMatches) {
 TEST(MessageBusPubSub, UnsubscribeDuringPublishSkipsRemovedSubscriber) {
     MessageBus bus;
     Recorder r;
-    MessageBus::SubscriptionId second = 0;
-    bus.subscribe("t", [&](const std::any&) { bus.unsubscribe(second); }, 1);
+    scoof::SubscriptionId second = 0;
+    bus.subscribe("t", [&](const std::string&) { bus.unsubscribe(second); }, 1);
     second = bus.subscribe("t", r.handler("second"));
 
     EXPECT_EQ(bus.publish("t", std::string("m")), 1u);
@@ -158,7 +159,7 @@ TEST(MessageBusPubSub, SubscribeDuringPublishTakesEffectNextPublish) {
     MessageBus bus;
     Recorder r;
     bool added = false;
-    bus.subscribe("t", [&](const std::any&) {
+    bus.subscribe("t", [&](const std::string&) {
         if (!added) {
             added = true;
             bus.subscribe("t", r.handler("late"));
@@ -184,15 +185,12 @@ TEST(MessageBusPubSub, PatternsAreDistinctAndSorted) {
 TEST(MessageBusRequestResponse, RoundTrip) {
     MessageBus bus;
     std::string answer;
-    bus.register_endpoint("Svc", [&](const std::any& m) {
-        const auto& req = std::any_cast<const MessageBus::Request&>(m);
-        EXPECT_EQ(std::any_cast<std::string>(req.payload), "ping");
-        bus.response(req.id, std::string("pong"));
+    bus.register_service("Svc", [&](const scoof::CorrelationId id, const std::string& req) {
+        EXPECT_EQ(req, "ping");
+        bus.response(id, "pong");
     });
 
-    const auto id = bus.request("Svc", std::string("ping"), [&](const std::any& m) {
-        answer = std::any_cast<std::string>(m);
-    });
+    const auto id = bus.request("Svc", "ping", [&](const std::string& m) { answer = m; });
 
     EXPECT_NE(id, 0u);
     EXPECT_EQ(answer, "pong");
@@ -203,35 +201,56 @@ TEST(MessageBusRequestResponse, RoundTrip) {
 
 TEST(MessageBusRequestResponse, DeferredResponseAndSingleUse) {
     MessageBus bus;
-    MessageBus::CorrelationId pending = 0;
+    scoof::CorrelationId pending = 0;
     int calls = 0;
-    bus.register_endpoint("Svc", [&](const std::any& m) {
-        pending = std::any_cast<const MessageBus::Request&>(m).id;
+    bus.register_service("Svc", [&](const scoof::CorrelationId id, const std::string&) {
+        pending = id;
     });
 
-    const auto id = bus.request("Svc", 1, [&](const std::any&) { ++calls; });
+    const auto id = bus.request("Svc", "a", [&](const std::string&) {
+        ++calls;
+    });
+
     EXPECT_EQ(id, pending);
     EXPECT_EQ(bus.pending_requests(), 1u);
     EXPECT_EQ(calls, 0);
 
-    EXPECT_TRUE(bus.response(id, 2));
-    EXPECT_FALSE(bus.response(id, 2));
+    EXPECT_TRUE(bus.response(id, "b"));
+    EXPECT_FALSE(bus.response(id, "b"));
     EXPECT_EQ(calls, 1);
 }
 
-TEST(MessageBusRequestResponse, UnknownEndpointAndIdFail) {
+TEST(MessageBusRequestResponse, UnknownServiceAndIdFail) {
     MessageBus bus;
-    EXPECT_EQ(bus.request("Nope", 1, [](const std::any&) {}), 0u);
+    bus.register_endpoint("Plain", [](const std::string&) {});
+    EXPECT_EQ(bus.request("Nope", "a", [](const std::string&) {}), 0u);
+    EXPECT_EQ(bus.request("Plain", "a", [](const std::string&) {}), 0u); // not a service
     EXPECT_EQ(bus.pending_requests(), 0u);
     EXPECT_EQ(bus.req_count(), 0u);
-    EXPECT_FALSE(bus.response(42, 1));
+    EXPECT_FALSE(bus.response(42, "a"));
 }
 
 TEST(MessageBusRequestResponse, CorrelationIdsAreUnique) {
     MessageBus bus;
-    bus.register_endpoint("Svc", [](const std::any&) {});
-    const auto a = bus.request("Svc", 1, [](const std::any&) {});
-    const auto b = bus.request("Svc", 1, [](const std::any&) {});
+    bus.register_service("Svc", [](scoof::CorrelationId, const std::string&) {});
+    const auto a = bus.request("Svc", "a", [](const std::string&) {});
+    const auto b = bus.request("Svc", "a", [](const std::string&) {});
     EXPECT_NE(a, b);
     EXPECT_EQ(bus.pending_requests(), 2u);
+}
+
+TEST(MessageBusTyped, VariantMessagesDispatchWithoutTypeErasure) {
+    struct Quote { int px; };
+    struct Trade { int qty; };
+    scoof::MessageBus<std::variant<Quote, Trade>> bus;
+
+    int px = 0, qty = 0;
+    bus.subscribe("t", [&](const auto& m) {
+        if (const auto* q = std::get_if<Quote>(&m)) px = q->px;
+        if (const auto* tr = std::get_if<Trade>(&m)) qty = tr->qty;
+    });
+    bus.publish("t", Quote{7});
+    bus.publish("t", Trade{3});
+    EXPECT_EQ(px, 7);
+    EXPECT_EQ(qty, 3);
 }
