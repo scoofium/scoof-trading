@@ -15,3 +15,7 @@ add_test_executable(price_test price_test.cpp)
 add_test_executable(static_string_test static_string_test.cpp)
 
 add_test_executable(message_bus_test message_bus_test.cpp)
+
+add_test_executable(fix_parser_test fix_parser_test.cpp)
+
+add_test_executable(fix_writer_test fix_writer_test.cpp)

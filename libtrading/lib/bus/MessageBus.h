@@ -349,12 +349,12 @@ namespace scoof {
         std::list<Correlation> _correlation;
         std::vector<CorrelationId> _retired_correlations;
 
-        std::size_t _active_subscriptions{0};
-        std::size_t _dispatch_depth{0};
-        std::size_t _pending_requests{0};
-        std::size_t _sent_count{0};
-        std::size_t _req_count{0};
-        std::size_t _res_count{0};
-        std::size_t _pub_count{0};
+        std::size_t _active_subscriptions{};
+        std::size_t _dispatch_depth{};
+        std::size_t _pending_requests{};
+        std::size_t _sent_count{};
+        std::size_t _req_count{};
+        std::size_t _res_count{};
+        std::size_t _pub_count{};
     };
 }
