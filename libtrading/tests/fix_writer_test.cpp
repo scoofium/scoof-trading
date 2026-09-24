@@ -8,34 +8,21 @@
 #include <string>
 #include <string_view>
 
-#include "fix/FixParser.h"
-#include "fix/FixWriter.h"
+#include "fix/Decimal.h"
+#include "fix/MessageView.h"
+#include "fix/MsgTypes.h"
+#include "fix/Parser.h"
+#include "fix/Tags.h"
+#include "fix/Writer.h"
+#include "fix_test_utils.h"
 
 using namespace scoof;
 using namespace std::chrono_literals;
+using fix_test::LOGON;
+using fix_test::pipes;
+using fix_test::soh;
 
 namespace {
-    std::string soh(std::string text) {
-        for (char& c : text) {
-            if (c == '|') {
-                c = fix::SOH;
-            }
-        }
-
-        return text;
-    }
-
-    std::string pipes(const std::string_view text) {
-        std::string result(text);
-        for (char& c : result) {
-            if (c == fix::SOH) {
-                c = '|';
-            }
-        }
-
-        return result;
-    }
-
     // Body fields only, with '|' for SOH: the writer output minus its header and trailer.
     std::string body_of(const std::string_view message) {
         const std::size_t body = message.find("\x01" "35=") + 1;
@@ -72,7 +59,7 @@ TEST(FixWriter, WritesKnownLogonByteForByte) {
 
     const std::optional<std::string_view> message = writer.finish();
     ASSERT_TRUE(message.has_value());
-    EXPECT_EQ(*message, soh("8=FIX.4.2|9=65|35=A|49=SERVER|56=CLIENT|34=177|52=20090107-18:15:16|98=0|108=30|10=062|"));
+    EXPECT_EQ(*message, LOGON);
 
     // The message lives inside the caller's buffer.
     EXPECT_GE(message->data(), buffer.data());
@@ -196,7 +183,7 @@ TEST(FixWriter, WritesDataFieldsWithSoh) {
     EXPECT_EQ(body_of(*message), "35=A|95=7|96=a|b=c|d|98=0|");
 
     fix::MessageView<> parsed;
-    ASSERT_TRUE(fix::parse(*message, parsed).ok());
+    ASSERT_TRUE(fix::Parser().parse(*message, parsed).ok());
     EXPECT_EQ(parsed.get(fix::tag::RawData), payload);
 }
 
@@ -226,7 +213,7 @@ TEST(FixWriter, RoundTripsThroughTheParser) {
     ASSERT_TRUE(message.has_value());
 
     fix::MessageView<> parsed;
-    const fix::ParseResult result = fix::parse(*message, parsed);
+    const fix::ParseResult result = fix::Parser().parse(*message, parsed);
     ASSERT_TRUE(result.ok()) << fix::to_string(result.status);
     EXPECT_EQ(result.consumed, message->size());
     EXPECT_EQ(parsed.begin_string(), "FIXT.1.1");
@@ -255,7 +242,7 @@ TEST(FixWriter, BodyLengthGrowsBeyondTheInitialDigits) {
     EXPECT_TRUE(message->starts_with(soh("8=FIX.4.4|9=3009|35=0|58=")));
 
     fix::MessageView<> parsed;
-    ASSERT_TRUE(fix::parse(*message, parsed).ok());
+    ASSERT_TRUE(fix::Parser().parse(*message, parsed).ok());
     EXPECT_EQ(parsed.body_length(), 3009u);
     EXPECT_EQ(parsed.get(fix::tag::Text), text);
 }
@@ -270,7 +257,7 @@ TEST(FixWriter, ReusesTheBufferForTheNextMessage) {
         ASSERT_TRUE(message.has_value());
 
         fix::MessageView<16> parsed;
-        ASSERT_TRUE(fix::parse(*message, parsed).ok());
+        ASSERT_TRUE(fix::Parser().parse(*message, parsed).ok());
         EXPECT_EQ(parsed.get_int<std::uint32_t>(fix::tag::MsgSeqNum), sequence);
     }
 }

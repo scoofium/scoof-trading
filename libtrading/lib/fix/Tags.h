@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cstdint>
-#include <string_view>
 
 namespace scoof::fix {
     using Tag = std::uint32_t;
@@ -61,14 +60,15 @@ namespace scoof::fix::tag {
     inline constexpr Tag OrdStatus = 39;
     inline constexpr Tag OrdType = 40;
     inline constexpr Tag OrigClOrdID = 41;
-    inline constexpr Tag SecurityID = 48;
     inline constexpr Tag Price = 44;
+    inline constexpr Tag SecurityID = 48;
     inline constexpr Tag Side = 54;
     inline constexpr Tag Symbol = 55;
     inline constexpr Tag TimeInForce = 59;
     inline constexpr Tag TransactTime = 60;
     inline constexpr Tag StopPx = 99;
     inline constexpr Tag ExDestination = 100;
+    inline constexpr Tag CxlRejReason = 102;
     inline constexpr Tag OrdRejReason = 103;
     inline constexpr Tag MinQty = 110;
     inline constexpr Tag MaxFloor = 111;
@@ -78,9 +78,9 @@ namespace scoof::fix::tag {
     inline constexpr Tag SecurityType = 167;
     inline constexpr Tag SecurityExchange = 207;
     inline constexpr Tag CxlRejResponseTo = 434;
-    inline constexpr Tag CxlRejReason = 102;
 
     // Market data
+    inline constexpr Tag NoRelatedSym = 146;
     inline constexpr Tag MDReqID = 262;
     inline constexpr Tag SubscriptionRequestType = 263;
     inline constexpr Tag MarketDepth = 264;
@@ -92,28 +92,36 @@ namespace scoof::fix::tag {
     inline constexpr Tag MDEntrySize = 271;
     inline constexpr Tag MDEntryDate = 272;
     inline constexpr Tag MDEntryTime = 273;
-    inline constexpr Tag MDUpdateAction = 279;
     inline constexpr Tag MDEntryID = 278;
-    inline constexpr Tag NoRelatedSym = 146;
+    inline constexpr Tag MDUpdateAction = 279;
 }
 
-namespace scoof::fix::msg_type {
-    inline constexpr std::string_view Heartbeat = "0";
-    inline constexpr std::string_view TestRequest = "1";
-    inline constexpr std::string_view ResendRequest = "2";
-    inline constexpr std::string_view Reject = "3";
-    inline constexpr std::string_view SequenceReset = "4";
-    inline constexpr std::string_view Logout = "5";
-    inline constexpr std::string_view ExecutionReport = "8";
-    inline constexpr std::string_view OrderCancelReject = "9";
-    inline constexpr std::string_view Logon = "A";
-    inline constexpr std::string_view NewOrderSingle = "D";
-    inline constexpr std::string_view OrderCancelRequest = "F";
-    inline constexpr std::string_view OrderCancelReplaceRequest = "G";
-    inline constexpr std::string_view OrderStatusRequest = "H";
-    inline constexpr std::string_view BusinessMessageReject = "j";
-    inline constexpr std::string_view MarketDataRequest = "V";
-    inline constexpr std::string_view MarketDataSnapshotFullRefresh = "W";
-    inline constexpr std::string_view MarketDataIncrementalRefresh = "X";
-    inline constexpr std::string_view MarketDataRequestReject = "Y";
+namespace scoof::fix {
+    // Length fields announce how many bytes the data field right after them holds, and
+    // that data may itself contain SOH. Returns the data tag, or zero for other tags.
+    [[nodiscard]]
+    constexpr Tag data_tag_for(const Tag length_tag) noexcept {
+        switch (length_tag) {
+            case 90:   // SecureDataLen -> SecureData
+            case 95:   // RawDataLength -> RawData
+            case 212:  // XmlDataLen -> XmlData
+            case 348:  // EncodedIssuerLen
+            case 350:  // EncodedSecurityDescLen
+            case 352:  // EncodedListExecInstLen
+            case 354:  // EncodedTextLen
+            case 356:  // EncodedSubjectLen
+            case 358:  // EncodedHeadlineLen
+            case 360:  // EncodedAllocTextLen
+            case 362:  // EncodedUnderlyingIssuerLen
+            case 364:  // EncodedUnderlyingSecurityDescLen
+            case 445:  // EncodedListStatusTextLen
+            case 618:  // EncodedLegIssuerLen
+            case 621:  // EncodedLegSecurityDescLen
+                return length_tag + 1;
+            case 93:   // SignatureLength -> Signature
+                return 89;
+            default:
+                return 0;
+        }
+    }
 }
