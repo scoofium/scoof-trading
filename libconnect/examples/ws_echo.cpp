@@ -3,39 +3,44 @@
 // Usage: ws_echo [host] [target] [message]
 //   defaults: echo.websocket.org / "hello from scoof"
 
-#include <exception>
 #include <print>
+#include <string>
 
 #include "ws/WebSocketClient.h"
 
 int main(const int argc, char** argv) {
-    const scoof::ws::Endpoint endpoint{
+    scoof::ws::Endpoint endpoint{
         .host = argc > 1 ? argv[1] : "echo.websocket.org",
         .target = argc > 2 ? argv[2] : "/",
     };
-    const std::string_view message = argc > 3 ? argv[3] : "hello from scoof";
+    const std::string message = argc > 3 ? argv[3] : "hello from scoof";
 
-    try {
-        scoof::ws::WebSocketClient client;
-        client.connect(endpoint);
-        std::println("connected to wss://{}:{}{}", endpoint.host, endpoint.port, endpoint.target);
+    const scoof::ws::WebSocketClient client;
+    int exit_code = 0;
 
-        client.send(message);
-        std::println("> {}", message);
-
-        // echo.websocket.org greets first ("Request served by ..."), so read until our echo shows up.
-        for (int i = 0; i < 2; ++i) {
-            const std::string reply = client.receive();
+    client.connect(std::move(endpoint), {
+        .on_open = [&] {
+            std::println("connected");
+            client.send(message);
+            std::println("> {}", message);
+        },
+        // echo.websocket.org greets first ("Request served by ..."), so wait for our echo.
+        .on_message = [&](const std::string_view reply) {
             std::println("< {}", reply);
             if (reply == message) {
-                break;
+                client.close();
             }
-        }
+        },
+        .on_close = [&](const std::error_code ec) {
+            if (ec) {
+                std::println(stderr, "error: {}", ec.message());
+                exit_code = 1;
+            } else {
+                std::println("closed");
+            }
+        },
+    });
 
-        client.close();
-    } catch (const std::exception& e) {
-        std::println(stderr, "error: {}", e.what());
-        return 1;
-    }
-    return 0;
+    client.run();
+    return exit_code;
 }

@@ -1,8 +1,11 @@
 #pragma once
 
+#include <cstddef>
+#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
+#include <system_error>
 
 namespace scoof::ws {
     struct Endpoint final {
@@ -11,10 +14,24 @@ namespace scoof::ws {
         std::string target = "/";
     };
 
-    // Blocking WebSocket client over TLS (Boost.Beast + BoringSSL).
+    struct Callbacks final {
+        // The TLS and WebSocket handshakes have completed; send() may be used from now on.
+        std::function<void()> on_open;
+        // One whole message. The view is only valid for the duration of the call.
+        std::function<void(std::string_view)> on_message;
+        // Called exactly once when the connection ends: an empty code for a clean close
+        // (by either side), otherwise the error that ended it, including a failed connect.
+        std::function<void(std::error_code)> on_close;
+    };
+
+    // Asynchronous WebSocket client over TLS (Boost.Beast + BoringSSL).
+    //
+    // The client owns its event loop: nothing happens, and no callback runs, until
+    // run() or poll() is called, and callbacks run on the thread that calls them.
+    // connect(), send() and close() only queue work, so they may be called from any thread
+    // and from inside callbacks.
     //
     // The server certificate is checked against the system CA store and the host name.
-    // Every operation throws boost::system::system_error on failure.
     class WebSocketClient final {
     public:
         WebSocketClient();
@@ -23,18 +40,28 @@ namespace scoof::ws {
         WebSocketClient(const WebSocketClient&) = delete;
         WebSocketClient& operator=(const WebSocketClient&) = delete;
 
-        // Resolves, connects, and performs the TLS and WebSocket handshakes.
-        void connect(const Endpoint& endpoint);
+        // Starts resolving, connecting and the TLS and WebSocket handshakes.
+        // A client connects once; create a new one to reconnect.
+        void connect(Endpoint endpoint, Callbacks callbacks) const;
 
-        // Sends one text frame.
-        void send(std::string_view text);
+        // Queues one text frame. Frames go out in order; ignored once close() was called
+        // or the connection has ended.
+        void send(std::string text) const;
 
-        // Blocks until a whole message has arrived and returns its payload.
+        // Sends a close frame once the queued frames are out; on_close follows when the
+        // server acknowledges it.
+        void close() const;
+
+        // Runs the event loop until the connection has ended or stop() is called.
+        void run() const;
+
+        // Runs whatever is ready without blocking and returns the number of handlers run.
+        // Meant for an existing busy-poll loop.
         [[nodiscard]]
-        std::string receive();
+        std::size_t poll() const;
 
-        // Sends a close frame and waits for the server to acknowledge it.
-        void close();
+        // Makes a run() in progress return as soon as possible.
+        void stop() const;
 
     private:
         struct Impl;
