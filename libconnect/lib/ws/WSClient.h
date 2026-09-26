@@ -32,13 +32,13 @@ namespace scoof::ws {
     // and from inside callbacks.
     //
     // The server certificate is checked against the system CA store and the host name.
-    class WebSocketClient final {
+    class WSClient final {
     public:
-        WebSocketClient();
-        ~WebSocketClient();
+        WSClient();
+        ~WSClient();
 
-        WebSocketClient(const WebSocketClient&) = delete;
-        WebSocketClient& operator=(const WebSocketClient&) = delete;
+        WSClient(const WSClient&) = delete;
+        WSClient& operator=(const WSClient&) = delete;
 
         // Starts resolving, connecting and the TLS and WebSocket handshakes.
         // A client connects once; create a new one to reconnect.

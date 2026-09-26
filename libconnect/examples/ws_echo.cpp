@@ -6,7 +6,7 @@
 #include <print>
 #include <string>
 
-#include "ws/WebSocketClient.h"
+#include "ws/WSClient.h"
 
 int main(const int argc, char** argv) {
     scoof::ws::Endpoint endpoint{
@@ -15,7 +15,7 @@ int main(const int argc, char** argv) {
     };
     const std::string message = argc > 3 ? argv[3] : "hello from scoof";
 
-    const scoof::ws::WebSocketClient client;
+    const scoof::ws::WSClient client;
     int exit_code = 0;
 
     client.connect(std::move(endpoint), {

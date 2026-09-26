@@ -1,7 +1,7 @@
 file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS lib/*.h)
 
 add_library(connect STATIC
-        lib/ws/WebSocketClient.cpp
+        lib/ws/WSClient.cpp
 )
 
 target_sources(connect PUBLIC

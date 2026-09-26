@@ -1,4 +1,4 @@
-#include "WebSocketClient.h"
+#include "WSClient.h"
 
 #include <chrono>
 #include <deque>
@@ -39,7 +39,7 @@ namespace scoof::ws {
     // Beast allows one read and one write in flight at a time. The read loop starts once
     // the handshake is done and runs until the connection ends; writes are queued in
     // outbox and sent one after another. Once finished, handlers that complete late do nothing.
-    struct WebSocketClient::Impl final {
+    struct WSClient::Impl final {
         Impl():
             tls(make_tls_context()),
             resolver(io),
@@ -246,40 +246,40 @@ namespace scoof::ws {
         bool finished{false};
     };
 
-    WebSocketClient::WebSocketClient():
+    WSClient::WSClient():
         _impl(std::make_unique<Impl>()) {}
 
-    WebSocketClient::~WebSocketClient() = default;
+    WSClient::~WSClient() = default;
 
-    void WebSocketClient::connect(Endpoint endpoint, Callbacks callbacks) const {
+    void WSClient::connect(Endpoint endpoint, Callbacks callbacks) const {
         asio::post(_impl->io, [impl = _impl.get(), endpoint = std::move(endpoint), callbacks = std::move(callbacks)]() mutable {
             impl->connect(std::move(endpoint), std::move(callbacks));
         });
     }
 
-    void WebSocketClient::send(std::string text) const {
+    void WSClient::send(std::string text) const {
         asio::post(_impl->io, [impl = _impl.get(), text = std::move(text)]() mutable {
             impl->send(std::move(text));
         });
     }
 
-    void WebSocketClient::close() const {
+    void WSClient::close() const {
         asio::post(_impl->io, [impl = _impl.get()] {
             impl->close();
         });
     }
 
-    void WebSocketClient::run() const {
+    void WSClient::run() const {
         _impl->io.restart();
         _impl->io.run();
     }
 
-    std::size_t WebSocketClient::poll() const {
+    std::size_t WSClient::poll() const {
         _impl->io.restart();
         return _impl->io.poll();
     }
 
-    void WebSocketClient::stop() const {
+    void WSClient::stop() const {
         _impl->io.stop();
     }
 }
