@@ -14,3 +14,4 @@ include(cmake/GoogleTest)
 enable_testing()
 
 add_subdirectory(libtrading)
+add_subdirectory(libconnect)
