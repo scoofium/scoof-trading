@@ -18,3 +18,5 @@ strict_build_mode(connect)
 add_executable(ws_echo examples/ws_echo.cpp)
 strict_build_mode(ws_echo)
 target_link_libraries(ws_echo PRIVATE connect)
+
+add_subdirectory(tests)
