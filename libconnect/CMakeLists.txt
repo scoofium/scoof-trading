@@ -1,7 +1,15 @@
+include(cmake/Boost)
+include(cmake/BoringSSL)
+
 file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS lib/*.h)
 
 add_library(connect STATIC
         lib/ws/WSClient.cpp
+        lib/ws/detail/FrameQueue.cpp
+        lib/ws/detail/Outbox.cpp
+        lib/ws/detail/Session.cpp
+        lib/ws/detail/StagingQueue.cpp
+        lib/ws/detail/TlsContext.cpp
 )
 
 target_sources(connect PUBLIC

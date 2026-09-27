@@ -8,6 +8,10 @@
 #include <system_error>
 
 namespace scoof::ws {
+    namespace detail {
+        class Session;
+    }
+
     struct Endpoint final {
         std::string host;
         std::string port = "443";
@@ -66,7 +70,6 @@ namespace scoof::ws {
         void stop() const;
 
     private:
-        struct Impl;
-        std::unique_ptr<Impl> _impl;
+        std::unique_ptr<detail::Session> _session;
     };
 }

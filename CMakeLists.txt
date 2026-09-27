@@ -10,8 +10,6 @@ list(APPEND CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR})
 
 include(cmake/BuildType)
 include(cmake/GoogleTest)
-include(cmake/Boost)
-include(cmake/BoringSSL)
 
 enable_testing()
 

@@ -1,0 +1,237 @@
+#include "Session.h"
+
+#include <utility>
+
+#include <boost/asio/connect.hpp>
+#include <boost/asio/post.hpp>
+
+#include <openssl/ssl.h>
+
+#include "TlsContext.h"
+
+namespace scoof::ws::detail {
+    namespace asio = boost::asio;
+    namespace beast = boost::beast;
+    namespace websocket = beast::websocket;
+    namespace ssl = asio::ssl;
+
+    Session::Session():
+        _tls(make_tls_context()),
+        _resolver(_io),
+        _stream(_io, _tls) {}
+
+    void Session::connect(Endpoint endpoint, Callbacks callbacks) {
+        if (_started) {
+            return;
+        }
+
+        _started = true;
+        _endpoint = std::move(endpoint);
+        _callbacks = std::move(callbacks);
+        _resolver.async_resolve(_endpoint.host, _endpoint.port, [this](const error_code ec, const tcp::resolver::results_type& results) {
+            on_resolve(ec, results);
+        });
+    }
+
+    void Session::on_resolve(const error_code ec, const tcp::resolver::results_type& results) {
+        if (_finished || ec) {
+            return finish(ec);
+        }
+
+        beast::get_lowest_layer(_stream).expires_after(HANDSHAKE_TIMEOUT);
+        beast::get_lowest_layer(_stream).async_connect(results, [this](const error_code ec, const tcp::endpoint&) {
+            on_connect(ec);
+        });
+    }
+
+    void Session::on_connect(const error_code ec) {
+        if (_finished || ec) {
+            return finish(ec);
+        }
+
+        auto& tls_stream = _stream.next_layer();
+        // SNI, required by most hosts behind a CDN.
+        if (!SSL_set_tlsext_host_name(tls_stream.native_handle(), _endpoint.host.c_str())) {
+            return finish(error_code(static_cast<int>(ERR_get_error()), asio::error::get_ssl_category()));
+        }
+
+        tls_stream.set_verify_callback(ssl::host_name_verification(_endpoint.host));
+        tls_stream.async_handshake(ssl::stream_base::client, [this](const error_code ec) {
+            on_tls_handshake(ec);
+        });
+    }
+
+    void Session::on_tls_handshake(const error_code ec) {
+        if (_finished || ec) {
+            return finish(ec);
+        }
+
+        // From here the WebSocket stream keeps its own timeouts and keep-alive pings.
+        beast::get_lowest_layer(_stream).expires_never();
+        _stream.set_option(websocket::stream_base::timeout::suggested(beast::role_type::client));
+        _stream.async_handshake(_endpoint.host, _endpoint.target, [this](const error_code ec) {
+            on_handshake(ec);
+        });
+    }
+
+    void Session::on_handshake(const error_code ec) {
+        if (_finished || ec) {
+            return finish(ec);
+        }
+
+        _open = true;
+        _stream.text(true);
+        if (_callbacks.on_open) {
+            _callbacks.on_open();
+        }
+
+        read();
+        write_next(); // frames sent before the handshake finished
+    }
+
+    void Session::read() {
+        _stream.async_read(_inbox, [this](const error_code ec, std::size_t) {
+            on_read(ec);
+        });
+    }
+
+    void Session::on_read(const error_code ec) {
+        if (ec) {
+            // During our own close the read is expected to fail; the close handler reports.
+            if (!_closing) {
+                finish(ec);
+            }
+            return;
+        }
+
+        if (_callbacks.on_message) {
+            const auto data = _inbox.cdata();
+            _callbacks.on_message(std::string_view(static_cast<const char*>(data.data()), data.size()));
+        }
+
+        _inbox.clear();
+        if (!_finished) {
+            read();
+        }
+    }
+
+    void Session::send(const std::string_view text) {
+        if (_staging.closed() || _finished) {
+            return;
+        }
+
+        // Frames this thread staged before it started running the loop go first.
+        if (_staging.drain_posted()) {
+            drain();
+        }
+
+        _outbox.push(text);
+        if (_open) {
+            write_next();
+        }
+    }
+
+    void Session::stage(const std::string_view text) {
+        if (_staging.push(text)) {
+            asio::post(_io, [this] { drain(); });
+        }
+    }
+
+    void Session::drain() {
+        if (_finished) {
+            _staging.discard();
+            return;
+        }
+
+        _staging.drain_into(_outbox);
+        if (_open) {
+            write_next();
+        }
+    }
+
+    void Session::request_close() {
+        _staging.close();
+    }
+
+    void Session::write_next() {
+        if (_write_in_flight || _finished) {
+            return;
+        }
+
+        const auto frame = _outbox.front();
+        if (!frame) {
+            if (_closing) {
+                start_close_if_idle();
+            }
+            return;
+        }
+
+        _write_in_flight = true;
+        _stream.async_write(asio::buffer(*frame), [this](const error_code ec, std::size_t) {
+            on_write(ec);
+        });
+    }
+
+    void Session::on_write(const error_code ec) {
+        if (ec) {
+            return finish(ec);
+        }
+
+        _write_in_flight = false;
+        _outbox.pop();
+        write_next();
+    }
+
+    void Session::close() {
+        if (_closing || _finished) {
+            return;
+        }
+
+        _closing = true;
+        if (!_started) {
+            return finish({});
+        }
+
+        if (!_open) {
+            // Still connecting: abort, rather than finishing a handshake nobody wants.
+            return finish(asio::error::operation_aborted);
+        }
+
+        start_close_if_idle();
+    }
+
+    void Session::start_close_if_idle() {
+        if (_close_sent || _write_in_flight || _outbox.has_pending() || _finished) {
+            return;
+        }
+
+        _close_sent = true;
+        _stream.async_close(websocket::close_code::normal, [this](const error_code ec) {
+            // Many servers drop TCP right after the close frame without a TLS close_notify;
+            // the WebSocket session has ended cleanly by then, so that is not an error.
+            finish(ec == ssl::error::stream_truncated ? error_code{} : ec);
+        });
+    }
+
+    void Session::finish(error_code ec) {
+        if (_finished) {
+            return;
+        }
+
+        _finished = true;
+        if (ec == websocket::error::closed) {
+            ec = {}; // the server closed the session cleanly
+        }
+
+        // Cancels whatever is still in flight; those handlers then see `_finished`.
+        error_code ignored;
+        _resolver.cancel();
+        beast::get_lowest_layer(_stream).socket().close(ignored);
+        _outbox.clear();
+        _write_in_flight = false;
+
+        if (_callbacks.on_close) {
+            _callbacks.on_close(ec);
+        }
+    }
+}
