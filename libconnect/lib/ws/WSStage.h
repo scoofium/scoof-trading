@@ -3,6 +3,7 @@
 namespace scoof::ws {
     // The step a connection was in.
     enum class WSStage {
+        setup, // setting up TLS, before connecting
         resolve,
         connect,
         tls_handshake,

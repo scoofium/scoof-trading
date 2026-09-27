@@ -18,6 +18,13 @@ namespace scoof::ws {
         connection_lost,    // the connection broke without a close frame
         protocol_error,     // the server broke the WebSocket protocol
         aborted,            // close() was called before the connection was open
+
+        // TLS could not be set up, so connecting was never attempted (WSStage::setup).
+        tls_setup_failed,   // the TLS context could not be created or configured
+        ca_file_not_found,  // SSL_CERT_FILE names a file that does not exist
+        ca_dir_not_found,   // SSL_CERT_DIR names a directory that does not exist
+        ca_file_invalid,    // the CA file could not be loaded, e.g. it holds no certificates
+        no_ca_certificates, // no CA file or directory exists; set SSL_CERT_FILE or SSL_CERT_DIR
     };
 
     const std::error_category& ws_category() noexcept;

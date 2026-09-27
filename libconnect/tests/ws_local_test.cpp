@@ -304,14 +304,28 @@ namespace {
         std::optional<std::string> _old;
     };
 
-    // The error WSClient's constructor throws, or nothing if it does not throw.
-    std::optional<std::system_error> construction_error() {
-        try {
-            const WSClient client;
-        } catch (const std::system_error& e) {
-            return e;
-        }
-        return std::nullopt;
+    // Connects with the current CA settings to a server that answers pings, and closes as
+    // soon as the connection is open, so a clean close means TLS was set up.
+    Recorder connect_with_current_ca_settings(const Certificate& certificate) {
+        const LocalServer server(certificate, LocalServer::AnswerPings{});
+        const WSClient client;
+        Recorder rec;
+        auto callbacks = rec.callbacks();
+        callbacks.on_open = [&] {
+            ++rec.opens;
+            client.close();
+        };
+        client.connect(server.endpoint(), std::move(callbacks));
+        run_with_deadline(client, 10s);
+        return rec;
+    }
+
+    void expect_setup_failure(const Recorder& rec, const errc expected) {
+        ASSERT_EQ(rec.closes, 1) << "timed out";
+        EXPECT_EQ(rec.opens, 0);
+        EXPECT_EQ(rec.close_error, expected) << rec.close_error.message();
+        EXPECT_EQ(rec.close_info.stage, WSStage::setup);
+        EXPECT_TRUE(rec.close_info.cause);
     }
 
     class WSKeepAliveTest: public LocalServerTest {};
@@ -464,35 +478,48 @@ TEST_F(WSCloseInfoTest, RefusedConnectionFailsConnect) {
 
 TEST_F(WSTlsSetupTest, TrustedCertificateFileIsAccepted) {
     // The suite points SSL_CERT_FILE at the local server's certificate.
-    const auto error = construction_error();
-    EXPECT_FALSE(error.has_value()) << error->what();
+    const auto rec = connect_with_current_ca_settings(certificate);
+
+    ASSERT_EQ(rec.closes, 1) << "timed out";
+    EXPECT_EQ(rec.opens, 1);
+    EXPECT_FALSE(rec.close_error) << rec.close_error.message();
 }
 
-TEST_F(WSTlsSetupTest, MissingCertificateFileThrows) {
+TEST_F(WSTlsSetupTest, MissingCertificateFileIsReported) {
     const ScopedEnv env("SSL_CERT_FILE", (std::filesystem::temp_directory_path() / "ws_local_test_missing.pem").string());
-    const auto error = construction_error();
+    const auto rec = connect_with_current_ca_settings(certificate);
 
-    ASSERT_TRUE(error.has_value()) << "a missing SSL_CERT_FILE was ignored";
-    EXPECT_EQ(error->code(), std::errc::no_such_file_or_directory);
-    EXPECT_NE(std::string_view(error->what()).find("SSL_CERT_FILE"), std::string_view::npos) << error->what();
+    expect_setup_failure(rec, errc::ca_file_not_found);
+    EXPECT_EQ(rec.close_info.cause, std::errc::no_such_file_or_directory);
 }
 
-TEST_F(WSTlsSetupTest, UnreadableCertificateFileThrows) {
+TEST_F(WSTlsSetupTest, UnreadableCertificateFileIsReported) {
     const auto path = std::filesystem::temp_directory_path() / ("ws_local_test_garbage_" + std::to_string(::getpid()) + ".pem");
     std::ofstream(path) << "not a certificate\n";
     const ScopedEnv env("SSL_CERT_FILE", path.string());
-    const auto error = construction_error();
+    const auto rec = connect_with_current_ca_settings(certificate);
     std::filesystem::remove(path);
 
-    ASSERT_TRUE(error.has_value()) << "a CA file without certificates was accepted";
-    EXPECT_NE(std::string_view(error->what()).find(path.string()), std::string_view::npos) << error->what();
+    expect_setup_failure(rec, errc::ca_file_invalid);
 }
 
-TEST_F(WSTlsSetupTest, MissingCertificateDirectoryThrows) {
+TEST_F(WSTlsSetupTest, MissingCertificateDirectoryIsReported) {
     const ScopedEnv env("SSL_CERT_DIR", (std::filesystem::temp_directory_path() / "ws_local_test_missing_dir").string());
-    const auto error = construction_error();
+    const auto rec = connect_with_current_ca_settings(certificate);
 
-    ASSERT_TRUE(error.has_value()) << "a missing SSL_CERT_DIR was ignored";
-    EXPECT_EQ(error->code(), std::errc::no_such_file_or_directory);
-    EXPECT_NE(std::string_view(error->what()).find("SSL_CERT_DIR"), std::string_view::npos) << error->what();
+    expect_setup_failure(rec, errc::ca_dir_not_found);
+    EXPECT_EQ(rec.close_info.cause, std::errc::no_such_file_or_directory);
+}
+
+TEST_F(WSTlsSetupTest, CloseBeforeConnectWithFailedSetupDoesNotCrash) {
+    const ScopedEnv env("SSL_CERT_FILE", (std::filesystem::temp_directory_path() / "ws_local_test_missing.pem").string());
+    const WSClient client;
+    Recorder rec;
+    client.close();
+    client.connect({.host = "localhost"}, rec.callbacks());
+    run_with_deadline(client, 10s);
+
+    // close() ends the client before connect() runs, so nothing is reported. What matters
+    // is that ending a client whose stream was never built does not crash.
+    EXPECT_EQ(rec.closes, 0);
 }

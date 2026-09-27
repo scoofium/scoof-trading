@@ -15,8 +15,10 @@ namespace scoof::ws {
     WSClient::~WSClient() = default;
 
     void WSClient::connect(WSEndpoint endpoint, WSCallbacks callbacks, const WSOptions options) const {
-        asio::post(_session->io(), [session = _session.get(), endpoint = std::move(endpoint), callbacks = std::move(callbacks), options]() mutable {
-            session->connect(std::move(endpoint), std::move(callbacks), options);
+        // Loading the CA store reads files, so it happens here rather than on the event loop.
+        auto tls = detail::make_tls_context();
+        asio::post(_session->io(), [session = _session.get(), tls = std::move(tls), endpoint = std::move(endpoint), callbacks = std::move(callbacks), options]() mutable {
+            session->connect(std::move(tls), std::move(endpoint), std::move(callbacks), options);
         });
     }
 

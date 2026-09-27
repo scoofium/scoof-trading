@@ -1,6 +1,8 @@
 #pragma once
 
 #include <chrono>
+#include <expected>
+#include <memory>
 #include <string_view>
 
 #include <boost/asio/io_context.hpp>
@@ -12,6 +14,7 @@
 
 #include "Outbox.h"
 #include "StagingQueue.h"
+#include "TlsContext.h"
 #include "ws/WSClient.h"
 
 namespace scoof::ws::detail {
@@ -27,7 +30,9 @@ namespace scoof::ws::detail {
             return _io;
         }
 
-        void connect(WSEndpoint endpoint, WSCallbacks callbacks, WSOptions options);
+        // Takes the TLS context WSClient::connect() made on the caller's thread; if that
+        // failed, reports the error through on_close instead of connecting.
+        void connect(std::expected<boost::asio::ssl::context, TlsSetupError> tls, WSEndpoint endpoint, WSCallbacks callbacks, WSOptions options);
 
         // send() from the event loop thread.
         void send(std::string_view text);
@@ -44,6 +49,7 @@ namespace scoof::ws::detail {
     private:
         using error_code = boost::system::error_code;
         using tcp = boost::asio::ip::tcp;
+        using Stream = boost::beast::websocket::stream<boost::beast::ssl_stream<boost::beast::tcp_stream>>;
 
         void on_resolve(error_code ec, const tcp::resolver::results_type& results);
         void on_connect(error_code ec);
@@ -65,6 +71,9 @@ namespace scoof::ws::detail {
 
         void finish(error_code ec);
 
+        // Ends the connection and reports `info` through on_close.
+        void finish_with(const WSCloseInfo& info);
+
         // How the connection ended, given the error that ended it.
         [[nodiscard]]
         WSCloseInfo describe_close(error_code ec) const;
@@ -72,9 +81,10 @@ namespace scoof::ws::detail {
         static constexpr auto HANDSHAKE_TIMEOUT = std::chrono::seconds(30);
 
         boost::asio::io_context _io;
-        boost::asio::ssl::context _tls;
         tcp::resolver _resolver;
-        boost::beast::websocket::stream<boost::beast::ssl_stream<boost::beast::tcp_stream>> _stream;
+        // Built by connect() once TLS is set up; null before that, or if setup failed.
+        std::unique_ptr<boost::asio::ssl::context> _tls;
+        std::unique_ptr<Stream> _stream;
 
         WSEndpoint _endpoint;
         WSCallbacks _callbacks;

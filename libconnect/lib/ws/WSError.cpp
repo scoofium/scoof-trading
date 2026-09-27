@@ -25,6 +25,11 @@ namespace scoof::ws {
                     case errc::connection_lost:  return "connection lost";
                     case errc::protocol_error:   return "WebSocket protocol error";
                     case errc::aborted:          return "aborted before the connection was open";
+                    case errc::tls_setup_failed:   return "TLS could not be set up";
+                    case errc::ca_file_not_found:  return "SSL_CERT_FILE names a file that does not exist";
+                    case errc::ca_dir_not_found:   return "SSL_CERT_DIR names a directory that does not exist";
+                    case errc::ca_file_invalid:    return "CA certificate file could not be loaded";
+                    case errc::no_ca_certificates: return "no CA certificates found; set SSL_CERT_FILE or SSL_CERT_DIR";
                     default: std::unreachable();
                 }
             }

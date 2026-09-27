@@ -46,6 +46,7 @@ namespace scoof::ws::detail {
             }
 
             switch (stage) {
+                case WSStage::setup: return errc::tls_setup_failed; // reported by connect(), not here
                 case WSStage::resolve: return errc::resolve_failed;
                 case WSStage::connect: return errc::connect_failed;
                 case WSStage::tls_handshake: return errc::tls_failed;
@@ -62,11 +63,9 @@ namespace scoof::ws::detail {
     }
 
     Session::Session():
-        _tls(make_tls_context()),
-        _resolver(_io),
-        _stream(_io, _tls) {}
+        _resolver(_io) {}
 
-    void Session::connect(WSEndpoint endpoint, WSCallbacks callbacks, const WSOptions options) {
+    void Session::connect(std::expected<ssl::context, TlsSetupError> tls, WSEndpoint endpoint, WSCallbacks callbacks, const WSOptions options) {
         if (_started) {
             return;
         }
@@ -75,6 +74,13 @@ namespace scoof::ws::detail {
         _endpoint = std::move(endpoint);
         _callbacks = std::move(callbacks);
         _options = options;
+        if (!tls) {
+            _stage = WSStage::setup;
+            return finish_with({.error = tls.error().error, .cause = tls.error().cause, .stage = WSStage::setup});
+        }
+
+        _tls = std::make_unique<ssl::context>(std::move(*tls));
+        _stream = std::make_unique<Stream>(_io, *_tls);
         _resolver.async_resolve(_endpoint.host, _endpoint.port, [this](const error_code ec, const tcp::resolver::results_type& results) {
             on_resolve(ec, results);
         });
@@ -86,8 +92,8 @@ namespace scoof::ws::detail {
         }
 
         _stage = WSStage::connect;
-        beast::get_lowest_layer(_stream).expires_after(HANDSHAKE_TIMEOUT);
-        beast::get_lowest_layer(_stream).async_connect(results, [this](const error_code ec, const tcp::endpoint&) {
+        beast::get_lowest_layer(*_stream).expires_after(HANDSHAKE_TIMEOUT);
+        beast::get_lowest_layer(*_stream).async_connect(results, [this](const error_code ec, const tcp::endpoint&) {
             on_connect(ec);
         });
     }
@@ -98,7 +104,7 @@ namespace scoof::ws::detail {
         }
 
         _stage = WSStage::tls_handshake;
-        auto& tls_stream = _stream.next_layer();
+        auto& tls_stream = _stream->next_layer();
         // SNI, required by most hosts behind a CDN.
         if (!SSL_set_tlsext_host_name(tls_stream.native_handle(), _endpoint.host.c_str())) {
             return finish(error_code(static_cast<int>(ERR_get_error()), asio::error::get_ssl_category()));
@@ -119,13 +125,13 @@ namespace scoof::ws::detail {
         // From here the WebSocket stream keeps its own timeouts. The suggested client settings
         // have no idle timeout and no pings, so a silently dropped connection would never be
         // noticed: ping after half the idle timeout, and fail if nothing arrives in all of it.
-        beast::get_lowest_layer(_stream).expires_never();
+        beast::get_lowest_layer(*_stream).expires_never();
         auto timeout = websocket::stream_base::timeout::suggested(beast::role_type::client);
         timeout.idle_timeout = _options.idle_timeout;
         timeout.keep_alive_pings = true;
-        _stream.set_option(timeout);
+        _stream->set_option(timeout);
         // Keeps the response, so that a declined upgrade can be reported with its status and body.
-        _stream.async_handshake(_upgrade_response, _endpoint.host, _endpoint.target, [this](const error_code ec) {
+        _stream->async_handshake(_upgrade_response, _endpoint.host, _endpoint.target, [this](const error_code ec) {
             on_handshake(ec);
         });
     }
@@ -137,7 +143,7 @@ namespace scoof::ws::detail {
 
         _open = true;
         _stage = WSStage::open;
-        _stream.text(true);
+        _stream->text(true);
         if (_callbacks.on_open) {
             _callbacks.on_open();
         }
@@ -147,7 +153,7 @@ namespace scoof::ws::detail {
     }
 
     void Session::read() {
-        _stream.async_read(_inbox, [this](const error_code ec, std::size_t) {
+        _stream->async_read(_inbox, [this](const error_code ec, std::size_t) {
             on_read(ec);
         });
     }
@@ -224,7 +230,7 @@ namespace scoof::ws::detail {
         }
 
         _write_in_flight = true;
-        _stream.async_write(asio::buffer(*frame), [this](const error_code ec, std::size_t) {
+        _stream->async_write(asio::buffer(*frame), [this](const error_code ec, std::size_t) {
             on_write(ec);
         });
     }
@@ -264,7 +270,7 @@ namespace scoof::ws::detail {
         }
 
         _close_sent = true;
-        _stream.async_close(websocket::close_code::normal, [this](const error_code ec) {
+        _stream->async_close(websocket::close_code::normal, [this](const error_code ec) {
             // Many servers drop TCP right after the close frame without a TLS close_notify;
             // the WebSocket session has ended cleanly by then, so that is not an error.
             finish(ec == ssl::error::stream_truncated ? error_code{} : ec);
@@ -276,13 +282,22 @@ namespace scoof::ws::detail {
             return;
         }
 
+        finish_with(describe_close(ec));
+    }
+
+    void Session::finish_with(const WSCloseInfo& info) {
+        if (_finished) {
+            return;
+        }
+
         _finished = true;
-        const auto info = describe_close(ec);
 
         // Cancels whatever is still in flight; those handlers then see `_finished`.
         error_code ignored;
         _resolver.cancel();
-        beast::get_lowest_layer(_stream).socket().close(ignored);
+        if (_stream) {
+            beast::get_lowest_layer(*_stream).socket().close(ignored);
+        }
         _outbox.clear();
         _write_in_flight = false;
 
@@ -297,7 +312,8 @@ namespace scoof::ws::detail {
     }
 
     WSCloseInfo Session::describe_close(const error_code ec) const {
-        const auto& reason = _stream.reason(); // stays empty unless the server sent a close frame
+        // Stays empty unless the server sent a close frame.
+        const auto reason = _stream ? _stream->reason() : websocket::close_reason{};
         WSCloseInfo info{
             .error = classify(ec, _stage, static_cast<websocket::close_code>(reason.code)),
             .cause = ec,
