@@ -20,11 +20,12 @@ namespace scoof::ws::test {
     struct Recorder final {
         int opens{};
         int closes{};
-        std::error_code close_error;
+        std::error_code close_error; // close_info.error, for brevity
+        WSCloseInfo close_info;
         std::vector<std::string> messages;
 
         // Callbacks that only record; `on_message` also runs `react` after recording.
-        Callbacks callbacks(std::function<void(std::string_view)> react = {}) {
+        WSCallbacks callbacks(std::function<void(std::string_view)> react = {}) {
             return {
                 .on_open = [this] { ++opens; },
                 .on_message = [this, react = std::move(react)](const std::string_view message) {
@@ -33,9 +34,10 @@ namespace scoof::ws::test {
                         react(message);
                     }
                 },
-                .on_close = [this](const std::error_code ec) {
+                .on_close = [this](const WSCloseInfo& info) {
                     ++closes;
-                    close_error = ec;
+                    close_error = info.error;
+                    close_info = info;
                 },
             };
         }

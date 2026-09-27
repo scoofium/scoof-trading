@@ -27,7 +27,7 @@ namespace scoof::ws::detail {
             return _io;
         }
 
-        void connect(Endpoint endpoint, Callbacks callbacks, Options options);
+        void connect(WSEndpoint endpoint, WSCallbacks callbacks, WSOptions options);
 
         // send() from the event loop thread.
         void send(std::string_view text);
@@ -65,6 +65,10 @@ namespace scoof::ws::detail {
 
         void finish(error_code ec);
 
+        // How the connection ended, given the error that ended it.
+        [[nodiscard]]
+        WSCloseInfo describe_close(error_code ec) const;
+
         static constexpr auto HANDSHAKE_TIMEOUT = std::chrono::seconds(30);
 
         boost::asio::io_context _io;
@@ -72,16 +76,18 @@ namespace scoof::ws::detail {
         tcp::resolver _resolver;
         boost::beast::websocket::stream<boost::beast::ssl_stream<boost::beast::tcp_stream>> _stream;
 
-        Endpoint _endpoint;
-        Callbacks _callbacks;
-        Options _options;
+        WSEndpoint _endpoint;
+        WSCallbacks _callbacks;
+        WSOptions _options;
         boost::beast::flat_buffer _inbox;
+        boost::beast::websocket::response_type _upgrade_response;
 
         Outbox _outbox;
         bool _write_in_flight{false};
 
         StagingQueue _staging;
 
+        WSStage _stage{WSStage::resolve};
         bool _started{false};
         bool _open{false};
         bool _closing{false};

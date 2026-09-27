@@ -4,36 +4,16 @@
 #include <cstddef>
 #include <functional>
 #include <memory>
-#include <string>
 #include <string_view>
-#include <system_error>
+
+#include "WSCallbacks.h"
+#include "WSOptions.h"
+#include "WSEndpoint.h"
 
 namespace scoof::ws {
     namespace detail {
         class Session;
     }
-
-    struct Endpoint final {
-        std::string host;
-        std::string port = "443";
-        std::string target = "/";
-    };
-
-    struct Callbacks final {
-        // The TLS and WebSocket handshakes have completed; send() may be used from now on.
-        std::function<void()> on_open;
-        // One whole message. The view is only valid for the duration of the call.
-        std::function<void(std::string_view)> on_message;
-        // Called exactly once when the connection ends: an empty code for a clean close
-        // (by either side), otherwise the error that ended it, including a failed connect.
-        std::function<void(std::error_code)> on_close;
-    };
-
-    struct Options final {
-        // The connection ends with a timeout error once nothing has arrived for this long.
-        // After half of it without traffic, the client pings the server to provoke a reply.
-        std::chrono::milliseconds idle_timeout = std::chrono::seconds(10);
-    };
 
     // Asynchronous WebSocket client over TLS (Boost.Beast + BoringSSL).
     //
@@ -56,7 +36,7 @@ namespace scoof::ws {
 
         // Starts resolving, connecting and the TLS and WebSocket handshakes.
         // A client connects once; create a new one to reconnect.
-        void connect(Endpoint endpoint, Callbacks callbacks, Options options = {}) const;
+        void connect(WSEndpoint endpoint, WSCallbacks callbacks, WSOptions options = {}) const;
 
         // Queues a copy of one text frame. Frames from one thread go out in order; ignored
         // once close() was called or the connection has ended. The copy goes into reused

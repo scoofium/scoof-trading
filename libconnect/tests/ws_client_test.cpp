@@ -16,9 +16,12 @@
 
 #include "ws/WSClient.h"
 #include "ws_test_utils.h"
+#include "ws/WSError.h"
 
 namespace {
-    using scoof::ws::Endpoint;
+    using scoof::ws::WSEndpoint;
+    using scoof::ws::WSStage;
+    using scoof::ws::errc;
     using scoof::ws::WSClient;
     using namespace std::chrono_literals;
     using scoof::ws::test::DEADLINE;
@@ -29,7 +32,7 @@ namespace {
     constexpr std::string_view BINANCE_HOST = "data-stream.binance.vision";
     constexpr std::string_view BOOK_TICKER = "btcusdt@bookTicker";
 
-    Endpoint binance(const std::string_view target) {
+    WSEndpoint binance(const std::string_view target) {
         return {.host = std::string(BINANCE_HOST), .target = std::string(target)};
     }
 
@@ -236,12 +239,12 @@ TEST(WSClientTest, CloseWhileConnectingAborts) {
 
     ASSERT_EQ(rec.closes, 1) << "timed out";
     EXPECT_EQ(rec.opens, 0);
-    EXPECT_TRUE(rec.close_error);
+    EXPECT_EQ(rec.close_error, errc::aborted) << rec.close_error.message();
     EXPECT_TRUE(rec.messages.empty());
 }
 
 TEST(WSClientTest, ServerDisconnectEndsRun) {
-    // Binance drops the connection when it gets a request it cannot parse.
+    // Binance closes the connection with a policy violation when it gets a request it cannot parse.
     const WSClient client;
     Recorder rec;
     client.connect(binance("/ws/" + std::string(BOOK_TICKER)), rec.callbacks());
@@ -251,6 +254,8 @@ TEST(WSClientTest, ServerDisconnectEndsRun) {
 
     ASSERT_EQ(rec.closes, 1) << "timed out";
     EXPECT_EQ(rec.opens, 1);
+    EXPECT_EQ(rec.close_error, errc::closed_by_server) << rec.close_error.message();
+    EXPECT_EQ(rec.close_info.close_code, 1008);
 }
 
 TEST(WSClientTest, UnresolvableHostFails) {
@@ -262,5 +267,7 @@ TEST(WSClientTest, UnresolvableHostFails) {
 
     ASSERT_EQ(rec.closes, 1) << "timed out";
     EXPECT_EQ(rec.opens, 0);
-    EXPECT_TRUE(rec.close_error);
+    EXPECT_EQ(rec.close_error, errc::resolve_failed) << rec.close_error.message();
+    EXPECT_EQ(rec.close_info.stage, WSStage::resolve);
+    EXPECT_TRUE(rec.close_info.cause);
 }
