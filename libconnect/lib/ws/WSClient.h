@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <cstddef>
 #include <functional>
 #include <memory>
@@ -28,6 +29,12 @@ namespace scoof::ws {
         std::function<void(std::error_code)> on_close;
     };
 
+    struct Options final {
+        // The connection ends with a timeout error once nothing has arrived for this long.
+        // After half of it without traffic, the client pings the server to provoke a reply.
+        std::chrono::milliseconds idle_timeout = std::chrono::seconds(10);
+    };
+
     // Asynchronous WebSocket client over TLS (Boost.Beast + BoringSSL).
     //
     // The client owns its event loop: nothing happens, and no callback runs, until
@@ -37,6 +44,8 @@ namespace scoof::ws {
     // the hand-off to the event loop.
     //
     // The server certificate is checked against the system CA store and the host name.
+    //
+    // Once open, a connection that has gone silent is detected with pings, see Options.
     class WSClient final {
     public:
         WSClient();
@@ -47,7 +56,7 @@ namespace scoof::ws {
 
         // Starts resolving, connecting and the TLS and WebSocket handshakes.
         // A client connects once; create a new one to reconnect.
-        void connect(Endpoint endpoint, Callbacks callbacks) const;
+        void connect(Endpoint endpoint, Callbacks callbacks, Options options = {}) const;
 
         // Queues a copy of one text frame. Frames from one thread go out in order; ignored
         // once close() was called or the connection has ended. The copy goes into reused

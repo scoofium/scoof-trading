@@ -4,11 +4,8 @@
 #include <atomic>
 #include <charconv>
 #include <chrono>
-#include <condition_variable>
 #include <format>
-#include <mutex>
 #include <optional>
-#include <stop_token>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -18,58 +15,22 @@
 #include <gtest/gtest.h>
 
 #include "ws/WSClient.h"
+#include "ws_test_utils.h"
 
 namespace {
-    using scoof::ws::Callbacks;
     using scoof::ws::Endpoint;
     using scoof::ws::WSClient;
     using namespace std::chrono_literals;
+    using scoof::ws::test::DEADLINE;
+    using scoof::ws::test::Recorder;
+    using scoof::ws::test::run_with_deadline;
 
     // Market data only, and unlike stream.binance.com not blocked in any region.
     constexpr std::string_view BINANCE_HOST = "data-stream.binance.vision";
     constexpr std::string_view BOOK_TICKER = "btcusdt@bookTicker";
-    constexpr auto DEADLINE = 30s;
 
     Endpoint binance(const std::string_view target) {
         return {.host = std::string(BINANCE_HOST), .target = std::string(target)};
-    }
-
-    // What the callbacks saw.
-    struct Recorder final {
-        int opens{};
-        int closes{};
-        std::error_code close_error;
-        std::vector<std::string> messages;
-
-        // Callbacks that only record; `on_message` also runs `react` after recording.
-        Callbacks callbacks(std::function<void(std::string_view)> react = {}) {
-            return {
-                .on_open = [this] { ++opens; },
-                .on_message = [this, react = std::move(react)](const std::string_view message) {
-                    messages.emplace_back(message);
-                    if (react) {
-                        react(message);
-                    }
-                },
-                .on_close = [this](const std::error_code ec) {
-                    ++closes;
-                    close_error = ec;
-                },
-            };
-        }
-    };
-
-    // Runs the loop, stopping it if the connection has not ended within DEADLINE.
-    void run_with_deadline(const WSClient& client) {
-        std::jthread watchdog([&client](const std::stop_token& stop) {
-            std::mutex mutex;
-            std::condition_variable_any cv;
-            std::unique_lock lock(mutex);
-            if (!cv.wait_for(lock, stop, DEADLINE, [&stop] { return stop.stop_requested(); })) {
-                client.stop();
-            }
-        });
-        client.run();
     }
 
     // The string value of `"key":"..."` in a flat JSON object.

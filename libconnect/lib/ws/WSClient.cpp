@@ -14,9 +14,9 @@ namespace scoof::ws {
 
     WSClient::~WSClient() = default;
 
-    void WSClient::connect(Endpoint endpoint, Callbacks callbacks) const {
-        asio::post(_session->io(), [session = _session.get(), endpoint = std::move(endpoint), callbacks = std::move(callbacks)]() mutable {
-            session->connect(std::move(endpoint), std::move(callbacks));
+    void WSClient::connect(Endpoint endpoint, Callbacks callbacks, const Options options) const {
+        asio::post(_session->io(), [session = _session.get(), endpoint = std::move(endpoint), callbacks = std::move(callbacks), options]() mutable {
+            session->connect(std::move(endpoint), std::move(callbacks), options);
         });
     }
 

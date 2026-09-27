@@ -20,7 +20,7 @@ namespace scoof::ws::detail {
         _resolver(_io),
         _stream(_io, _tls) {}
 
-    void Session::connect(Endpoint endpoint, Callbacks callbacks) {
+    void Session::connect(Endpoint endpoint, Callbacks callbacks, const Options options) {
         if (_started) {
             return;
         }
@@ -28,6 +28,7 @@ namespace scoof::ws::detail {
         _started = true;
         _endpoint = std::move(endpoint);
         _callbacks = std::move(callbacks);
+        _options = options;
         _resolver.async_resolve(_endpoint.host, _endpoint.port, [this](const error_code ec, const tcp::resolver::results_type& results) {
             on_resolve(ec, results);
         });
@@ -66,9 +67,14 @@ namespace scoof::ws::detail {
             return finish(ec);
         }
 
-        // From here the WebSocket stream keeps its own timeouts and keep-alive pings.
+        // From here the WebSocket stream keeps its own timeouts. The suggested client settings
+        // have no idle timeout and no pings, so a silently dropped connection would never be
+        // noticed: ping after half the idle timeout, and fail if nothing arrives in all of it.
         beast::get_lowest_layer(_stream).expires_never();
-        _stream.set_option(websocket::stream_base::timeout::suggested(beast::role_type::client));
+        auto timeout = websocket::stream_base::timeout::suggested(beast::role_type::client);
+        timeout.idle_timeout = _options.idle_timeout;
+        timeout.keep_alive_pings = true;
+        _stream.set_option(timeout);
         _stream.async_handshake(_endpoint.host, _endpoint.target, [this](const error_code ec) {
             on_handshake(ec);
         });

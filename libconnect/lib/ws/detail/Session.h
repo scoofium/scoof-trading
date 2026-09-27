@@ -36,7 +36,7 @@ namespace scoof::ws::detail {
             return _io;
         }
 
-        void connect(Endpoint endpoint, Callbacks callbacks);
+        void connect(Endpoint endpoint, Callbacks callbacks, Options options);
 
         // send() from the event loop thread.
         void send(std::string_view text);
@@ -83,6 +83,7 @@ namespace scoof::ws::detail {
 
         Endpoint _endpoint;
         Callbacks _callbacks;
+        Options _options;
         boost::beast::flat_buffer _inbox;
 
         Outbox _outbox;
