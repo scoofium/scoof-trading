@@ -29,7 +29,8 @@ namespace scoof::ws {
     // The client owns its event loop: nothing happens, and no callback runs, until
     // run() or poll() is called, and callbacks run on the thread that calls them.
     // connect(), send() and close() only queue work, so they may be called from any thread
-    // and from inside callbacks.
+    // and from inside callbacks. send() is cheapest from inside callbacks, where it skips
+    // the hand-off to the event loop.
     //
     // The server certificate is checked against the system CA store and the host name.
     class WSClient final {
@@ -44,9 +45,10 @@ namespace scoof::ws {
         // A client connects once; create a new one to reconnect.
         void connect(Endpoint endpoint, Callbacks callbacks) const;
 
-        // Queues one text frame. Frames go out in order; ignored once close() was called
-        // or the connection has ended.
-        void send(std::string text) const;
+        // Queues a copy of one text frame. Frames from one thread go out in order; ignored
+        // once close() was called or the connection has ended. The copy goes into reused
+        // buffers, so once they have grown to fit the traffic, sending does not allocate.
+        void send(std::string_view text) const;
 
         // Sends a close frame once the queued frames are out; on_close follows when the
         // server acknowledges it.

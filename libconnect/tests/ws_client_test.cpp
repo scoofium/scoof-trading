@@ -1,9 +1,11 @@
 // Integration tests for WSClient against Binance's public market data streams.
 // They need internet access; `ctest -LE network` leaves them out.
 
+#include <atomic>
 #include <charconv>
 #include <chrono>
 #include <condition_variable>
+#include <format>
 #include <mutex>
 #include <optional>
 #include <stop_token>
@@ -182,6 +184,65 @@ TEST(WSClientTest, SendsFromInsideCallbacks) {
     EXPECT_FALSE(rec.close_error) << rec.close_error.message();
     ASSERT_TRUE(reply.has_value());
     EXPECT_EQ(*reply, R"({"result":["btcusdt@bookTicker"],"id":7})");
+}
+
+TEST(WSClientTest, SendsFromAnotherThreadInOrder) {
+    const WSClient client;
+    Recorder rec;
+    std::atomic<bool> opened{false};
+    std::vector<std::string> replies;
+    auto callbacks = rec.callbacks([&](const std::string_view message) {
+        if (!is_book_ticker(message)) {
+            replies.emplace_back(message);
+            if (replies.size() == 3) {
+                client.close();
+            }
+        }
+    });
+    callbacks.on_open = [&] {
+        ++rec.opens;
+        opened = true;
+        opened.notify_one();
+    };
+    client.connect(binance("/ws/" + std::string(BOOK_TICKER)), std::move(callbacks));
+
+    // Binance allows at most 5 incoming messages a second.
+    std::jthread sender([&client, &opened] {
+        opened.wait(false);
+        for (int id = 1; id <= 3; ++id) {
+            client.send(std::format(R"({{"method":"LIST_SUBSCRIPTIONS","id":{}}})", id));
+        }
+    });
+    run_with_deadline(client);
+
+    ASSERT_EQ(rec.closes, 1) << "timed out";
+    EXPECT_FALSE(rec.close_error) << rec.close_error.message();
+    ASSERT_EQ(replies.size(), 3u);
+    for (int id = 1; id <= 3; ++id) {
+        EXPECT_EQ(replies[id - 1], std::format(R"({{"result":["btcusdt@bookTicker"],"id":{}}})", id));
+    }
+}
+
+TEST(WSClientTest, CloseWaitsForQueuedFrames) {
+    const WSClient client;
+    Recorder rec;
+    auto callbacks = rec.callbacks();
+    callbacks.on_open = [&] {
+        ++rec.opens;
+        client.send(R"({"method":"LIST_SUBSCRIPTIONS","id":1})");
+        client.send(R"({"method":"LIST_SUBSCRIPTIONS","id":2})");
+        client.close();
+        client.send(R"({"method":"LIST_SUBSCRIPTIONS","id":3})"); // after close(): dropped
+    };
+    client.connect(binance("/ws/" + std::string(BOOK_TICKER)), std::move(callbacks));
+
+    run_with_deadline(client);
+
+    ASSERT_EQ(rec.closes, 1) << "timed out";
+    EXPECT_FALSE(rec.close_error) << rec.close_error.message();
+    for (const auto& message: rec.messages) {
+        EXPECT_EQ(message.find(R"("id":3)"), std::string::npos) << message;
+    }
 }
 
 TEST(WSClientTest, PollDrivesConnectionWithoutBlocking) {
