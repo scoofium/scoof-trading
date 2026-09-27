@@ -80,7 +80,7 @@ namespace scoof::ws::detail {
         });
     }
 
-    void Session::on_handshake(const error_code ec) {
+    void Session::on_handshake(const error_code &ec) {
         if (_finished || ec) {
             return finish(ec);
         }

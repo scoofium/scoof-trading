@@ -15,15 +15,6 @@
 #include "ws/WSClient.h"
 
 namespace scoof::ws::detail {
-    // One WebSocket connection and the event loop that drives it.
-    //
-    // Everything runs on the event loop thread only, except stage() and request_close(),
-    // which touch only `_staging`.
-    //
-    // Beast allows one read and one write in flight at a time. The read loop starts once
-    // the handshake is done and runs until the connection ends; frames to send wait in
-    // `_outbox` and go out one after another. Once finished, handlers that complete late
-    // do nothing.
     class Session final {
     public:
         Session();
@@ -57,7 +48,7 @@ namespace scoof::ws::detail {
         void on_resolve(error_code ec, const tcp::resolver::results_type& results);
         void on_connect(error_code ec);
         void on_tls_handshake(error_code ec);
-        void on_handshake(error_code ec);
+        void on_handshake(const error_code &ec);
 
         void read();
         void on_read(error_code ec);

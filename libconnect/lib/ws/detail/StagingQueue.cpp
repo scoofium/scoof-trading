@@ -1,8 +1,7 @@
 #include "StagingQueue.h"
+#include "Outbox.h"
 
 #include <mutex>
-
-#include "Outbox.h"
 
 namespace scoof::ws::detail {
     bool StagingQueue::push(const std::string_view frame) {
