@@ -28,6 +28,8 @@ namespace scoof::ws {
     // Once open, a connection that has gone silent is detected with pings, see Options.
     class WSClient final {
     public:
+        // Throws std::system_error when TLS cannot be set up, e.g. when no CA certificates
+        // are found, or SSL_CERT_FILE or SSL_CERT_DIR names something that does not exist.
         WSClient();
         ~WSClient();
 

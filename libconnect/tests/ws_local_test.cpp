@@ -13,6 +13,8 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <system_error>
 #include <thread>
 #include <variant>
 
@@ -275,7 +277,46 @@ namespace {
         static inline std::filesystem::path ca_file;
     };
 
+    // Sets an environment variable for its lifetime, then restores the old value.
+    class ScopedEnv final {
+    public:
+        ScopedEnv(const char* name, const std::string& value):
+            _name(name) {
+            if (const char* old = std::getenv(name)) {
+                _old = old;
+            }
+            ::setenv(name, value.c_str(), 1);
+        }
+
+        ~ScopedEnv() {
+            if (_old) {
+                ::setenv(_name, _old->c_str(), 1);
+            } else {
+                ::unsetenv(_name);
+            }
+        }
+
+        ScopedEnv(const ScopedEnv&) = delete;
+        ScopedEnv& operator=(const ScopedEnv&) = delete;
+
+    private:
+        const char* _name;
+        std::optional<std::string> _old;
+    };
+
+    // The error WSClient's constructor throws, or nothing if it does not throw.
+    std::optional<std::system_error> construction_error() {
+        try {
+            const WSClient client;
+        } catch (const std::system_error& e) {
+            return e;
+        }
+        return std::nullopt;
+    }
+
     class WSKeepAliveTest: public LocalServerTest {};
+
+    class WSTlsSetupTest: public LocalServerTest {};
 
     class WSCloseInfoTest: public LocalServerTest {};
 }
@@ -419,4 +460,39 @@ TEST_F(WSCloseInfoTest, RefusedConnectionFailsConnect) {
     EXPECT_EQ(rec.opens, 0);
     EXPECT_EQ(rec.close_error, errc::connect_failed) << rec.close_error.message();
     EXPECT_EQ(rec.close_info.stage, WSStage::connect);
+}
+
+TEST_F(WSTlsSetupTest, TrustedCertificateFileIsAccepted) {
+    // The suite points SSL_CERT_FILE at the local server's certificate.
+    const auto error = construction_error();
+    EXPECT_FALSE(error.has_value()) << error->what();
+}
+
+TEST_F(WSTlsSetupTest, MissingCertificateFileThrows) {
+    const ScopedEnv env("SSL_CERT_FILE", (std::filesystem::temp_directory_path() / "ws_local_test_missing.pem").string());
+    const auto error = construction_error();
+
+    ASSERT_TRUE(error.has_value()) << "a missing SSL_CERT_FILE was ignored";
+    EXPECT_EQ(error->code(), std::errc::no_such_file_or_directory);
+    EXPECT_NE(std::string_view(error->what()).find("SSL_CERT_FILE"), std::string_view::npos) << error->what();
+}
+
+TEST_F(WSTlsSetupTest, UnreadableCertificateFileThrows) {
+    const auto path = std::filesystem::temp_directory_path() / ("ws_local_test_garbage_" + std::to_string(::getpid()) + ".pem");
+    std::ofstream(path) << "not a certificate\n";
+    const ScopedEnv env("SSL_CERT_FILE", path.string());
+    const auto error = construction_error();
+    std::filesystem::remove(path);
+
+    ASSERT_TRUE(error.has_value()) << "a CA file without certificates was accepted";
+    EXPECT_NE(std::string_view(error->what()).find(path.string()), std::string_view::npos) << error->what();
+}
+
+TEST_F(WSTlsSetupTest, MissingCertificateDirectoryThrows) {
+    const ScopedEnv env("SSL_CERT_DIR", (std::filesystem::temp_directory_path() / "ws_local_test_missing_dir").string());
+    const auto error = construction_error();
+
+    ASSERT_TRUE(error.has_value()) << "a missing SSL_CERT_DIR was ignored";
+    EXPECT_EQ(error->code(), std::errc::no_such_file_or_directory);
+    EXPECT_NE(std::string_view(error->what()).find("SSL_CERT_DIR"), std::string_view::npos) << error->what();
 }
