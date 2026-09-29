@@ -10,6 +10,7 @@
 #include <openssl/ssl.h>
 #include <openssl/x509.h>
 
+#include "CaBundle.h"
 #include "ws/WSError.h"
 
 namespace scoof::ws::detail {
@@ -67,7 +68,7 @@ namespace scoof::ws::detail {
         }
     }
 
-    std::expected<ssl::context, TlsSetupError> make_tls_context() {
+    std::expected<ssl::context, TlsSetupError> make_tls_context(const std::string_view ca_certificates) {
         // Built by hand, since ssl::context's own constructor throws when this fails.
         ERR_clear_error();
         SSL_CTX* native = SSL_CTX_new(TLS_client_method());
@@ -80,6 +81,14 @@ namespace scoof::ws::detail {
         tls.set_verify_mode(ssl::verify_peer, ec);
         if (ec) {
             return fail(errc::tls_setup_failed, ec);
+        }
+
+        if (!ca_certificates.empty()) {
+            tls.add_certificate_authority(boost::asio::buffer(ca_certificates), ec);
+            if (ec) {
+                return fail(errc::ca_certificates_invalid, ec);
+            }
+            return tls;
         }
 
         // A missing built-in default is fine, since distributions keep their CA store in
@@ -113,7 +122,14 @@ namespace scoof::ws::detail {
         }
 
         if (!found) {
-            return fail(errc::no_ca_certificates, not_found);
+            const auto bundle = ca_bundle();
+            if (bundle.empty()) {
+                return fail(errc::no_ca_certificates, not_found);
+            }
+            tls.add_certificate_authority(boost::asio::buffer(bundle), ec);
+            if (ec) {
+                return fail(errc::tls_setup_failed, ec);
+            }
         }
         return tls;
     }

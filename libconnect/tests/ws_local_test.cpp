@@ -44,6 +44,7 @@
 #include <openssl/x509.h>
 
 #include "ws/WSClient.h"
+#include "ws/detail/CaBundle.h"
 #include "ws_test_utils.h"
 
 namespace {
@@ -57,6 +58,7 @@ namespace {
 
     using scoof::ws::WSCloseInfo;
     using scoof::ws::WSEndpoint;
+    using scoof::ws::WSOptions;
     using scoof::ws::WSStage;
     using scoof::ws::errc;
     using scoof::ws::WSClient;
@@ -377,9 +379,9 @@ namespace {
         std::optional<std::string> _old;
     };
 
-    // Connects with the current CA settings to a server that answers pings, and closes as
-    // soon as the connection is open, so a clean close means TLS was set up.
-    Recorder connect_with_current_ca_settings(const Certificate& certificate) {
+    // Connects with the current CA settings and `options` to a server that answers pings, and
+    // closes as soon as the connection is open, so a clean close means TLS was set up.
+    Recorder connect_with_current_ca_settings(const Certificate& certificate, WSOptions options = {}) {
         const LocalServer server(certificate, LocalServer::AnswerPings{});
         const WSClient client;
         Recorder rec;
@@ -388,7 +390,7 @@ namespace {
             ++rec.opens;
             client.close();
         };
-        client.connect(server.endpoint(), std::move(callbacks));
+        client.connect(server.endpoint(), std::move(callbacks), std::move(options));
         run_with_deadline(client, 10s);
         return rec;
     }
@@ -595,4 +597,61 @@ TEST_F(WSTlsSetupTest, CloseBeforeConnectWithFailedSetupDoesNotCrash) {
     // close() ends the client before connect() runs, so nothing is reported. What matters
     // is that ending a client whose stream was never built does not crash.
     EXPECT_EQ(rec.closes, 0);
+}
+
+TEST_F(WSTlsSetupTest, PinnedCertificateIsTrustedInsteadOfCaStore) {
+    // SSL_CERT_FILE would fail the setup, so connecting shows it was ignored.
+    const ScopedEnv env("SSL_CERT_FILE", (std::filesystem::temp_directory_path() / "ws_local_test_missing.pem").string());
+    const auto rec = connect_with_current_ca_settings(certificate, {.ca_certificates = certificate.cert_pem});
+
+    ASSERT_EQ(rec.closes, 1) << "timed out";
+    EXPECT_EQ(rec.opens, 1);
+    EXPECT_FALSE(rec.close_error) << rec.close_error.message();
+}
+
+TEST_F(WSTlsSetupTest, CertificateOtherThanPinnedIsRejected) {
+    // The suite trusts the server's certificate through SSL_CERT_FILE; pinning replaces that.
+    const auto other = make_localhost_certificate();
+    const auto rec = connect_with_current_ca_settings(certificate, {.ca_certificates = other.cert_pem});
+
+    ASSERT_EQ(rec.closes, 1) << "timed out";
+    EXPECT_EQ(rec.opens, 0);
+    EXPECT_EQ(rec.close_error, errc::tls_failed) << rec.close_error.message();
+    EXPECT_EQ(rec.close_info.stage, WSStage::tls_handshake);
+}
+
+TEST_F(WSTlsSetupTest, InvalidPinnedCertificatesAreReported) {
+    const auto rec = connect_with_current_ca_settings(certificate, {.ca_certificates = "not a certificate"});
+
+    expect_setup_failure(rec, errc::ca_certificates_invalid);
+}
+
+TEST_F(WSTlsSetupTest, BuiltInCaBundleHoldsCertificates) {
+    const auto bundle = scoof::ws::detail::ca_bundle();
+    if (bundle.empty()) {
+        GTEST_SKIP() << "built with SCOOF_EMBED_CA_BUNDLE off";
+    }
+
+    const bssl::UniquePtr<BIO> bio(BIO_new_mem_buf(bundle.data(), bundle.size()));
+    int count = 0;
+    while (const bssl::UniquePtr<X509> cert{PEM_read_bio_X509(bio.get(), nullptr, nullptr, nullptr)}) {
+        ++count;
+    }
+    EXPECT_GT(count, 100);
+}
+
+TEST_F(WSTlsSetupTest, WithoutCaSettingsTheLocalCertificateIsUntrusted) {
+    if (scoof::ws::detail::ca_bundle().empty()) {
+        GTEST_SKIP() << "built with SCOOF_EMBED_CA_BUNDLE off";
+    }
+
+    // The system CA store, or where there is none (as on Windows) the built-in bundle, is
+    // used: TLS is set up, but neither trusts the local server's self-signed certificate.
+    const ScopedEnv env("SSL_CERT_FILE", "");
+    const auto rec = connect_with_current_ca_settings(certificate);
+
+    ASSERT_EQ(rec.closes, 1) << "timed out";
+    EXPECT_EQ(rec.opens, 0);
+    EXPECT_EQ(rec.close_error, errc::tls_failed) << rec.close_error.message();
+    EXPECT_EQ(rec.close_info.stage, WSStage::tls_handshake);
 }

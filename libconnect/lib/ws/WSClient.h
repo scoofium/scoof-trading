@@ -23,7 +23,9 @@ namespace scoof::ws {
     // and from inside callbacks. send() is cheapest from inside callbacks, where it skips
     // the hand-off to the event loop.
     //
-    // The server certificate is checked against the system CA store and the host name.
+    // The server certificate is checked against the host name and the CA certificates in
+    // WSOptions if given, else the system CA store, falling back to Mozilla's CA certificates
+    // built into the library when the system has none (as on Windows).
     //
     // Once open, a connection that has gone silent is detected with pings, see Options.
     class WSClient final {
@@ -38,9 +40,9 @@ namespace scoof::ws {
         // connecting and the TLS and WebSocket handshakes. A client connects once; create a
         // new one to reconnect.
         //
-        // Does not throw when TLS cannot be set up, e.g. no CA certificates are found, or
-        // SSL_CERT_FILE or SSL_CERT_DIR names something that does not exist: the error is
-        // reported through on_close instead, with WSStage::setup.
+        // Does not throw when TLS cannot be set up, e.g. the CA certificates in `options`
+        // cannot be loaded, or SSL_CERT_FILE or SSL_CERT_DIR names something that does not
+        // exist: the error is reported through on_close instead, with WSStage::setup.
         void connect(WSEndpoint endpoint, WSCallbacks callbacks, WSOptions options = {}) const;
 
         // Queues a copy of one text frame. Frames from one thread go out in order; ignored

@@ -30,6 +30,7 @@ namespace scoof::ws {
                     case errc::ca_dir_not_found:   return "SSL_CERT_DIR names a directory that does not exist";
                     case errc::ca_file_invalid:    return "CA certificate file could not be loaded";
                     case errc::no_ca_certificates: return "no CA certificates found; set SSL_CERT_FILE or SSL_CERT_DIR";
+                    case errc::ca_certificates_invalid: return "the CA certificates in the options could not be loaded";
                     default: std::unreachable();
                 }
             }

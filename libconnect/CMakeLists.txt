@@ -1,5 +1,6 @@
 include(cmake/Boost)
 include(cmake/BoringSSL)
+include(cmake/CaBundle)
 
 if (WIN32)
     # Target Windows 10+ for Asio, and allow std::getenv without MSVC CRT deprecation warnings.
@@ -7,6 +8,7 @@ if (WIN32)
 endif ()
 
 file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS lib/*.h)
+ca_bundle_source(CA_BUNDLE_SOURCE lib/ws/detail/NoCaBundle.cpp)
 
 add_library(connect STATIC
         lib/ws/WSError.cpp
@@ -16,6 +18,7 @@ add_library(connect STATIC
         lib/ws/detail/Session.cpp
         lib/ws/detail/StagingQueue.cpp
         lib/ws/detail/TlsContext.cpp
+        ${CA_BUNDLE_SOURCE}
         lib/ws/WSStage.h
         lib/ws/WSCloseInfo.h
         lib/ws/WSCallbacks.h

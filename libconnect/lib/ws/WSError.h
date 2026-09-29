@@ -24,7 +24,8 @@ namespace scoof::ws {
         ca_file_not_found,  // SSL_CERT_FILE names a file that does not exist
         ca_dir_not_found,   // SSL_CERT_DIR names a directory that does not exist
         ca_file_invalid,    // the CA file could not be loaded, e.g. it holds no certificates
-        no_ca_certificates, // no CA file or directory exists; set SSL_CERT_FILE or SSL_CERT_DIR
+        no_ca_certificates, // no CA file or directory exists, and no CA bundle was built in
+        ca_certificates_invalid, // WSOptions::ca_certificates holds no usable certificate
     };
 
     const std::error_category& ws_category() noexcept;
