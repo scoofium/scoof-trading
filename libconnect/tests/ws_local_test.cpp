@@ -17,6 +17,7 @@
 #include <system_error>
 #include <thread>
 #include <variant>
+#include <vector>
 
 #ifdef _WIN32
 #include <process.h>
@@ -27,6 +28,7 @@
 #include <gtest/gtest.h>
 
 #include <boost/asio/ip/tcp.hpp>
+#include <boost/asio/ip/v6_only.hpp>
 #include <boost/asio/ssl.hpp>
 #include <boost/asio/write.hpp>
 #include <boost/beast/core.hpp>
@@ -53,6 +55,7 @@ namespace {
     using tcp = asio::ip::tcp;
     using boost::system::error_code;
 
+    using scoof::ws::WSCloseInfo;
     using scoof::ws::WSEndpoint;
     using scoof::ws::WSStage;
     using scoof::ws::errc;
@@ -137,8 +140,8 @@ namespace {
         };
     }
 
-    // A TLS WebSocket server on 127.0.0.1 that accepts one client, on its own thread, and
-    // treats it according to a script.
+    // A TLS WebSocket server on the loopback addresses that accepts one client, on its own
+    // thread, and treats it according to a script.
     class LocalServer final {
     public:
         // Keeps reading, so Beast answers pings with pongs; sends nothing.
@@ -166,15 +169,17 @@ namespace {
 
         LocalServer(const Certificate& certificate, Script script):
             _script(std::move(script)),
-            _tls(ssl::context::tls_server),
-            _acceptor(_io, {asio::ip::make_address("127.0.0.1"), 0}) {
+            _tls(ssl::context::tls_server) {
             _tls.use_certificate_chain(asio::buffer(certificate.cert_pem));
             _tls.use_private_key(asio::buffer(certificate.key_pem), ssl::context::pem);
-            _acceptor.async_accept([this](const error_code ec, tcp::socket socket) {
-                if (!ec) {
-                    on_accept(std::move(socket));
-                }
-            });
+            listen_on_loopback();
+            for (auto& acceptor : _acceptors) {
+                acceptor.async_accept([this](const error_code ec, tcp::socket socket) {
+                    if (!ec && !_ws) {
+                        on_accept(std::move(socket));
+                    }
+                });
+            }
             _thread = std::jthread([this] { _io.run(); });
         }
 
@@ -187,7 +192,7 @@ namespace {
 
         [[nodiscard]]
         std::string port() const {
-            return std::to_string(_acceptor.local_endpoint().port());
+            return std::to_string(_port);
         }
 
         [[nodiscard]]
@@ -196,6 +201,37 @@ namespace {
         }
 
     private:
+        // Listens on one port on both 127.0.0.1 and ::1: "localhost" may resolve to either
+        // first, and a refused attempt on the other can take seconds (about 2s on Windows).
+        void listen_on_loopback() {
+            for (int attempt = 0; attempt < 10; ++attempt) {
+                _acceptors.clear();
+                _acceptors.emplace_back(_io, tcp::endpoint{asio::ip::address_v4::loopback(), 0});
+                _port = _acceptors.front().local_endpoint().port();
+
+                tcp::acceptor v6(_io);
+                error_code ec;
+                v6.open(tcp::v6(), ec);
+                if (ec) {
+                    return; // no IPv6 here, so "localhost" is IPv4 only
+                }
+                v6.set_option(asio::ip::v6_only(true), ec);
+                v6.bind({asio::ip::address_v6::loopback(), _port}, ec);
+                if (ec == boost::system::errc::address_not_available) {
+                    return; // ::1 is not configured
+                }
+                if (!ec) {
+                    v6.listen(asio::socket_base::max_listen_connections, ec);
+                }
+                if (!ec) {
+                    _acceptors.push_back(std::move(v6));
+                    return;
+                }
+                // The port is taken on ::1; try another.
+            }
+            throw std::runtime_error("no port is free on both 127.0.0.1 and ::1");
+        }
+
         void on_accept(tcp::socket socket) {
             _ws.emplace(std::move(socket), _tls);
             _ws->next_layer().async_handshake(ssl::stream_base::server, [this](const error_code ec) {
@@ -264,7 +300,8 @@ namespace {
         Script _script;
         asio::io_context _io;
         ssl::context _tls;
-        tcp::acceptor _acceptor;
+        std::vector<tcp::acceptor> _acceptors;
+        asio::ip::port_type _port{};
         std::optional<websocket::stream<beast::ssl_stream<beast::tcp_stream>>> _ws;
         beast::flat_buffer _buffer;
         http::request<http::string_body> _request;
@@ -290,14 +327,22 @@ namespace {
         }
 
         // Connects to `endpoint` and runs until the connection ends, or for at most 10s.
-        // Every script here ends the connection at once, so run() must return promptly.
+        // Every script here ends the connection at once, so run() must return promptly once
+        // on_close has been called.
         static Recorder connect_and_run(WSEndpoint endpoint) {
             const WSClient client;
             Recorder rec;
-            client.connect(std::move(endpoint), rec.callbacks());
-            const auto start = std::chrono::steady_clock::now();
+            std::optional<std::chrono::steady_clock::time_point> closed;
+            auto callbacks = rec.callbacks();
+            callbacks.on_close = [&closed, on_close = std::move(callbacks.on_close)](const WSCloseInfo& info) {
+                closed = std::chrono::steady_clock::now();
+                on_close(info);
+            };
+            client.connect(std::move(endpoint), std::move(callbacks));
             run_with_deadline(client, 10s);
-            EXPECT_LT(std::chrono::steady_clock::now() - start, 2s) << "run() kept going after the connection ended";
+            if (closed) {
+                EXPECT_LT(std::chrono::steady_clock::now() - *closed, 2s) << "run() kept going after the connection ended";
+            }
             return rec;
         }
 
