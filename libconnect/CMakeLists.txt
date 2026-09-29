@@ -1,6 +1,11 @@
 include(cmake/Boost)
 include(cmake/BoringSSL)
 
+if (WIN32)
+    # Target Windows 10+ for Asio, and allow std::getenv without MSVC CRT deprecation warnings.
+    add_compile_definitions(_WIN32_WINNT=0x0A00 _CRT_SECURE_NO_WARNINGS)
+endif ()
+
 file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS lib/*.h)
 
 add_library(connect STATIC

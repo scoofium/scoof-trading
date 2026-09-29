@@ -18,7 +18,11 @@
 #include <thread>
 #include <variant>
 
+#ifdef _WIN32
+#include <process.h>
+#else
 #include <unistd.h>
+#endif
 
 #include <gtest/gtest.h>
 
@@ -56,6 +60,30 @@ namespace {
     using scoof::ws::test::Recorder;
     using scoof::ws::test::run_with_deadline;
     using namespace std::chrono_literals;
+
+    void set_env(const char* name, const std::string& value) {
+#ifdef _WIN32
+        ::_putenv_s(name, value.c_str());
+#else
+        ::setenv(name, value.c_str(), 1);
+#endif
+    }
+
+    void unset_env(const char* name) {
+#ifdef _WIN32
+        ::_putenv_s(name, ""); // an empty value removes the variable
+#else
+        ::unsetenv(name);
+#endif
+    }
+
+    int process_id() {
+#ifdef _WIN32
+        return ::_getpid();
+#else
+        return ::getpid();
+#endif
+    }
 
     constexpr auto IDLE_TIMEOUT = 500ms;
 
@@ -250,13 +278,13 @@ namespace {
     protected:
         static void SetUpTestSuite() {
             certificate = make_localhost_certificate();
-            ca_file = std::filesystem::temp_directory_path() / ("ws_local_test_" + std::to_string(::getpid()) + ".pem");
+            ca_file = std::filesystem::temp_directory_path() / ("ws_local_test_" + std::to_string(process_id()) + ".pem");
             std::ofstream(ca_file) << certificate.cert_pem;
-            ::setenv("SSL_CERT_FILE", ca_file.c_str(), 1);
+            set_env("SSL_CERT_FILE", ca_file.string());
         }
 
         static void TearDownTestSuite() {
-            ::unsetenv("SSL_CERT_FILE");
+            unset_env("SSL_CERT_FILE");
             std::error_code ignored;
             std::filesystem::remove(ca_file, ignored);
         }
@@ -285,14 +313,14 @@ namespace {
             if (const char* old = std::getenv(name)) {
                 _old = old;
             }
-            ::setenv(name, value.c_str(), 1);
+            set_env(name, value);
         }
 
         ~ScopedEnv() {
             if (_old) {
-                ::setenv(_name, _old->c_str(), 1);
+                set_env(_name, *_old);
             } else {
-                ::unsetenv(_name);
+                unset_env(_name);
             }
         }
 
@@ -494,7 +522,7 @@ TEST_F(WSTlsSetupTest, MissingCertificateFileIsReported) {
 }
 
 TEST_F(WSTlsSetupTest, UnreadableCertificateFileIsReported) {
-    const auto path = std::filesystem::temp_directory_path() / ("ws_local_test_garbage_" + std::to_string(::getpid()) + ".pem");
+    const auto path = std::filesystem::temp_directory_path() / ("ws_local_test_garbage_" + std::to_string(process_id()) + ".pem");
     std::ofstream(path) << "not a certificate\n";
     const ScopedEnv env("SSL_CERT_FILE", path.string());
     const auto rec = connect_with_current_ca_settings(certificate);
