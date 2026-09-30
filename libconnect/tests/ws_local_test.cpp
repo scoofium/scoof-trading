@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <expected>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -63,6 +64,7 @@ namespace {
     using scoof::ws::errc;
     using scoof::ws::WSClient;
     using scoof::ws::test::Recorder;
+    using scoof::ws::test::connect_or_throw;
     using scoof::ws::test::run_with_deadline;
     using namespace std::chrono_literals;
 
@@ -332,7 +334,6 @@ namespace {
         // Every script here ends the connection at once, so run() must return promptly once
         // on_close has been called.
         static Recorder connect_and_run(WSEndpoint endpoint) {
-            const WSClient client;
             Recorder rec;
             std::optional<std::chrono::steady_clock::time_point> closed;
             auto callbacks = rec.callbacks();
@@ -340,7 +341,7 @@ namespace {
                 closed = std::chrono::steady_clock::now();
                 on_close(info);
             };
-            client.connect(std::move(endpoint), std::move(callbacks));
+            const WSClient client = connect_or_throw(WSClient::connect(std::move(endpoint), std::move(callbacks)));
             run_with_deadline(client, 10s);
             if (closed) {
                 EXPECT_LT(std::chrono::steady_clock::now() - *closed, 2s) << "run() kept going after the connection ended";
@@ -381,26 +382,36 @@ namespace {
 
     // Connects with the current CA settings and `options` to a server that answers pings, and
     // closes as soon as the connection is open, so a clean close means TLS was set up.
-    Recorder connect_with_current_ca_settings(const Certificate& certificate, WSOptions options = {}) {
+    std::expected<Recorder, std::error_code> try_connect_with_current_ca_settings(const Certificate& certificate, WSOptions options = {}) {
         const LocalServer server(certificate, LocalServer::AnswerPings{});
-        const WSClient client;
         Recorder rec;
+        const WSClient* client = nullptr;
         auto callbacks = rec.callbacks();
         callbacks.on_open = [&] {
             ++rec.opens;
-            client.close();
+            client->close();
         };
-        client.connect(server.endpoint(), std::move(callbacks), std::move(options));
-        run_with_deadline(client, 10s);
+        auto connected = WSClient::connect(server.endpoint(), std::move(callbacks), std::move(options));
+        if (!connected) {
+            return std::unexpected(connected.error());
+        }
+
+        client = &*connected;
+        run_with_deadline(*connected, 10s);
         return rec;
     }
 
-    void expect_setup_failure(const Recorder& rec, const errc expected) {
-        ASSERT_EQ(rec.closes, 1) << "timed out";
-        EXPECT_EQ(rec.opens, 0);
-        EXPECT_EQ(rec.close_error, expected) << rec.close_error.message();
-        EXPECT_EQ(rec.close_info.stage, WSStage::setup);
-        EXPECT_TRUE(rec.close_info.cause);
+    Recorder connect_with_current_ca_settings(const Certificate& certificate, WSOptions options = {}) {
+        auto result = try_connect_with_current_ca_settings(certificate, std::move(options));
+        if (!result) {
+            throw std::system_error(result.error());
+        }
+        return std::move(*result);
+    }
+
+    void expect_setup_failure(const std::expected<Recorder, std::error_code>& rec, const errc expected) {
+        ASSERT_FALSE(rec);
+        EXPECT_EQ(rec.error(), expected) << rec.error().message();
     }
 
     class WSKeepAliveTest: public LocalServerTest {};
@@ -412,9 +423,8 @@ namespace {
 
 TEST_F(WSKeepAliveTest, QuietConnectionStaysOpenWhileServerAnswersPings) {
     const LocalServer server(certificate, LocalServer::AnswerPings{});
-    const WSClient client;
     Recorder rec;
-    client.connect(server.endpoint(), rec.callbacks(), {.idle_timeout = IDLE_TIMEOUT});
+    const WSClient client = connect_or_throw(WSClient::connect(server.endpoint(), rec.callbacks(), {.idle_timeout = IDLE_TIMEOUT}));
 
     // Several idle timeouts with no messages either way; only pings and pongs flow.
     constexpr auto quiet_for = 4 * IDLE_TIMEOUT;
@@ -434,7 +444,6 @@ TEST_F(WSKeepAliveTest, QuietConnectionStaysOpenWhileServerAnswersPings) {
 
 TEST_F(WSKeepAliveTest, UnresponsiveServerTimesOut) {
     const LocalServer server(certificate, LocalServer::Silent{});
-    const WSClient client;
     Recorder rec;
     std::optional<std::chrono::steady_clock::time_point> opened;
     auto callbacks = rec.callbacks();
@@ -442,7 +451,7 @@ TEST_F(WSKeepAliveTest, UnresponsiveServerTimesOut) {
         ++rec.opens;
         opened = std::chrono::steady_clock::now();
     };
-    client.connect(server.endpoint(), std::move(callbacks), {.idle_timeout = IDLE_TIMEOUT});
+    const WSClient client = connect_or_throw(WSClient::connect(server.endpoint(), std::move(callbacks), {.idle_timeout = IDLE_TIMEOUT}));
 
     run_with_deadline(client, 10s);
 
@@ -562,17 +571,16 @@ TEST_F(WSTlsSetupTest, TrustedCertificateFileIsAccepted) {
 
 TEST_F(WSTlsSetupTest, MissingCertificateFileIsReported) {
     const ScopedEnv env("SSL_CERT_FILE", (std::filesystem::temp_directory_path() / "ws_local_test_missing.pem").string());
-    const auto rec = connect_with_current_ca_settings(certificate);
+    const auto rec = try_connect_with_current_ca_settings(certificate);
 
     expect_setup_failure(rec, errc::ca_file_not_found);
-    EXPECT_EQ(rec.close_info.cause, std::errc::no_such_file_or_directory);
 }
 
 TEST_F(WSTlsSetupTest, UnreadableCertificateFileIsReported) {
     const auto path = std::filesystem::temp_directory_path() / ("ws_local_test_garbage_" + std::to_string(process_id()) + ".pem");
     std::ofstream(path) << "not a certificate\n";
     const ScopedEnv env("SSL_CERT_FILE", path.string());
-    const auto rec = connect_with_current_ca_settings(certificate);
+    const auto rec = try_connect_with_current_ca_settings(certificate);
     std::filesystem::remove(path);
 
     expect_setup_failure(rec, errc::ca_file_invalid);
@@ -580,22 +588,18 @@ TEST_F(WSTlsSetupTest, UnreadableCertificateFileIsReported) {
 
 TEST_F(WSTlsSetupTest, MissingCertificateDirectoryIsReported) {
     const ScopedEnv env("SSL_CERT_DIR", (std::filesystem::temp_directory_path() / "ws_local_test_missing_dir").string());
-    const auto rec = connect_with_current_ca_settings(certificate);
+    const auto rec = try_connect_with_current_ca_settings(certificate);
 
     expect_setup_failure(rec, errc::ca_dir_not_found);
-    EXPECT_EQ(rec.close_info.cause, std::errc::no_such_file_or_directory);
 }
 
-TEST_F(WSTlsSetupTest, CloseBeforeConnectWithFailedSetupDoesNotCrash) {
+TEST_F(WSTlsSetupTest, FailedSetupReturnsError) {
     const ScopedEnv env("SSL_CERT_FILE", (std::filesystem::temp_directory_path() / "ws_local_test_missing.pem").string());
-    const WSClient client;
     Recorder rec;
-    client.close();
-    client.connect({.host = "localhost"}, rec.callbacks());
-    run_with_deadline(client, 10s);
+    const auto client = WSClient::connect({.host = "localhost"}, rec.callbacks());
 
-    // close() ends the client before connect() runs, so nothing is reported. What matters
-    // is that ending a client whose stream was never built does not crash.
+    ASSERT_FALSE(client);
+    EXPECT_EQ(client.error(), errc::ca_file_not_found) << client.error().message();
     EXPECT_EQ(rec.closes, 0);
 }
 
@@ -621,7 +625,7 @@ TEST_F(WSTlsSetupTest, CertificateOtherThanPinnedIsRejected) {
 }
 
 TEST_F(WSTlsSetupTest, InvalidPinnedCertificatesAreReported) {
-    const auto rec = connect_with_current_ca_settings(certificate, {.ca_certificates = "not a certificate"});
+    const auto rec = try_connect_with_current_ca_settings(certificate, {.ca_certificates = "not a certificate"});
 
     expect_setup_failure(rec, errc::ca_certificates_invalid);
 }

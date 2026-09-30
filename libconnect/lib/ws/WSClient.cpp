@@ -9,16 +9,24 @@
 namespace scoof::ws {
     namespace asio = boost::asio;
 
-    WSClient::WSClient():
-        _session(std::make_unique<detail::Session>()) {}
+    WSClient::WSClient(WSEndpoint endpoint, WSCallbacks callbacks, WSOptions options):
+        _session(std::make_unique<detail::Session>(std::move(endpoint), std::move(callbacks), std::move(options))) {}
 
     WSClient::~WSClient() = default;
+    WSClient::WSClient(WSClient&&) noexcept = default;
+    WSClient& WSClient::operator=(WSClient&&) noexcept = default;
 
-    void WSClient::connect(WSEndpoint endpoint, WSCallbacks callbacks, const WSOptions options) const {
+    std::expected<WSClient, std::error_code> WSClient::connect(WSEndpoint endpoint, WSCallbacks callbacks, WSOptions options) {
         auto tls = detail::make_tls_context(options.ca_certificates);
-        asio::post(_session->io(), [session = _session.get(), tls = std::move(tls), endpoint = std::move(endpoint), callbacks = std::move(callbacks), options]() mutable {
-            session->connect(std::move(tls), std::move(endpoint), std::move(callbacks), options);
+        if (!tls) {
+            return std::unexpected(tls.error().error);
+        }
+
+        WSClient client(std::move(endpoint), std::move(callbacks), std::move(options));
+        asio::post(client._session->io(), [session = client._session.get(), tls = std::move(tls)]() mutable {
+            session->connect(std::move(tls));
         });
+        return client;
     }
 
     void WSClient::send(const std::string_view text) const {

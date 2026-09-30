@@ -20,7 +20,7 @@
 namespace scoof::ws::detail {
     class Session final {
     public:
-        Session();
+        Session(WSEndpoint endpoint, WSCallbacks callbacks, WSOptions options);
 
         Session(const Session&) = delete;
         Session& operator=(const Session&) = delete;
@@ -32,7 +32,7 @@ namespace scoof::ws::detail {
 
         // Takes the TLS context WSClient::connect() made on the caller's thread; if that
         // failed, reports the error through on_close instead of connecting.
-        void connect(std::expected<boost::asio::ssl::context, TlsSetupError> tls, WSEndpoint endpoint, WSCallbacks callbacks, WSOptions options);
+        void connect(std::expected<boost::asio::ssl::context, TlsSetupError> tls);
 
         // send() from the event loop thread.
         void send(std::string_view text);

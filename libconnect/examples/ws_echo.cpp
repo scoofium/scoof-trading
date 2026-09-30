@@ -15,20 +15,20 @@ int main(const int argc, char** argv) {
     };
     const std::string message = argc > 3 ? argv[3] : "hello from scoof";
 
-    const scoof::ws::WSClient client;
+    const scoof::ws::WSClient* client = nullptr;
     int exit_code = 0;
 
-    client.connect(std::move(endpoint), {
+    auto connected = scoof::ws::WSClient::connect(std::move(endpoint), {
         .on_open = [&] {
             std::println("connected");
-            client.send(message);
+            client->send(message);
             std::println("> {}", message);
         },
         // echo.websocket.org greets first ("Request served by ..."), so wait for our echo.
         .on_message = [&](const std::string_view reply) {
             std::println("< {}", reply);
             if (reply == message) {
-                client.close();
+                client->close();
             }
         },
         .on_close = [&](const scoof::ws::WSCloseInfo& info) {
@@ -47,7 +47,12 @@ int main(const int argc, char** argv) {
             }
         },
     });
+    if (!connected) {
+        std::println(stderr, "error: {}", connected.error().message());
+        return 1;
+    }
 
-    client.run();
+    client = &*connected;
+    client->run();
     return exit_code;
 }

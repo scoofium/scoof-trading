@@ -1,10 +1,10 @@
 #pragma once
 
-#include <chrono>
 #include <cstddef>
-#include <functional>
+#include <expected>
 #include <memory>
 #include <string_view>
+#include <system_error>
 
 #include "WSCallbacks.h"
 #include "WSOptions.h"
@@ -30,20 +30,22 @@ namespace scoof::ws {
     // Once open, a connection that has gone silent is detected with pings, see Options.
     class WSClient final {
     public:
-        WSClient();
         ~WSClient();
 
         WSClient(const WSClient&) = delete;
         WSClient& operator=(const WSClient&) = delete;
+        WSClient(WSClient&&) noexcept;
+        WSClient& operator=(WSClient&&) noexcept;
 
         // Sets up TLS, loading the CA store on the calling thread, then starts resolving,
         // connecting and the TLS and WebSocket handshakes. A client connects once; create a
         // new one to reconnect.
         //
-        // Does not throw when TLS cannot be set up, e.g. the CA certificates in `options`
+        // Returns an error when TLS cannot be set up, e.g. the CA certificates in `options`
         // cannot be loaded, or SSL_CERT_FILE or SSL_CERT_DIR names something that does not
-        // exist: the error is reported through on_close instead, with WSStage::setup.
-        void connect(WSEndpoint endpoint, WSCallbacks callbacks, WSOptions options = {}) const;
+        // exist.
+        [[nodiscard]]
+        static std::expected<WSClient, std::error_code> connect(WSEndpoint endpoint, WSCallbacks callbacks, WSOptions options = {});
 
         // Queues a copy of one text frame. Frames from one thread go out in order; ignored
         // once close() was called or the connection has ended. The copy goes into reused
@@ -66,6 +68,8 @@ namespace scoof::ws {
         void stop() const;
 
     private:
+        WSClient(WSEndpoint endpoint, WSCallbacks callbacks, WSOptions options);
+
         std::unique_ptr<detail::Session> _session;
     };
 }

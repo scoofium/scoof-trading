@@ -62,18 +62,18 @@ namespace scoof::ws::detail {
         }
     }
 
-    Session::Session():
-        _resolver(_io) {}
+    Session::Session(WSEndpoint endpoint, WSCallbacks callbacks, WSOptions options):
+        _resolver(_io),
+        _endpoint(std::move(endpoint)),
+        _callbacks(std::move(callbacks)),
+        _options(std::move(options)) {}
 
-    void Session::connect(std::expected<ssl::context, TlsSetupError> tls, WSEndpoint endpoint, WSCallbacks callbacks, const WSOptions options) {
+    void Session::connect(std::expected<ssl::context, TlsSetupError> tls) {
         if (_started) {
             return;
         }
 
         _started = true;
-        _endpoint = std::move(endpoint);
-        _callbacks = std::move(callbacks);
-        _options = options;
         if (!tls) {
             _stage = WSStage::setup;
             return finish_with({.error = tls.error().error, .cause = tls.error().cause, .stage = WSStage::setup});

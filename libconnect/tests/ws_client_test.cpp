@@ -26,6 +26,7 @@ namespace {
     using namespace std::chrono_literals;
     using scoof::ws::test::DEADLINE;
     using scoof::ws::test::Recorder;
+    using scoof::ws::test::connect_or_throw;
     using scoof::ws::test::run_with_deadline;
 
     // Market data only, and unlike stream.binance.com not blocked in any region.
@@ -86,15 +87,16 @@ namespace {
 
 TEST(WSClientTest, ReceivesStreamSelectedByTarget) {
     constexpr std::size_t wanted = 3;
-    const WSClient client;
     Recorder rec;
-    client.connect(binance("/ws/" + std::string(BOOK_TICKER)), rec.callbacks([&](std::string_view) {
+    const WSClient* client = nullptr;
+    const WSClient connected = connect_or_throw(WSClient::connect(binance("/ws/" + std::string(BOOK_TICKER)), rec.callbacks([&](std::string_view) {
         if (rec.messages.size() == wanted) {
-            client.close();
+            client->close();
         }
-    }));
+    })));
+    client = &connected;
 
-    run_with_deadline(client);
+    run_with_deadline(connected);
 
     ASSERT_EQ(rec.closes, 1) << "timed out";
     EXPECT_EQ(rec.opens, 1);
@@ -107,17 +109,18 @@ TEST(WSClientTest, ReceivesStreamSelectedByTarget) {
 }
 
 TEST(WSClientTest, SendsFramesQueuedBeforeHandshake) {
-    const WSClient client;
     Recorder rec;
-    client.connect(binance("/ws"), rec.callbacks([&](const std::string_view message) {
+    const WSClient* client = nullptr;
+    const WSClient connected = connect_or_throw(WSClient::connect(binance("/ws"), rec.callbacks([&](const std::string_view message) {
         if (is_book_ticker(message)) {
-            client.close();
+            client->close();
         }
-    }));
+    })));
+    client = &connected;
     // Queued before the loop even runs; must go out once the handshake is done.
-    client.send(R"({"method":"SUBSCRIBE","params":["btcusdt@bookTicker"],"id":1})");
+    connected.send(R"({"method":"SUBSCRIBE","params":["btcusdt@bookTicker"],"id":1})");
 
-    run_with_deadline(client);
+    run_with_deadline(connected);
 
     ASSERT_EQ(rec.closes, 1) << "timed out";
     EXPECT_FALSE(rec.close_error) << rec.close_error.message();
@@ -127,22 +130,23 @@ TEST(WSClientTest, SendsFramesQueuedBeforeHandshake) {
 }
 
 TEST(WSClientTest, SendsFromInsideCallbacks) {
-    const WSClient client;
     Recorder rec;
     std::optional<std::string> reply;
+    const WSClient* client = nullptr;
     auto callbacks = rec.callbacks([&](const std::string_view message) {
         if (message.find(R"("id":7)") != std::string_view::npos) {
             reply = message;
-            client.close();
+            client->close();
         }
     });
     callbacks.on_open = [&] {
         ++rec.opens;
-        client.send(R"({"method":"LIST_SUBSCRIPTIONS","id":7})");
+        client->send(R"({"method":"LIST_SUBSCRIPTIONS","id":7})");
     };
-    client.connect(binance("/ws/" + std::string(BOOK_TICKER)), std::move(callbacks));
+    const WSClient connected = connect_or_throw(WSClient::connect(binance("/ws/" + std::string(BOOK_TICKER)), std::move(callbacks)));
+    client = &connected;
 
-    run_with_deadline(client);
+    run_with_deadline(connected);
 
     ASSERT_EQ(rec.closes, 1) << "timed out";
     EXPECT_FALSE(rec.close_error) << rec.close_error.message();
@@ -151,15 +155,15 @@ TEST(WSClientTest, SendsFromInsideCallbacks) {
 }
 
 TEST(WSClientTest, SendsFromAnotherThreadInOrder) {
-    const WSClient client;
     Recorder rec;
     std::atomic<bool> opened{false};
     std::vector<std::string> replies;
+    const WSClient* client = nullptr;
     auto callbacks = rec.callbacks([&](const std::string_view message) {
         if (!is_book_ticker(message)) {
             replies.emplace_back(message);
             if (replies.size() == 3) {
-                client.close();
+                client->close();
             }
         }
     });
@@ -168,16 +172,17 @@ TEST(WSClientTest, SendsFromAnotherThreadInOrder) {
         opened = true;
         opened.notify_one();
     };
-    client.connect(binance("/ws/" + std::string(BOOK_TICKER)), std::move(callbacks));
+    const WSClient connected = connect_or_throw(WSClient::connect(binance("/ws/" + std::string(BOOK_TICKER)), std::move(callbacks)));
+    client = &connected;
 
     // Binance allows at most 5 incoming messages a second.
-    std::jthread sender([&client, &opened] {
+    std::jthread sender([&connected, &opened] {
         opened.wait(false);
         for (int id = 1; id <= 3; ++id) {
-            client.send(std::format(R"({{"method":"LIST_SUBSCRIPTIONS","id":{}}})", id));
+            connected.send(std::format(R"({{"method":"LIST_SUBSCRIPTIONS","id":{}}})", id));
         }
     });
-    run_with_deadline(client);
+    run_with_deadline(connected);
 
     ASSERT_EQ(rec.closes, 1) << "timed out";
     EXPECT_FALSE(rec.close_error) << rec.close_error.message();
@@ -188,19 +193,20 @@ TEST(WSClientTest, SendsFromAnotherThreadInOrder) {
 }
 
 TEST(WSClientTest, CloseWaitsForQueuedFrames) {
-    const WSClient client;
     Recorder rec;
+    const WSClient* client = nullptr;
     auto callbacks = rec.callbacks();
     callbacks.on_open = [&] {
         ++rec.opens;
-        client.send(R"({"method":"LIST_SUBSCRIPTIONS","id":1})");
-        client.send(R"({"method":"LIST_SUBSCRIPTIONS","id":2})");
-        client.close();
-        client.send(R"({"method":"LIST_SUBSCRIPTIONS","id":3})"); // after close(): dropped
+        client->send(R"({"method":"LIST_SUBSCRIPTIONS","id":1})");
+        client->send(R"({"method":"LIST_SUBSCRIPTIONS","id":2})");
+        client->close();
+        client->send(R"({"method":"LIST_SUBSCRIPTIONS","id":3})"); // after close(): dropped
     };
-    client.connect(binance("/ws/" + std::string(BOOK_TICKER)), std::move(callbacks));
+    const WSClient connected = connect_or_throw(WSClient::connect(binance("/ws/" + std::string(BOOK_TICKER)), std::move(callbacks)));
+    client = &connected;
 
-    run_with_deadline(client);
+    run_with_deadline(connected);
 
     ASSERT_EQ(rec.closes, 1) << "timed out";
     EXPECT_FALSE(rec.close_error) << rec.close_error.message();
@@ -210,15 +216,16 @@ TEST(WSClientTest, CloseWaitsForQueuedFrames) {
 }
 
 TEST(WSClientTest, PollDrivesConnectionWithoutBlocking) {
-    const WSClient client;
     Recorder rec;
-    client.connect(binance("/ws/" + std::string(BOOK_TICKER)), rec.callbacks([&](std::string_view) {
-        client.close();
-    }));
+    const WSClient* client = nullptr;
+    const WSClient connected = connect_or_throw(WSClient::connect(binance("/ws/" + std::string(BOOK_TICKER)), rec.callbacks([&](std::string_view) {
+        client->close();
+    })));
+    client = &connected;
 
     const auto deadline = std::chrono::steady_clock::now() + DEADLINE;
     while (rec.closes == 0 && std::chrono::steady_clock::now() < deadline) {
-        static_cast<void>(client.poll());
+        static_cast<void>(connected.poll());
         std::this_thread::yield();
     }
 
@@ -230,9 +237,8 @@ TEST(WSClientTest, PollDrivesConnectionWithoutBlocking) {
 }
 
 TEST(WSClientTest, CloseWhileConnectingAborts) {
-    const WSClient client;
     Recorder rec;
-    client.connect(binance("/ws/" + std::string(BOOK_TICKER)), rec.callbacks());
+    const WSClient client = connect_or_throw(WSClient::connect(binance("/ws/" + std::string(BOOK_TICKER)), rec.callbacks()));
     client.close();
 
     run_with_deadline(client);
@@ -245,9 +251,8 @@ TEST(WSClientTest, CloseWhileConnectingAborts) {
 
 TEST(WSClientTest, ServerDisconnectEndsRun) {
     // Binance closes the connection with a policy violation when it gets a request it cannot parse.
-    const WSClient client;
     Recorder rec;
-    client.connect(binance("/ws/" + std::string(BOOK_TICKER)), rec.callbacks());
+    const WSClient client = connect_or_throw(WSClient::connect(binance("/ws/" + std::string(BOOK_TICKER)), rec.callbacks()));
     client.send("not json");
 
     run_with_deadline(client);
@@ -259,9 +264,8 @@ TEST(WSClientTest, ServerDisconnectEndsRun) {
 }
 
 TEST(WSClientTest, UnresolvableHostFails) {
-    const WSClient client;
     Recorder rec;
-    client.connect({.host = "nonexistent.invalid"}, rec.callbacks());
+    const WSClient client = connect_or_throw(WSClient::connect({.host = "nonexistent.invalid"}, rec.callbacks()));
 
     run_with_deadline(client);
 

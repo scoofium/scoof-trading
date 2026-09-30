@@ -9,6 +9,7 @@
 #include <string_view>
 #include <system_error>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "ws/WSClient.h"
@@ -54,5 +55,12 @@ namespace scoof::ws::test {
             }
         });
         client.run();
+    }
+
+    inline WSClient connect_or_throw(std::expected<WSClient, std::error_code> client) {
+        if (!client) {
+            throw std::system_error(client.error());
+        }
+        return std::move(*client);
     }
 }
