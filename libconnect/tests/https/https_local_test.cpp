@@ -23,6 +23,7 @@
 
 #include <boost/asio/ip/tcp.hpp>
 #include <boost/asio/ssl.hpp>
+#include <boost/asio/write.hpp>
 #include <boost/beast/core.hpp>
 #include <boost/beast/http.hpp>
 #include <boost/beast/ssl.hpp>
@@ -89,12 +90,19 @@ namespace {
             std::vector<HttpsHeader> headers{};
             bool close = false;
             bool drop = false;
+            bool chunked = false; // sent with Transfer-Encoding: chunked instead of Content-Length
+        };
+        // Writes `bytes` as they are, then closes the connection, with a TLS close_notify first if
+        // `shutdown`, as a server that marks the end of a body by closing does.
+        struct Raw final {
+            std::string bytes;
+            bool shutdown = false;
         };
         // Closes the connection without answering.
         struct Drop final {};
         // Never answers.
         struct Hang final {};
-        using Reply = std::variant<Respond, Drop, Hang>;
+        using Reply = std::variant<Respond, Raw, Drop, Hang>;
         using Script = std::function<Reply(const Received&)>;
 
         LocalServer(const Certificate& certificate, Script script):
@@ -197,6 +205,9 @@ namespace {
             if (std::holds_alternative<Drop>(reply)) {
                 return drop(connection);
             }
+            if (const auto* raw = std::get_if<Raw>(&reply)) {
+                return write_raw(connection, *raw);
+            }
             const auto* respond = std::get_if<Respond>(&reply);
             if (respond == nullptr) {
                 return; // Hang
@@ -212,6 +223,8 @@ namespace {
             if (request.method() == http::verb::head) {
                 response.content_length(respond->body.size());
                 response.body().clear(); // the header says how long the body would be
+            } else if (respond->chunked) {
+                response.chunked(true);
             } else {
                 response.prepare_payload();
             }
@@ -222,6 +235,16 @@ namespace {
                     return drop(connection);
                 }
                 read(connection);
+            });
+        }
+
+        static void write_raw(const ConnectionPtr& connection, const Raw& raw) {
+            auto bytes = std::make_shared<std::string>(raw.bytes);
+            asio::async_write(connection->stream, asio::buffer(*bytes), [connection, bytes, shutdown = raw.shutdown](const error_code ec, std::size_t) {
+                if (ec || !shutdown) {
+                    return drop(connection);
+                }
+                connection->stream.async_shutdown([connection](error_code) { drop(connection); });
             });
         }
 
@@ -241,6 +264,11 @@ namespace {
         std::vector<Received> _received;
         std::jthread _thread; // last, so it is joined before the rest is destroyed
     };
+
+    // Responds 200 with the request's body as the body.
+    LocalServer::Reply echo_body(const Received& request) {
+        return LocalServer::Respond{.body = request.body};
+    }
 
     // Responds 200 with the request's target as the body.
     LocalServer::Reply echo_target(const Received& request) {
@@ -601,4 +629,299 @@ TEST_F(HttpsLocalTest, FailedTlsSetupReturnsError) {
 
     ASSERT_FALSE(client);
     EXPECT_EQ(client.error(), errc::ca_file_not_found) << client.error().message();
+}
+
+// ---- Error codes and request helpers ------------------------------------------------------------
+
+TEST(HttpsErrorTest, EveryCodeHasAMessage) {
+    EXPECT_STREQ(scoof::https::https_category().name(), "scoof.https");
+    for (auto e = static_cast<int>(errc::resolve_failed); e <= static_cast<int>(errc::ca_certificates_invalid); ++e) {
+        const std::error_code code = static_cast<errc>(e);
+        EXPECT_FALSE(code.message().empty()) << e;
+        EXPECT_EQ(&code.category(), &scoof::https::https_category());
+    }
+}
+
+TEST(HttpsRequestTest, OnlySafeToRepeatMethodsAreIdempotent) {
+    static_assert(scoof::https::is_idempotent(HttpMethod::get));
+    static_assert(scoof::https::is_idempotent(HttpMethod::head));
+    static_assert(scoof::https::is_idempotent(HttpMethod::put));
+    static_assert(scoof::https::is_idempotent(HttpMethod::delete_));
+    static_assert(!scoof::https::is_idempotent(HttpMethod::post));
+    static_assert(!scoof::https::is_idempotent(HttpMethod::patch));
+}
+
+// ---- Response framing ---------------------------------------------------------------------------
+
+TEST_F(HttpsLocalTest, ChunkedResponseIsReassembled) {
+    const LocalServer server(certificate, [](const Received&) { return LocalServer::Respond{.body = std::string(100'000, 'c'), .chunked = true}; });
+    const auto results = request_all(server.endpoint(), {{.target = "/"}, {.target = "/again"}});
+
+    ASSERT_EQ(results.size(), 2u);
+    const auto response = expect_response(results[0]);
+    EXPECT_EQ(response.body, std::string(100'000, 'c'));
+    EXPECT_EQ(response.header("Transfer-Encoding"), "chunked");
+    EXPECT_EQ(expect_response(results[1]).body.size(), 100'000u);
+    EXPECT_EQ(server.connections(), 1);
+}
+
+TEST_F(HttpsLocalTest, BodyEndedByClosingTheConnectionIsReadWhole) {
+    const LocalServer server(certificate, [](const Received&) {
+        return LocalServer::Raw{.bytes = "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nuntil the end", .shutdown = true};
+    });
+    const auto results = request_all(server.endpoint(), {{.target = "/"}});
+
+    ASSERT_EQ(results.size(), 1u);
+    EXPECT_EQ(expect_response(results[0]).body, "until the end");
+}
+
+TEST_F(HttpsLocalTest, InvalidResponseIsAProtocolError) {
+    const LocalServer server(certificate, [](const Received&) { return LocalServer::Raw{.bytes = "SPDY/9 banana\r\n\r\n"}; });
+    const auto results = request_all(server.endpoint(), {{.target = "/"}});
+
+    ASSERT_EQ(results.size(), 1u);
+    ASSERT_FALSE(results[0]);
+    EXPECT_EQ(results[0].error().error, errc::protocol_error) << results[0].error().cause.message();
+    EXPECT_EQ(results[0].error().stage, HttpsStage::read);
+}
+
+TEST_F(HttpsLocalTest, TruncatedBodyIsLostAndNotRetried) {
+    // Part of the response arrived, so the server got the request: a GET is not retried either.
+    const LocalServer server(certificate, [](const Received& request) -> LocalServer::Reply {
+        if (request.target == "/1") {
+            return LocalServer::Respond{.body = "ok"};
+        }
+        return LocalServer::Raw{.bytes = "HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nonly ten.."};
+    });
+    const auto results = request_in_turn(server.endpoint(), {{.target = "/1"}, {.target = "/2"}});
+
+    ASSERT_EQ(results.size(), 2u);
+    expect_response(results[0]);
+    ASSERT_FALSE(results[1]);
+    EXPECT_EQ(results[1].error().error, errc::connection_lost) << results[1].error().cause.message();
+    EXPECT_EQ(results[1].error().stage, HttpsStage::read);
+    EXPECT_EQ(server.received().size(), 2u);
+}
+
+TEST_F(HttpsLocalTest, ResponseAtTheSizeLimitIsAccepted) {
+    const LocalServer server(certificate, [](const Received&) { return LocalServer::Respond{.body = std::string(1024, 'x')}; });
+    const auto results = request_all(server.endpoint(), {{.target = "/"}}, {.max_response_size = 1024});
+
+    ASSERT_EQ(results.size(), 1u);
+    EXPECT_EQ(expect_response(results[0]).body.size(), 1024u);
+}
+
+TEST_F(HttpsLocalTest, RepeatedResponseHeadersAreKeptInOrder) {
+    const LocalServer server(certificate, [](const Received&) {
+        return LocalServer::Respond{.headers = {{"Set-Cookie", "a=1"}, {"X-Other", "x"}, {"Set-Cookie", "b=2"}}};
+    });
+    const auto results = request_all(server.endpoint(), {{.target = "/"}});
+
+    ASSERT_EQ(results.size(), 1u);
+    std::vector<std::string> cookies;
+    for (const auto& [name, value]: expect_response(results[0]).headers) {
+        if (name == "Set-Cookie") {
+            cookies.push_back(value);
+        }
+    }
+    EXPECT_EQ(cookies, (std::vector<std::string>{"a=1", "b=2"}));
+}
+
+TEST_F(HttpsLocalTest, RedirectIsReturnedNotFollowed) {
+    const LocalServer server(certificate, [](const Received&) { return LocalServer::Respond{.status = 302, .headers = {{"Location", "/elsewhere"}}}; });
+    const auto results = request_all(server.endpoint(), {{.target = "/"}});
+
+    ASSERT_EQ(results.size(), 1u);
+    const auto response = expect_response(results[0]);
+    EXPECT_EQ(response.status, 302u);
+    EXPECT_EQ(response.header("Location"), "/elsewhere");
+    EXPECT_EQ(server.received().size(), 1u);
+}
+
+// ---- Request encoding ---------------------------------------------------------------------------
+
+TEST_F(HttpsLocalTest, LargeBodiesGoBothWays) {
+    const LocalServer server(certificate, echo_body);
+    std::string body(1 << 20, '\0');
+    for (std::size_t i = 0; i < body.size(); ++i) {
+        body[i] = static_cast<char>('a' + i % 26);
+    }
+    const auto results = request_all(server.endpoint(), {{.method = HttpMethod::put, .target = "/blob", .body = body}});
+
+    ASSERT_EQ(results.size(), 1u);
+    EXPECT_EQ(expect_response(results[0]).body, body);
+}
+
+TEST_F(HttpsLocalTest, ContentLengthIsSentForBodiesOnly) {
+    const LocalServer server(certificate, echo_target);
+    const auto results = request_all(server.endpoint(), {{.target = "/get"}, {.method = HttpMethod::post, .target = "/empty-post"}});
+
+    ASSERT_EQ(results.size(), 2u);
+    const auto received = server.received();
+    ASSERT_EQ(received.size(), 2u);
+    EXPECT_TRUE(received[0].values("Content-Length").empty());
+    EXPECT_EQ(received[1].values("Content-Length"), std::vector<std::string>{"0"});
+}
+
+TEST_F(HttpsLocalTest, RepeatedRequestHeadersAreAllSent) {
+    const LocalServer server(certificate, echo_target);
+    const auto results = request_all(server.endpoint(), {{.headers = {{"X-Tag", "one"}, {"X-Tag", "two"}}}});
+
+    ASSERT_EQ(results.size(), 1u);
+    const auto received = server.received();
+    ASSERT_EQ(received.size(), 1u);
+    EXPECT_EQ(received[0].values("X-Tag"), (std::vector<std::string>{"one", "two"}));
+}
+
+TEST_F(HttpsLocalTest, EmptyUserAgentOptionSendsNone) {
+    const LocalServer server(certificate, echo_target);
+    const auto results = request_all(server.endpoint(), {{.target = "/"}}, {.user_agent = ""});
+
+    ASSERT_EQ(results.size(), 1u);
+    const auto received = server.received();
+    ASSERT_EQ(received.size(), 1u);
+    EXPECT_TRUE(received[0].values("User-Agent").empty());
+}
+
+// ---- Failures and retries -----------------------------------------------------------------------
+
+TEST_F(HttpsLocalTest, FailedRequestDoesNotFailTheQueuedOnes) {
+    const LocalServer server(certificate, [](const Received& request) -> LocalServer::Reply {
+        if (request.target == "/hang") {
+            return LocalServer::Hang{};
+        }
+        return echo_target(request);
+    });
+    const auto results = request_all(server.endpoint(), {{.target = "/hang"}, {.target = "/next"}}, {.request_timeout = 300ms});
+
+    ASSERT_EQ(results.size(), 2u);
+    ASSERT_FALSE(results[0]);
+    EXPECT_EQ(results[0].error().error, errc::timeout);
+    EXPECT_EQ(expect_response(results[1]).body, "/next");
+    EXPECT_EQ(server.connections(), 2); // the timed-out connection is not reused
+}
+
+TEST_F(HttpsLocalTest, RetryHappensAtMostOnce) {
+    // The kept-alive connection is dropped after "/1"; the retry of "/2" on a new connection is
+    // then dropped without an answer too, and that failure is reported.
+    const LocalServer server(certificate, [](const Received& request) -> LocalServer::Reply {
+        if (request.target == "/1") {
+            return LocalServer::Respond{.body = "ok", .drop = true};
+        }
+        return LocalServer::Drop{};
+    });
+    const auto results = request_in_turn(server.endpoint(), {{.target = "/1"}, {.target = "/2"}});
+
+    ASSERT_EQ(results.size(), 2u);
+    expect_response(results[0]);
+    ASSERT_FALSE(results[1]);
+    EXPECT_EQ(results[1].error().error, errc::connection_lost) << results[1].error().cause.message();
+    EXPECT_EQ(server.received().size(), 2u);
+    EXPECT_EQ(server.connections(), 2);
+}
+
+TEST_F(HttpsLocalTest, EveryQueuedRequestTriesToConnect) {
+    std::string port;
+    {
+        asio::io_context io;
+        const tcp::acceptor acceptor(io, {asio::ip::make_address("127.0.0.1"), 0});
+        port = std::to_string(acceptor.local_endpoint().port());
+    }
+    const auto results = request_all({.host = "localhost", .port = port}, {{.target = "/1"}, {.target = "/2"}});
+
+    ASSERT_EQ(results.size(), 2u);
+    for (const auto& result: results) {
+        ASSERT_FALSE(result);
+        EXPECT_EQ(result.error().error, errc::connect_failed);
+    }
+}
+
+TEST_F(HttpsLocalTest, ReconnectingDoesNotWaitForDelayedAcks) {
+    // Each request opens a new connection. With Nagle's algorithm on, the request written right
+    // after the TLS handshake waits for the server's delayed ACK, ~40 ms each on Linux.
+    const LocalServer server(certificate, [](const Received& request) { return LocalServer::Respond{.body = request.target, .close = true}; });
+    constexpr int count = 20;
+    const std::vector<HttpsRequest> requests(count, HttpsRequest{.target = "/"});
+    const auto start = std::chrono::steady_clock::now();
+    const auto results = request_in_turn(server.endpoint(), requests);
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+
+    ASSERT_EQ(results.size(), static_cast<std::size_t>(count));
+    EXPECT_EQ(server.connections(), count);
+    EXPECT_LT(elapsed, count * 10ms);
+}
+
+// ---- Client lifecycle ---------------------------------------------------------------------------
+
+TEST_F(HttpsLocalTest, CloseFromAHandlerAbortsTheQueuedRequests) {
+    const LocalServer server(certificate, echo_target);
+    const auto client = create_or_throw(server.endpoint());
+    std::vector<HttpsResult> results;
+    for (const char* target: {"/1", "/2", "/3"}) {
+        client.request({.target = target}, [&](HttpsResult result) {
+            results.push_back(std::move(result));
+            if (results.size() == 1) {
+                client.close();
+            }
+        });
+    }
+    run_with_deadline(client);
+
+    ASSERT_EQ(results.size(), 3u);
+    EXPECT_EQ(expect_response(results[0]).body, "/1");
+    for (std::size_t i = 1; i < results.size(); ++i) {
+        ASSERT_FALSE(results[i]);
+        EXPECT_EQ(results[i].error().error, errc::aborted);
+        EXPECT_EQ(results[i].error().stage, HttpsStage::queued);
+    }
+    EXPECT_EQ(server.received().size(), 1u);
+}
+
+TEST_F(HttpsLocalTest, PollDrivesRequestsWithoutBlocking) {
+    const LocalServer server(certificate, echo_target);
+    const auto client = create_or_throw(server.endpoint());
+    std::optional<HttpsResult> result;
+    client.request({.target = "/polled"}, [&](HttpsResult r) { result = std::move(r); });
+
+    const auto deadline = std::chrono::steady_clock::now() + 10s;
+    while (!result && std::chrono::steady_clock::now() < deadline) {
+        static_cast<void>(client.poll());
+        std::this_thread::sleep_for(1ms);
+    }
+
+    ASSERT_TRUE(result) << "timed out";
+    EXPECT_EQ(expect_response(*result).body, "/polled");
+    EXPECT_EQ(client.poll(), 0u); // nothing left to do, and it did not block
+}
+
+TEST_F(HttpsLocalTest, MovedClientKeepsWorking) {
+    const LocalServer server(certificate, echo_target);
+    auto original = create_or_throw(server.endpoint());
+    const HttpsClient client = std::move(original);
+    std::optional<HttpsResult> result;
+    client.request({.target = "/moved"}, [&](HttpsResult r) {
+        result = std::move(r);
+        client.close();
+    });
+    run_with_deadline(client);
+
+    ASSERT_TRUE(result);
+    EXPECT_EQ(expect_response(*result).body, "/moved");
+}
+
+TEST_F(HttpsLocalTest, DestroyingTheClientWithARequestInFlightIsSafe) {
+    const LocalServer server(certificate, [](const Received&) { return LocalServer::Hang{}; });
+    bool called = false;
+    {
+        const auto client = create_or_throw(server.endpoint());
+        client.request({.target = "/"}, [&called](HttpsResult) { called = true; });
+        client.request({.target = "/queued"}, [&called](HttpsResult) { called = true; });
+        const auto deadline = std::chrono::steady_clock::now() + 10s;
+        while (server.received().empty() && std::chrono::steady_clock::now() < deadline) {
+            static_cast<void>(client.poll());
+            std::this_thread::sleep_for(1ms);
+        }
+        ASSERT_EQ(server.received().size(), 1u);
+    }
+    EXPECT_FALSE(called); // handlers only run from run() or poll()
 }

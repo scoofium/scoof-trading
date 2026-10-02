@@ -60,8 +60,11 @@ namespace scoof::tls {
     // verify mode when it is created, so later changes would not apply.
     std::expected<boost::asio::ssl::context, TlsSetupError> make_tls_context(std::string_view ca_certificates = {});
 
-    // Prepares a new client stream for its handshake with `host`: sends the name with SNI,
-    // which most hosts behind a CDN require, and checks the certificate is issued for it.
+    // Prepares a newly connected client stream for its handshake with `host`: sends the name
+    // with SNI, which most hosts behind a CDN require, checks the certificate is issued for it,
+    // and turns off Nagle's algorithm. Without that, a small write that follows another before
+    // the server has acknowledged it (the request right after the handshake, or back-to-back
+    // messages) waits for the server's delayed ACK, up to 40 ms on Linux.
     // `host` must outlive the handshake. Fails only when BoringSSL cannot take the name.
     [[nodiscard]]
     boost::system::error_code prepare_client_stream(boost::beast::ssl_stream<boost::beast::tcp_stream>& stream, const std::string& host);

@@ -1,11 +1,7 @@
 #include "Session.h"
 
-#include <algorithm>
-#include <cctype>
-#include <string_view>
 #include <utility>
 
-#include <boost/asio/connect.hpp>
 #include <boost/asio/post.hpp>
 
 #include "https/HttpsError.h"
@@ -28,12 +24,6 @@ namespace scoof::https::detail {
                 case HttpMethod::delete_: return http::verb::delete_;
             }
             std::unreachable();
-        }
-
-        bool equals_ignoring_case(const std::string_view a, const std::string_view b) {
-            return std::ranges::equal(a, b, [](const unsigned char x, const unsigned char y) {
-                return std::tolower(x) == std::tolower(y);
-            });
         }
 
         // Maps the error that failed a request to errc.
@@ -77,6 +67,25 @@ namespace scoof::https::detail {
         _options(std::move(options)),
         _host_header(_endpoint.port == "443" ? _endpoint.host : _endpoint.host + ":" + _endpoint.port) {}
 
+    Session::Message Session::to_message(HttpsRequest request) const {
+        Message message(to_verb(request.method), request.target, 11);
+        message.set(http::field::host, _host_header);
+        if (!_options.user_agent.empty()) {
+            message.set(http::field::user_agent, _options.user_agent);
+        }
+        for (auto& [name, value]: request.headers) {
+            // Host and User-Agent replace the defaults; any other header may repeat.
+            if (beast::iequals(name, "Host") || beast::iequals(name, "User-Agent")) {
+                message.set(name, std::move(value));
+            } else {
+                message.insert(name, std::move(value));
+            }
+        }
+        message.body() = std::move(request.body);
+        message.prepare_payload();
+        return message;
+    }
+
     void Session::request(HttpsRequest request, HttpsHandler handler) {
         if (_closed) {
             // Posted rather than called, so that a handler never runs inside request().
@@ -86,7 +95,8 @@ namespace scoof::https::detail {
             return;
         }
 
-        _queue.push_back({.request = std::move(request), .handler = std::move(handler)});
+        const auto method = request.method;
+        _queue.push_back({.message = to_message(std::move(request)), .handler = std::move(handler), .method = method});
         next();
     }
 
@@ -104,10 +114,20 @@ namespace scoof::https::detail {
     }
 
     void Session::connect() {
-        _stage = HttpsStage::resolve;
         _reused = false;
         _buffer.clear();
         _stream = std::make_unique<Stream>(_io, _tls);
+        if (_resolved && Clock::now() - _resolved_at < RESOLVE_CACHE_LIFETIME) {
+            _connecting_to_cached = true;
+            connect_to(*_resolved);
+        } else {
+            resolve();
+        }
+    }
+
+    void Session::resolve() {
+        _stage = HttpsStage::resolve;
+        _connecting_to_cached = false;
         _resolver.async_resolve(_endpoint.host, _endpoint.port, [this](const error_code ec, const tcp::resolver::results_type& results) {
             on_resolve(ec, results);
         });
@@ -121,9 +141,15 @@ namespace scoof::https::detail {
             return fail(ec);
         }
 
+        _resolved = results;
+        _resolved_at = Clock::now();
+        connect_to(results);
+    }
+
+    void Session::connect_to(const tcp::resolver::results_type& endpoints) {
         _stage = HttpsStage::connect;
         beast::get_lowest_layer(*_stream).expires_after(_options.connect_timeout);
-        beast::get_lowest_layer(*_stream).async_connect(results, [this](const error_code ec, const tcp::endpoint&) {
+        beast::get_lowest_layer(*_stream).async_connect(endpoints, [this](const error_code ec, const tcp::endpoint&) {
             on_connect(ec);
         });
     }
@@ -131,6 +157,11 @@ namespace scoof::https::detail {
     void Session::on_connect(const error_code ec) {
         if (_closed) {
             return;
+        }
+        if (ec && _connecting_to_cached) {
+            // The addresses may have changed since they were resolved: look them up again.
+            _resolved.reset();
+            return resolve();
         }
         if (ec) {
             return fail(ec);
@@ -157,41 +188,16 @@ namespace scoof::https::detail {
         write();
     }
 
-    void Session::build(const HttpsRequest& request) {
-        _message = {};
-        _message.method(to_verb(request.method));
-        _message.target(request.target);
-        _message.version(11);
-
-        const auto has = [&request](const std::string_view name) {
-            return std::ranges::any_of(request.headers, [name](const HttpsHeader& h) { return equals_ignoring_case(h.name, name); });
-        };
-        if (!has("Host")) {
-            _message.set(http::field::host, _host_header);
-        }
-        if (!has("User-Agent") && !_options.user_agent.empty()) {
-            _message.set(http::field::user_agent, _options.user_agent);
-        }
-        for (const auto& [name, value]: request.headers) {
-            _message.insert(name, value);
-        }
-
-        // Copied, not moved: the request is kept for a retry.
-        _message.body() = request.body;
-        _message.prepare_payload();
-    }
-
     void Session::write() {
         _stage = HttpsStage::write;
-        const auto& request = _queue.front().request;
-        build(request);
+        const auto& message = _queue.front().message;
 
         _parser.emplace();
         _parser->body_limit(_options.max_response_size);
-        _parser->skip(request.method == HttpMethod::head); // no body follows, whatever the headers say
+        _parser->skip(message.method() == http::verb::head); // no body follows, whatever the headers say
 
         beast::get_lowest_layer(*_stream).expires_after(_options.request_timeout);
-        http::async_write(*_stream, _message, [this](const error_code ec, std::size_t) {
+        http::async_write(*_stream, message, [this](const error_code ec, std::size_t) {
             on_write(ec);
         });
     }
@@ -220,6 +226,7 @@ namespace scoof::https::detail {
 
         auto& message = _parser->get();
         HttpsResponse response{.status = message.result_int()};
+        response.headers.reserve(static_cast<std::size_t>(std::distance(message.begin(), message.end())));
         for (const auto& field: message) {
             response.headers.push_back({std::string(field.name_string()), std::string(field.value())});
         }
@@ -244,7 +251,7 @@ namespace scoof::https::detail {
             && !(_parser && _parser->got_some()) && ec != beast::error::timeout;
         drop_connection();
 
-        if (stale_connection && !pending.retried && is_idempotent(pending.request.method)) {
+        if (stale_connection && !pending.retried && is_idempotent(pending.method)) {
             pending.retried = true;
             _in_flight = false;
             return next();

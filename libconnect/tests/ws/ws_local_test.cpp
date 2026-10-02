@@ -313,6 +313,29 @@ TEST_F(WSKeepAliveTest, QuietConnectionStaysOpenWhileServerAnswersPings) {
     EXPECT_GE(std::chrono::steady_clock::now() - start, quiet_for);
 }
 
+TEST_F(WSKeepAliveTest, OpeningDoesNotWaitForADelayedAck) {
+    // With Nagle's algorithm on, the upgrade request written right after the TLS handshake
+    // waits for the server's delayed ACK, ~40 ms on Linux.
+    for (int i = 0; i < 5; ++i) {
+        const LocalServer server(certificate, LocalServer::AnswerPings{});
+        Recorder rec;
+        const WSClient* client = nullptr;
+        std::optional<std::chrono::steady_clock::duration> open_after;
+        const auto start = std::chrono::steady_clock::now();
+        auto callbacks = rec.callbacks();
+        callbacks.on_open = [&] {
+            open_after = std::chrono::steady_clock::now() - start;
+            client->close();
+        };
+        const WSClient connected = connect_or_throw(WSClient::connect(server.endpoint(), std::move(callbacks)));
+        client = &connected;
+        run_with_deadline(connected, 10s);
+
+        ASSERT_TRUE(open_after) << "did not open";
+        EXPECT_LT(*open_after, 25ms);
+    }
+}
+
 TEST_F(WSKeepAliveTest, UnresponsiveServerTimesOut) {
     const LocalServer server(certificate, LocalServer::Silent{});
     Recorder rec;

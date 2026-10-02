@@ -140,6 +140,10 @@ namespace scoof::tls {
             return {static_cast<int>(ERR_get_error()), boost::asio::error::get_ssl_category()};
         }
         stream.set_verify_callback(ssl::host_name_verification(host));
+
+        // Only a latency optimisation, so a failure to set it is no reason to fail the connection.
+        boost::system::error_code ignored;
+        boost::beast::get_lowest_layer(stream).socket().set_option(boost::asio::ip::tcp::no_delay(true), ignored);
         return {};
     }
 }

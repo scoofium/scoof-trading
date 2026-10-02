@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <deque>
 #include <memory>
 #include <optional>
@@ -36,18 +37,30 @@ namespace scoof::https::detail {
         using error_code = boost::system::error_code;
         using tcp = boost::asio::ip::tcp;
         using Stream = boost::beast::ssl_stream<boost::beast::tcp_stream>;
+        using Message = boost::beast::http::request<boost::beast::http::string_body>;
+        using Clock = std::chrono::steady_clock;
 
+        // A request, already in the form it is written in: a retry writes the same message again.
         struct Pending final {
-            HttpsRequest request;
+            Message message;
             HttpsHandler handler;
+            HttpMethod method;
             bool retried{false};
         };
+
+        // Resolved addresses are reused for this long, so that reconnecting skips the lookup.
+        static constexpr auto RESOLVE_CACHE_LIFETIME = std::chrono::minutes(1);
+
+        [[nodiscard]]
+        Message to_message(HttpsRequest request) const;
 
         // Starts the request at the front of the queue, unless one is in flight already.
         void next();
 
         void connect();
+        void resolve();
         void on_resolve(error_code ec, const tcp::resolver::results_type& results);
+        void connect_to(const tcp::resolver::results_type& endpoints);
         void on_connect(error_code ec);
         void on_tls_handshake(error_code ec);
 
@@ -66,9 +79,6 @@ namespace scoof::https::detail {
         // until then, since operations still pending on it refer to it.
         void drop_connection();
 
-        // Builds the HTTP message for `request`.
-        void build(const HttpsRequest& request);
-
         boost::asio::io_context _io;
         // Keeps run() going between requests, until close().
         std::optional<boost::asio::executor_work_guard<boost::asio::io_context::executor_type>> _work;
@@ -80,9 +90,14 @@ namespace scoof::https::detail {
         HttpsOptions _options;
         std::string _host_header;
 
+        std::optional<tcp::resolver::results_type> _resolved;
+        Clock::time_point _resolved_at;
+        bool _connecting_to_cached{false};
+
+        // Front first; elements keep their address while others are added, so the message in
+        // flight stays put.
         std::deque<Pending> _queue;
         boost::beast::flat_buffer _buffer;
-        boost::beast::http::request<boost::beast::http::string_body> _message;
         std::optional<boost::beast::http::response_parser<boost::beast::http::string_body>> _parser;
 
         HttpsStage _stage{HttpsStage::queued};
