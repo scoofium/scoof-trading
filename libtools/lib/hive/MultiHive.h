@@ -15,8 +15,8 @@
 #include <utility>
 #include <variant>
 
-#include "tools/Hive.h"
-#include "tools/TypePack.h"
+#include "hive/Hive.h"
+#include "TypePack.h"
 
 namespace scoof {
     /**
@@ -36,7 +36,7 @@ namespace scoof {
     template<typename Allocator, typename... Ts>
     class BasicMultiHive final {
         static_assert(sizeof...(Ts) > 0, "MultiHive needs at least one type");
-        static_assert(detail::distinct_types<Ts...>(), "MultiHive types must be distinct");
+        static_assert(distinct_types<Ts...>(), "MultiHive types must be distinct");
         static_assert(((std::is_object_v<Ts> && !std::is_const_v<Ts> && !std::is_volatile_v<Ts>) && ...),
             "MultiHive types must be cv-unqualified object types");
 
@@ -56,8 +56,8 @@ namespace scoof {
         /// Index of the type whose Hive iterator (or const_iterator) It is, or COUNT.
         template<typename It>
         static constexpr std::size_t ITERATOR_INDEX = std::min(
-            detail::index_of<It, typename hive_type<Ts>::iterator...>(),
-            detail::index_of<It, typename hive_type<Ts>::const_iterator...>());
+            index_of<It, typename hive_type<Ts>::iterator...>(),
+            index_of<It, typename hive_type<Ts>::const_iterator...>());
 
         template<typename It>
         static constexpr bool IS_HIVE_ITERATOR = ITERATOR_INDEX<It> < COUNT;
@@ -81,9 +81,9 @@ namespace scoof {
             using Reference = std::conditional_t<Const, const T&, T&>;
 
         public:
-            template<typename T> requires detail::one_of<std::remove_const_t<T>, Ts...> && (Const || !std::is_const_v<T>)
+            template<typename T> requires one_of<std::remove_const_t<T>, Ts...> && (Const || !std::is_const_v<T>)
             explicit Ref(T& element) noexcept:
-                _pointer(std::in_place_index<detail::index_of<std::remove_const_t<T>, Ts...>()>, std::addressof(element)) {}
+                _pointer(std::in_place_index<index_of<std::remove_const_t<T>, Ts...>()>, std::addressof(element)) {}
 
             /// Ref converts to const Ref.
             template<bool OtherConst> requires (Const && !OtherConst)
@@ -96,21 +96,21 @@ namespace scoof {
                 return _pointer.index();
             }
 
-            template<typename T> requires detail::one_of<T, Ts...>
+            template<typename T> requires one_of<T, Ts...>
             [[nodiscard]]
             bool is() const noexcept {
                 return std::holds_alternative<Pointer<T>>(_pointer);
             }
 
             /// The element as a T; throws std::bad_variant_access if it is of another type.
-            template<typename T> requires detail::one_of<T, Ts...>
+            template<typename T> requires one_of<T, Ts...>
             [[nodiscard]]
             Reference<T> get() const {
                 return *std::get<Pointer<T>>(_pointer);
             }
 
             /// The element as a T, or null if it is of another type.
-            template<typename T> requires detail::one_of<T, Ts...>
+            template<typename T> requires one_of<T, Ts...>
             [[nodiscard]]
             Pointer<T> get_if() const noexcept {
                 const auto* pointer = std::get_if<Pointer<T>>(&_pointer);
@@ -329,13 +329,13 @@ namespace scoof {
 
         // ---- Per-type access ----------------------------------------------------------------
 
-        template<typename T> requires detail::one_of<T, Ts...>
+        template<typename T> requires one_of<T, Ts...>
         [[nodiscard]]
         hive_type<T>& hive() noexcept {
             return std::get<hive_type<T>>(_hives);
         }
 
-        template<typename T> requires detail::one_of<T, Ts...>
+        template<typename T> requires one_of<T, Ts...>
         [[nodiscard]]
         const hive_type<T>& hive() const noexcept {
             return std::get<hive_type<T>>(_hives);
@@ -423,7 +423,7 @@ namespace scoof {
             return (hive<Ts>().empty() && ...);
         }
 
-        template<typename T> requires detail::one_of<T, Ts...>
+        template<typename T> requires one_of<T, Ts...>
         [[nodiscard]]
         bool empty() const noexcept {
             return hive<T>().empty();
@@ -434,7 +434,7 @@ namespace scoof {
             return (hive<Ts>().size() + ...);
         }
 
-        template<typename T> requires detail::one_of<T, Ts...>
+        template<typename T> requires one_of<T, Ts...>
         [[nodiscard]]
         size_type size() const noexcept {
             return hive<T>().size();
@@ -445,13 +445,13 @@ namespace scoof {
             return (hive<Ts>().capacity() + ...);
         }
 
-        template<typename T> requires detail::one_of<T, Ts...>
+        template<typename T> requires one_of<T, Ts...>
         [[nodiscard]]
         size_type capacity() const noexcept {
             return hive<T>().capacity();
         }
 
-        template<typename T> requires detail::one_of<T, Ts...>
+        template<typename T> requires one_of<T, Ts...>
         void reserve(const size_type n) {
             hive<T>().reserve(n);
         }
@@ -464,7 +464,7 @@ namespace scoof {
             (hive<Ts>().trim_capacity(), ...);
         }
 
-        template<typename T> requires detail::one_of<T, Ts...>
+        template<typename T> requires one_of<T, Ts...>
         [[nodiscard]]
         HiveLimits block_capacity_limits() const noexcept {
             return hive<T>().block_capacity_limits();
@@ -488,12 +488,12 @@ namespace scoof {
 
         // ---- Modifiers ----------------------------------------------------------------------
 
-        template<typename T, typename... Args> requires detail::one_of<T, Ts...>
+        template<typename T, typename... Args> requires one_of<T, Ts...>
         typename hive_type<T>::iterator emplace(Args&&... args) {
             return hive<T>().emplace(std::forward<Args>(args)...);
         }
 
-        template<typename U> requires detail::one_of<std::remove_cvref_t<U>, Ts...>
+        template<typename U> requires one_of<std::remove_cvref_t<U>, Ts...>
         typename hive_type<std::remove_cvref_t<U>>::iterator insert(U&& value) {
             return hive<std::remove_cvref_t<U>>().insert(std::forward<U>(value));
         }
@@ -511,7 +511,7 @@ namespace scoof {
         template<std::ranges::input_range R>
         void insert_range(R&& range) {
             using Value = std::ranges::range_value_t<R>;
-            if constexpr (detail::one_of<Value, Ts...>) {
+            if constexpr (one_of<Value, Ts...>) {
                 hive<Value>().insert_range(std::forward<R>(range));
             } else {
                 static_assert(std::same_as<Value, std::variant<Ts...>>, "insert_range needs a range of one of the types, or of their variant");
@@ -577,23 +577,23 @@ namespace scoof {
             splice(other);
         }
 
-        template<typename T, typename Compare = std::less<T>> requires detail::one_of<T, Ts...>
+        template<typename T, typename Compare = std::less<T>> requires one_of<T, Ts...>
         void sort(Compare comp = Compare()) {
             hive<T>().sort(std::move(comp));
         }
 
-        template<typename T, typename BinaryPredicate = std::equal_to<T>> requires detail::one_of<T, Ts...>
+        template<typename T, typename BinaryPredicate = std::equal_to<T>> requires one_of<T, Ts...>
         size_type unique(BinaryPredicate pred = BinaryPredicate()) {
             return hive<T>().unique(std::move(pred));
         }
 
-        template<typename T> requires detail::one_of<T, Ts...>
+        template<typename T> requires one_of<T, Ts...>
         [[nodiscard]]
         typename hive_type<T>::iterator get_iterator(const T* element) noexcept {
             return hive<T>().get_iterator(element);
         }
 
-        template<typename T> requires detail::one_of<T, Ts...>
+        template<typename T> requires one_of<T, Ts...>
         [[nodiscard]]
         typename hive_type<T>::const_iterator get_iterator(const T* element) const noexcept {
             return hive<T>().get_iterator(element);
@@ -638,7 +638,7 @@ namespace scoof {
     }
 
     /// Erases every element of type U equal to `value`. Returns the number erased.
-    template<typename Allocator, typename... Ts, typename U> requires detail::one_of<U, Ts...>
+    template<typename Allocator, typename... Ts, typename U> requires one_of<U, Ts...>
     std::size_t erase(BasicMultiHive<Allocator, Ts...>& multi, const U& value) {
         return scoof::erase(multi.template hive<U>(), value);
     }

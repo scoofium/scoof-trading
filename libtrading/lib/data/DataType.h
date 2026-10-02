@@ -7,7 +7,7 @@
 #include <variant>
 
 #include "DataTraits.h"
-#include "tools/TypePack.h"
+#include "TypePack.h"
 
 namespace scoof {
     /// Runtime tag of one of the data types Ts.
@@ -16,10 +16,10 @@ namespace scoof {
         static constexpr std::array<std::string_view, sizeof...(Ts)> NAMES{std::string_view(DataTraits<Ts>::name)...};
 
     public:
-        template<typename T> requires detail::one_of<T, Ts...>
+        template<typename T> requires one_of<T, Ts...>
         [[nodiscard]]
         static constexpr DataType of() noexcept {
-            return DataType(detail::index_of<T, Ts...>());
+            return DataType(index_of<T, Ts...>());
         }
 
         [[nodiscard]]
@@ -30,7 +30,7 @@ namespace scoof {
         template<typename T>
         [[nodiscard]]
         constexpr bool is() const noexcept {
-            return _index == detail::index_of<T, Ts...>();
+            return _index == index_of<T, Ts...>();
         }
 
         /// Index of the type in std::variant<Ts...>.

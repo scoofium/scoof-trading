@@ -410,10 +410,10 @@ TEST(MessageBusTyped, HandlersTakeTheConcreteType) {
 }
 
 TEST(MessageBusTyped, DuplicateTypesAreDetected) {
-    static_assert(scoof::detail::distinct_types<Quote, Trade>());
-    static_assert(scoof::detail::distinct_types<Quote>());
-    static_assert(!scoof::detail::distinct_types<Quote, Trade, Quote>());
-    static_assert(!scoof::detail::distinct_types<int, int>());
+    static_assert(scoof::distinct_types<Quote, Trade>());
+    static_assert(scoof::distinct_types<Quote>());
+    static_assert(!scoof::distinct_types<Quote, Trade, Quote>());
+    static_assert(!scoof::distinct_types<int, int>());
 }
 
 TEST(MessageBusTyped, PublishReachesOnlySubscribersOfThatType) {

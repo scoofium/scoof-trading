@@ -5,7 +5,7 @@
 #include <concepts>
 #include <cstddef>
 
-namespace scoof::detail {
+namespace scoof {
     template<typename T, typename... Ts>
     inline constexpr bool one_of = (std::same_as<T, Ts> || ...);
 

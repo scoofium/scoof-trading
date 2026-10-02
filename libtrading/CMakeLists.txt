@@ -1,8 +1,6 @@
 file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS lib/*.h)
 
-add_library(trading INTERFACE
-        lib/tools/StringMap.h
-)
+add_library(trading INTERFACE)
 target_sources(trading INTERFACE
         FILE_SET HEADERS
         BASE_DIRS lib
@@ -10,6 +8,7 @@ target_sources(trading INTERFACE
 )
 target_compile_features(trading INTERFACE cxx_std_23)
 target_include_directories(trading INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/lib)
+target_link_libraries(trading INTERFACE tools)
 
 strict_build_mode(trading)
 

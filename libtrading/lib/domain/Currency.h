@@ -1,7 +1,7 @@
 #pragma once
 
 #include "FixedRaw.h"
-#include "tools/StaticString.h"
+#include "str/StaticString.h"
 #include <optional>
 #include <string_view>
 

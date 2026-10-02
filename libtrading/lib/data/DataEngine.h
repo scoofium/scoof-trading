@@ -27,7 +27,7 @@
 #include "RequestData.h"
 #include "SubscriptionInfo.h"
 #include "bus/MessageBus.h"
-#include "tools/StringMap.h"
+#include "StringMap.h"
 
 namespace scoof {
     /**
@@ -44,7 +44,7 @@ namespace scoof {
     template<MarketData... Ts>
     class DataEngine final {
         static_assert(sizeof...(Ts) > 0, "DataEngine needs at least one data type");
-        static_assert(detail::distinct_types<Ts...>(), "DataEngine data types must be distinct");
+        static_assert(distinct_types<Ts...>(), "DataEngine data types must be distinct");
         static_assert(detail::distinct_names<Ts...>(), "DataTraits names must be non-empty and distinct");
 
     public:
@@ -79,7 +79,7 @@ namespace scoof {
             return type.topic(key);
         }
 
-        template<typename T> requires detail::one_of<T, Ts...>
+        template<typename T> requires one_of<T, Ts...>
         [[nodiscard]]
         static std::string topic(const std::string_view key) {
             return DataType::template of<T>().topic(key);
@@ -285,7 +285,7 @@ namespace scoof {
          * Caches `data` and publishes it on its topic. Returns false if the sequence check dropped it.
          * Data is accepted whether or not anything subscribed to it, and in any lifecycle state.
          */
-        template<typename T> requires detail::one_of<T, Ts...>
+        template<typename T> requires one_of<T, Ts...>
         [[nodiscard]]
         bool process(const T& item) {
             ++_counters.data;
@@ -348,14 +348,14 @@ namespace scoof {
         // ---- Cache --------------------------------------------------------------------------
 
         /// Most recent accepted item of type T for `key`, or null.
-        template<typename T> requires detail::one_of<T, Ts...>
+        template<typename T> requires one_of<T, Ts...>
         [[nodiscard]]
         const T* last(const std::string_view key) const {
             return _cache.template last<T>(key);
         }
 
         /// Up to cache_capacity recent items of type T for `key`, oldest first.
-        template<typename T> requires detail::one_of<T, Ts...>
+        template<typename T> requires one_of<T, Ts...>
         [[nodiscard]]
         const std::deque<T>& history(const std::string_view key) const {
             return _cache.template history<T>(key);

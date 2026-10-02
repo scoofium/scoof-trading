@@ -14,9 +14,9 @@
 #include <variant>
 #include <vector>
 
-#include "tools/MultiHive.h"
-#include "tools/StringMap.h"
-#include "tools/TypePack.h"
+#include "hive/MultiHive.h"
+#include "StringMap.h"
+#include "TypePack.h"
 
 namespace scoof {
     /**
@@ -29,10 +29,10 @@ namespace scoof {
     template<typename... Ts>
     class MessageBus final {
         static_assert(sizeof...(Ts) > 0, "MessageBus needs at least one message type");
-        static_assert(detail::distinct_types<Ts...>(), "MessageBus message types must be distinct");
+        static_assert(distinct_types<Ts...>(), "MessageBus message types must be distinct");
 
         /// Default message type of the registering calls: the only type, if there is just one.
-        using Sole = detail::sole_t<Ts...>;
+        using Sole = sole_t<Ts...>;
 
     public:
         using Message = std::variant<Ts...>;
@@ -106,14 +106,14 @@ namespace scoof {
 
     public:
         /// Registers `handler` for messages of type T at `endpoint`. Returns false if the endpoint is already taken.
-        template<typename T = Sole> requires detail::one_of<T, Ts...>
+        template<typename T = Sole> requires one_of<T, Ts...>
         [[nodiscard]]
         bool register_endpoint(std::string endpoint, MessageHandler<std::type_identity_t<T>> handler) {
             return _endpoints.try_emplace(std::move(endpoint), std::in_place_type<MessageHandler<T>>, std::move(handler)).second;
         }
 
         /// Registers a handler for requests of type T at `endpoint`. Returns false if the name is taken by a service.
-        template<typename T = Sole> requires detail::one_of<T, Ts...>
+        template<typename T = Sole> requires one_of<T, Ts...>
         [[nodiscard]]
         bool register_service(std::string endpoint, RequestHandler<std::type_identity_t<T>> handler) {
             return _services.try_emplace(std::move(endpoint), std::in_place_type<RequestHandler<T>>, std::move(handler)).second;
@@ -136,7 +136,7 @@ namespace scoof {
         }
 
         /// Delivers `message` to `endpoint`. Returns false if there is no such endpoint or it takes another type.
-        template<typename T> requires detail::one_of<T, Ts...>
+        template<typename T> requires one_of<T, Ts...>
         [[nodiscard]]
         bool send(const std::string_view endpoint, const T& message) {
             const auto it = _endpoints.find(endpoint);
@@ -164,7 +164,7 @@ namespace scoof {
          * Subscribes `handler` to messages of type T on topics matching `pattern`.
          * Subscribers with a greater `priority` run first; ties run in subscription order.
          */
-        template<typename T = Sole> requires detail::one_of<T, Ts...>
+        template<typename T = Sole> requires one_of<T, Ts...>
         [[nodiscard]]
         SubscriptionId subscribe(std::string pattern, MessageHandler<std::type_identity_t<T>> handler, int priority = 0) {
             auto it = _subscriptions.template emplace<Subscription<T>>(std::move(pattern), std::move(handler), priority, _next_sequence++);
@@ -218,7 +218,7 @@ namespace scoof {
 
         /// Delivers `message` to every subscriber of type T matching `topic`. Returns the number of deliveries.
         template<typename T> 
-        requires detail::one_of<T, Ts...>
+        requires one_of<T, Ts...>
         [[nodiscard]]
         std::size_t publish(const std::string_view topic, const T& message) {
             ++_pub_count;
@@ -247,7 +247,7 @@ namespace scoof {
          * service or it takes requests of another type.
          */
         template<typename R = Sole, typename T> 
-        requires detail::one_of<R, Ts...> && detail::one_of<T, Ts...>
+        requires one_of<R, Ts...> && one_of<T, Ts...>
         [[nodiscard]]
         std::optional<CorrelationId> request(const std::string_view endpoint, const T& payload, MessageHandler<std::type_identity_t<R>> callback) {
             const auto it = _services.find(endpoint);
@@ -270,7 +270,7 @@ namespace scoof {
         }
 
         template<typename R = Sole> 
-        requires detail::one_of<R, Ts...>
+        requires one_of<R, Ts...>
         [[nodiscard]]
         std::optional<CorrelationId> request(const std::string_view endpoint, const Message& payload, MessageHandler<std::type_identity_t<R>> callback) {
             return std::visit([&](const auto& item) { return request<R>(endpoint, item, std::move(callback)); }, payload);
@@ -280,7 +280,7 @@ namespace scoof {
         /// awaits a response of another type (it then stays pending); a handle must not be reused once
         /// the dispatch has ended.
         template<typename T> 
-        requires detail::one_of<T, Ts...>
+        requires one_of<T, Ts...>
         [[nodiscard]]
         bool response(const CorrelationId id, const T& message) {
             if (!id->pending) {

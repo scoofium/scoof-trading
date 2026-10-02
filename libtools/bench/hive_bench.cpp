@@ -9,8 +9,8 @@
 #include <variant>
 #include <vector>
 
-#include "tools/Hive.h"
-#include "tools/MultiHive.h"
+#include "hive/Hive.h"
+#include "hive/MultiHive.h"
 
 // Hive against the standard containers people would otherwise reach for: std::list for stable
 // addresses with O(1) erase, std::vector as the iteration baseline (which has neither).

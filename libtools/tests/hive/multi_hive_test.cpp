@@ -16,7 +16,7 @@
 #include <variant>
 #include <vector>
 
-#include "../lib/tools/MultiHive.h"
+#include "hive/MultiHive.h"
 
 using scoof::HiveLimits;
 

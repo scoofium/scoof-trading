@@ -18,7 +18,7 @@
 #include <utility>
 #include <vector>
 
-#include "tools/Config.h"
+#include "Config.h"
 
 namespace scoof {
     /// Minimum and maximum element capacity of a Hive block, as std::hive_limits.

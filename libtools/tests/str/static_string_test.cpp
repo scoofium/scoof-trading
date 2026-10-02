@@ -7,7 +7,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
-#include "tools/StaticString.h"
+#include "str/StaticString.h"
 
 using scoof::StaticString;
 

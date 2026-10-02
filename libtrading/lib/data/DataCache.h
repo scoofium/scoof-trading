@@ -10,7 +10,7 @@
 #include <utility>
 
 #include "DataType.h"
-#include "tools/StringMap.h"
+#include "StringMap.h"
 
 namespace scoof {
     /**
@@ -36,7 +36,7 @@ namespace scoof {
             _validate_sequence(validate_sequence) {}
 
         /// Records `item` and returns its entry, or null if the sequence check rejected it.
-        template<typename T> requires detail::one_of<T, Ts...>
+        template<typename T> requires one_of<T, Ts...>
         const Entry<T>* add(const T& item) {
             auto& entries = std::get<Entries<T>>(_entries);
             const auto& key_holder = DataTraits<T>::key(item); // may be a temporary std::string
@@ -64,7 +64,7 @@ namespace scoof {
         }
 
         /// Most recent item of type T for `key`, or null.
-        template<typename T> requires detail::one_of<T, Ts...>
+        template<typename T> requires one_of<T, Ts...>
         [[nodiscard]]
         const T* last(const std::string_view key) const {
             const auto& history = this->history<T>(key);
@@ -72,7 +72,7 @@ namespace scoof {
         }
 
         /// Up to `capacity` recent items of type T for `key`, oldest first.
-        template<typename T> requires detail::one_of<T, Ts...>
+        template<typename T> requires one_of<T, Ts...>
         [[nodiscard]]
         const std::deque<T>& history(const std::string_view key) const {
             static const std::deque<T> empty;
