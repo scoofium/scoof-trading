@@ -12,4 +12,5 @@ endfunction()
 
 add_tools_test(hive_test          hive/hive_test.cpp)
 add_tools_test(multi_hive_test    hive/multi_hive_test.cpp)
-add_tools_test(static_string_test str/static_string_test.cpp)
+add_tools_test(fixed_cstring_test str/fixed_cstring_test.cpp)
+add_tools_test(cstring_test       str/cstring_test.cpp)
