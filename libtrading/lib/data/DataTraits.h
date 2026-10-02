@@ -6,8 +6,6 @@
 #include <cstddef>
 #include <string_view>
 
-#include "tools/TypePack.h"
-
 namespace scoof {
     /**
      * Describes how a market data type flows through the DataEngine. Specialize it per type:

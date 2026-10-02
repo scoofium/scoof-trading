@@ -203,7 +203,7 @@ TEST(MultiHive, IterationSkipsEmptyTypes) {
     multi.insert(Trade{1}); // first and last types empty
     EXPECT_EQ(walk(multi), std::vector<std::string>{"t1"});
     EXPECT_EQ(std::next(multi.begin()), multi.end());
-    EXPECT_EQ(std::prev(multi.end()), multi.begin());
+    EXPECT_EQ(std::ranges::prev(multi.end()), multi.begin());
 
     multi.clear();
     multi.insert(Quote{1});

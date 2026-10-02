@@ -48,16 +48,16 @@ namespace scoof {
         static_assert(detail::distinct_names<Ts...>(), "DataTraits names must be non-empty and distinct");
 
     public:
-        using Data = std::variant<Ts...>;
-        using Bus = MessageBus<Ts...>;
-        using DataType = scoof::DataType<Ts...>;
-        using Client = DataClient<Ts...>;
-        using Subscribe = SubscribeData<Ts...>;
-        using Unsubscribe = UnsubscribeData<Ts...>;
-        using Command = DataCommand<Ts...>;
-        using DataRequest = RequestData<Ts...>;
-        using RequestId = DataRequestId;
-        using ResponseHandler = std::function<void(RequestId id, std::span<const Data> data)>;
+        using Data             = std::variant<Ts...>;
+        using Bus              = MessageBus<Ts...>;
+        using DataType         = scoof::DataType<Ts...>;
+        using Client           = DataClient<Ts...>;
+        using Subscribe        = SubscribeData<Ts...>;
+        using Unsubscribe      = UnsubscribeData<Ts...>;
+        using Command          = DataCommand<Ts...>;
+        using DataRequest      = RequestData<Ts...>;
+        using RequestId        = DataRequestId;
+        using ResponseHandler  = std::function<void(RequestId id, std::span<const Data> data)>;
         using SubscriptionInfo = scoof::SubscriptionInfo<Ts...>;
 
         explicit DataEngine(Bus& bus, const DataEngineConfig config = {}) noexcept:
@@ -92,12 +92,8 @@ namespace scoof {
             return _state;
         }
 
-        [[nodiscard]]
-        bool is_running() const noexcept {
-            return _state == ComponentState::Running;
-        }
-
         /// Starts every registered client. Allowed from Ready and Stopped.
+        [[nodiscard]]
         std::expected<void, DataEngineError> start() {
             if (_state == ComponentState::Running) {
                 return std::unexpected(DataEngineError::InvalidState);
@@ -111,6 +107,7 @@ namespace scoof {
         }
 
         /// Stops every registered client. Allowed from Running.
+        [[nodiscard]]
         std::expected<void, DataEngineError> stop() {
             if (_state != ComponentState::Running) {
                 return std::unexpected(DataEngineError::InvalidState);
@@ -128,6 +125,7 @@ namespace scoof {
          * counters; clients and routing stay. Not allowed while running or while data is being
          * published. Request ids keep increasing, so a late response to a forgotten request is rejected.
          */
+        [[nodiscard]]
         std::expected<void, DataEngineError> reset() {
             if (_state == ComponentState::Running || _publish_depth != 0) {
                 return std::unexpected(DataEngineError::InvalidState);
@@ -166,7 +164,7 @@ namespace scoof {
             if (registered.venue()) {
                 _venue_routing.insert_or_assign(*registered.venue(), it->first);
             }
-            if (is_running()) {
+            if (_state == ComponentState::Running) {
                 registered.start();
             }
             return {};
@@ -176,6 +174,7 @@ namespace scoof {
          * Detaches the client and hands it back (null if unknown) without stopping it. Its routes,
          * subscriptions and pending requests are dropped; the handlers of those requests never run.
          */
+        [[nodiscard]]
         std::unique_ptr<Client> deregister_client(const std::string_view client_id) {
             const auto it = _clients.find(client_id);
             if (it == _clients.end()) {
@@ -248,6 +247,7 @@ namespace scoof {
 
         // ---- Commands -----------------------------------------------------------------------
 
+        [[nodiscard]]
         std::expected<void, DataEngineError> execute(const Command& command) {
             ++_counters.commands;
             return std::visit([this](const auto& cmd) { return this->handle(cmd); }, command);
@@ -286,6 +286,7 @@ namespace scoof {
          * Data is accepted whether or not anything subscribed to it, and in any lifecycle state.
          */
         template<typename T> requires detail::one_of<T, Ts...>
+        [[nodiscard]]
         bool process(const T& item) {
             ++_counters.data;
             const auto* entry = _cache.add(item);
@@ -299,6 +300,7 @@ namespace scoof {
             return true;
         }
 
+        [[nodiscard]]
         bool process(const Data& data) {
             return std::visit([this](const auto& item) { return this->process(item); }, data);
         }
@@ -306,6 +308,7 @@ namespace scoof {
         // ---- Requests -----------------------------------------------------------------------
 
         /// Forwards the request to its client; `handler` runs once when the client answers.
+        [[nodiscard]]
         std::expected<RequestId, DataEngineError> request(const DataRequest& request, ResponseHandler handler) {
             ++_counters.requests;
             auto* entry = route(request.client_id, request.venue);
@@ -321,6 +324,7 @@ namespace scoof {
         }
 
         /// Hands `data` to the handler of request `id`. Returns false if `id` is not pending.
+        [[nodiscard]]
         bool response(const RequestId id, const std::span<const Data> data) {
             ++_counters.responses;
             const auto it = _pending.find(id);
@@ -437,6 +441,7 @@ namespace scoof {
             std::size_t& _depth;
         };
 
+        [[nodiscard]]
         std::expected<void, DataEngineError> handle(const Subscribe& cmd) {
             auto* entry = route(cmd.client_id, cmd.venue);
             if (entry == nullptr) {
@@ -450,6 +455,7 @@ namespace scoof {
             return {};
         }
 
+        [[nodiscard]]
         std::expected<void, DataEngineError> handle(const Unsubscribe& cmd) {
             auto* entry = route(cmd.client_id, cmd.venue);
             if (entry == nullptr) {

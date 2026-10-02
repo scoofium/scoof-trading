@@ -222,7 +222,6 @@ TEST_F(DataEngineTest, StartAndStopDriveRegisteredClients) {
     EXPECT_EQ(engine.state(), ComponentState::Ready);
 
     EXPECT_TRUE(engine.start().has_value());
-    EXPECT_TRUE(engine.is_running());
     EXPECT_EQ(engine.start().error(), DataEngineError::InvalidState);
 
     EXPECT_TRUE(engine.stop().has_value());
@@ -235,7 +234,7 @@ TEST_F(DataEngineTest, StartAndStopDriveRegisteredClients) {
 
 TEST_F(DataEngineTest, ClientRegisteredWhileRunningIsStarted) {
     ASSERT_TRUE(engine.start().has_value());
-    const auto& client = add_client(engine, "late");
+    auto& client = add_client(engine, "late");
     EXPECT_EQ(client.log, std::vector<std::string>{"start"});
 }
 
@@ -254,7 +253,8 @@ TEST_F(DataEngineTest, ResetForgetsStateButKeepsClientsAndRouting) {
     auto& client = add_client(engine, "A");
     ASSERT_TRUE(engine.set_default_client("A").has_value());
     ASSERT_TRUE(engine.execute(subscribe(QUOTES, "BTC")).has_value());
-    engine.process(Quote("BTC", 100, 1ms));
+    const auto result = engine.process(Quote("BTC", 100, 1ms));
+    ASSERT_TRUE(result);
     bool answered = false;
     const auto old_id = engine.request({.type = QUOTES, .key = "BTC"}, [&](RequestId, auto) { answered = true; });
     ASSERT_TRUE(old_id.has_value());
@@ -284,7 +284,8 @@ TEST_F(DataEngineTest, ResetIsRefusedWhilePublishing) {
     std::optional<std::expected<void, DataEngineError>> result;
     bus.subscribe<Quote>("data.*", [&](const Quote&) { result = engine.reset(); });
 
-    engine.process(Quote("BTC", 1, 1ms));
+    const auto process_result = engine.process(Quote("BTC", 1, 1ms));
+    ASSERT_TRUE(process_result);
     ASSERT_TRUE(result.has_value());
     EXPECT_EQ(result->error(), DataEngineError::InvalidState);
     EXPECT_NE(engine.last<Quote>("BTC"), nullptr);
@@ -294,7 +295,7 @@ TEST_F(DataEngineTest, ResetIsRefusedWhilePublishing) {
 // ---- Clients and routing ------------------------------------------------------------------------
 
 TEST_F(DataEngineTest, DuplicateClientIdIsRejectedAndKeepsOriginal) {
-    const auto& first = add_client(engine, "A");
+    auto& first = add_client(engine, "A");
     const auto result = engine.register_client(std::make_unique<MockClient>("A"));
     EXPECT_EQ(result.error(), DataEngineError::DuplicateClient);
     EXPECT_EQ(engine.client("A"), &first);
@@ -520,9 +521,13 @@ TEST_F(DataEngineTest, ClientDataReachesTheBus) {
 }
 
 TEST_F(DataEngineTest, CacheKeepsLastAndHistoryPerTypeAndKey) {
-    engine.process(Quote("BTC", 1, 1ms));
-    engine.process(Quote("BTC", 2, 2ms));
-    engine.process(Trade("BTC", 9, 3ms));
+    const auto result1 = engine.process(Quote("BTC", 1, 1ms));
+    const auto result2 = engine.process(Quote("BTC", 2, 2ms));
+    const auto result3 = engine.process(Trade("BTC", 9, 3ms));
+
+    ASSERT_TRUE(result1);
+    ASSERT_TRUE(result2);
+    ASSERT_TRUE(result3);
 
     ASSERT_NE(engine.last<Quote>("BTC"), nullptr);
     EXPECT_EQ(engine.last<Quote>("BTC")->bid, 2);
@@ -541,7 +546,8 @@ TEST(DataEngineCache, CapacityEvictsOldest) {
     Bus bus;
     Engine engine(bus, {.cache_capacity = 2});
     for (int i = 1; i <= 4; ++i) {
-        engine.process(Quote("BTC", i, milliseconds(i)));
+        const auto result = engine.process(Quote("BTC", i, milliseconds(i)));
+        ASSERT_TRUE(result);
     }
 
     const auto& history = engine.history<Quote>("BTC");

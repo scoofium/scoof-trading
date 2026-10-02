@@ -50,9 +50,9 @@ namespace scoof {
             return _engine != nullptr;
         }
 
-        virtual void start() {}
-        virtual void stop() {}
-        virtual void reset() {}
+        virtual void start() = 0;
+        virtual void stop() = 0;
+        virtual void reset() = 0;
 
         virtual void subscribe(DataType<Ts...> type, std::string_view key) = 0;
         virtual void unsubscribe(DataType<Ts...> type, std::string_view key) = 0;

@@ -1,13 +1,13 @@
 #pragma once
 
 #include <array>
-#include <compare>
 #include <cstddef>
 #include <string>
 #include <string_view>
 #include <variant>
 
 #include "DataTraits.h"
+#include "tools/TypePack.h"
 
 namespace scoof {
     /// Runtime tag of one of the data types Ts.
