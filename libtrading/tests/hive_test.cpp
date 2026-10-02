@@ -50,6 +50,18 @@ namespace {
         EXPECT_EQ(forward.size(), hive.size());
         EXPECT_EQ(forward, backward);
     }
+
+    /// Checks for_each, const and not, visits exactly what the iterators do, in the same order.
+    template<typename T, typename A>
+    void expect_for_each_matches_iteration(Hive<T, A>& hive) {
+        const std::vector<T> iterated(hive.begin(), hive.end());
+        std::vector<T> visited;
+        hive.for_each([&](T& value) { visited.push_back(value); });
+        EXPECT_EQ(visited, iterated);
+        visited.clear();
+        std::as_const(hive).for_each([&](const T& value) { visited.push_back(value); });
+        EXPECT_EQ(visited, iterated);
+    }
 }
 
 // ---- Standard interface ---------------------------------------------------------------------------
@@ -564,6 +576,7 @@ TEST(Hive, RandomOperationsMatchAReference) {
             ASSERT_EQ(hive.size(), reference.size());
             ASSERT_EQ(sorted(hive), std::vector<int>(reference.begin(), reference.end()));
             expect_consistent_iteration(hive);
+            expect_for_each_matches_iteration(hive);
             for (const auto& [address, value]: live) {
                 ASSERT_EQ(*address, value);
             }
@@ -573,6 +586,47 @@ TEST(Hive, RandomOperationsMatchAReference) {
     hive.shrink_to_fit();
     EXPECT_EQ(sorted(hive), std::vector<int>(reference.begin(), reference.end()));
     expect_consistent_iteration(hive);
+    expect_for_each_matches_iteration(hive);
+}
+
+TEST(Hive, ForEachOnEmptyHiveCallsNothing) {
+    Hive<int> hive(HiveLimits(8, 8));
+    hive.for_each([](int) { FAIL(); });
+
+    hive.insert_range(iota(0, 20));
+    hive.erase(hive.cbegin(), hive.cend()); // blocks kept, but none in iteration order
+    hive.for_each([](int) { FAIL(); });
+    std::as_const(hive).for_each([](int) { FAIL(); });
+}
+
+TEST(Hive, DenseAndSparseBlocksIterateAlike) {
+    // Five blocks of 8: untouched, first slot erased, last slot erased, a run in the middle, untouched.
+    Hive<int> hive(std::from_range, iota(0, 40), HiveLimits(8, 8));
+    erase_if(hive, [](const int v) { return v == 8 || v == 23 || (v >= 26 && v <= 29); });
+
+    std::vector<int> expected = iota(0, 40);
+    std::erase_if(expected, [](const int v) { return v == 8 || v == 23 || (v >= 26 && v <= 29); });
+    EXPECT_EQ(std::vector<int>(hive.begin(), hive.end()), expected);
+    expect_consistent_iteration(hive);
+    expect_for_each_matches_iteration(hive);
+
+    // Refilling the erased slots makes every block dense again.
+    hive.insert(6, -1);
+    EXPECT_EQ(hive.capacity(), 40u);
+    EXPECT_EQ(std::ranges::count(hive, -1), 6);
+    expect_consistent_iteration(hive);
+    expect_for_each_matches_iteration(hive);
+}
+
+TEST(Hive, ForEachCanModifyElements) {
+    Hive<int> hive(std::from_range, iota(0, 30), HiveLimits(8, 8));
+    erase_if(hive, [](const int v) { return v % 7 == 0; });
+    hive.for_each([](int& value) { value *= 10; });
+
+    std::vector<int> expected = iota(0, 30);
+    std::erase_if(expected, [](const int v) { return v % 7 == 0; });
+    std::ranges::for_each(expected, [](int& value) { value *= 10; });
+    EXPECT_EQ(sorted(hive), expected);
 }
 
 TEST(Hive, EveryElementIsDestroyedOnce) {

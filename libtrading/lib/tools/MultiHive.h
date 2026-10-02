@@ -602,9 +602,7 @@ namespace scoof {
     private:
         template<typename H, typename F>
         static void for_each_in(H& elements, F& f) {
-            for (auto& element: elements) {
-                std::invoke(f, element);
-            }
+            elements.for_each(f);
         }
 
         template<typename It> requires IS_HIVE_ITERATOR<It>

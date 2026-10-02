@@ -102,6 +102,23 @@ BENCHMARK(BM_Iterate<std::vector<std::int64_t>>)->Arg(0)->Arg(50)->Arg(90);
 BENCHMARK(BM_Iterate<scoof::Hive<Wide>>)->Arg(0)->Arg(50);
 BENCHMARK(BM_Iterate<std::list<Wide>>)->Arg(0)->Arg(50);
 
+/// Hive::for_each over the same elements: a plain loop over each block without erasures.
+template<typename T>
+void BM_ForEach(benchmark::State& state) {
+    scoof::Hive<T> c;
+    fill(c, 1 << 20);
+    erase_scattered(c, state.range(0));
+
+    for (auto _: state) {
+        std::int64_t sum = 0;
+        c.for_each([&](const T& element) { sum += value_of(element); });
+        benchmark::DoNotOptimize(sum);
+    }
+    state.SetItemsProcessed(state.iterations() * static_cast<std::int64_t>(c.size()));
+}
+BENCHMARK(BM_ForEach<std::int64_t>)->Arg(0)->Arg(1)->Arg(50)->Arg(90);
+BENCHMARK(BM_ForEach<Wide>)->Arg(0)->Arg(50);
+
 // ---- Churn -----------------------------------------------------------------------------------------
 
 /// Steady state of range(0) elements: erase one at random (by a held iterator), insert one.

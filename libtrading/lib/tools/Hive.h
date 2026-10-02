@@ -129,7 +129,13 @@ namespace scoof {
 
             Iterator& operator++() noexcept {
                 std::size_t index = _index + 1;
-                index += _group->skipfield[index]; // the next slot is live, or starts an erased run
+                // A block without erasures needs no skipfield. Testing that (it only changes from block
+                // to block, so it is predicted) keeps the skipfield load off the critical path of a
+                // dense walk; a block with erasures adds the skip unconditionally, as a mispredicted
+                // branch per erased run would cost more.
+                if (_group->size != _group->high) {
+                    index += _group->skipfield[index]; // the next slot is live, or starts an erased run
+                }
                 if (index == _group->high && _group->next != nullptr) {
                     _group = _group->next;
                     index = _group->skipfield[0];
@@ -424,6 +430,18 @@ namespace scoof {
         [[nodiscard]]
         const_reverse_iterator crend() const noexcept {
             return rend();
+        }
+
+        /// Calls f(element) for every element, in iteration order. Not in std::hive: one loop per
+        /// block, a plain one over the slots of a block without erasures, so it beats the iterators.
+        template<typename F>
+        void for_each(F&& f) {
+            for_each_in(*this, f);
+        }
+
+        template<typename F>
+        void for_each(F&& f) const {
+            for_each_in(*this, f);
         }
 
         // ---- Capacity -----------------------------------------------------------------------
@@ -1116,6 +1134,27 @@ namespace scoof {
                 fresh.emplace(std::move_if_noexcept(value));
             }
             swap(fresh);
+        }
+
+        template<typename Self, typename F>
+        static void for_each_in(Self& self, F& f) {
+            using Element = std::conditional_t<std::is_const_v<Self>, const T&, T&>;
+            for (Group* group = self._front; group != nullptr; group = group->next) {
+                Slot* const slots = group->slots;
+                const std::size_t high = group->high;
+                if (group->size == high) {
+                    for (std::size_t index = 0; index < high; ++index) {
+                        std::invoke(f, static_cast<Element>(slots[index].value));
+                    }
+                    continue;
+                }
+                const Skip* const skipfield = group->skipfield;
+                for (std::size_t index = skipfield[0]; index < high;) {
+                    std::invoke(f, static_cast<Element>(slots[index].value));
+                    ++index;
+                    index += skipfield[index]; // the next slot is live, or starts an erased run
+                }
+            }
         }
 
         SCOOF_NO_UNIQUE_ADDRESS Allocator _alloc; // no space when stateless, like std::allocator
