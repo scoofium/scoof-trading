@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <concepts>
@@ -29,6 +30,16 @@ namespace scoof {
     };
 
     namespace detail {
+        template<typename T, typename... Ts>
+        inline constexpr bool one_of = (std::same_as<T, Ts> || ...);
+
+        /// Position of T in Ts, or sizeof...(Ts) if T is not one of them.
+        template<typename T, typename... Ts>
+        consteval std::size_t index_of() noexcept {
+            constexpr std::array<bool, sizeof...(Ts)> same{std::same_as<T, Ts>...};
+            return static_cast<std::size_t>(std::ranges::find(same, true) - same.begin());
+        }
+
         template<typename T, typename... Rest>
         consteval bool distinct_types() noexcept {
             if constexpr (sizeof...(Rest) == 0) {

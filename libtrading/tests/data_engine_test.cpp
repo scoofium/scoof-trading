@@ -93,7 +93,7 @@ namespace {
     class MockClient final: public Engine::Client {
     public:
         explicit MockClient(std::string id, std::optional<std::string> venue = std::nullopt):
-            Client(std::move(id), std::move(venue)) {}
+            Engine::Client(std::move(id), std::move(venue)) {}
 
         void start() override {
             log.emplace_back("start");

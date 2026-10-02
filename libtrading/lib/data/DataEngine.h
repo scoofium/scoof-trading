@@ -1,10 +1,7 @@
 #pragma once
 
 #include <algorithm>
-#include <array>
-#include <chrono>
 #include <cstddef>
-#include <cstdint>
 #include <deque>
 #include <expected>
 #include <functional>
@@ -19,31 +16,20 @@
 #include <variant>
 #include <vector>
 
+#include "ComponentState.h"
+#include "DataCache.h"
+#include "DataClient.h"
+#include "DataCommands.h"
+#include "DataEngineConfig.h"
+#include "DataEngineError.h"
 #include "DataTraits.h"
+#include "DataType.h"
+#include "RequestData.h"
+#include "SubscriptionInfo.h"
 #include "bus/MessageBus.h"
 #include "tools/StringMap.h"
 
 namespace scoof {
-    enum class DataEngineError: std::uint8_t {
-        NoClient,         ///< nothing to route the command or request to
-        DuplicateClient,  ///< a client with this id is already registered
-        NotSubscribed,    ///< unsubscribe without a matching subscribe on the routed client
-        InvalidState,     ///< the lifecycle transition is not allowed from the current state
-    };
-
-    enum class ComponentState: std::uint8_t {
-        Ready,
-        Running,
-        Stopped,
-    };
-
-    struct DataEngineConfig {
-        /// Recent items the cache keeps per (type, key), oldest dropped first; 0 disables the history.
-        std::size_t cache_capacity{1024};
-        /// Drops data whose ts_event is older than the last one accepted for the same (type, key).
-        bool validate_data_sequence{false};
-    };
-
     /**
      * Routes subscriptions and historical requests to data clients, and fans the data they
      * produce out to the cache and the message bus, in the spirit of nautilus_trader's DataEngine.
@@ -61,163 +47,22 @@ namespace scoof {
         static_assert(detail::distinct_types<Ts...>(), "DataEngine data types must be distinct");
         static_assert(detail::distinct_names<Ts...>(), "DataTraits names must be non-empty and distinct");
 
-        template<typename T>
-        static constexpr bool is_data_type = (std::same_as<T, Ts> || ...);
-
-        static constexpr std::array<std::string_view, sizeof...(Ts)> NAMES{std::string_view(DataTraits<Ts>::name)...};
-
-        template<typename T>
-        static constexpr std::size_t index_of() noexcept {
-            constexpr std::array<bool, sizeof...(Ts)> same{std::same_as<T, Ts>...};
-            return static_cast<std::size_t>(std::ranges::find(same, true) - same.begin());
-        }
-
     public:
         using Data = std::variant<Ts...>;
         using Bus = MessageBus<Data>;
-        using RequestId = std::uint64_t;
+        using DataType = scoof::DataType<Ts...>;
+        using Client = DataClient<Ts...>;
+        using Subscribe = SubscribeData<Ts...>;
+        using Unsubscribe = UnsubscribeData<Ts...>;
+        using Command = DataCommand<Ts...>;
+        using DataRequest = RequestData<Ts...>;
+        using RequestId = DataRequestId;
         using ResponseHandler = std::function<void(RequestId id, std::span<const Data> data)>;
-
-        /// Runtime tag of one of the engine's data types.
-        class DataType final {
-        public:
-            template<typename T> requires is_data_type<T>
-            [[nodiscard]]
-            static constexpr DataType of() noexcept {
-                return DataType(index_of<T>());
-            }
-
-            [[nodiscard]]
-            static constexpr DataType of(const Data& data) noexcept {
-                return DataType(data.index());
-            }
-
-            template<typename T>
-            [[nodiscard]]
-            constexpr bool is() const noexcept {
-                return _index == index_of<T>();
-            }
-
-            /// Index of the type in the engine's Data variant.
-            [[nodiscard]]
-            constexpr std::size_t index() const noexcept {
-                return _index;
-            }
-
-            [[nodiscard]]
-            constexpr std::string_view name() const noexcept {
-                return NAMES[_index];
-            }
-
-            friend constexpr bool operator==(DataType, DataType) noexcept = default;
-            friend constexpr auto operator<=>(DataType, DataType) noexcept = default;
-
-        private:
-            explicit constexpr DataType(const std::size_t index) noexcept:
-                _index(index) {}
-
-            std::size_t _index;
-        };
-
-        struct Subscribe {
-            DataType type;
-            std::string key;
-            std::optional<std::string> client_id{};
-            std::optional<std::string> venue{};
-        };
-
-        struct Unsubscribe {
-            DataType type;
-            std::string key;
-            std::optional<std::string> client_id{};
-            std::optional<std::string> venue{};
-        };
-
-        using Command = std::variant<Subscribe, Unsubscribe>;
-
-        struct DataRequest {
-            DataType type;
-            std::string key;
-            std::optional<std::chrono::milliseconds> start{};
-            std::optional<std::chrono::milliseconds> end{};
-            std::optional<std::size_t> limit{};
-            std::optional<std::string> client_id{};
-            std::optional<std::string> venue{};
-        };
-
-        struct SubscriptionInfo {
-            std::string client_id;
-            DataType type;
-            std::string key;
-            std::size_t count;
-
-            friend bool operator==(const SubscriptionInfo&, const SubscriptionInfo&) = default;
-        };
-
-        /**
-         * Adapter to one data source. Subclass it, override the hooks, and feed what arrives back
-         * with handle_data() / handle_response(). The engine owns it from register_client() until
-         * deregister_client() hands it back.
-         */
-        class Client {
-        public:
-            explicit Client(std::string id, std::optional<std::string> venue = std::nullopt) noexcept:
-                _id(std::move(id)),
-                _venue(std::move(venue)) {}
-
-            virtual ~Client() = default;
-
-            Client(const Client&) = delete;
-            Client& operator=(const Client&) = delete;
-
-            [[nodiscard]]
-            std::string_view id() const noexcept {
-                return _id;
-            }
-
-            /// Venue this client is routed for by default, if any.
-            [[nodiscard]]
-            const std::optional<std::string>& venue() const noexcept {
-                return _venue;
-            }
-
-            /// True between register_client() and deregister_client().
-            [[nodiscard]]
-            bool is_registered() const noexcept {
-                return _engine != nullptr;
-            }
-
-            virtual void start() {}
-            virtual void stop() {}
-            virtual void reset() {}
-
-            virtual void subscribe(DataType type, std::string_view key) = 0;
-            virtual void unsubscribe(DataType type, std::string_view key) = 0;
-            /// Answer, now or later, with handle_response(id, ...).
-            virtual void request(RequestId id, const DataRequest& request) = 0;
-
-        protected:
-            /// Pushes live data into the engine. Returns false if it was dropped or the client is detached.
-            bool handle_data(const Data& data) {
-                return _engine != nullptr && _engine->process(data);
-            }
-
-            /// Returns false if the request is not pending or the client is detached.
-            bool handle_response(const RequestId id, const std::span<const Data> data) {
-                return _engine != nullptr && _engine->response(id, data);
-            }
-
-        private:
-            friend class DataEngine;
-
-            std::string _id;
-            std::optional<std::string> _venue;
-            DataEngine* _engine{};
-        };
+        using SubscriptionInfo = scoof::SubscriptionInfo<Ts...>;
 
         explicit DataEngine(Bus& bus, const DataEngineConfig config = {}) noexcept:
             _bus(bus),
-            _config(config) {}
+            _cache(config.cache_capacity, config.validate_data_sequence) {}
 
         DataEngine(const DataEngine&) = delete;
         DataEngine& operator=(const DataEngine&) = delete;
@@ -231,16 +76,13 @@ namespace scoof {
         /// Bus topic the data of `type` with `key` is published on.
         [[nodiscard]]
         static std::string topic(const DataType type, const std::string_view key) {
-            std::string result;
-            result.reserve(6 + type.name().size() + key.size());
-            result.append("data.").append(type.name()).append(".").append(key);
-            return result;
+            return type.topic(key);
         }
 
-        template<typename T> requires is_data_type<T>
+        template<typename T> requires detail::one_of<T, Ts...>
         [[nodiscard]]
         static std::string topic(const std::string_view key) {
-            return topic(DataType::template of<T>(), key);
+            return DataType::template of<T>().topic(key);
         }
 
         // ---- Lifecycle ----------------------------------------------------------------------
@@ -295,8 +137,8 @@ namespace scoof {
                 entry.subscriptions.clear();
             }
             _pending.clear();
-            std::apply([](auto&... cache) { (cache.clear(), ...); }, _cache);
-            _command_count = _data_count = _request_count = _response_count = _dropped_count = 0;
+            _cache.clear();
+            _counters = {};
             _state = ComponentState::Ready;
             for (auto* client: clients_snapshot()) {
                 client->reset();
@@ -322,7 +164,7 @@ namespace scoof {
             registered._engine = this;
             it->second.client = std::move(client);
             if (registered.venue()) {
-                _venue_routing.insert_or_assign(*registered.venue(), std::string(registered.id()));
+                _venue_routing.insert_or_assign(*registered.venue(), it->first);
             }
             if (is_running()) {
                 registered.start();
@@ -407,14 +249,14 @@ namespace scoof {
         // ---- Commands -----------------------------------------------------------------------
 
         std::expected<void, DataEngineError> execute(const Command& command) {
-            ++_command_count;
+            ++_counters.commands;
             return std::visit([this](const auto& cmd) { return this->handle(cmd); }, command);
         }
 
         /// Total Subscribe count for (type, key) that is not yet matched by an Unsubscribe, over all clients.
         [[nodiscard]]
         std::size_t subscription_count(const DataType type, const std::string_view key) const {
-            const std::string name = topic(type, key);
+            const std::string name = type.topic(key);
             std::size_t total = 0;
             for (const auto& [id, entry]: _clients) {
                 if (const auto it = entry.subscriptions.find(name); it != entry.subscriptions.end()) {
@@ -444,11 +286,11 @@ namespace scoof {
          * Data is accepted whether or not anything subscribed to it, and in any lifecycle state.
          */
         bool process(const Data& data) {
-            ++_data_count;
-            return std::visit([&](const auto& item) { return process_item(item, data); }, data);
+            ++_counters.data;
+            return std::visit([&](const auto& item) { return publish(item, data); }, data);
         }
 
-        template<typename T> requires is_data_type<T>
+        template<typename T> requires detail::one_of<T, Ts...>
         bool process(const T& item) {
             return process(Data(std::in_place_type<T>, item));
         }
@@ -457,8 +299,8 @@ namespace scoof {
 
         /// Forwards the request to its client; `handler` runs once when the client answers.
         std::expected<RequestId, DataEngineError> request(const DataRequest& request, ResponseHandler handler) {
-            ++_request_count;
-            const auto entry = route(request.client_id, request.venue);
+            ++_counters.requests;
+            auto* entry = route(request.client_id, request.venue);
             if (entry == nullptr) {
                 return std::unexpected(DataEngineError::NoClient);
             }
@@ -472,7 +314,7 @@ namespace scoof {
 
         /// Hands `data` to the handler of request `id`. Returns false if `id` is not pending.
         bool response(const RequestId id, const std::span<const Data> data) {
-            ++_response_count;
+            ++_counters.responses;
             const auto it = _pending.find(id);
             if (it == _pending.end()) {
                 return false;
@@ -494,54 +336,45 @@ namespace scoof {
         // ---- Cache --------------------------------------------------------------------------
 
         /// Most recent accepted item of type T for `key`, or null.
-        template<typename T> requires is_data_type<T>
+        template<typename T> requires detail::one_of<T, Ts...>
         [[nodiscard]]
         const T* last(const std::string_view key) const {
-            const auto& cache = std::get<Cache<T>>(_cache);
-            const auto it = cache.find(key);
-            if (it == cache.end() || it->second.history.empty()) {
-                return nullptr;
-            }
-
-            return &it->second.history.back();
+            return _cache.template last<T>(key);
         }
 
         /// Up to cache_capacity recent items of type T for `key`, oldest first.
-        template<typename T> requires is_data_type<T>
+        template<typename T> requires detail::one_of<T, Ts...>
         [[nodiscard]]
         const std::deque<T>& history(const std::string_view key) const {
-            static const std::deque<T> empty;
-            const auto& cache = std::get<Cache<T>>(_cache);
-            const auto it = cache.find(key);
-            return it == cache.end() ? empty : it->second.history;
+            return _cache.template history<T>(key);
         }
 
         // ---- Counters -----------------------------------------------------------------------
 
         [[nodiscard]]
         std::size_t command_count() const noexcept {
-            return _command_count;
+            return _counters.commands;
         }
 
         [[nodiscard]]
         std::size_t data_count() const noexcept {
-            return _data_count;
+            return _counters.data;
         }
 
         [[nodiscard]]
         std::size_t request_count() const noexcept {
-            return _request_count;
+            return _counters.requests;
         }
 
         [[nodiscard]]
         std::size_t response_count() const noexcept {
-            return _response_count;
+            return _counters.responses;
         }
 
         /// Data rejected by the sequence check.
         [[nodiscard]]
         std::size_t dropped_count() const noexcept {
-            return _dropped_count;
+            return _counters.dropped;
         }
 
     private:
@@ -569,44 +402,40 @@ namespace scoof {
             std::string client_id;
         };
 
-        template<typename T>
-        struct CacheEntry {
-            explicit CacheEntry(std::string topic) noexcept:
-                topic(std::move(topic)) {}
-
-            std::string topic; // node-stable, so it can be published by view
-            std::deque<T> history;
-            std::optional<std::chrono::milliseconds> last_ts;
+        struct Counters {
+            std::size_t commands{};
+            std::size_t data{};
+            std::size_t requests{};
+            std::size_t responses{};
+            std::size_t dropped{};
         };
 
-        template<typename T>
-        using Cache = StringMap<CacheEntry<T>>; // by key
-
         /// Counts nested publishes so reset() cannot free a topic a publish still views.
-        class PublishGuard {
+        class PublishGuard final {
         public:
-            explicit PublishGuard(DataEngine& engine) noexcept: _engine(engine) {
-                ++_engine._publish_depth;
+            explicit PublishGuard(std::size_t& depth) noexcept:
+                _depth(depth) {
+                ++_depth;
             }
 
             ~PublishGuard() {
-                --_engine._publish_depth;
+                --_depth;
             }
 
             PublishGuard(const PublishGuard&) = delete;
             PublishGuard& operator=(const PublishGuard&) = delete;
 
         private:
-            DataEngine& _engine;
+            std::size_t& _depth;
         };
 
         std::expected<void, DataEngineError> handle(const Subscribe& cmd) {
-            const auto entry = route(cmd.client_id, cmd.venue);
+            auto* entry = route(cmd.client_id, cmd.venue);
             if (entry == nullptr) {
                 return std::unexpected(DataEngineError::NoClient);
             }
 
-            auto& sub = entry->subscriptions.try_emplace(topic(cmd.type, cmd.key), cmd.type, cmd.key).first->second;
+            auto& sub = entry->subscriptions.try_emplace(cmd.type.topic(cmd.key), cmd.type, cmd.key).first->second;
             if (++sub.count == 1) {
                 entry->client->subscribe(cmd.type, cmd.key);
             }
@@ -614,12 +443,12 @@ namespace scoof {
         }
 
         std::expected<void, DataEngineError> handle(const Unsubscribe& cmd) {
-            const auto entry = route(cmd.client_id, cmd.venue);
+            auto* entry = route(cmd.client_id, cmd.venue);
             if (entry == nullptr) {
                 return std::unexpected(DataEngineError::NoClient);
             }
 
-            const auto it = entry->subscriptions.find(topic(cmd.type, cmd.key));
+            const auto it = entry->subscriptions.find(cmd.type.topic(cmd.key));
             if (it == entry->subscriptions.end()) {
                 return std::unexpected(DataEngineError::NotSubscribed);
             }
@@ -631,34 +460,17 @@ namespace scoof {
             return {};
         }
 
+        /// `data` is `item` wrapped in the variant, so the bus gets it without another copy.
         template<typename T>
-        bool process_item(const T& item, const Data& data) {
-            auto& cache = std::get<Cache<T>>(_cache);
-            const auto& key_holder = DataTraits<T>::key(item); // may be a temporary std::string
-            const std::string_view key = key_holder;
-
-            auto it = cache.find(key);
-            if (it == cache.end()) {
-                it = cache.try_emplace(std::string(key), topic(DataType::template of<T>(), key)).first;
-            }
-
-            CacheEntry<T>& entry = it->second;
-            const std::chrono::milliseconds ts = item.ts_event();
-            if (_config.validate_data_sequence && entry.last_ts && ts < *entry.last_ts) {
-                ++_dropped_count;
+        bool publish(const T& item, const Data& data) {
+            const auto* entry = _cache.add(item);
+            if (entry == nullptr) {
+                ++_counters.dropped;
                 return false;
             }
 
-            entry.last_ts = ts;
-            if (_config.cache_capacity != 0) {
-                if (entry.history.size() == _config.cache_capacity) {
-                    entry.history.pop_front();
-                }
-                entry.history.push_back(item);
-            }
-
-            const PublishGuard guard(*this);
-            _bus.publish(entry.topic, data);
+            const PublishGuard guard(_publish_depth);
+            _bus.publish(entry->topic, data);
             return true;
         }
 
@@ -693,7 +505,6 @@ namespace scoof {
         }
 
         Bus& _bus;
-        DataEngineConfig _config;
         ComponentState _state{ComponentState::Ready};
 
         StringMap<ClientEntry> _clients;
@@ -703,13 +514,9 @@ namespace scoof {
         std::unordered_map<RequestId, PendingRequest> _pending;
         RequestId _next_request_id{1};
 
-        std::tuple<Cache<Ts>...> _cache;
+        DataCache<Ts...> _cache;
         std::size_t _publish_depth{};
 
-        std::size_t _command_count{};
-        std::size_t _data_count{};
-        std::size_t _request_count{};
-        std::size_t _response_count{};
-        std::size_t _dropped_count{};
+        Counters _counters;
     };
 }
