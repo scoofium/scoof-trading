@@ -22,6 +22,7 @@
 #endif
 
 #include "../lib/tools/Hive.h"
+#include "../lib/tools/MultiHive.h"
 
 using scoof::Hive;
 using scoof::HiveLimits;
@@ -851,4 +852,10 @@ TEST(Hive, CopyAndMoveAcrossAllocatorsKeepEveryElement) {
     target = std::move(source); // unequal resources: element-wise
     EXPECT_EQ(sorted(target), sorted(copy));
     EXPECT_TRUE(source.empty());
+}
+
+TEST(Hive, StatelessAllocatorTakesNoSpace) {
+    // std::allocator adds nothing (SCOOF_NO_UNIQUE_ADDRESS); a pointer-sized stateful one adds its pointer.
+    static_assert(sizeof(Hive<int>) + sizeof(void*) == sizeof(scoof::pmr::Hive<int>));
+    static_assert(sizeof(scoof::MultiHive<int, double, char>) == 3 * sizeof(Hive<int>));
 }

@@ -18,6 +18,8 @@
 #include <utility>
 #include <vector>
 
+#include "tools/Config.h"
+
 namespace scoof {
     /// Minimum and maximum element capacity of a Hive block, as std::hive_limits.
     struct HiveLimits {
@@ -1116,7 +1118,7 @@ namespace scoof {
             swap(fresh);
         }
 
-        Allocator _alloc;
+        SCOOF_NO_UNIQUE_ADDRESS Allocator _alloc; // no space when stateless, like std::allocator
         Group* _front{};   // first block in iteration order
         Group* _back{};    // last block, the one appended to
         Group* _erased{};  // blocks with erased slots to reuse
