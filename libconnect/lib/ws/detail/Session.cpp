@@ -7,9 +7,6 @@
 #include <boost/asio/connect.hpp>
 #include <boost/asio/post.hpp>
 
-#include <openssl/ssl.h>
-
-#include "TlsContext.h"
 #include "ws/WSError.h"
 
 namespace scoof::ws::detail {
@@ -68,7 +65,7 @@ namespace scoof::ws::detail {
         _callbacks(std::move(callbacks)),
         _options(std::move(options)) {}
 
-    void Session::connect(std::expected<ssl::context, TlsSetupError> tls) {
+    void Session::connect(std::expected<ssl::context, tls::TlsSetupError> tls) {
         if (_started) {
             return;
         }
@@ -76,7 +73,7 @@ namespace scoof::ws::detail {
         _started = true;
         if (!tls) {
             _stage = WSStage::setup;
-            return finish_with({.error = tls.error().error, .cause = tls.error().cause, .stage = WSStage::setup});
+            return finish_with({.error = tls::to_errc<errc>(tls.error().failure), .cause = tls.error().cause, .stage = WSStage::setup});
         }
 
         _tls = std::make_unique<ssl::context>(std::move(*tls));
@@ -105,12 +102,10 @@ namespace scoof::ws::detail {
 
         _stage = WSStage::tls_handshake;
         auto& tls_stream = _stream->next_layer();
-        // SNI, required by most hosts behind a CDN.
-        if (!SSL_set_tlsext_host_name(tls_stream.native_handle(), _endpoint.host.c_str())) {
-            return finish(error_code(static_cast<int>(ERR_get_error()), asio::error::get_ssl_category()));
+        if (const auto prepare_ec = tls::prepare_client_stream(tls_stream, _endpoint.host)) {
+            return finish(prepare_ec);
         }
 
-        tls_stream.set_verify_callback(ssl::host_name_verification(_endpoint.host));
         tls_stream.async_handshake(ssl::stream_base::client, [this](const error_code ec) {
             on_tls_handshake(ec);
         });

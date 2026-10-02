@@ -20,16 +20,9 @@
 #include <variant>
 #include <vector>
 
-#ifdef _WIN32
-#include <process.h>
-#else
-#include <unistd.h>
-#endif
-
 #include <gtest/gtest.h>
 
 #include <boost/asio/ip/tcp.hpp>
-#include <boost/asio/ip/v6_only.hpp>
 #include <boost/asio/ssl.hpp>
 #include <boost/asio/write.hpp>
 #include <boost/beast/core.hpp>
@@ -45,7 +38,8 @@
 #include <openssl/x509.h>
 
 #include "ws/WSClient.h"
-#include "ws/detail/CaBundle.h"
+#include "tls/CaBundle.h"
+#include "tls_test_utils.h"
 #include "ws_test_utils.h"
 
 namespace {
@@ -66,83 +60,16 @@ namespace {
     using scoof::ws::test::Recorder;
     using scoof::ws::test::connect_or_throw;
     using scoof::ws::test::run_with_deadline;
+    using scoof::test::Certificate;
+    using scoof::test::ScopedEnv;
+    using scoof::test::listen_on_loopback;
+    using scoof::test::make_localhost_certificate;
+    using scoof::test::process_id;
+    using scoof::test::set_env;
+    using scoof::test::unset_env;
     using namespace std::chrono_literals;
 
-    void set_env(const char* name, const std::string& value) {
-#ifdef _WIN32
-        ::_putenv_s(name, value.c_str());
-#else
-        ::setenv(name, value.c_str(), 1);
-#endif
-    }
-
-    void unset_env(const char* name) {
-#ifdef _WIN32
-        ::_putenv_s(name, ""); // an empty value removes the variable
-#else
-        ::unsetenv(name);
-#endif
-    }
-
-    int process_id() {
-#ifdef _WIN32
-        return ::_getpid();
-#else
-        return ::getpid();
-#endif
-    }
-
     constexpr auto IDLE_TIMEOUT = 500ms;
-
-    struct Certificate final {
-        std::string cert_pem;
-        std::string key_pem;
-    };
-
-    void check(const bool ok, const char* what) {
-        if (!ok) {
-            throw std::runtime_error(what);
-        }
-    }
-
-    std::string to_pem(const std::function<int(BIO*)>& write) {
-        const bssl::UniquePtr<BIO> bio(BIO_new(BIO_s_mem()));
-        check(bio && write(bio.get()), "PEM_write");
-        const std::uint8_t* data = nullptr;
-        std::size_t size = 0;
-        check(BIO_mem_contents(bio.get(), &data, &size), "BIO_mem_contents");
-        return {reinterpret_cast<const char*>(data), size};
-    }
-
-    // A self-signed certificate for "localhost", valid for an hour either side of now.
-    Certificate make_localhost_certificate() {
-        const bssl::UniquePtr<EVP_PKEY> key(EVP_PKEY_new());
-        bssl::UniquePtr<EC_KEY> ec(EC_KEY_new_by_curve_name(NID_X9_62_prime256v1));
-        check(key && ec && EC_KEY_generate_key(ec.get()), "EC_KEY_generate_key");
-        check(EVP_PKEY_assign_EC_KEY(key.get(), ec.release()), "EVP_PKEY_assign_EC_KEY");
-
-        const bssl::UniquePtr<X509> cert(X509_new());
-        check(cert != nullptr, "X509_new");
-        check(X509_set_version(cert.get(), X509_VERSION_3), "X509_set_version");
-        check(ASN1_INTEGER_set(X509_get_serialNumber(cert.get()), 1), "ASN1_INTEGER_set");
-        check(X509_gmtime_adj(X509_getm_notBefore(cert.get()), -3600), "notBefore");
-        check(X509_gmtime_adj(X509_getm_notAfter(cert.get()), 3600), "notAfter");
-
-        X509_NAME* name = X509_get_subject_name(cert.get());
-        check(X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, reinterpret_cast<const std::uint8_t*>("localhost"), -1, -1, 0), "CN");
-        check(X509_set_issuer_name(cert.get(), name), "X509_set_issuer_name");
-        check(X509_set_pubkey(cert.get(), key.get()), "X509_set_pubkey");
-
-        // Host name verification only looks at the subject alternative names.
-        const bssl::UniquePtr<X509_EXTENSION> san(X509V3_EXT_nconf_nid(nullptr, nullptr, NID_subject_alt_name, "DNS:localhost"));
-        check(san && X509_add_ext(cert.get(), san.get(), -1), "subjectAltName");
-        check(X509_sign(cert.get(), key.get(), EVP_sha256()), "X509_sign");
-
-        return {
-            .cert_pem = to_pem([&](BIO* bio) { return PEM_write_bio_X509(bio, cert.get()); }),
-            .key_pem = to_pem([&](BIO* bio) { return PEM_write_bio_PrivateKey(bio, key.get(), nullptr, nullptr, 0, nullptr, nullptr); }),
-        };
-    }
 
     // A TLS WebSocket server on the loopback addresses that accepts one client, on its own
     // thread, and treats it according to a script.
@@ -176,7 +103,9 @@ namespace {
             _tls(ssl::context::tls_server) {
             _tls.use_certificate_chain(asio::buffer(certificate.cert_pem));
             _tls.use_private_key(asio::buffer(certificate.key_pem), ssl::context::pem);
-            listen_on_loopback();
+            auto loopback = listen_on_loopback(_io);
+            _acceptors = std::move(loopback.acceptors);
+            _port = loopback.port;
             for (auto& acceptor : _acceptors) {
                 acceptor.async_accept([this](const error_code ec, tcp::socket socket) {
                     if (!ec && !_ws) {
@@ -205,37 +134,6 @@ namespace {
         }
 
     private:
-        // Listens on one port on both 127.0.0.1 and ::1: "localhost" may resolve to either
-        // first, and a refused attempt on the other can take seconds (about 2s on Windows).
-        void listen_on_loopback() {
-            for (int attempt = 0; attempt < 10; ++attempt) {
-                _acceptors.clear();
-                _acceptors.emplace_back(_io, tcp::endpoint{asio::ip::address_v4::loopback(), 0});
-                _port = _acceptors.front().local_endpoint().port();
-
-                tcp::acceptor v6(_io);
-                error_code ec;
-                v6.open(tcp::v6(), ec);
-                if (ec) {
-                    return; // no IPv6 here, so "localhost" is IPv4 only
-                }
-                v6.set_option(asio::ip::v6_only(true), ec);
-                v6.bind({asio::ip::address_v6::loopback(), _port}, ec);
-                if (ec == boost::system::errc::address_not_available) {
-                    return; // ::1 is not configured
-                }
-                if (!ec) {
-                    v6.listen(asio::socket_base::max_listen_connections, ec);
-                }
-                if (!ec) {
-                    _acceptors.push_back(std::move(v6));
-                    return;
-                }
-                // The port is taken on ::1; try another.
-            }
-            throw std::runtime_error("no port is free on both 127.0.0.1 and ::1");
-        }
-
         void on_accept(tcp::socket socket) {
             _ws.emplace(std::move(socket), _tls);
             _ws->next_layer().async_handshake(ssl::stream_base::server, [this](const error_code ec) {
@@ -351,33 +249,6 @@ namespace {
 
         static inline Certificate certificate;
         static inline std::filesystem::path ca_file;
-    };
-
-    // Sets an environment variable for its lifetime, then restores the old value.
-    class ScopedEnv final {
-    public:
-        ScopedEnv(const char* name, const std::string& value):
-            _name(name) {
-            if (const char* old = std::getenv(name)) {
-                _old = old;
-            }
-            set_env(name, value);
-        }
-
-        ~ScopedEnv() {
-            if (_old) {
-                set_env(_name, *_old);
-            } else {
-                unset_env(_name);
-            }
-        }
-
-        ScopedEnv(const ScopedEnv&) = delete;
-        ScopedEnv& operator=(const ScopedEnv&) = delete;
-
-    private:
-        const char* _name;
-        std::optional<std::string> _old;
     };
 
     // Connects with the current CA settings and `options` to a server that answers pings, and
@@ -631,7 +502,7 @@ TEST_F(WSTlsSetupTest, InvalidPinnedCertificatesAreReported) {
 }
 
 TEST_F(WSTlsSetupTest, BuiltInCaBundleHoldsCertificates) {
-    const auto bundle = scoof::ws::detail::ca_bundle();
+    const auto bundle = scoof::tls::ca_bundle();
     if (bundle.empty()) {
         GTEST_SKIP() << "built with SCOOF_EMBED_CA_BUNDLE off";
     }
@@ -645,7 +516,7 @@ TEST_F(WSTlsSetupTest, BuiltInCaBundleHoldsCertificates) {
 }
 
 TEST_F(WSTlsSetupTest, WithoutCaSettingsTheLocalCertificateIsUntrusted) {
-    if (scoof::ws::detail::ca_bundle().empty()) {
+    if (scoof::tls::ca_bundle().empty()) {
         GTEST_SKIP() << "built with SCOOF_EMBED_CA_BUNDLE off";
     }
 

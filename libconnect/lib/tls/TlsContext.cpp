@@ -6,14 +6,15 @@
 #include <string_view>
 #include <vector>
 
+#include <boost/asio/ssl/host_name_verification.hpp>
+
 #include <openssl/err.h>
 #include <openssl/ssl.h>
 #include <openssl/x509.h>
 
 #include "CaBundle.h"
-#include "ws/WSError.h"
 
-namespace scoof::ws::detail {
+namespace scoof::tls {
     namespace ssl = boost::asio::ssl;
 
     namespace {
@@ -23,8 +24,8 @@ namespace scoof::ws::detail {
             bool from_env{false}; // named in the environment rather than a built-in default
         };
 
-        std::unexpected<TlsSetupError> fail(const errc error, const std::error_code cause) {
-            return std::unexpected(TlsSetupError{.error = error, .cause = cause});
+        std::unexpected<TlsSetupError> fail(const TlsSetupFailure failure, const std::error_code cause) {
+            return std::unexpected(TlsSetupError{.failure = failure, .cause = cause});
         }
 
         std::error_code last_ssl_error() {
@@ -73,20 +74,20 @@ namespace scoof::ws::detail {
         ERR_clear_error();
         SSL_CTX* native = SSL_CTX_new(TLS_client_method());
         if (native == nullptr) {
-            return fail(errc::tls_setup_failed, last_ssl_error());
+            return fail(TlsSetupFailure::context_failed, last_ssl_error());
         }
         ssl::context tls(native); // takes ownership; throws only for a null handle
 
         boost::system::error_code ec;
         tls.set_verify_mode(ssl::verify_peer, ec);
         if (ec) {
-            return fail(errc::tls_setup_failed, ec);
+            return fail(TlsSetupFailure::context_failed, ec);
         }
 
         if (!ca_certificates.empty()) {
             tls.add_certificate_authority(boost::asio::buffer(ca_certificates), ec);
             if (ec) {
-                return fail(errc::ca_certificates_invalid, ec);
+                return fail(TlsSetupFailure::ca_certificates_invalid, ec);
             }
             return tls;
         }
@@ -98,25 +99,25 @@ namespace scoof::ws::detail {
         if (const auto file = ca_file(); exists(file, false)) {
             tls.load_verify_file(file.path, ec);
             if (ec) {
-                return fail(errc::ca_file_invalid, ec);
+                return fail(TlsSetupFailure::ca_file_invalid, ec);
             }
             found = true;
         } else if (file.from_env) {
-            return fail(errc::ca_file_not_found, not_found);
+            return fail(TlsSetupFailure::ca_file_not_found, not_found);
         }
 
         // Directories are only indexed here; their certificates are read during verification.
         for (const auto& dir: ca_dirs()) {
             if (!exists(dir, true)) {
                 if (dir.from_env) {
-                    return fail(errc::ca_dir_not_found, not_found);
+                    return fail(TlsSetupFailure::ca_dir_not_found, not_found);
                 }
                 continue;
             }
 
             tls.add_verify_path(dir.path, ec);
             if (ec) {
-                return fail(errc::tls_setup_failed, ec);
+                return fail(TlsSetupFailure::context_failed, ec);
             }
             found = true;
         }
@@ -124,13 +125,21 @@ namespace scoof::ws::detail {
         if (!found) {
             const auto bundle = ca_bundle();
             if (bundle.empty()) {
-                return fail(errc::no_ca_certificates, not_found);
+                return fail(TlsSetupFailure::no_ca_certificates, not_found);
             }
             tls.add_certificate_authority(boost::asio::buffer(bundle), ec);
             if (ec) {
-                return fail(errc::tls_setup_failed, ec);
+                return fail(TlsSetupFailure::context_failed, ec);
             }
         }
         return tls;
+    }
+
+    boost::system::error_code prepare_client_stream(boost::beast::ssl_stream<boost::beast::tcp_stream>& stream, const std::string& host) {
+        if (!SSL_set_tlsext_host_name(stream.native_handle(), host.c_str())) {
+            return {static_cast<int>(ERR_get_error()), boost::asio::error::get_ssl_category()};
+        }
+        stream.set_verify_callback(ssl::host_name_verification(host));
+        return {};
     }
 }

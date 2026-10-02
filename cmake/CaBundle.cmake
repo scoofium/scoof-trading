@@ -1,5 +1,5 @@
 # Mozilla's CA certificates, as published by curl, compiled into a source file that defines
-# scoof::ws::detail::ca_bundle(). libconnect falls back to them when the system has no CA
+# scoof::tls::ca_bundle(). libconnect falls back to them when the system has no CA
 # store at the usual places, as on Windows.
 #
 # To update, pick the newest dated file at https://curl.se/docs/caextract.html and replace

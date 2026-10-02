@@ -17,9 +17,9 @@ namespace scoof::ws {
     WSClient& WSClient::operator=(WSClient&&) noexcept = default;
 
     std::expected<WSClient, std::error_code> WSClient::connect(WSEndpoint endpoint, WSCallbacks callbacks, WSOptions options) {
-        auto tls = detail::make_tls_context(options.ca_certificates);
+        auto tls = tls::make_tls_context(options.ca_certificates);
         if (!tls) {
-            return std::unexpected(tls.error().error);
+            return std::unexpected(make_error_code(tls::to_errc<errc>(tls.error().failure)));
         }
 
         WSClient client(std::move(endpoint), std::move(callbacks), std::move(options));

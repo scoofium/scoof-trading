@@ -8,7 +8,7 @@ if (WIN32)
 endif ()
 
 file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS lib/*.h)
-ca_bundle_source(CA_BUNDLE_SOURCE lib/ws/detail/NoCaBundle.cpp)
+ca_bundle_source(CA_BUNDLE_SOURCE lib/tls/NoCaBundle.cpp)
 
 add_library(connect STATIC
         lib/ws/WSError.cpp
@@ -17,7 +17,11 @@ add_library(connect STATIC
         lib/ws/detail/Outbox.cpp
         lib/ws/detail/Session.cpp
         lib/ws/detail/StagingQueue.cpp
-        lib/ws/detail/TlsContext.cpp
+        lib/tls/TlsContext.cpp
+        lib/https/HttpsClient.cpp
+        lib/https/HttpsError.cpp
+        lib/https/HttpsResponse.cpp
+        lib/https/detail/Session.cpp
         ${CA_BUNDLE_SOURCE}
         lib/ws/WSStage.h
         lib/ws/WSCloseInfo.h
@@ -40,5 +44,9 @@ strict_build_mode(connect)
 add_executable(ws_echo examples/ws_echo.cpp)
 strict_build_mode(ws_echo)
 target_link_libraries(ws_echo PRIVATE connect)
+
+add_executable(https_get examples/https_get.cpp)
+strict_build_mode(https_get)
+target_link_libraries(https_get PRIVATE connect)
 
 add_subdirectory(tests)

@@ -14,7 +14,7 @@
 
 #include "Outbox.h"
 #include "StagingQueue.h"
-#include "TlsContext.h"
+#include "tls/TlsContext.h"
 #include "ws/WSClient.h"
 
 namespace scoof::ws::detail {
@@ -32,7 +32,7 @@ namespace scoof::ws::detail {
 
         // Takes the TLS context WSClient::connect() made on the caller's thread; if that
         // failed, reports the error through on_close instead of connecting.
-        void connect(std::expected<boost::asio::ssl::context, TlsSetupError> tls);
+        void connect(std::expected<boost::asio::ssl::context, tls::TlsSetupError> tls);
 
         // send() from the event loop thread.
         void send(std::string_view text);
