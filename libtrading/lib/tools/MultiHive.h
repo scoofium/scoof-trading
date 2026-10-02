@@ -159,43 +159,56 @@ namespace scoof {
                     return Position(std::in_place_index<ITERATOR_INDEX<It>>, it);
                 }, other._position)) {}
 
+            // The Hive iterators never throw, so neither can the variant (it never becomes valueless).
+
             [[nodiscard]]
             reference operator*() const noexcept {
                 return std::visit([](const auto& it) { return reference(*it); }, _position);
             }
 
-            Iterator& operator++() {
-                std::visit([](auto& it) { ++it; }, _position);
-                skip_exhausted();
+            /// One dispatch per step: advance within the type, and check for its end on the way.
+            Iterator& operator++() noexcept {
+                const bool exhausted = std::visit([this]<typename It>(It& it) {
+                    ++it;
+                    return it == this->template hive_at<ITERATOR_INDEX<It>>().end();
+                }, _position);
+                if (exhausted) {
+                    next_type();
+                }
                 return *this;
             }
 
-            Iterator operator++(int) {
+            Iterator operator++(int) noexcept {
                 Iterator copy = *this;
                 ++*this;
                 return copy;
             }
 
-            Iterator& operator--() {
-                while (std::visit([this]<typename It>(const It& it) { return it == this->template hive_at<ITERATOR_INDEX<It>>().begin(); }, _position)) {
+            Iterator& operator--() noexcept {
+                while (!std::visit([this]<typename It>(It& it) {
+                    if (it == this->template hive_at<ITERATOR_INDEX<It>>().begin()) {
+                        return false;
+                    }
+                    --it;
+                    return true;
+                }, _position)) {
                     move_to_end(_position.index() - 1); // an element precedes, so some earlier type has one
                 }
-                std::visit([](auto& it) { --it; }, _position);
                 return *this;
             }
 
-            Iterator operator--(int) {
+            Iterator operator--(int) noexcept {
                 Iterator copy = *this;
                 --*this;
                 return copy;
             }
 
-            friend bool operator==(const Iterator& a, const Iterator& b) {
+            friend bool operator==(const Iterator& a, const Iterator& b) noexcept {
                 return a._position == b._position;
             }
 
             /// Orders by type, then by Hive order within the type, like the iteration.
-            friend std::strong_ordering operator<=>(const Iterator& a, const Iterator& b) {
+            friend std::strong_ordering operator<=>(const Iterator& a, const Iterator& b) noexcept {
                 return a._position <=> b._position;
             }
 
@@ -207,26 +220,40 @@ namespace scoof {
                 _owner(owner),
                 _position(std::move(position)) {}
 
+            /// At `it`, an iterator of the I-th type's Hive; moved on to the next element if that is its end.
+            template<std::size_t I>
+            [[nodiscard]]
+            static Iterator at(Owner* owner, const HiveIterator<TypeAt<I>> it) noexcept {
+                Iterator result(owner, Position(std::in_place_index<I>, it));
+                if (it == result.template hive_at<I>().end()) {
+                    result.next_type();
+                }
+                return result;
+            }
+
             template<std::size_t I>
             [[nodiscard]]
             auto& hive_at() const noexcept {
                 return _owner->template hive<TypeAt<I>>();
             }
 
-            /// Moves past the ends of the Hives, up to the first element of a later type, or the very end.
-            void skip_exhausted() {
-                bool exhausted = true;
-                while (exhausted && _position.index() + 1 < COUNT) {
-                    exhausted = std::visit([this]<typename It>(const It& it) { return it == this->template hive_at<ITERATOR_INDEX<It>>().end(); }, _position);
-                    if (exhausted) {
-                        with_index(_position.index() + 1, [this]<std::size_t I>(std::integral_constant<std::size_t, I>) {
-                            _position.template emplace<I>(this->template hive_at<I>().begin());
-                        });
+            /// From the end of the current type's Hive to the first element of a later type, or else to
+            /// the end of the last type's Hive: the end of the whole container.
+            void next_type() noexcept {
+                for (std::size_t index = _position.index() + 1; index < COUNT; ++index) {
+                    bool found = false;
+                    with_index(index, [&]<std::size_t I>(std::integral_constant<std::size_t, I>) {
+                        auto& elements = this->template hive_at<I>(); // const only for a const_iterator
+                        _position.template emplace<I>(elements.begin());
+                        found = !elements.empty();
+                    });
+                    if (found) {
+                        return;
                     }
                 }
             }
 
-            void move_to_end(const std::size_t index) {
+            void move_to_end(const std::size_t index) noexcept {
                 with_index(index, [this]<std::size_t I>(std::integral_constant<std::size_t, I>) {
                     _position.template emplace<I>(this->template hive_at<I>().end());
                 });
@@ -263,11 +290,37 @@ namespace scoof {
             insert_range(values);
         }
 
+        BasicMultiHive(const std::initializer_list<std::variant<Ts...>> values, const HiveLimits limits, const Allocator& alloc = Allocator()):
+            BasicMultiHive(limits, alloc) {
+            insert_range(values);
+        }
+
         template<std::ranges::input_range R>
         BasicMultiHive(std::from_range_t, R&& range, const Allocator& alloc = Allocator()):
             BasicMultiHive(alloc) {
             insert_range(std::forward<R>(range));
         }
+
+        template<std::ranges::input_range R>
+        BasicMultiHive(std::from_range_t, R&& range, const HiveLimits limits, const Allocator& alloc = Allocator()):
+            BasicMultiHive(limits, alloc) {
+            insert_range(std::forward<R>(range));
+        }
+
+        BasicMultiHive(const BasicMultiHive&) = default;
+        BasicMultiHive(BasicMultiHive&&) noexcept = default;
+
+        // Allocator-extended copy and move: with allocator_type declared, std::uses_allocator holds,
+        // so allocator-aware containers of MultiHives construct them this way.
+
+        BasicMultiHive(const BasicMultiHive& other, const std::type_identity_t<Allocator>& alloc):
+            _hives(hive_type<Ts>(other.template hive<Ts>(), AllocatorFor<Ts>(alloc))...) {}
+
+        BasicMultiHive(BasicMultiHive&& other, const std::type_identity_t<Allocator>& alloc):
+            _hives(hive_type<Ts>(std::move(other.template hive<Ts>()), AllocatorFor<Ts>(alloc))...) {}
+
+        BasicMultiHive& operator=(const BasicMultiHive&) = default;
+        BasicMultiHive& operator=(BasicMultiHive&&) = default;
 
         [[nodiscard]]
         allocator_type get_allocator() const noexcept {
@@ -291,23 +344,23 @@ namespace scoof {
         // ---- Iterators ----------------------------------------------------------------------
 
         [[nodiscard]]
-        iterator begin() {
-            return first<iterator>(this);
+        iterator begin() noexcept {
+            return iterator::template at<0>(this, std::get<0>(_hives).begin());
         }
 
         [[nodiscard]]
-        const_iterator begin() const {
-            return first<const_iterator>(this);
+        const_iterator begin() const noexcept {
+            return const_iterator::template at<0>(this, std::get<0>(_hives).begin());
         }
 
         [[nodiscard]]
         iterator end() noexcept {
-            return iterator(this, typename iterator::Position(std::in_place_index<COUNT - 1>, std::get<COUNT - 1>(_hives).end()));
+            return iterator::template at<COUNT - 1>(this, std::get<COUNT - 1>(_hives).end());
         }
 
         [[nodiscard]]
         const_iterator end() const noexcept {
-            return const_iterator(this, typename const_iterator::Position(std::in_place_index<COUNT - 1>, std::get<COUNT - 1>(_hives).end()));
+            return const_iterator::template at<COUNT - 1>(this, std::get<COUNT - 1>(_hives).end());
         }
 
         [[nodiscard]]
@@ -321,17 +374,17 @@ namespace scoof {
         }
 
         [[nodiscard]]
-        reverse_iterator rend() {
+        reverse_iterator rend() noexcept {
             return reverse_iterator(begin());
         }
 
         [[nodiscard]]
-        const_reverse_iterator rend() const {
+        const_reverse_iterator rend() const noexcept {
             return const_reverse_iterator(begin());
         }
 
         [[nodiscard]]
-        const_iterator cbegin() const {
+        const_iterator cbegin() const noexcept {
             return begin();
         }
 
@@ -346,7 +399,7 @@ namespace scoof {
         }
 
         [[nodiscard]]
-        const_reverse_iterator crend() const {
+        const_reverse_iterator crend() const noexcept {
             return rend();
         }
 
@@ -474,38 +527,34 @@ namespace scoof {
             return std::get<ITERATOR_INDEX<It>>(_hives).erase(position);
         }
 
-        template<typename It> requires IS_HIVE_ITERATOR<It>
-        typename hive_type<TypeAt<ITERATOR_INDEX<It>>>::iterator erase(const It first, const It last) {
-            return std::get<ITERATOR_INDEX<It>>(_hives).erase(first, last);
+        /// Typed range erase. As with Hive, either end may be an iterator or a const_iterator.
+        template<typename First, typename Last> requires IS_HIVE_ITERATOR<First> && (ITERATOR_INDEX<First> == ITERATOR_INDEX<Last>)
+        typename hive_type<TypeAt<ITERATOR_INDEX<First>>>::iterator erase(const First first, const Last last) {
+            return std::get<ITERATOR_INDEX<First>>(_hives).erase(first, last);
         }
 
         /// Returns the iterator following the element over the whole container.
         iterator erase(const const_iterator position) {
-            iterator next = std::visit([this]<typename It>(const It& it) {
+            return std::visit([this]<typename It>(const It& it) {
                 constexpr std::size_t I = ITERATOR_INDEX<It>;
-                return iterator(this, typename iterator::Position(std::in_place_index<I>, std::get<I>(_hives).erase(it)));
+                return iterator::template at<I>(this, std::get<I>(this->_hives).erase(it));
             }, position._position);
-            next.skip_exhausted();
-            return next;
         }
 
-        iterator erase(const_iterator first, const const_iterator last) {
-            if (first == cbegin() && last == cend()) {
-                clear();
-                return end();
+        /// Hands each type's part of [first, last) to that type's Hive in one call, so a type covered
+        /// whole is cleared rather than erased element by element.
+        iterator erase(const const_iterator first, const const_iterator last) {
+            const bool to_end = last == cend(); // before erasing: erasing from the last type moves end()
+            const std::size_t from = first._position.index();
+            const std::size_t to = last._position.index();
+            for (std::size_t index = from; index <= to; ++index) {
+                with_index(index, [&]<std::size_t I>(std::integral_constant<std::size_t, I>) {
+                    auto& elements = std::get<I>(_hives);
+                    elements.erase(index == from ? std::get<I>(first._position) : elements.cbegin(),
+                                   index == to ? std::get<I>(last._position) : elements.cend());
+                });
             }
-
-            if (last == cend()) {
-                while (first != cend()) { // end() follows the last type's Hive, so it may move
-                    first = erase(first);
-                }
-                return end();
-            }
-
-            while (first != last) {
-                first = erase(first);
-            }
-            return to_mutable(last);
+            return to_end ? end() : to_mutable(last);
         }
 
         void swap(BasicMultiHive& other) noexcept((noexcept(std::declval<hive_type<Ts>&>().swap(std::declval<hive_type<Ts>&>())) && ...)) {
@@ -551,13 +600,6 @@ namespace scoof {
         }
 
     private:
-        template<typename It, typename Owner>
-        static It first(Owner* owner) {
-            It it(owner, typename It::Position(std::in_place_index<0>, std::get<0>(owner->_hives).begin()));
-            it.skip_exhausted();
-            return it;
-        }
-
         template<typename H, typename F>
         static void for_each_in(H& elements, F& f) {
             for (auto& element: elements) {
@@ -568,7 +610,7 @@ namespace scoof {
         template<typename It> requires IS_HIVE_ITERATOR<It>
         [[nodiscard]]
         iterator to_iterator(const It it) noexcept {
-            return iterator(this, typename iterator::Position(std::in_place_index<ITERATOR_INDEX<It>>, it));
+            return iterator::template at<ITERATOR_INDEX<It>>(this, it);
         }
 
         /// The iterator a const_iterator stands for: erasing the empty range at a position converts

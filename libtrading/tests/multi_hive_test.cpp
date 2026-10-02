@@ -471,3 +471,132 @@ TEST(MultiHive, RandomOperationsMatchAReference) {
         }
     }
 }
+
+// ---- Regressions from the review ------------------------------------------------------------------
+
+namespace {
+    template<int N>
+    struct Tag {
+        int value;
+    };
+
+    /// Five types, so whole runs of them can be empty.
+    using Wide = scoof::MultiHive<Tag<0>, Tag<1>, Tag<2>, Tag<3>, Tag<4>>;
+
+    std::vector<int> values_of(const Wide& multi) {
+        std::vector<int> result;
+        multi.for_each([&](const auto& tag) { result.push_back(tag.value); });
+        return result;
+    }
+}
+
+TEST(MultiHive, WorksInsideAllocatorAwareContainers) {
+    CountingResource resource;
+    std::pmr::vector<scoof::pmr::MultiHive<Quote, Trade>> multis(&resource);
+    multis.emplace_back(); // gets the vector's resource, via uses-allocator construction
+    multis.back().insert(Quote{1});
+    multis.push_back(multis.front()); // the allocator-extended copy constructor used to be missing
+    for (int i = 0; i < 10; ++i) {
+        multis.emplace_back(); // reallocations move the elements with the allocator-extended move
+    }
+    EXPECT_EQ(multis[1].size<Quote>(), 1u);
+    EXPECT_EQ(multis[1].get_allocator().resource(), &resource);
+    EXPECT_EQ(multis[0].hive<Quote>().begin()->px, 1);
+}
+
+TEST(MultiHive, AllocatorExtendedCopyAndMove) {
+    CountingResource first;
+    CountingResource second;
+    scoof::pmr::MultiHive<Quote, Trade> source({Quote{1}, Trade{2}}, HiveLimits(4, 8), &first);
+
+    const scoof::pmr::MultiHive<Quote, Trade> copy(source, &second);
+    EXPECT_EQ(copy.get_allocator().resource(), &second);
+    EXPECT_EQ(contents(copy), contents(source));
+    EXPECT_EQ(copy.block_capacity_limits<Trade>().max, 8u);
+
+    const scoof::pmr::MultiHive<Quote, Trade> moved(std::move(source), &second); // unequal: element-wise
+    EXPECT_EQ(contents(moved), sorted({"q1", "t2"}));
+}
+
+TEST(MultiHive, TypedRangeEraseMixesIteratorKinds) {
+    Multi multi{Quote{1}, Quote{2}, Quote{3}, Trade{4}};
+    auto& quotes = multi.hive<Quote>();
+    const auto next = multi.erase(std::next(quotes.begin()), quotes.cend()); // iterator, const_iterator
+    EXPECT_EQ(next, quotes.end());
+    EXPECT_EQ(multi.size<Quote>(), 1u);
+    EXPECT_EQ(multi.size<Trade>(), 1u);
+}
+
+TEST(MultiHive, IterationCrossesRunsOfEmptyTypes) {
+    Wide multi;
+    multi.emplace<Tag<1>>(1);
+    multi.emplace<Tag<4>>(4); // 0, 2 and 3 stay empty
+    std::vector<int> forward;
+    for (auto it = multi.begin(); it != multi.end(); ++it) {
+        forward.push_back((*it).visit([](const auto& tag) { return tag.value; }));
+    }
+    EXPECT_EQ(forward, (std::vector<int>{1, 4}));
+
+    auto it = multi.end();
+    --it;
+    EXPECT_EQ((*it).get<Tag<4>>().value, 4);
+    --it; // back across types 3 and 2
+    EXPECT_EQ((*it).get<Tag<1>>().value, 1);
+    EXPECT_EQ(it, multi.begin());
+
+    const auto after = multi.erase(it); // forward across the empty run, to the next type
+    EXPECT_EQ((*after).get<Tag<4>>().value, 4);
+    const auto last = multi.erase(after);
+    EXPECT_EQ(last, multi.end());
+    EXPECT_TRUE(multi.empty());
+    EXPECT_EQ(multi.begin(), multi.end());
+}
+
+TEST(MultiHive, RangeEraseHandsEachTypeItsPart) {
+    Wide multi(HiveLimits(4, 8));
+    for (int i = 0; i < 10; ++i) {
+        multi.emplace<Tag<0>>(i);
+        multi.emplace<Tag<2>>(100 + i);
+        multi.emplace<Tag<3>>(200 + i);
+    }
+    const auto capacity = multi.capacity<Tag<2>>();
+
+    // From the 6th element of type 0, past all of type 2 (covered whole), into type 3.
+    const auto from = std::next(multi.cbegin(), 5);
+    const auto to = std::next(multi.cbegin(), 23);
+    const int at_to = (*to).get<Tag<3>>().value;
+    const auto result = multi.erase(from, to);
+    EXPECT_EQ((*result).get<Tag<3>>().value, at_to);
+    EXPECT_EQ(multi.size<Tag<0>>(), 5u);
+    EXPECT_EQ(multi.size<Tag<2>>(), 0u);
+    EXPECT_EQ(multi.size<Tag<3>>(), 7u);
+    EXPECT_EQ(multi.capacity<Tag<2>>(), capacity); // cleared, blocks kept for reuse
+
+    // Empty ranges, at a type boundary and at the end.
+    EXPECT_EQ(multi.erase(result, result), result);
+    EXPECT_EQ(multi.erase(multi.cend(), multi.cend()), multi.end());
+
+    // Up to the end, where the last type is empty: end() is the empty Hive's.
+    const auto tail = multi.erase(std::next(multi.cbegin(), 2), multi.cend());
+    EXPECT_EQ(tail, multi.end());
+    EXPECT_EQ(values_of(multi).size(), 2u);
+}
+
+TEST(MultiHive, ConstructorsWithLimits) {
+    const Multi listed({Quote{1}, Trade{2}}, HiveLimits(4, 16));
+    EXPECT_EQ(listed.block_capacity_limits<Quote>().max, 16u);
+    EXPECT_EQ(walk(listed), (std::vector<std::string>{"q1", "t2"}));
+
+    const std::vector<std::variant<Quote, Trade, std::string>> mixed{Trade{3}, std::string("s")};
+    const Multi ranged(std::from_range, mixed, HiveLimits(8, 8));
+    EXPECT_EQ(ranged.block_capacity_limits<std::string>().min, 8u);
+    EXPECT_EQ(ranged.capacity(), 16u); // one block of eight for each type in use
+}
+
+TEST(MultiHive, IterationNeverThrows) {
+    static_assert(noexcept(++std::declval<Multi::iterator&>()));
+    static_assert(noexcept(--std::declval<Multi::iterator&>()));
+    static_assert(noexcept(*std::declval<const Multi::iterator&>()));
+    static_assert(noexcept(std::declval<Multi&>().begin()));
+    static_assert(noexcept(std::declval<const Multi&>().rend()));
+}
