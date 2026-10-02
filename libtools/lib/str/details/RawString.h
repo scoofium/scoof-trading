@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 #include <memory>
 #include <new>
@@ -161,13 +162,12 @@ namespace scoof::details {
         }
 
     private:
-        // Takes over other's value without touching any count.
+        // Takes over other's value without touching any count. Always all 16 bytes at once: copied
+        // field by field, a LargeString could be written with a 1-byte store of its tag that the
+        // next 16-byte read of it then stalls on (store forwarding), as seen in a tight move loop.
         void copy_bits(const RawBuffer& other) noexcept {
-            if (other.is_large()) {
-                std::construct_at(&large, other.large);
-            } else {
-                std::construct_at(&small, other.small);
-            }
+            // Both members are trivially copyable and fill the union, so its bytes are the value.
+            std::memcpy(static_cast<void*>(this), &other, sizeof(RawBuffer));
         }
 
         // Drops this holder's count; the value is left for the caller to overwrite.
