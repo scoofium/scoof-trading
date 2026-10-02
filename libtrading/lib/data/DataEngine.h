@@ -49,7 +49,7 @@ namespace scoof {
 
     public:
         using Data = std::variant<Ts...>;
-        using Bus = MessageBus<Data>;
+        using Bus = MessageBus<Ts...>;
         using DataType = scoof::DataType<Ts...>;
         using Client = DataClient<Ts...>;
         using Subscribe = SubscribeData<Ts...>;
@@ -285,14 +285,22 @@ namespace scoof {
          * Caches `data` and publishes it on its topic. Returns false if the sequence check dropped it.
          * Data is accepted whether or not anything subscribed to it, and in any lifecycle state.
          */
-        bool process(const Data& data) {
-            ++_counters.data;
-            return std::visit([&](const auto& item) { return publish(item, data); }, data);
-        }
-
         template<typename T> requires detail::one_of<T, Ts...>
         bool process(const T& item) {
-            return process(Data(std::in_place_type<T>, item));
+            ++_counters.data;
+            const auto* entry = _cache.add(item);
+            if (entry == nullptr) {
+                ++_counters.dropped;
+                return false;
+            }
+
+            const PublishGuard guard(_publish_depth);
+            _bus.publish(entry->topic, item);
+            return true;
+        }
+
+        bool process(const Data& data) {
+            return std::visit([this](const auto& item) { return this->process(item); }, data);
         }
 
         // ---- Requests -----------------------------------------------------------------------
@@ -458,20 +466,6 @@ namespace scoof {
                 entry->client->unsubscribe(cmd.type, cmd.key);
             }
             return {};
-        }
-
-        /// `data` is `item` wrapped in the variant, so the bus gets it without another copy.
-        template<typename T>
-        bool publish(const T& item, const Data& data) {
-            const auto* entry = _cache.add(item);
-            if (entry == nullptr) {
-                ++_counters.dropped;
-                return false;
-            }
-
-            const PublishGuard guard(_publish_depth);
-            _bus.publish(entry->topic, data);
-            return true;
         }
 
         [[nodiscard]]

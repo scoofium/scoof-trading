@@ -1,5 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <concepts>
+#include <format>
+#include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -15,7 +19,7 @@ namespace {
     struct Recorder {
         std::vector<std::string> log;
 
-        Bus::MessageHandler handler(std::string tag) {
+        Bus::MessageHandler<std::string> handler(std::string tag) {
             return [this, tag = std::move(tag)](const std::string& m) {
                 log.push_back(tag + ":" + m);
             };
@@ -268,22 +272,6 @@ TEST(MessageBusRequestResponse, CorrelationIdsAreUnique) {
     EXPECT_EQ(bus.pending_requests(), 2u);
 }
 
-TEST(MessageBusTyped, VariantMessagesDispatchWithoutTypeErasure) {
-    struct Quote { int px; };
-    struct Trade { int qty; };
-    scoof::MessageBus<std::variant<Quote, Trade>> bus;
-
-    int px = 0, qty = 0;
-    bus.subscribe("t", [&](const auto& m) {
-        if (const auto* q = std::get_if<Quote>(&m)) px = q->px;
-        if (const auto* tr = std::get_if<Trade>(&m)) qty = tr->qty;
-    });
-    bus.publish("t", Quote{7});
-    bus.publish("t", Trade{3});
-    EXPECT_EQ(px, 7);
-    EXPECT_EQ(qty, 3);
-}
-
 TEST(MessageBusPubSub, SelfUnsubscribeDuringNestedPublishIsSafe) {
     MessageBus bus;
     Recorder r;
@@ -366,4 +354,215 @@ TEST(MessageBusPubSub, RepeatedUnsubscribeDuringDispatchReturnsFalse) {
     EXPECT_FALSE(second);
     EXPECT_EQ(bus.subscription_count(), 0u);
     EXPECT_EQ(bus.publish("t", "m"), 0u);
+}
+
+namespace {
+    struct Quote {
+        std::string instrument;
+        int px;
+    };
+
+    struct Trade {
+        std::string instrument;
+        int qty;
+    };
+
+    using TypedBus = scoof::MessageBus<Quote, Trade>;
+
+    std::string describe(const Quote& q) {
+        return std::format("quote:{}:{}", q.instrument, q.px);
+    }
+
+    std::string describe(const Trade& t) {
+        return std::format("trade:{}:{}", t.instrument, t.qty);
+    }
+
+    /// Records "<tag>:<describe(message)>" for every message its handlers receive.
+    struct TypedRecorder {
+        std::vector<std::string> log;
+
+        template<typename T>
+        TypedBus::MessageHandler<T> handler(std::string tag) {
+            return [this, tag = std::move(tag)](const T& m) {
+                log.push_back(tag + ":" + describe(m));
+            };
+        }
+    };
+}
+
+TEST(MessageBusTyped, HandlersTakeTheConcreteType) {
+    static_assert(std::same_as<TypedBus::MessageHandler<Quote>, std::function<void(const Quote&)>>);
+    static_assert(std::same_as<TypedBus::RequestHandler<Trade>, std::function<void(TypedBus::CorrelationId, const Trade&)>>);
+    static_assert(std::same_as<TypedBus::Message, std::variant<Quote, Trade>>);
+}
+
+TEST(MessageBusTyped, DuplicateTypesAreDetected) {
+    static_assert(scoof::detail::distinct_types<Quote, Trade>());
+    static_assert(scoof::detail::distinct_types<Quote>());
+    static_assert(!scoof::detail::distinct_types<Quote, Trade, Quote>());
+    static_assert(!scoof::detail::distinct_types<int, int>());
+}
+
+TEST(MessageBusTyped, PublishReachesOnlySubscribersOfThatType) {
+    TypedBus bus;
+    TypedRecorder r;
+    bus.subscribe<Quote>("*", r.handler<Quote>("quotes"));
+    bus.subscribe<Trade>("*", r.handler<Trade>("trades"));
+
+    EXPECT_EQ(bus.publish("t", Quote{"BTC", 1}), 1u);
+    EXPECT_EQ(bus.publish("t", Trade{"BTC", 2}), 1u);
+    EXPECT_EQ(bus.publish("t", Quote{"ETH", 3}), 1u);
+    EXPECT_EQ(r.log, (std::vector<std::string>{"quotes:quote:BTC:1", "trades:trade:BTC:2", "quotes:quote:ETH:3"}));
+    EXPECT_EQ(bus.pub_count(), 3u);
+}
+
+TEST(MessageBusTyped, DeliveryNeedsMatchingTopicAndType) {
+    TypedBus bus;
+    TypedRecorder r;
+    bus.subscribe<Quote>("quotes.*", r.handler<Quote>("quotes"));
+    bus.subscribe<Trade>("trades.*", r.handler<Trade>("trades"));
+
+    EXPECT_EQ(bus.publish("quotes.BTC", Trade{"BTC", 5}), 0u); // right topic, wrong type
+    EXPECT_EQ(bus.publish("trades.BTC", Trade{"BTC", 6}), 1u);
+    EXPECT_EQ(r.log, std::vector<std::string>{"trades:trade:BTC:6"});
+    EXPECT_TRUE(bus.has_subscribers("quotes.BTC")); // by a subscriber of any type
+    EXPECT_FALSE(bus.has_subscribers("bars.BTC"));
+}
+
+TEST(MessageBusTyped, PriorityAppliesWithinEachType) {
+    TypedBus bus;
+    TypedRecorder r;
+    bus.subscribe<Quote>("t", r.handler<Quote>("low"), -1);
+    bus.subscribe<Trade>("t", r.handler<Trade>("trade"), 5);
+    bus.subscribe<Quote>("t", r.handler<Quote>("high"), 10);
+
+    bus.publish("t", Quote{"BTC", 1});
+    EXPECT_EQ(r.log, (std::vector<std::string>{"high:quote:BTC:1", "low:quote:BTC:1"}));
+}
+
+TEST(MessageBusTyped, SameCallableMaySubscribeToEveryType) {
+    TypedBus bus;
+    std::vector<std::string> log;
+    const auto any = [&](const auto& m) { log.push_back(describe(m)); };
+    bus.subscribe<Quote>("t", any);
+    bus.subscribe<Trade>("t", any);
+    EXPECT_EQ(bus.subscription_count(), 2u);
+
+    bus.publish("t", Quote{"BTC", 1});
+    bus.publish("t", Trade{"BTC", 2});
+    EXPECT_EQ(log, (std::vector<std::string>{"quote:BTC:1", "trade:BTC:2"}));
+}
+
+TEST(MessageBusTyped, ConcreteArgumentIsPassedByReference) {
+    TypedBus bus;
+    const Quote quote{"BTC", 1};
+    std::vector<const Quote*> seen;
+    bus.subscribe<Quote>("t", [&](const Quote& q) { seen.push_back(&q); });
+    bus.subscribe<Quote>("t", [&](const Quote& q) { seen.push_back(&q); });
+
+    bus.publish("t", quote);
+    EXPECT_EQ(seen, (std::vector<const Quote*>{&quote, &quote})); // every subscriber gets the same object, uncopied
+}
+
+TEST(MessageBusTyped, VariantArgumentDispatchesToItsAlternative) {
+    TypedBus bus;
+    TypedRecorder r;
+    const TypedBus::Message message(std::in_place_type<Trade>, "BTC", 4);
+    const Trade* seen = nullptr;
+    bus.subscribe<Quote>("t", r.handler<Quote>("quotes"));
+    bus.subscribe<Trade>("t", [&](const Trade& t) { seen = &t; });
+
+    EXPECT_EQ(bus.publish("t", message), 1u);
+    EXPECT_EQ(seen, &std::get<Trade>(message)); // the alternative itself, uncopied
+    EXPECT_TRUE(r.log.empty());
+    EXPECT_EQ(bus.pub_count(), 1u);
+}
+
+TEST(MessageBusTyped, ConvertingArgumentPicksTheExactAlternative) {
+    scoof::MessageBus<int, long, std::string> bus;
+    std::vector<std::string> log;
+    bus.subscribe<int>("t", [&](const int v) { log.push_back(std::format("int:{}", v)); });
+    bus.subscribe<long>("t", [&](const long v) { log.push_back(std::format("long:{}", v)); });
+    bus.subscribe<std::string>("t", [&](const std::string& v) { log.push_back("string:" + v); });
+
+    bus.publish("t", 1);
+    bus.publish("t", 2L);
+    bus.publish("t", "text"); // const char* becomes std::string
+    bus.publish("t", std::string("more"));
+    EXPECT_EQ(log, (std::vector<std::string>{"int:1", "long:2", "string:text", "string:more"}));
+}
+
+TEST(MessageBusTyped, HandlerMayPublishAnotherType) {
+    TypedBus bus;
+    TypedRecorder r;
+    bus.subscribe<Quote>("quotes", [&](const Quote& q) { bus.publish("trades", Trade{q.instrument, q.px}); });
+    bus.subscribe<Quote>("quotes", r.handler<Quote>("quote"));
+    bus.subscribe<Trade>("trades", r.handler<Trade>("trade"));
+
+    EXPECT_EQ(bus.publish("quotes", Quote{"BTC", 7}), 2u);
+    EXPECT_EQ(r.log, (std::vector<std::string>{"trade:trade:BTC:7", "quote:quote:BTC:7"})); // nested publish runs first
+}
+
+TEST(MessageBusTyped, EndpointTakesOnlyItsType) {
+    TypedBus bus;
+    TypedRecorder r;
+    ASSERT_TRUE(bus.register_endpoint<Quote>("Exec", r.handler<Quote>("exec")));
+    EXPECT_FALSE(bus.register_endpoint<Trade>("Exec", r.handler<Trade>("other"))); // one endpoint, one type
+
+    EXPECT_TRUE(bus.send("Exec", Quote{"BTC", 10}));
+    EXPECT_FALSE(bus.send("Exec", Trade{"BTC", 11}));
+    EXPECT_TRUE(bus.send("Exec", TypedBus::Message(Quote{"BTC", 12})));
+    EXPECT_EQ(r.log, (std::vector<std::string>{"exec:quote:BTC:10", "exec:quote:BTC:12"}));
+    EXPECT_EQ(bus.sent_count(), 2u);
+}
+
+TEST(MessageBusTyped, RequestAndResponseMayDifferInType) {
+    TypedBus bus;
+    const auto registered = bus.register_service<Quote>("Fill", [&](const TypedBus::CorrelationId id, const Quote& q) {
+        EXPECT_TRUE(bus.response(id, Trade{q.instrument, q.px * 2}));
+    });
+    ASSERT_TRUE(registered);
+
+    std::vector<std::string> answers;
+    const auto id = bus.request<Trade>("Fill", Quote{"BTC", 21}, [&](const Trade& t) { answers.push_back(describe(t)); });
+    ASSERT_TRUE(id.has_value());
+    EXPECT_EQ(answers, std::vector<std::string>{"trade:BTC:42"});
+    EXPECT_EQ(bus.pending_requests(), 0u);
+}
+
+TEST(MessageBusTyped, RequestOfAnotherTypeIsRejected) {
+    TypedBus bus;
+    bool served = false;
+    ASSERT_TRUE(bus.register_service<Quote>("Fill", [&](TypedBus::CorrelationId, const Quote&) { served = true; }));
+
+    EXPECT_FALSE(bus.request<Trade>("Fill", Trade{"BTC", 1}, [](const Trade&) {}).has_value());
+    EXPECT_FALSE(served);
+    EXPECT_EQ(bus.req_count(), 0u);
+    EXPECT_EQ(bus.pending_requests(), 0u);
+}
+
+TEST(MessageBusTyped, ResponseOfAnotherTypeLeavesRequestPending) {
+    TypedBus bus;
+    std::optional<TypedBus::CorrelationId> pending;
+    ASSERT_TRUE(bus.register_service<Quote>("Fill", [&](const TypedBus::CorrelationId id, const Quote&) { pending = id; }));
+    std::vector<std::string> answers;
+    ASSERT_TRUE(bus.request<Trade>("Fill", Quote{"BTC", 1}, [&](const Trade& t) { answers.push_back(describe(t)); }));
+    ASSERT_TRUE(pending.has_value());
+
+    EXPECT_FALSE(bus.response(*pending, Quote{"BTC", 2})); // the callback takes trades
+    EXPECT_EQ(bus.pending_requests(), 1u);
+    EXPECT_EQ(bus.res_count(), 0u);
+
+    EXPECT_TRUE(bus.response(*pending, TypedBus::Message(Trade{"BTC", 3})));
+    EXPECT_EQ(answers, std::vector<std::string>{"trade:BTC:3"});
+    EXPECT_EQ(bus.pending_requests(), 0u);
+}
+
+TEST(MessageBusTyped, MoveOnlyMessagesAreSupported) {
+    scoof::MessageBus<std::unique_ptr<int>, std::string> bus;
+    int value = 0;
+    bus.subscribe<std::unique_ptr<int>>("t", [&](const std::unique_ptr<int>& ptr) { value = *ptr; });
+
+    EXPECT_EQ(bus.publish("t", std::make_unique<int>(5)), 1u);
+    EXPECT_EQ(value, 5);
 }

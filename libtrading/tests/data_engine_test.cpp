@@ -140,24 +140,35 @@ namespace {
         std::optional<std::vector<Data>> answer_immediately;
     };
 
-    /// Records "<topic>|<summary>" for everything published on the patterns it listens to.
+    /// Records a summary of everything, of any data type, published on the patterns it listens to.
     struct BusRecorder {
         std::vector<std::string> log;
 
+        void listen(Bus& bus, const std::string& pattern) {
+            listen<Quote>(bus, pattern);
+            listen<Trade>(bus, pattern);
+            listen<Bar>(bus, pattern);
+        }
+
+        template<typename T>
         void listen(Bus& bus, std::string pattern) {
-            bus.subscribe(std::move(pattern), [this](const Data& data) { log.push_back(describe(data)); });
+            bus.subscribe<T>(std::move(pattern), [this](const T& item) { log.push_back(describe(item)); });
+        }
+
+        static std::string describe(const Quote& q) {
+            return std::format("quote:{}:{}", q.instrument, q.bid);
+        }
+
+        static std::string describe(const Trade& t) {
+            return std::format("trade:{}:{}", t.instrument, t.qty);
+        }
+
+        static std::string describe(const Bar& b) {
+            return std::format("bar:{}-{}:{}", b.instrument, b.spec, b.close);
         }
 
         static std::string describe(const Data& data) {
-            return std::visit([]<typename T>(const T& item) {
-                if constexpr (std::same_as<T, Quote>) {
-                    return std::format("quote:{}:{}", item.instrument, item.bid);
-                } else if constexpr (std::same_as<T, Trade>) {
-                    return std::format("trade:{}:{}", item.instrument, item.qty);
-                } else {
-                    return std::format("bar:{}-{}:{}", item.instrument, item.spec, item.close);
-                }
-            }, data);
+            return std::visit([](const auto& item) { return describe(item); }, data);
         }
     };
 
@@ -271,7 +282,7 @@ TEST_F(DataEngineTest, ResetForgetsStateButKeepsClientsAndRouting) {
 
 TEST_F(DataEngineTest, ResetIsRefusedWhilePublishing) {
     std::optional<std::expected<void, DataEngineError>> result;
-    bus.subscribe("data.*", [&](const Data&) { result = engine.reset(); });
+    bus.subscribe<Quote>("data.*", [&](const Quote&) { result = engine.reset(); });
 
     engine.process(Quote("BTC", 1, 1ms));
     ASSERT_TRUE(result.has_value());
@@ -462,7 +473,7 @@ TEST_F(DataEngineTest, BusHandlerMayUnsubscribeWhileDataIsPublished) {
     ASSERT_TRUE(engine.set_default_client("A").has_value());
     ASSERT_TRUE(engine.execute(subscribe(QUOTES, "BTC")).has_value());
     int seen = 0;
-    bus.subscribe(Engine::topic<Quote>("BTC"), [&](const Data&) {
+    bus.subscribe<Quote>(Engine::topic<Quote>("BTC"), [&](const Quote&) {
         ++seen;
         if (seen == 1) {
             EXPECT_TRUE(engine.execute(unsubscribe(QUOTES, "BTC")).has_value());

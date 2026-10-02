@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <functional>
 #include <iterator>
@@ -8,36 +9,57 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "tools/StringMap.h"
+#include "tools/TypePack.h"
 
 namespace scoof {
-    template<typename Message>
+    /**
+     * Point-to-point, pub/sub and request/response messaging; every message is one of Ts.
+     *
+     * Every handler takes one concrete message type T, named as the template argument of the call
+     * that registers it (it defaults to the only type of a single-type bus), and only ever sees
+     * messages of that type. Messages may be passed as a concrete T or as a Message variant.
+     */
+    template<typename... Ts>
     class MessageBus final {
+        static_assert(sizeof...(Ts) > 0, "MessageBus needs at least one message type");
+        static_assert(detail::distinct_types<Ts...>(), "MessageBus message types must be distinct");
+
+        /// Default message type of the registering calls: the only type, if there is just one.
+        using Sole = detail::sole_t<Ts...>;
+
     public:
-        using MessageHandler = std::function<void(const Message&)>;
+        using Message = std::variant<Ts...>;
+
+        template<typename T>
+        using MessageHandler = std::function<void(const T&)>;
 
     private:
+        using AnyMessageHandler = std::variant<MessageHandler<Ts>...>;
+
         /// A request awaiting its response.
         struct Correlation final {
-            explicit Correlation(MessageHandler handler) noexcept:
+            explicit Correlation(AnyMessageHandler handler) noexcept:
                 handler(std::move(handler)) {}
 
-            MessageHandler handler;
+            AnyMessageHandler handler;
             bool pending{true};
         };
 
         class Subscription final {
         public:
-            explicit Subscription(std::string pattern, MessageHandler handler, const int priority) noexcept:
+            explicit Subscription(std::string pattern, AnyMessageHandler handler, const int priority) noexcept:
                 pattern(std::move(pattern)),
                 handler(std::move(handler)),
                 priority(priority) {}
 
             std::string pattern;
-            MessageHandler handler;
+            AnyMessageHandler handler;
             int priority;
             bool active{true};
         };
@@ -49,19 +71,26 @@ namespace scoof {
         /// Handle to a pending request. Valid from request() until the first response() to it;
         /// after that it must be discarded (it refers to an erased list node).
         using CorrelationId = std::list<Correlation>::iterator;
-        /// Handles a request; answer it (now or later) with MessageBus::response(id, ...).
-        using RequestHandler = std::function<void(CorrelationId id, const Message&)>;
+        /// Handles a request of type T; answer it (now or later) with MessageBus::response(id, ...).
+        template<typename T>
+        using RequestHandler = std::function<void(CorrelationId id, const T&)>;
 
-        /// Registers `handler` at `endpoint`. Returns false if the endpoint is already taken.
+    private:
+        using AnyRequestHandler = std::variant<RequestHandler<Ts>...>;
+
+    public:
+        /// Registers `handler` for messages of type T at `endpoint`. Returns false if the endpoint is already taken.
+        template<typename T = Sole> requires detail::one_of<T, Ts...>
         [[nodiscard]]
-        bool register_endpoint(std::string endpoint, MessageHandler handler) {
-            return _endpoints.try_emplace(std::move(endpoint), std::move(handler)).second;
+        bool register_endpoint(std::string endpoint, MessageHandler<std::type_identity_t<T>> handler) {
+            return _endpoints.try_emplace(std::move(endpoint), std::in_place_type<MessageHandler<T>>, std::move(handler)).second;
         }
 
-        /// Registers a request handler at `endpoint`. Returns false if the name is taken by a service.
+        /// Registers a handler for requests of type T at `endpoint`. Returns false if the name is taken by a service.
+        template<typename T = Sole> requires detail::one_of<T, Ts...>
         [[nodiscard]]
-        bool register_service(std::string endpoint, RequestHandler handler) {
-            return _services.try_emplace(std::move(endpoint), std::move(handler)).second;
+        bool register_service(std::string endpoint, RequestHandler<std::type_identity_t<T>> handler) {
+            return _services.try_emplace(std::move(endpoint), std::in_place_type<RequestHandler<T>>, std::move(handler)).second;
         }
 
         /// Returns false if nothing was registered at `endpoint`.
@@ -80,25 +109,36 @@ namespace scoof {
             return _endpoints.contains(endpoint) || _services.contains(endpoint);
         }
 
-        /// Delivers `message` to `endpoint`. Returns false if no such endpoint exists.
-        bool send(const std::string_view endpoint, const Message& message) {
+        /// Delivers `message` to `endpoint`. Returns false if there is no such endpoint or it takes another type.
+        template<typename T> requires detail::one_of<T, Ts...>
+        bool send(const std::string_view endpoint, const T& message) {
             const auto it = _endpoints.find(endpoint);
             if (it == _endpoints.end()) {
                 return false;
             }
 
+            const auto* handler = std::get_if<MessageHandler<T>>(&it->second);
+            if (handler == nullptr) {
+                return false;
+            }
+
             ++_sent_count;
             const DispatchGuard guard(*this); // keeps the handler alive if it deregisters itself
-            it->second(message);
+            (*handler)(message);
             return true;
         }
 
+        bool send(const std::string_view endpoint, const Message& message) {
+            return std::visit([&](const auto& item) { return send(endpoint, item); }, message);
+        }
+
         /**
-         * Subscribes `handler` to topics matching `pattern`.
+         * Subscribes `handler` to messages of type T on topics matching `pattern`.
          * Subscribers with a greater `priority` run first; ties run in subscription order.
          */
-        SubscriptionId subscribe(std::string pattern, MessageHandler handler, int priority = 0) {
-            _subscriptions.emplace_back(std::move(pattern), std::move(handler), priority);
+        template<typename T = Sole> requires detail::one_of<T, Ts...>
+        SubscriptionId subscribe(std::string pattern, MessageHandler<std::type_identity_t<T>> handler, int priority = 0) {
+            _subscriptions.emplace_back(std::move(pattern), AnyMessageHandler(std::in_place_type<MessageHandler<T>>, std::move(handler)), priority);
             ++_active_subscriptions;
             invalidate_cache();
             return std::prev(_subscriptions.end());
@@ -122,10 +162,10 @@ namespace scoof {
             return true;
         }
 
-        /// True if any subscription matches the concrete `topic`.
+        /// True if any subscription, of any message type, matches the concrete `topic`.
         [[nodiscard]]
         bool has_subscribers(const std::string_view topic) {
-            return !matching(topic).empty();
+            return std::ranges::any_of(matching(topic), [](const Subscribers& subs) { return !subs.empty(); });
         }
 
         [[nodiscard]]
@@ -147,52 +187,80 @@ namespace scoof {
             return result;
         }
 
-        /// Delivers `message` to every subscriber matching `topic`. Returns the number of deliveries.
-        std::size_t publish(const std::string_view topic, const Message& message) {
+        /// Delivers `message` to every subscriber of type T matching `topic`. Returns the number of deliveries.
+        template<typename T> 
+        requires detail::one_of<T, Ts...>
+        std::size_t publish(const std::string_view topic, const T& message) {
             ++_pub_count;
             // Iterated in place: a handler that changes subscriptions retires this cache entry
             // instead of destroying it (see invalidate_cache), and nodes are only erased afterwards.
-            const Matches& subs = matching(topic);
+            const Subscribers& subs = matching(topic)[detail::index_of<T, Ts...>()];
             const DispatchGuard guard(*this);
             std::size_t delivered = 0;
             for (const auto* s: subs) {
                 if (s->active) {
-                    s->handler(message);
+                    std::get<MessageHandler<T>>(s->handler)(message);
                     ++delivered;
                 }
             }
             return delivered;
         }
 
+        std::size_t publish(const std::string_view topic, const Message& message) {
+            return std::visit([&](const auto& item) { return publish(topic, item); }, message);
+        }
+
         /**
-         * Sends `payload` to the service at `endpoint` and remembers `callback` until it is answered.
-         * Returns the correlation id, or nothing if there is no such service.
+         * Sends `payload` to the service at `endpoint` and remembers `callback` until it is answered
+         * with a message of type R. Returns the correlation id, or nothing if there is no such
+         * service or it takes requests of another type.
          */
-        std::optional<CorrelationId> request(const std::string_view endpoint, const Message& payload, MessageHandler callback) {
+        template<typename R = Sole, typename T> 
+        requires detail::one_of<R, Ts...> && detail::one_of<T, Ts...>
+        std::optional<CorrelationId> request(const std::string_view endpoint, const T& payload, MessageHandler<std::type_identity_t<R>> callback) {
             const auto it = _services.find(endpoint);
             if (it == _services.end()) {
                 return std::nullopt;
             }
 
-            _correlation.emplace_back(std::move(callback));
+            const auto* service = std::get_if<RequestHandler<T>>(&it->second);
+            if (service == nullptr) {
+                return std::nullopt;
+            }
+
+            _correlation.emplace_back(AnyMessageHandler(std::in_place_type<MessageHandler<R>>, std::move(callback)));
             ++_pending_requests;
             ++_req_count;
             const auto id = std::prev(_correlation.end());
             const DispatchGuard guard(*this);
-            it->second(id, payload);
+            (*service)(id, payload);
             return id;
         }
 
-        /// O(1). Returns false if `id` was already answered while a dispatch was still in flight;
-        /// a handle must not be reused once the dispatch has ended.
-        bool response(const CorrelationId id, const Message& message) {
+        template<typename R = Sole> 
+        requires detail::one_of<R, Ts...>
+        std::optional<CorrelationId> request(const std::string_view endpoint, const Message& payload, MessageHandler<std::type_identity_t<R>> callback) {
+            return std::visit([&](const auto& item) { return request<R>(endpoint, item, std::move(callback)); }, payload);
+        }
+
+        /// O(1). Returns false if `id` was already answered while a dispatch was still in flight, or if it
+        /// awaits a response of another type (it then stays pending); a handle must not be reused once
+        /// the dispatch has ended.
+        template<typename T> 
+        requires detail::one_of<T, Ts...>
+        bool response(const CorrelationId id, const T& message) {
             if (!id->pending) {
+                return false;
+            }
+
+            auto* handler = std::get_if<MessageHandler<T>>(&id->handler);
+            if (handler == nullptr) {
                 return false;
             }
 
             id->pending = false;
             --_pending_requests;
-            const auto callback = std::move(id->handler);
+            const auto callback = std::move(*handler);
             if (_dispatch_depth == 0) {
                 _correlation.erase(id);
             } else {
@@ -201,6 +269,10 @@ namespace scoof {
             ++_res_count;
             callback(message);
             return true;
+        }
+
+        bool response(const CorrelationId id, const Message& message) {
+            return std::visit([&](const auto& item) { return response(id, item); }, message);
         }
 
         [[nodiscard]]
@@ -254,7 +326,8 @@ namespace scoof {
         }
 
     private:
-        using Matches = std::vector<Subscription*>;
+        using Subscribers = std::vector<Subscription*>;
+        using Matches = std::array<Subscribers, sizeof...(Ts)>; // by message type index
         using TopicCache = StringMap<Matches>;
 
         /// Marks the span in which handlers run. Anything a handler removes is only retired while
@@ -308,8 +381,8 @@ namespace scoof {
             return true;
         }
 
-        /// Active subscriptions matching `topic`, best priority first. The reference stays valid
-        /// until the outermost publish returns, even if the cache is invalidated meanwhile.
+        /// Active subscriptions matching `topic` per message type, best priority first. The reference
+        /// stays valid until the outermost publish returns, even if the cache is invalidated meanwhile.
         [[nodiscard]]
         const Matches& matching(const std::string_view topic) {
             if (const auto it = _topic_cache.find(topic); it != _topic_cache.end()) {
@@ -319,11 +392,13 @@ namespace scoof {
             Matches result;
             for (auto& s: _subscriptions) {
                 if (s.active && matches(s.pattern, topic)) {
-                    result.push_back(&s);
+                    result[s.handler.index()].push_back(&s);
                 }
             }
-            // Stable: equal priorities keep subscription order.
-            std::ranges::stable_sort(result, [](const auto* a, const auto* b) { return a->priority > b->priority; });
+            for (auto& subs: result) {
+                // Stable: equal priorities keep subscription order.
+                std::ranges::stable_sort(subs, [](const auto* a, const auto* b) { return a->priority > b->priority; });
+            }
             return _topic_cache.emplace(std::string(topic), std::move(result)).first->second;
         }
 
@@ -338,14 +413,14 @@ namespace scoof {
             }
         }
 
-        StringMap<MessageHandler> _endpoints;
-        StringMap<RequestHandler> _services;
+        StringMap<AnyMessageHandler> _endpoints;
+        StringMap<AnyRequestHandler> _services;
         std::list<Subscription> _subscriptions;
         TopicCache _topic_cache;
         std::vector<TopicCache> _retired_caches;
         std::vector<SubscriptionId> _retired_subscriptions;
-        std::vector<typename StringMap<MessageHandler>::node_type> _retired_endpoints;
-        std::vector<typename StringMap<RequestHandler>::node_type> _retired_services;
+        std::vector<typename StringMap<AnyMessageHandler>::node_type> _retired_endpoints;
+        std::vector<typename StringMap<AnyRequestHandler>::node_type> _retired_services;
         std::list<Correlation> _correlation;
         std::vector<CorrelationId> _retired_correlations;
 
