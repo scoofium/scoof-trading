@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -47,12 +48,22 @@ namespace scoof {
         template<typename V>
         using NameMap = std::unordered_map<Name, V, StringHash, std::equal_to<>>;
 
+        /// The part of `pattern` before its first wildcard: every topic it matches starts with it.
+        static constexpr std::string_view literal_prefix(const std::string_view pattern) noexcept {
+            // A plain loop: find_first_of with a character set looks each character up in the set.
+            const auto wildcard = std::ranges::find_if(pattern, [](const char c) { return c == '*' || c == '?'; });
+            return pattern.substr(0, static_cast<std::size_t>(wildcard - pattern.begin()));
+        }
+
         /// Default message type of the registering calls: the only type, if there is just one.
         using Sole = sole_t<Ts...>;
 
         /// Topics cached at once. Past this, the cache starts over, so publishing to ever new topics
         /// does not grow it without bound; Topic handles then re-resolve.
         static constexpr std::size_t TOPIC_CACHE_LIMIT = 4096;
+
+        /// Up to this many cached topics, a subscription change tries each one instead of the index.
+        static constexpr std::size_t SMALL_TOPIC_CACHE = 8;
 
     public:
         using Message = std::variant<Ts...>;
@@ -83,11 +94,13 @@ namespace scoof {
         struct Record final {
             Record(Name pattern, MessageHandler<T> handler, const int priority, const std::size_t sequence) noexcept:
                 pattern(std::move(pattern)),
+                prefix_size(literal_prefix(this->pattern.view()).size()),
                 handler(std::move(handler)),
                 priority(priority),
                 sequence(sequence) {}
 
             Name pattern;
+            std::size_t prefix_size; // of literal_prefix(pattern), found once
             MessageHandler<T> handler;
             int priority;
             std::size_t sequence; // subscription order: Hive slots are reused, so their order is not it
@@ -242,10 +255,15 @@ namespace scoof {
 
         // ---- Point-to-point ---------------------------------------------------------------------
 
-        /// Registers `handler` for messages of type T at `endpoint`. Returns false if the endpoint is already taken.
+        /// Registers `handler` for messages of type T at `endpoint`. Returns false if the endpoint is
+        /// already taken, or `handler` is empty.
         template<typename T = Sole> requires one_of<T, Ts...>
         [[nodiscard]]
         bool register_endpoint(const std::string_view endpoint, MessageHandler<std::type_identity_t<T>> handler) {
+            if (!handler) {
+                return false;
+            }
+
             const bool added = _endpoints.try_emplace(Name(endpoint), std::in_place_type<MessageHandler<T>>, std::move(handler)).second;
             if (added) {
                 _endpoint_generation = details::next_bus_generation(); // an Endpoint that found nothing may now
@@ -277,7 +295,12 @@ namespace scoof {
             }
 
             auto* const handler = std::get_if<MessageHandler<T>>(&it->second);
-            return handler != nullptr && deliver(*handler, message);
+            if (handler == nullptr) {
+                return false;
+            }
+
+            deliver(*handler, message);
+            return true;
         }
 
         bool send(const std::string_view endpoint, const Message& message) {
@@ -288,7 +311,12 @@ namespace scoof {
         template<typename T> requires one_of<T, Ts...>
         bool send(const Endpoint<T>& endpoint, const std::type_identity_t<T>& message) {
             auto* const handler = resolve(endpoint);
-            return handler != nullptr && deliver(*handler, message);
+            if (handler == nullptr) {
+                return false;
+            }
+
+            deliver(*handler, message);
+            return true;
         }
 
         // ---- Publish/subscribe ------------------------------------------------------------------
@@ -296,11 +324,16 @@ namespace scoof {
         /**
          * Subscribes `handler` to messages of type T on topics matching `pattern` (see matches()),
          * for as long as the returned Subscription lives. Subscribers with a greater `priority` run
-         * first; ties run in subscription order.
+         * first; ties run in subscription order. An empty `handler` subscribes nothing, and the
+         * returned Subscription is empty.
          */
         template<typename T = Sole> requires one_of<T, Ts...>
         [[nodiscard("the subscription ends when the returned Subscription is destroyed; release() keeps it")]]
         Subscription subscribe(const std::string_view pattern, MessageHandler<std::type_identity_t<T>> handler, const int priority = 0) {
+            if (!handler) {
+                return {};
+            }
+
             auto it = _records.template emplace<Record<T>>(Name(pattern), std::move(handler), priority, _next_sequence++);
             ++_active_subscriptions;
             // Owned from here, so that if adding it to the cache throws, the guard removes it again.
@@ -358,10 +391,14 @@ namespace scoof {
         // ---- Request/response -------------------------------------------------------------------
 
         /// Registers `handler` for requests of type T answered with an R. Returns false if the name
-        /// is taken by another service.
+        /// is taken by another service, or `handler` is empty.
         template<typename T = Sole, typename R = T> requires one_of<T, Ts...> && one_of<R, Ts...>
         [[nodiscard]]
         bool register_service(const std::string_view service, ServiceHandler<std::type_identity_t<T>, std::type_identity_t<R>> handler) {
+            if (!handler) {
+                return false;
+            }
+
             auto serve = [this, handler = std::move(handler)](const void* request, Correlation& correlation) mutable {
                 handler(*static_cast<const T*>(request), Responder<R>(this, &correlation));
             };
@@ -374,9 +411,9 @@ namespace scoof {
         }
 
         /**
-         * Sends `payload` to `service` and calls `callback` with its answer, now or later. Returns
-         * false if there is no such service, or it takes requests of another type than T or answers
-         * with another than R.
+         * Sends `payload` to `service` and calls `callback` with its answer, now or later; an empty
+         * `callback` ignores the answer. Returns false if there is no such service, or it takes
+         * requests of another type than T or answers with another than R.
          */
         template<typename R = Sole, typename T> requires one_of<R, Ts...> && one_of<T, Ts...>
         [[nodiscard]]
@@ -462,9 +499,32 @@ namespace scoof {
             MessageBus& _bus;
         };
 
-        /// Equal priorities keep subscription order.
-        static bool runs_before(const auto* a, const auto* b) noexcept {
+        /// The order subscribers run in: greater priority first, equal priorities in subscription order.
+        static constexpr auto runs_before = [](const auto* a, const auto* b) noexcept {
             return a->priority != b->priority ? a->priority > b->priority : a->sequence < b->sequence;
+        };
+
+        /// Calls f(matches) for each cached topic `record`'s pattern matches. Only the topics that
+        /// start with the pattern's literal prefix are tried, found through the sorted index; a few
+        /// topics are cheaper to try one by one than to look up.
+        template<typename T, typename F>
+        void for_each_cached_match(const Record<T>& record, F&& f) {
+            const std::string_view pattern = record.pattern.view();
+            const std::string_view prefix = pattern.substr(0, record.prefix_size);
+            if (_topic_cache.size() <= SMALL_TOPIC_CACHE) {
+                for (auto& [topic, cached]: _topic_cache) {
+                    if (topic.starts_with(prefix) && matches(pattern, topic)) {
+                        f(cached);
+                    }
+                }
+                return;
+            }
+
+            for (auto it = _topic_index.lower_bound(prefix); it != _topic_index.end() && it->first.starts_with(prefix); ++it) {
+                if (matches(pattern, it->first)) {
+                    f(*it->second);
+                }
+            }
         }
 
         template<typename T>
@@ -482,35 +542,48 @@ namespace scoof {
         }
 
         template<typename T>
-        bool deliver(MessageHandler<T>& handler, const T& message) {
+        void deliver(MessageHandler<T>& handler, const T& message) {
             ++_stats.sent;
             const DispatchGuard guard(*this); // keeps the handler alive if it deregisters itself
             handler(message);
-            return true;
         }
+
+        // Each handle is checked inline and resolved again out of line, so that the common case,
+        // a handle that is still current, stays small enough to inline into publish() and send().
 
         /// The cache entry `topic` was resolved to, resolving it again when the cache has moved on.
         template<typename T>
         Matches& resolve(const Topic<T>& topic) {
-            auto& resolved = topic._resolved;
-            if (resolved.bus != this || resolved.generation != _generation) {
-                resolved.target = &matching(topic.name()); // may start the cache over, so first
-                resolved.bus = this;
-                resolved.generation = _generation;
+            const auto& resolved = topic._resolved;
+            if (resolved.bus == this && resolved.generation == _generation) {
+                return *static_cast<Matches*>(resolved.target);
             }
+            return reresolve(topic._resolved, topic.name());
+        }
+
+        Matches& reresolve(details::Resolution& resolved, const std::string_view topic) {
+            resolved.target = &matching(topic); // may start the cache over, so before the generation
+            resolved.bus = this;
+            resolved.generation = _generation;
             return *static_cast<Matches*>(resolved.target);
         }
 
         /// The handler `endpoint` was resolved to, or null if there is none of type T.
         template<typename T>
         MessageHandler<T>* resolve(const Endpoint<T>& endpoint) {
-            auto& resolved = endpoint._resolved;
-            if (resolved.bus != this || resolved.generation != _endpoint_generation) {
-                const auto it = _endpoints.find(endpoint.name());
-                resolved.target = it == _endpoints.end() ? nullptr : std::get_if<MessageHandler<T>>(&it->second);
-                resolved.bus = this;
-                resolved.generation = _endpoint_generation;
+            const auto& resolved = endpoint._resolved;
+            if (resolved.bus == this && resolved.generation == _endpoint_generation) {
+                return static_cast<MessageHandler<T>*>(resolved.target);
             }
+            return reresolve<T>(endpoint._resolved, endpoint.name());
+        }
+
+        template<typename T>
+        MessageHandler<T>* reresolve(details::Resolution& resolved, const std::string_view endpoint) {
+            const auto it = _endpoints.find(endpoint);
+            resolved.target = it == _endpoints.end() ? nullptr : std::get_if<MessageHandler<T>>(&it->second);
+            resolved.bus = this;
+            resolved.generation = _endpoint_generation;
             return static_cast<MessageHandler<T>*>(resolved.target);
         }
 
@@ -518,10 +591,15 @@ namespace scoof {
         /// stays valid until the outermost publish returns, even if the cache is invalidated meanwhile.
         [[nodiscard]]
         Matches& matching(const std::string_view topic) {
+            // Only the lookup here, so that publishing a cached topic stays small enough to inline.
             if (const auto it = _topic_cache.find(topic); it != _topic_cache.end()) {
                 return it->second;
             }
+            return cache_topic(topic);
+        }
 
+        /// Works out and caches the matches of a topic not in the cache.
+        Matches& cache_topic(const std::string_view topic) {
             if (_topic_cache.size() >= TOPIC_CACHE_LIMIT) {
                 invalidate_cache();
             }
@@ -532,8 +610,17 @@ namespace scoof {
                     std::get<Subscribers<T>>(result).push_back(&record);
                 }
             });
-            std::apply([](auto&... subscribers) { (std::ranges::sort(subscribers, [](const auto* a, const auto* b) { return runs_before(a, b); }), ...); }, result);
-            return _topic_cache.emplace(Name(topic), std::move(result)).first->second;
+            std::apply([](auto&... subscribers) { (std::ranges::sort(subscribers, runs_before), ...); }, result);
+
+            const auto cached = _topic_cache.emplace(Name(topic), std::move(result)).first;
+            try {
+                // Keyed by a view of the node's own name, which stays put as long as the node.
+                _topic_index.emplace(cached->first.view(), &cached->second);
+            } catch (...) {
+                _topic_cache.erase(cached); // an entry missing from the index would go stale
+                throw;
+            }
+            return cached->second;
         }
 
         /// Adds a new subscription to the cached topics it matches, keeping the cache.
@@ -543,13 +630,10 @@ namespace scoof {
                 return invalidate_cache(); // a publish in flight may be iterating these lists
             }
 
-            for (auto& [topic, cached]: _topic_cache) {
-                if (matches(record.pattern, topic)) {
-                    auto& subscribers = std::get<Subscribers<T>>(cached);
-                    const auto at = std::ranges::upper_bound(subscribers, &record, [](const auto* a, const auto* b) { return runs_before(a, b); });
-                    subscribers.insert(at, &record);
-                }
-            }
+            for_each_cached_match(record, [&](Matches& cached) {
+                auto& subscribers = std::get<Subscribers<T>>(cached);
+                subscribers.insert(std::ranges::upper_bound(subscribers, &record, runs_before), &record);
+            });
         }
 
         /// Ends the subscription `record`, unless it has ended already.
@@ -568,11 +652,9 @@ namespace scoof {
                     return;
                 }
 
-                for (auto& [topic, cached]: _topic_cache) {
-                    if (matches(record->pattern, topic)) {
-                        std::erase(std::get<Subscribers<T>>(cached), record);
-                    }
-                }
+                for_each_cached_match(*record, [&](Matches& cached) {
+                    std::erase(std::get<Subscribers<T>>(cached), record);
+                });
                 erase(record);
             }, pointer);
         }
@@ -585,6 +667,7 @@ namespace scoof {
         /// Starts the topic cache over; Topic handles re-resolve.
         void invalidate_cache() {
             _generation = details::next_bus_generation();
+            _topic_index.clear(); // only ever describes the current cache
             if (_dispatch_depth == 0) {
                 _topic_cache.clear();
             } else if (!_topic_cache.empty()) {
@@ -602,7 +685,9 @@ namespace scoof {
             auto callback = std::move(std::get<MessageHandler<R>>(correlation.callback));
             _correlations.erase(_correlations.get_iterator(&correlation));
             ++_stats.responses;
-            callback(response);
+            if (callback) {
+                callback(response);
+            }
         }
 
         void abandon(Correlation& correlation) noexcept {
@@ -643,6 +728,9 @@ namespace scoof {
         NameMap<Service> _services;
         Records _records;
         TopicCache _topic_cache;
+        /// The current cache's topics in order, so the ones a pattern may match are found by its
+        /// literal prefix instead of trying every topic. Views of the cache's own keys.
+        std::map<std::string_view, Matches*, std::less<>> _topic_index;
         Hive<Correlation> _correlations;
 
         std::vector<TopicCache> _retired_caches;

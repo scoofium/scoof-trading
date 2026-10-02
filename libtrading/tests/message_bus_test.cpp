@@ -5,6 +5,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <random>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -395,6 +396,75 @@ TEST(MessageBusPubSub, PatternsAreDistinctAndSorted) {
     EXPECT_EQ(bus.stats().subscriptions, 3u);
 }
 
+TEST(MessageBusPubSub, EmptyHandlersAreRejected) {
+    MessageBus bus;
+    const auto sub = bus.subscribe("t", nullptr);
+    EXPECT_FALSE(sub);
+    EXPECT_EQ(bus.stats().subscriptions, 0u);
+    EXPECT_EQ(bus.publish("t", std::string("m")), 0u); // nothing empty is called
+
+    EXPECT_FALSE(bus.register_endpoint("Exec", nullptr));
+    EXPECT_FALSE(bus.is_registered("Exec"));
+    EXPECT_FALSE(bus.register_service("Svc", nullptr));
+    EXPECT_FALSE(bus.is_registered("Svc"));
+}
+
+TEST(MessageBusPubSub, RandomOperationsMatchAReference) {
+    // Subscriptions come and go while topics stay cached, so the cache is updated in place,
+    // through the prefix index. Every publish is checked against deliveries worked out afresh.
+    const std::vector<std::string> patterns = {"*", "", "a*", "a.*", "a.b", "a.?", "?.b", "*b", "a.b*", "b.*", "??", "*.*", "a?b"};
+    const std::vector<std::string> topics = {"a.b", "a.c", "b.b", "ab", "a.", "b", "", "a.bb", "axb"};
+    struct Reference {
+        std::string pattern;
+        int priority;
+        int id;
+    };
+
+    std::mt19937 rng(20261003);
+    MessageBus bus;
+    std::vector<std::pair<Reference, MessageBus::Subscription>> live; // in subscription order
+    std::vector<Topic<std::string>> handles;
+    for (const auto& topic: topics) {
+        handles.emplace_back(topic);
+    }
+    std::vector<int> delivered;
+    int next_id = 0;
+
+    for (int step = 0; step < 20'000; ++step) {
+        const auto choice = rng() % 10;
+        if (choice < 3) {
+            const auto& pattern = patterns[rng() % patterns.size()];
+            const int priority = static_cast<int>(rng() % 3);
+            const int id = next_id++;
+            live.emplace_back(Reference{pattern, priority, id}, bus.subscribe(pattern, [&delivered, id](const std::string&) { delivered.push_back(id); }, priority));
+        } else if (choice < 5 && !live.empty()) {
+            live.erase(live.begin() + static_cast<std::ptrdiff_t>(rng() % live.size())); // the guard unsubscribes
+        } else {
+            const auto t = rng() % topics.size();
+            std::vector<Reference> expected;
+            for (const auto& [reference, guard]: live) {
+                if (MessageBus::matches(reference.pattern, topics[t])) {
+                    expected.push_back(reference);
+                }
+            }
+            std::ranges::stable_sort(expected, [](const Reference& a, const Reference& b) { return a.priority > b.priority; });
+            std::vector<int> expected_ids;
+            for (const auto& reference: expected) {
+                expected_ids.push_back(reference.id);
+            }
+
+            delivered.clear();
+            if (rng() % 2 == 0) {
+                bus.publish(topics[t], std::string("m"));
+            } else {
+                bus.publish(handles[t], "m");
+            }
+            ASSERT_EQ(delivered, expected_ids) << "step " << step << ", topic \"" << topics[t] << "\"";
+        }
+    }
+    EXPECT_EQ(bus.stats().subscriptions, live.size());
+}
+
 // ---- Topic handles ------------------------------------------------------------------------------
 
 TEST(MessageBusTopic, HandlePublishesLikeTheName) {
@@ -569,6 +639,14 @@ TEST(MessageBusRequestResponse, ThrowingServiceDropsTheRequest) {
     EXPECT_THROW(static_cast<void>(bus.request("Svc", "a", [](const std::string&) {})), int);
     EXPECT_EQ(bus.stats().pending_requests, 0u);
     EXPECT_EQ(bus.stats().unanswered, 1u);
+}
+
+TEST(MessageBusRequestResponse, EmptyCallbackIgnoresTheAnswer) {
+    MessageBus bus;
+    ASSERT_TRUE(bus.register_service("Svc", [](const std::string&, MessageBus::Responder<std::string> reply) { EXPECT_TRUE(reply("x")); }));
+    EXPECT_TRUE(bus.request("Svc", "a", nullptr));
+    EXPECT_EQ(bus.stats().responses, 1u);
+    EXPECT_EQ(bus.stats().pending_requests, 0u);
 }
 
 TEST(MessageBusRequestResponse, UnknownServiceFails) {
