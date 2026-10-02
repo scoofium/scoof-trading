@@ -370,13 +370,14 @@ TEST(CString, OrdersLexicographically) {
     EXPECT_EQ(CString<8>("AB") <=> std::string_view("AC"), std::strong_ordering::less);
 }
 
-TEST(CString, HashesLikeTheEquivalentView) {
+TEST(CString, HashesLikeStringHashOfTheEquivalentView) {
     const CString<8> symbol = "BTCUSDT";
     const std::hash<CString<8>> hasher;
+    const scoof::details::StringHash string_hash;
 
-    EXPECT_EQ(hasher(symbol), std::hash<std::string_view>{}(std::string_view("BTCUSDT")));
+    EXPECT_EQ(hasher(symbol), string_hash(std::string_view("BTCUSDT")));
     EXPECT_EQ(hasher(symbol), std::hash<CString<16>>{}(CString<16>("BTCUSDT")));
-    EXPECT_EQ(hasher(CString<8>()), std::hash<std::string_view>{}(std::string_view()));
+    EXPECT_EQ(hasher(CString<8>()), string_hash(std::string_view()));
 }
 
 TEST(CString, WorksAsAnUnorderedKey) {

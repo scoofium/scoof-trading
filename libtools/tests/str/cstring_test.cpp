@@ -258,8 +258,8 @@ TEST(CString, ConvertsBetweenKinds) {
     EXPECT_FALSE(CString<4>::from(CString<>("ETHUSDT")).has_value());
 }
 
-TEST(CString, HashesLikeItsView) {
-    const std::hash<std::string_view> view_hash;
+TEST(CString, HashesLikeStringHashOfItsView) {
+    const scoof::details::StringHash view_hash;
     EXPECT_EQ(std::hash<CString<>>{}(CString<>("BTCUSDT")), view_hash("BTCUSDT"));
     EXPECT_EQ(std::hash<CString<>>{}(CString<>(HEAP_MIN)), view_hash(HEAP_MIN));
     EXPECT_EQ(std::hash<CString<8>>{}(CString<8>("BTCUSDT")), std::hash<CString<>>{}(CString<>("BTCUSDT")));

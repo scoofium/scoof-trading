@@ -11,6 +11,7 @@
 #include <string_view>
 
 #include "str/DynSize.h"
+#include "str/details/StringHash.h"
 #include "str/details/BaseStringStatic.h"
 #include "str/details/RaiiString.h"
 
@@ -102,17 +103,19 @@ namespace scoof {
 
 template<std::size_t N>
 struct std::hash<scoof::CString<N>> {
-    // Hashes like the equivalent std::string_view, so a CString key can be looked up by view in
-    // a transparent hash container, and equal CStrings of any capacity hash alike.
+    using is_transparent = void; // allows heterogeneous lookup by std::string_view
+    
+    // scoof::hash_bytes, so equal CStrings of any capacity hash alike, and as scoof::StringHash
+    // does: use that for containers searched by std::string_view. It is not std::hash of the view.
     [[nodiscard]]
     std::size_t operator()(const scoof::CString<N>& value) const noexcept {
-        return std::hash<std::string_view>{}(value.view());
+        return scoof::details::StringHash{}(value.view());
     }
 };
 
 // libstdc++ stores each element's hash in its unordered containers only for hashes it is told
-// are slow, as it is for std::string's. Without that, a lookup rehashes the elements it passes,
-// which made CString<> keys up to 60% slower to find than std::string ones.
+// are slow, as it is for std::string's. Without that, a lookup rehashes the elements it passes:
+// even with hash_bytes, lookups were 15-30% slower without the stored hashes.
 #ifdef __GLIBCXX__
 template<std::size_t N>
 struct std::__is_fast_hash<std::hash<scoof::CString<N>>>: std::false_type {};
