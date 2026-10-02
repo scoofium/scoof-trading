@@ -20,8 +20,8 @@ namespace {
     /// range(0) Quote subscribers on the topic, plus as many Trade subscribers that must be skipped.
     void subscribe_all(Bus& bus, const std::string& pattern, const std::int64_t count, std::int64_t& sink) {
         for (std::int64_t i = 0; i < count; ++i) {
-            bus.subscribe<Quote>(pattern, [&sink](const Quote& q) { sink += q.px; });
-            bus.subscribe<Trade>(pattern, [&sink](const Trade& t) { sink += t.qty; });
+            static_cast<void>(bus.subscribe<Quote>(pattern, [&sink](const Quote& q) { sink += q.px; }));
+            static_cast<void>(bus.subscribe<Trade>(pattern, [&sink](const Trade& t) { sink += t.qty; }));
         }
     }
 }
@@ -71,7 +71,7 @@ static void BM_PublishManyTopics(benchmark::State& state) {
     Bus bus;
     std::int64_t sink = 0;
     for (std::int64_t i = 0; i < state.range(0); ++i) {
-        bus.subscribe<Quote>("data.quotes.SYM" + std::to_string(i) + "*", [&sink](const Quote& q) { sink += q.px; });
+        static_cast<void>(bus.subscribe<Quote>("data.quotes.SYM" + std::to_string(i) + "*", [&sink](const Quote& q) { sink += q.px; }));
     }
     std::vector<std::string> topics;
     for (int i = 0; i < 1024; ++i) {

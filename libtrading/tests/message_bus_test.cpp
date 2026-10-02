@@ -66,7 +66,8 @@ TEST(MessageBusEndpoint, DuplicateRegistrationRejectedAndKeepsOriginal) {
     EXPECT_TRUE(bus.register_endpoint("Exec", r.handler("first")));
     EXPECT_FALSE(bus.register_endpoint("Exec", r.handler("second")));
 
-    bus.send("Exec", std::string("m"));
+    const auto res = bus.send("Exec", std::string("m"));
+    EXPECT_TRUE(res);
     EXPECT_EQ(r.log, std::vector<std::string>{"first:m"});
 }
 
@@ -106,9 +107,9 @@ TEST(MessageBusEndpoint, HandlerMayDeregisterItself) {
 TEST(MessageBusPubSub, PublishReachesMatchingSubscribersOnly) {
     MessageBus bus;
     Recorder r;
-    bus.subscribe("data.quotes.BTC", r.handler("btc"));
-    bus.subscribe("data.quotes.*", r.handler("all"));
-    bus.subscribe("data.trades.*", r.handler("trades"));
+    static_cast<void>(bus.subscribe("data.quotes.BTC", r.handler("btc")));
+    static_cast<void>(bus.subscribe("data.quotes.*", r.handler("all")));
+    static_cast<void>(bus.subscribe("data.trades.*", r.handler("trades")));
 
     EXPECT_EQ(bus.publish("data.quotes.BTC", std::string("q")), 2u);
     EXPECT_EQ(r.log, (std::vector<std::string>{"btc:q", "all:q"}));
@@ -124,13 +125,25 @@ TEST(MessageBusPubSub, PublishWithoutSubscribersIsNoOp) {
 TEST(MessageBusPubSub, HigherPriorityRunsFirstTiesInSubscriptionOrder) {
     MessageBus bus;
     Recorder r;
-    bus.subscribe("t", r.handler("low"), -1);
-    bus.subscribe("t", r.handler("mid1"));
-    bus.subscribe("t", r.handler("high"), 10);
-    bus.subscribe("t", r.handler("mid2"));
+    static_cast<void>(bus.subscribe("t", r.handler("low"), -1));
+    static_cast<void>(bus.subscribe("t", r.handler("mid1")));
+    static_cast<void>(bus.subscribe("t", r.handler("high"), 10));
+    static_cast<void>(bus.subscribe("t", r.handler("mid2")));
 
-    bus.publish("t", std::string("m"));
+    EXPECT_EQ(bus.publish("t", std::string("m")), 4u);
     EXPECT_EQ(r.log, (std::vector<std::string>{"high:m", "mid1:m", "mid2:m", "low:m"}));
+}
+
+TEST(MessageBusPubSub, TiesKeepSubscriptionOrderWhenSlotsAreReused) {
+    MessageBus bus;
+    Recorder r;
+    const auto first = bus.subscribe("t", r.handler("first"));
+    static_cast<void>(bus.subscribe("t", r.handler("second")));
+    EXPECT_TRUE(bus.unsubscribe(first));
+    static_cast<void>(bus.subscribe("t", r.handler("third"))); // takes the slot "first" left, ahead of "second"
+
+    EXPECT_EQ(bus.publish("t", std::string("m")), 2u);
+    EXPECT_EQ(r.log, (std::vector<std::string>{"second:m", "third:m"}));
 }
 
 TEST(MessageBusPubSub, Unsubscribe) {
@@ -148,10 +161,10 @@ TEST(MessageBusPubSub, Unsubscribe) {
 TEST(MessageBusPubSub, SubscribeInvalidatesCachedMatches) {
     MessageBus bus;
     Recorder r;
-    bus.subscribe("t", r.handler("a"));
-    bus.publish("t", std::string("1")); // populates the cache
-    bus.subscribe("*", r.handler("b"));
-    bus.publish("t", std::string("2"));
+    static_cast<void>(bus.subscribe("t", r.handler("a")));
+    static_cast<void>(bus.publish("t", std::string("1"))); // populates the cache
+    static_cast<void>(bus.subscribe("*", r.handler("b")));
+    static_cast<void>(bus.publish("t", std::string("2")));
     EXPECT_EQ(r.log, (std::vector<std::string>{"a:1", "a:2", "b:2"}));
 }
 
@@ -159,7 +172,7 @@ TEST(MessageBusPubSub, UnsubscribeDuringPublishSkipsRemovedSubscriber) {
     MessageBus bus;
     Recorder r;
     MessageBus::SubscriptionId second; // assigned before any handler runs
-    bus.subscribe("t", [&](const std::string&) { bus.unsubscribe(second); }, 1);
+    static_cast<void>(bus.subscribe("t", [&](const std::string&) { static_cast<void>(bus.unsubscribe(second)); }, 1));
     second = bus.subscribe("t", r.handler("second"));
 
     EXPECT_EQ(bus.publish("t", std::string("m")), 1u);
@@ -170,25 +183,25 @@ TEST(MessageBusPubSub, SubscribeDuringPublishTakesEffectNextPublish) {
     MessageBus bus;
     Recorder r;
     bool added = false;
-    bus.subscribe("t", [&](const std::string&) {
+    static_cast<void>(bus.subscribe("t", [&](const std::string&) {
         if (!added) {
             added = true;
-            bus.subscribe("t", r.handler("late"));
+            static_cast<void>(bus.subscribe("t", r.handler("late")));
         }
-    });
+    }));
 
-    bus.publish("t", std::string("1"));
+    static_cast<void>(bus.publish("t", std::string("1")));
     EXPECT_TRUE(r.log.empty());
-    bus.publish("t", std::string("2"));
+    static_cast<void>(bus.publish("t", std::string("2")));
     EXPECT_EQ(r.log, std::vector<std::string>{"late:2"});
 }
 
 TEST(MessageBusPubSub, PatternsAreDistinctAndSorted) {
     MessageBus bus;
     Recorder r;
-    bus.subscribe("b", r.handler("1"));
-    bus.subscribe("a", r.handler("2"));
-    bus.subscribe("b", r.handler("3"));
+    static_cast<void>(bus.subscribe("b", r.handler("1")));
+    static_cast<void>(bus.subscribe("a", r.handler("2")));
+    static_cast<void>(bus.subscribe("b", r.handler("3")));
     EXPECT_EQ(bus.patterns(), (std::vector<std::string>{"a", "b"}));
     EXPECT_EQ(bus.subscription_count(), 3u);
 }
@@ -243,7 +256,7 @@ TEST(MessageBusRequestResponse, RepeatedResponseDuringDispatchReturnsFalse) {
     });
     EXPECT_TRUE(registered);
 
-    bus.request("Svc", "a", [&](const std::string&) { ++calls; });
+    static_cast<void>(bus.request("Svc", "a", [&](const std::string&) { ++calls; }));
     EXPECT_TRUE(first);
     EXPECT_FALSE(second);
     EXPECT_EQ(calls, 1);
@@ -277,11 +290,11 @@ TEST(MessageBusPubSub, SelfUnsubscribeDuringNestedPublishIsSafe) {
     Recorder r;
     MessageBus::SubscriptionId self;
     self = bus.subscribe("outer", [&](const std::string&) {
-        bus.publish("inner", "x"); // nested publish must not purge nodes the outer one still uses
-        bus.unsubscribe(self);
+        static_cast<void>(bus.publish("inner", "x")); // nested publish must not purge nodes the outer one still uses
+        static_cast<void>(bus.unsubscribe(self));
     });
-    bus.subscribe("outer", r.handler("after"));
-    bus.subscribe("inner", r.handler("inner"));
+    static_cast<void>(bus.subscribe("outer", r.handler("after")));
+    static_cast<void>(bus.subscribe("inner", r.handler("inner")));
 
     EXPECT_EQ(bus.publish("outer", "m"), 2u);
     EXPECT_EQ(r.log, (std::vector<std::string>{"inner:x", "after:m"}));
@@ -292,15 +305,15 @@ TEST(MessageBusPubSub, SelfUnsubscribeDuringNestedPublishIsSafe) {
 TEST(MessageBusPubSub, NestedPublishSeesSubscriberAddedMidPublish) {
     MessageBus bus;
     Recorder r;
-    bus.subscribe("inner", r.handler("first"));
-    bus.publish("inner", "warm"); // populate the cache the handler is about to invalidate
+    static_cast<void>(bus.subscribe("inner", r.handler("first")));
+    static_cast<void>(bus.publish("inner", "warm")); // populate the cache the handler is about to invalidate
     r.log.clear();
-    bus.subscribe("outer", [&](const std::string&) {
-        bus.subscribe("inner", r.handler("second"));
-        bus.publish("inner", "x");
-    });
+    static_cast<void>(bus.subscribe("outer", [&](const std::string&) {
+        static_cast<void>(bus.subscribe("inner", r.handler("second")));
+        static_cast<void>(bus.publish("inner", "x"));
+    }));
 
-    bus.publish("outer", "m");
+    static_cast<void>(bus.publish("outer", "m"));
     EXPECT_EQ(r.log, (std::vector<std::string>{"first:x", "second:x"}));
 }
 
@@ -317,7 +330,7 @@ TEST(MessageBusEndpoint, LookupsAcceptStringView) {
 TEST(MessageBusPubSub, ThrowingHandlerDoesNotBreakLaterCleanup) {
     MessageBus bus;
     auto self = bus.subscribe("t", [&](const std::string&) { throw 1; });
-    EXPECT_THROW(bus.publish("t", "m"), int);
+    EXPECT_THROW(static_cast<void>(bus.publish("t", "m")), int);
 
     EXPECT_TRUE(bus.unsubscribe(self)); // depth was restored, so the node is erased right away
     EXPECT_EQ(bus.subscription_count(), 0u);
@@ -335,7 +348,7 @@ TEST(MessageBusEndpoint, ServiceMayDeregisterItselfAndReregister) {
     });
 
     EXPECT_TRUE(registered);
-    bus.request("Svc", "a", [&](const std::string& m) { answer = m; });
+    static_cast<void>(bus.request("Svc", "a", [&](const std::string& m) { answer = m; }));
     EXPECT_EQ(answer, "done");
     EXPECT_TRUE(bus.is_registered("Svc"));
 }
@@ -349,7 +362,7 @@ TEST(MessageBusPubSub, RepeatedUnsubscribeDuringDispatchReturnsFalse) {
         second = bus.unsubscribe(self); // node is retired but still alive
     });
 
-    bus.publish("t", "m");
+    static_cast<void>(bus.publish("t", "m"));
     EXPECT_TRUE(first);
     EXPECT_FALSE(second);
     EXPECT_EQ(bus.subscription_count(), 0u);
@@ -406,8 +419,8 @@ TEST(MessageBusTyped, DuplicateTypesAreDetected) {
 TEST(MessageBusTyped, PublishReachesOnlySubscribersOfThatType) {
     TypedBus bus;
     TypedRecorder r;
-    bus.subscribe<Quote>("*", r.handler<Quote>("quotes"));
-    bus.subscribe<Trade>("*", r.handler<Trade>("trades"));
+    static_cast<void>(bus.subscribe<Quote>("*", r.handler<Quote>("quotes")));
+    static_cast<void>(bus.subscribe<Trade>("*", r.handler<Trade>("trades")));
 
     EXPECT_EQ(bus.publish("t", Quote{"BTC", 1}), 1u);
     EXPECT_EQ(bus.publish("t", Trade{"BTC", 2}), 1u);
@@ -419,8 +432,8 @@ TEST(MessageBusTyped, PublishReachesOnlySubscribersOfThatType) {
 TEST(MessageBusTyped, DeliveryNeedsMatchingTopicAndType) {
     TypedBus bus;
     TypedRecorder r;
-    bus.subscribe<Quote>("quotes.*", r.handler<Quote>("quotes"));
-    bus.subscribe<Trade>("trades.*", r.handler<Trade>("trades"));
+    static_cast<void>(bus.subscribe<Quote>("quotes.*", r.handler<Quote>("quotes")));
+    static_cast<void>(bus.subscribe<Trade>("trades.*", r.handler<Trade>("trades")));
 
     EXPECT_EQ(bus.publish("quotes.BTC", Trade{"BTC", 5}), 0u); // right topic, wrong type
     EXPECT_EQ(bus.publish("trades.BTC", Trade{"BTC", 6}), 1u);
@@ -432,11 +445,11 @@ TEST(MessageBusTyped, DeliveryNeedsMatchingTopicAndType) {
 TEST(MessageBusTyped, PriorityAppliesWithinEachType) {
     TypedBus bus;
     TypedRecorder r;
-    bus.subscribe<Quote>("t", r.handler<Quote>("low"), -1);
-    bus.subscribe<Trade>("t", r.handler<Trade>("trade"), 5);
-    bus.subscribe<Quote>("t", r.handler<Quote>("high"), 10);
+    static_cast<void>(bus.subscribe<Quote>("t", r.handler<Quote>("low"), -1));
+    static_cast<void>(bus.subscribe<Trade>("t", r.handler<Trade>("trade"), 5));
+    static_cast<void>(bus.subscribe<Quote>("t", r.handler<Quote>("high"), 10));
 
-    bus.publish("t", Quote{"BTC", 1});
+    static_cast<void>(bus.publish("t", Quote{"BTC", 1}));
     EXPECT_EQ(r.log, (std::vector<std::string>{"high:quote:BTC:1", "low:quote:BTC:1"}));
 }
 
@@ -444,12 +457,12 @@ TEST(MessageBusTyped, SameCallableMaySubscribeToEveryType) {
     TypedBus bus;
     std::vector<std::string> log;
     const auto any = [&](const auto& m) { log.push_back(describe(m)); };
-    bus.subscribe<Quote>("t", any);
-    bus.subscribe<Trade>("t", any);
+    static_cast<void>(bus.subscribe<Quote>("t", any));
+    static_cast<void>(bus.subscribe<Trade>("t", any));
     EXPECT_EQ(bus.subscription_count(), 2u);
 
-    bus.publish("t", Quote{"BTC", 1});
-    bus.publish("t", Trade{"BTC", 2});
+    static_cast<void>(bus.publish("t", Quote{"BTC", 1}));
+    static_cast<void>(bus.publish("t", Trade{"BTC", 2}));
     EXPECT_EQ(log, (std::vector<std::string>{"quote:BTC:1", "trade:BTC:2"}));
 }
 
@@ -457,10 +470,10 @@ TEST(MessageBusTyped, ConcreteArgumentIsPassedByReference) {
     TypedBus bus;
     const Quote quote{"BTC", 1};
     std::vector<const Quote*> seen;
-    bus.subscribe<Quote>("t", [&](const Quote& q) { seen.push_back(&q); });
-    bus.subscribe<Quote>("t", [&](const Quote& q) { seen.push_back(&q); });
+    static_cast<void>(bus.subscribe<Quote>("t", [&](const Quote& q) { seen.push_back(&q); }));
+    static_cast<void>(bus.subscribe<Quote>("t", [&](const Quote& q) { seen.push_back(&q); }));
 
-    bus.publish("t", quote);
+    static_cast<void>(bus.publish("t", quote));
     EXPECT_EQ(seen, (std::vector<const Quote*>{&quote, &quote})); // every subscriber gets the same object, uncopied
 }
 
@@ -469,8 +482,8 @@ TEST(MessageBusTyped, VariantArgumentDispatchesToItsAlternative) {
     TypedRecorder r;
     const TypedBus::Message message(std::in_place_type<Trade>, "BTC", 4);
     const Trade* seen = nullptr;
-    bus.subscribe<Quote>("t", r.handler<Quote>("quotes"));
-    bus.subscribe<Trade>("t", [&](const Trade& t) { seen = &t; });
+    static_cast<void>(bus.subscribe<Quote>("t", r.handler<Quote>("quotes")));
+    static_cast<void>(bus.subscribe<Trade>("t", [&](const Trade& t) { seen = &t; }));
 
     EXPECT_EQ(bus.publish("t", message), 1u);
     EXPECT_EQ(seen, &std::get<Trade>(message)); // the alternative itself, uncopied
@@ -481,23 +494,23 @@ TEST(MessageBusTyped, VariantArgumentDispatchesToItsAlternative) {
 TEST(MessageBusTyped, ConvertingArgumentPicksTheExactAlternative) {
     scoof::MessageBus<int, long, std::string> bus;
     std::vector<std::string> log;
-    bus.subscribe<int>("t", [&](const int v) { log.push_back(std::format("int:{}", v)); });
-    bus.subscribe<long>("t", [&](const long v) { log.push_back(std::format("long:{}", v)); });
-    bus.subscribe<std::string>("t", [&](const std::string& v) { log.push_back("string:" + v); });
+    static_cast<void>(bus.subscribe<int>("t", [&](const int v) { log.push_back(std::format("int:{}", v)); }));
+    static_cast<void>(bus.subscribe<long>("t", [&](const long v) { log.push_back(std::format("long:{}", v)); }));
+    static_cast<void>(bus.subscribe<std::string>("t", [&](const std::string& v) { log.push_back("string:" + v); }));
 
-    bus.publish("t", 1);
-    bus.publish("t", 2L);
-    bus.publish("t", "text"); // const char* becomes std::string
-    bus.publish("t", std::string("more"));
+    static_cast<void>(bus.publish("t", 1));
+    static_cast<void>(bus.publish("t", 2L));
+    static_cast<void>(bus.publish("t", "text")); // const char* becomes std::string
+    static_cast<void>(bus.publish("t", std::string("more")));
     EXPECT_EQ(log, (std::vector<std::string>{"int:1", "long:2", "string:text", "string:more"}));
 }
 
 TEST(MessageBusTyped, HandlerMayPublishAnotherType) {
     TypedBus bus;
     TypedRecorder r;
-    bus.subscribe<Quote>("quotes", [&](const Quote& q) { bus.publish("trades", Trade{q.instrument, q.px}); });
-    bus.subscribe<Quote>("quotes", r.handler<Quote>("quote"));
-    bus.subscribe<Trade>("trades", r.handler<Trade>("trade"));
+    static_cast<void>(bus.subscribe<Quote>("quotes", [&](const Quote& q) { static_cast<void>(bus.publish("trades", Trade{q.instrument, q.px})); }));
+    static_cast<void>(bus.subscribe<Quote>("quotes", r.handler<Quote>("quote")));
+    static_cast<void>(bus.subscribe<Trade>("trades", r.handler<Trade>("trade")));
 
     EXPECT_EQ(bus.publish("quotes", Quote{"BTC", 7}), 2u);
     EXPECT_EQ(r.log, (std::vector<std::string>{"trade:trade:BTC:7", "quote:quote:BTC:7"})); // nested publish runs first
@@ -561,7 +574,7 @@ TEST(MessageBusTyped, ResponseOfAnotherTypeLeavesRequestPending) {
 TEST(MessageBusTyped, MoveOnlyMessagesAreSupported) {
     scoof::MessageBus<std::unique_ptr<int>, std::string> bus;
     int value = 0;
-    bus.subscribe<std::unique_ptr<int>>("t", [&](const std::unique_ptr<int>& ptr) { value = *ptr; });
+    static_cast<void>(bus.subscribe<std::unique_ptr<int>>("t", [&](const std::unique_ptr<int>& ptr) { value = *ptr; }));
 
     EXPECT_EQ(bus.publish("t", std::make_unique<int>(5)), 1u);
     EXPECT_EQ(value, 5);

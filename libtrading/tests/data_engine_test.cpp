@@ -152,7 +152,8 @@ namespace {
 
         template<typename T>
         void listen(Bus& bus, std::string pattern) {
-            bus.subscribe<T>(std::move(pattern), [this](const T& item) { log.push_back(describe(item)); });
+            [[maybe_unused]]
+            const auto sub = bus.subscribe<T>(std::move(pattern), [this](const T& item) { log.push_back(describe(item)); });
         }
 
         static std::string describe(const Quote& q) {
@@ -282,7 +283,8 @@ TEST_F(DataEngineTest, ResetForgetsStateButKeepsClientsAndRouting) {
 
 TEST_F(DataEngineTest, ResetIsRefusedWhilePublishing) {
     std::optional<std::expected<void, DataEngineError>> result;
-    bus.subscribe<Quote>("data.*", [&](const Quote&) { result = engine.reset(); });
+    [[maybe_unused]]
+    const auto sub = bus.subscribe<Quote>("data.*", [&](const Quote&) { result = engine.reset(); });
 
     const auto process_result = engine.process(Quote("BTC", 1, 1ms));
     ASSERT_TRUE(process_result);
@@ -474,7 +476,8 @@ TEST_F(DataEngineTest, BusHandlerMayUnsubscribeWhileDataIsPublished) {
     ASSERT_TRUE(engine.set_default_client("A").has_value());
     ASSERT_TRUE(engine.execute(subscribe(QUOTES, "BTC")).has_value());
     int seen = 0;
-    bus.subscribe<Quote>(Engine::topic<Quote>("BTC"), [&](const Quote&) {
+    [[maybe_unused]]
+    const auto sub = bus.subscribe<Quote>(Engine::topic<Quote>("BTC"), [&](const Quote&) {
         ++seen;
         if (seen == 1) {
             EXPECT_TRUE(engine.execute(unsubscribe(QUOTES, "BTC")).has_value());
