@@ -7,6 +7,7 @@
 #include <variant>
 
 #include "DataTraits.h"
+#include "str/CString.h"
 #include "TypePack.h"
 
 namespace scoof {
@@ -47,17 +48,36 @@ namespace scoof {
         /// Bus topic the data of this type with `key` is published on: "data.<name>.<key>".
         [[nodiscard]]
         std::string topic(const std::string_view key) const {
-            constexpr std::string_view prefix = "data.";
             std::string result;
-            result.reserve(prefix.size() + name().size() + 1 + key.size());
-            result.append(prefix).append(name()).append(".").append(key);
+            result.reserve(PREFIX.size() + name().size() + 1 + key.size());
+            result.append(PREFIX).append(name()).append(".").append(key);
             return result;
+        }
+
+        /// Returns f(topic(key)), with the topic composed on the stack when it fits in
+        /// TOPIC_BUFFER characters: looking a topic up then allocates nothing.
+        template<typename F>
+        decltype(auto) with_topic(const std::string_view key, F&& f) const {
+            if (PREFIX.size() + name().size() + 1 + key.size() > TOPIC_BUFFER) {
+                return f(std::string_view(topic(key)));
+            }
+
+            CString<TOPIC_BUFFER> buffer;
+            // Each fits, as checked above.
+            static_cast<void>(buffer.append(PREFIX));
+            static_cast<void>(buffer.append(name()));
+            static_cast<void>(buffer.push_back('.'));
+            static_cast<void>(buffer.append(key));
+            return f(buffer.view());
         }
 
         friend constexpr bool operator==(DataType, DataType) noexcept = default;
         friend constexpr auto operator<=>(DataType, DataType) noexcept = default;
 
     private:
+        static constexpr std::string_view PREFIX = "data.";
+        static constexpr std::size_t TOPIC_BUFFER = 255;
+
         explicit constexpr DataType(const std::size_t index) noexcept:
             _index(index) {}
 

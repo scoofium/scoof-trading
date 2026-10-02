@@ -2,13 +2,12 @@
 
 #include <optional>
 #include <span>
-#include <string>
 #include <string_view>
-#include <utility>
 #include <variant>
 
 #include "DataType.h"
 #include "RequestData.h"
+#include "str/CString.h"
 
 namespace scoof {
     template<MarketData... Ts>
@@ -24,9 +23,9 @@ namespace scoof {
     public:
         using Data = std::variant<Ts...>;
 
-        explicit DataClient(std::string id, std::optional<std::string> venue = std::nullopt) noexcept:
-            _id(std::move(id)),
-            _venue(std::move(venue)) {}
+        explicit DataClient(const std::string_view id, const std::optional<std::string_view> venue = std::nullopt):
+            _id(id),
+            _venue(venue) {}
 
         virtual ~DataClient() = default;
 
@@ -35,13 +34,17 @@ namespace scoof {
 
         [[nodiscard]]
         std::string_view id() const noexcept {
-            return _id;
+            return _id.view();
         }
 
         /// Venue this client is routed for by default, if any.
         [[nodiscard]]
-        const std::optional<std::string>& venue() const noexcept {
-            return _venue;
+        std::optional<std::string_view> venue() const noexcept {
+            if (!_venue) {
+                return std::nullopt;
+            }
+
+            return _venue->view();
         }
 
         /// True between register_client() and deregister_client().
@@ -73,8 +76,8 @@ namespace scoof {
     private:
         friend class DataEngine<Ts...>;
 
-        std::string _id;
-        std::optional<std::string> _venue;
+        CString<> _id; // copied into the engine's routing tables without allocating
+        std::optional<CString<>> _venue;
         DataEngine<Ts...>* _engine{};
     };
 }

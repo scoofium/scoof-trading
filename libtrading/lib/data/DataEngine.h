@@ -28,6 +28,7 @@
 #include "SubscriptionInfo.h"
 #include "bus/MessageBus.h"
 #include "StringMap.h"
+#include "str/CString.h"
 
 namespace scoof {
     /**
@@ -153,7 +154,7 @@ namespace scoof {
                 return std::unexpected(DataEngineError::NoClient);
             }
 
-            const auto [it, inserted] = _clients.try_emplace(std::string(client->id()));
+            const auto [it, inserted] = _clients.try_emplace(client->_id);
             if (!inserted) {
                 return std::unexpected(DataEngineError::DuplicateClient);
             }
@@ -161,8 +162,8 @@ namespace scoof {
             Client& registered = *client;
             registered._engine = this;
             it->second.client = std::move(client);
-            if (registered.venue()) {
-                _venue_routing.insert_or_assign(*registered.venue(), it->first);
+            if (registered._venue) {
+                _venue_routing.insert_or_assign(*registered._venue, it->first);
             }
             if (_state == ComponentState::Running) {
                 registered.start();
@@ -181,7 +182,7 @@ namespace scoof {
                 return nullptr;
             }
 
-            const std::string id = it->first; // `client_id` may view the key erased below
+            const Name id = it->first; // `client_id` may view the key erased below
             auto client = std::move(it->second.client);
             _clients.erase(it);
             client->_engine = nullptr;
@@ -196,13 +197,17 @@ namespace scoof {
 
         /// Routes commands and requests for `venue` to the client; replaces any earlier route.
         [[nodiscard]]
-        std::expected<void, DataEngineError> register_venue_routing(const std::string_view client_id, std::string venue) {
+        std::expected<void, DataEngineError> register_venue_routing(const std::string_view client_id, const std::string_view venue) {
             const auto it = _clients.find(client_id);
             if (it == _clients.end()) {
                 return std::unexpected(DataEngineError::NoClient);
             }
 
-            _venue_routing.insert_or_assign(std::move(venue), it->first);
+            if (const auto route = _venue_routing.find(venue); route != _venue_routing.end()) {
+                route->second = it->first;
+            } else {
+                _venue_routing.try_emplace(Name(venue), it->first);
+            }
             return {};
         }
 
@@ -230,7 +235,7 @@ namespace scoof {
                 return std::nullopt;
             }
 
-            return std::string_view(*_default_client);
+            return _default_client->view();
         }
 
         /// Registered client ids, sorted.
@@ -239,7 +244,7 @@ namespace scoof {
             std::vector<std::string> result;
             result.reserve(_clients.size());
             for (const auto& [id, entry]: _clients) {
-                result.push_back(id);
+                result.emplace_back(id.view());
             }
             std::ranges::sort(result);
             return result;
@@ -256,14 +261,15 @@ namespace scoof {
         /// Total Subscribe count for (type, key) that is not yet matched by an Unsubscribe, over all clients.
         [[nodiscard]]
         std::size_t subscription_count(const DataType type, const std::string_view key) const {
-            const std::string name = type.topic(key);
-            std::size_t total = 0;
-            for (const auto& [id, entry]: _clients) {
-                if (const auto it = entry.subscriptions.find(name); it != entry.subscriptions.end()) {
-                    total += it->second.count;
+            return type.with_topic(key, [this](const std::string_view topic) {
+                std::size_t total = 0;
+                for (const auto& [id, entry]: _clients) {
+                    if (const auto it = entry.subscriptions.find(topic); it != entry.subscriptions.end()) {
+                        total += it->second.count;
+                    }
                 }
-            }
-            return total;
+                return total;
+            });
         }
 
         /// Active subscriptions, sorted by client id, then type, then key.
@@ -318,7 +324,7 @@ namespace scoof {
 
             const RequestId id = _next_request_id++;
             Client& client = *entry->client;
-            _pending.try_emplace(id, std::move(handler), std::string(client.id()));
+            _pending.try_emplace(id, std::move(handler), client._id);
             client.request(id, request); // may answer before returning
             return id;
         }
@@ -390,28 +396,36 @@ namespace scoof {
         }
 
     private:
+        /// Client ids, venues, keys and topics: immutable, inline up to 14 characters, and copied
+        /// from one table to another without allocating.
+        using Name = CString<>;
+
+        /// Keyed by Name and probed by any std::string_view, without building a key.
+        template<typename V>
+        using NameMap = std::unordered_map<Name, V, StringHash, std::equal_to<>>;
+
         struct Subscription {
-            explicit Subscription(const DataType type, std::string key) noexcept:
+            explicit Subscription(const DataType type, Name key) noexcept:
                 type(type),
                 key(std::move(key)) {}
 
             DataType type;
-            std::string key;
+            Name key;
             std::size_t count{};
         };
 
         struct ClientEntry {
             std::unique_ptr<Client> client;
-            StringMap<Subscription> subscriptions; // by topic
+            NameMap<Subscription> subscriptions; // by topic
         };
 
         struct PendingRequest {
-            explicit PendingRequest(ResponseHandler handler, std::string client_id) noexcept:
+            explicit PendingRequest(ResponseHandler handler, Name client_id) noexcept:
                 handler(std::move(handler)),
                 client_id(std::move(client_id)) {}
 
             ResponseHandler handler;
-            std::string client_id;
+            Name client_id;
         };
 
         struct Counters {
@@ -448,7 +462,14 @@ namespace scoof {
                 return std::unexpected(DataEngineError::NoClient);
             }
 
-            auto& sub = entry->subscriptions.try_emplace(cmd.type.topic(cmd.key), cmd.type, cmd.key).first->second;
+            // The topic is composed on the stack; only a new subscription stores it.
+            auto& subscriptions = entry->subscriptions;
+            auto& sub = cmd.type.with_topic(cmd.key, [&](const std::string_view topic) -> Subscription& {
+                if (const auto it = subscriptions.find(topic); it != subscriptions.end()) {
+                    return it->second;
+                }
+                return subscriptions.try_emplace(Name(topic), cmd.type, cmd.key).first->second;
+            });
             if (++sub.count == 1) {
                 entry->client->subscribe(cmd.type, cmd.key);
             }
@@ -462,7 +483,7 @@ namespace scoof {
                 return std::unexpected(DataEngineError::NoClient);
             }
 
-            const auto it = entry->subscriptions.find(cmd.type.topic(cmd.key));
+            const auto it = cmd.type.with_topic(cmd.key, [&](const std::string_view topic) { return entry->subscriptions.find(topic); });
             if (it == entry->subscriptions.end()) {
                 return std::unexpected(DataEngineError::NotSubscribed);
             }
@@ -481,7 +502,7 @@ namespace scoof {
         }
 
         [[nodiscard]]
-        ClientEntry* route(const std::optional<std::string>& client_id, const std::optional<std::string>& venue) noexcept {
+        ClientEntry* route(const std::optional<Name>& client_id, const std::optional<Name>& venue) noexcept {
             if (client_id) {
                 return find_client(*client_id);
             }
@@ -507,9 +528,9 @@ namespace scoof {
         Bus& _bus;
         ComponentState _state{ComponentState::Ready};
 
-        StringMap<ClientEntry> _clients;
-        StringMap<std::string> _venue_routing; // venue -> client id
-        std::optional<std::string> _default_client;
+        NameMap<ClientEntry> _clients;
+        NameMap<Name> _venue_routing; // venue -> client id
+        std::optional<Name> _default_client;
 
         std::unordered_map<RequestId, PendingRequest> _pending;
         RequestId _next_request_id{1};

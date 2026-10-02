@@ -1,2 +1,3 @@
 add_bench_executable(message_bus_bench message_bus_bench.cpp trading)
 add_bench_executable(fix_parser_bench fix_parser_bench.cpp trading)
+add_bench_executable(data_engine_bench data_engine_bench.cpp trading)

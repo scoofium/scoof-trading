@@ -180,12 +180,12 @@ namespace {
         return ref;
     }
 
-    Engine::Subscribe subscribe(const DataType type, std::string key) {
-        return {.type = type, .key = std::move(key)};
+    Engine::Subscribe subscribe(const DataType type, const std::string_view key) {
+        return {.type = type, .key = scoof::CString<>(key)};
     }
 
-    Engine::Unsubscribe unsubscribe(const DataType type, std::string key) {
-        return {.type = type, .key = std::move(key)};
+    Engine::Unsubscribe unsubscribe(const DataType type, const std::string_view key) {
+        return {.type = type, .key = scoof::CString<>(key)};
     }
 
     class DataEngineTest: public ::testing::Test {
@@ -706,4 +706,84 @@ TEST_F(DataEngineTest, RequestWithoutRouteFails) {
     EXPECT_EQ(engine.request_count(), 1u);
     EXPECT_EQ(engine.pending_requests(), 0u);
     EXPECT_FALSE(answered);
+}
+
+// ---- Long names ---------------------------------------------------------------------------------
+// Client ids, venues and keys past the 14 characters a CString keeps inline are shared between the
+// engine's tables, and topics past the 255 characters composed on the stack are built on the heap.
+
+namespace {
+    const std::string LONG_CLIENT = "binance-futures-market-data";
+    const std::string LONG_VENUE = "BINANCE-FUTURES-USDM";
+    const std::string LONG_KEY = "BTCUSDT-PERPETUAL.BINANCE-FUTURES";
+    const std::string HUGE_KEY = std::string(300, 'k'); // its topic does not fit the stack buffer
+}
+
+TEST_F(DataEngineTest, LongClientIdsAndVenuesRoute) {
+    auto& client = add_client(engine, LONG_CLIENT, LONG_VENUE);
+    ASSERT_TRUE(engine.execute(Engine::Subscribe{.type = QUOTES, .key = scoof::CString<>(LONG_KEY), .venue = scoof::CString<>(LONG_VENUE)}).has_value());
+    ASSERT_TRUE(engine.execute(Engine::Subscribe{.type = QUOTES, .key = scoof::CString<>(LONG_KEY), .client_id = scoof::CString<>(LONG_CLIENT)}).has_value());
+    EXPECT_EQ(engine.subscription_count(QUOTES, LONG_KEY), 2u);
+    EXPECT_EQ(client.log.back(), "subscribe:quotes:" + LONG_KEY); // told once, on the first
+
+    const auto subscriptions = engine.subscriptions();
+    ASSERT_EQ(subscriptions.size(), 1u);
+    EXPECT_EQ(subscriptions[0].client_id, LONG_CLIENT);
+    EXPECT_EQ(subscriptions[0].key, LONG_KEY);
+    EXPECT_EQ(subscriptions[0].count, 2u);
+}
+
+TEST_F(DataEngineTest, LongVenueRoutingReplacesTheEarlierRoute) {
+    add_client(engine, LONG_CLIENT);
+    auto& other = add_client(engine, LONG_CLIENT + "-backup");
+    ASSERT_TRUE(engine.register_venue_routing(LONG_CLIENT, LONG_VENUE).has_value());
+    ASSERT_TRUE(engine.register_venue_routing(LONG_CLIENT + "-backup", LONG_VENUE).has_value());
+
+    ASSERT_TRUE(engine.execute(Engine::Subscribe{.type = QUOTES, .key = "BTC", .venue = scoof::CString<>(LONG_VENUE)}).has_value());
+    EXPECT_EQ(other.log.back(), "subscribe:quotes:BTC");
+}
+
+TEST_F(DataEngineTest, DeregisteringALongNamedClientDropsItsRoutesAndRequests) {
+    auto& client = add_client(engine, LONG_CLIENT, LONG_VENUE);
+    ASSERT_TRUE(engine.set_default_client(LONG_CLIENT).has_value());
+    const auto id = engine.request({.type = QUOTES, .key = scoof::CString<>(LONG_KEY)}, [](RequestId, auto) {});
+    ASSERT_TRUE(id.has_value());
+    EXPECT_EQ(client.requests.back().second.key, LONG_KEY);
+    EXPECT_EQ(engine.pending_requests(), 1u);
+
+    const auto detached = engine.deregister_client(LONG_CLIENT);
+    ASSERT_NE(detached, nullptr);
+    EXPECT_EQ(engine.pending_requests(), 0u);
+    EXPECT_FALSE(engine.default_client().has_value());
+    EXPECT_EQ(engine.execute(Engine::Subscribe{.type = QUOTES, .key = "BTC", .venue = scoof::CString<>(LONG_VENUE)}).error(), DataEngineError::NoClient);
+}
+
+TEST_F(DataEngineTest, KeysPastTheStackTopicBufferWork) {
+    auto& client = add_client(engine, "A");
+    ASSERT_TRUE(engine.set_default_client("A").has_value());
+    ASSERT_TRUE(engine.execute(subscribe(QUOTES, HUGE_KEY)).has_value());
+    ASSERT_TRUE(engine.execute(subscribe(QUOTES, HUGE_KEY)).has_value());
+    EXPECT_EQ(engine.subscription_count(QUOTES, HUGE_KEY), 2u);
+
+    ASSERT_TRUE(engine.execute(unsubscribe(QUOTES, HUGE_KEY)).has_value());
+    ASSERT_TRUE(engine.execute(unsubscribe(QUOTES, HUGE_KEY)).has_value());
+    EXPECT_EQ(engine.subscription_count(QUOTES, HUGE_KEY), 0u);
+    EXPECT_EQ(client.log.back(), "unsubscribe:quotes:" + HUGE_KEY);
+
+    // Data with such a key is cached and published on its full topic.
+    BusRecorder recorder;
+    recorder.listen(bus, Engine::topic<Quote>(HUGE_KEY));
+    ASSERT_TRUE(engine.process(Quote(HUGE_KEY, 7, 1ms)));
+    EXPECT_EQ(recorder.log.size(), 1u);
+    ASSERT_NE(engine.last<Quote>(HUGE_KEY), nullptr);
+    EXPECT_EQ(engine.last<Quote>(HUGE_KEY)->bid, 7);
+}
+
+TEST(DataEngineTypes, TopicIsTheSameOnTheStackAndTheHeap) {
+    for (const std::size_t size: {0u, 1u, 200u, 243u, 244u, 245u, 300u}) {
+        const std::string key(size, 'x');
+        const std::string expected = QUOTES.topic(key);
+        const std::string composed = QUOTES.with_topic(key, [](const std::string_view topic) { return std::string(topic); });
+        EXPECT_EQ(composed, expected) << size;
+    }
 }

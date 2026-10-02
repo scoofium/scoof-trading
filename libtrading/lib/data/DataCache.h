@@ -4,14 +4,15 @@
 #include <cstddef>
 #include <deque>
 #include <optional>
-#include <string>
+#include <functional>
 #include <string_view>
 #include <tuple>
-#include <utility>
+#include <unordered_map>
 
 #include "bus/Handles.h"
 #include "DataType.h"
 #include "StringMap.h"
+#include "str/CString.h"
 
 namespace scoof {
     /**
@@ -45,7 +46,9 @@ namespace scoof {
 
             auto it = entries.find(key);
             if (it == entries.end()) {
-                it = entries.try_emplace(std::string(key), DataType<Ts...>::template of<T>().topic(key)).first;
+                it = DataType<Ts...>::template of<T>().with_topic(key, [&](const std::string_view topic) {
+                    return entries.try_emplace(CString<>(key), topic).first;
+                });
             }
 
             Entry<T>& entry = it->second;
@@ -88,7 +91,7 @@ namespace scoof {
 
     private:
         template<typename T>
-        using Entries = StringMap<Entry<T>>; // by key
+        using Entries = std::unordered_map<CString<>, Entry<T>, StringHash, std::equal_to<>>; // by key
 
         std::size_t _capacity;
         bool _validate_sequence;

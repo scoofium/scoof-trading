@@ -4,9 +4,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
-#include <string>
 
 #include "DataType.h"
+#include "str/CString.h"
 
 namespace scoof {
     using DataRequestId = std::uint64_t;
@@ -15,11 +15,11 @@ namespace scoof {
     template<MarketData... Ts>
     struct RequestData {
         DataType<Ts...> type;
-        std::string key;
+        CString<> key;
         std::optional<std::chrono::milliseconds> start{};
         std::optional<std::chrono::milliseconds> end{};
         std::optional<std::size_t> limit{};
-        std::optional<std::string> client_id{};
-        std::optional<std::string> venue{};
+        std::optional<CString<>> client_id{};
+        std::optional<CString<>> venue{};
     };
 }
