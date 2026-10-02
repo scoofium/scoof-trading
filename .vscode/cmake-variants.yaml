@@ -1,0 +1,23 @@
+buildType:
+  default: debug
+  choices:
+    debug:
+      short: Debug
+      long: Emit debug information
+      buildType: Debug
+    release:
+      short: Release
+      long: Optimize generated code
+      buildType: Release
+    asan:
+      short: Asan
+      long: Instrument with Address Sanitizer
+      buildType: Asan
+    usan:
+      short: Usan
+      long: Instrument with Undefined Bechaviour Sanitizer
+      buildType: Usan
+    coverage:
+      short: Coverage
+      long: Enable code coverage reporting
+      buildType: Coverage
