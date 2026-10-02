@@ -11,6 +11,7 @@
 #include <limits>
 #include <memory>
 #include <memory_resource>
+#include <numeric>
 #include <ranges>
 #include <stdexcept>
 #include <type_traits>
@@ -41,6 +42,7 @@ namespace scoof {
      * - Elements live in blocks and never move: pointers, references and iterators stay valid until
      *   their element is erased, or the hive is sorted, reshaped, shrunk, assigned to or cleared.
      * - Erased slots are reused by later insertions, so the insertion position is unspecified.
+     * - Emptied blocks are kept as reserved capacity until trim_capacity() or shrink_to_fit().
      * - Iteration skips erased slots in O(1) per step. Each block keeps a skipfield following the
      *   low-complexity jump-counting pattern: every run of erased slots stores its length at both
      *   ends (all other entries are 0 for live slots, or stale), and the first slot of every run
@@ -71,6 +73,7 @@ namespace scoof {
             FreeLinks links;
         };
 
+        /// A block. The counters fit in a Skip (capacity < NONE), which packs it into one cache line.
         struct Group {
             Slot* slots{};
             Skip* skipfield{};       // capacity + 1 entries; the last one stays 0 to stop iteration
@@ -79,18 +82,19 @@ namespace scoof {
             Group* next_erased{};    // groups with erased slots to reuse
             Group* prev_erased{};
             std::size_t number{};    // increases along the iteration order, so iterators can be ordered
-            std::size_t capacity{};
-            std::size_t high{};      // slots [0, high) have been used; the rest never held an element
-            std::size_t size{};      // live elements
+            Skip capacity{};
+            Skip high{};             // slots [0, high) have been used; the rest never held an element
+            Skip size{};             // live elements
             Skip free_head{NONE};    // first slot of the first erased run to reuse
         };
+        static_assert(sizeof(void*) != 8 || sizeof(Group) == 64);
 
         using SlotAllocator = AllocTraits::template rebind_alloc<Slot>;
         using SlotTraits = std::allocator_traits<SlotAllocator>;
         using GroupAllocator = AllocTraits::template rebind_alloc<Group>;
         using GroupTraits = std::allocator_traits<GroupAllocator>;
 
-        static constexpr HiveLimits HARD_LIMITS{2, NONE};
+        static constexpr HiveLimits HARD_LIMITS{2, NONE}; // slot indices must stay below NONE
         static constexpr HiveLimits DEFAULT_LIMITS{8, 8192};
 
         template<bool Const>
@@ -270,22 +274,20 @@ namespace scoof {
 
         Hive(const Hive& other, const std::type_identity_t<Allocator>& alloc):
             Hive(other._limits, alloc) {
-            insert(other.begin(), other.end());
+            copy_elements(other);
         }
 
         Hive(Hive&& other) noexcept:
-            _alloc(std::move(other._alloc)),
-            _limits(other._limits) {
-            steal(other);
+            _alloc(std::move(other._alloc)) {
+            take_blocks(other);
         }
 
         Hive(Hive&& other, const std::type_identity_t<Allocator>& alloc):
             Hive(other._limits, alloc) {
             if (_alloc == other._alloc) {
-                steal(other);
+                take_blocks(other);
             } else {
-                insert(std::make_move_iterator(other.begin()), std::make_move_iterator(other.end()));
-                other.clear();
+                move_elements(other);
             }
         }
 
@@ -302,7 +304,8 @@ namespace scoof {
                     }
                     _alloc = other._alloc;
                 }
-                assign(other.begin(), other.end());
+                clear();
+                copy_elements(other);
             }
             return *this;
         }
@@ -317,17 +320,13 @@ namespace scoof {
             if constexpr (AllocTraits::propagate_on_container_move_assignment::value) {
                 release();
                 _alloc = std::move(other._alloc);
-                _limits = other._limits;
-                steal(other);
+                take_blocks(other);
+            } else if (_alloc == other._alloc) {
+                release();
+                take_blocks(other);
             } else {
-                if (_alloc == other._alloc) {
-                    release();
-                    _limits = other._limits;
-                    steal(other);
-                } else {
-                    assign(std::make_move_iterator(other.begin()), std::make_move_iterator(other.end()));
-                    other.clear();
-                }
+                clear();
+                move_elements(other);
             }
             return *this;
         }
@@ -450,23 +449,24 @@ namespace scoof {
 
         /// Reserves empty blocks until capacity() is at least `n`.
         void reserve(const size_type n) {
-            if (n <= _capacity) {
-                return;
-            }
-            if (n > max_size()) {
-                throw std::length_error("Hive::reserve exceeds max_size()");
-            }
-
-            while (_capacity < n) {
-                park(create_group(std::clamp(n - _capacity, _limits.min, _limits.max)));
-            }
+            add_blocks(n, 0);
         }
 
-        /// Frees the reserved empty blocks, then moves the elements into fresh blocks if that saves space.
+        /**
+         * Moves the elements into fresh, tightly sized blocks if that saves at least a minimum block
+         * (fresh blocks waste less than that), freeing all old ones; else just frees the reserved
+         * blocks. Has no effect if it throws.
+         */
         void shrink_to_fit() {
-            trim_capacity();
-            if (_capacity - _size >= _limits.min) { // fresh blocks waste less than one minimum block
-                reallocate();
+            size_type reserved = 0;
+            for (const Group* group = _unused; group != nullptr; group = group->next) {
+                reserved += group->capacity;
+            }
+
+            if (_capacity - reserved - _size >= _limits.min) {
+                reallocate(_limits);
+            } else {
+                trim_capacity();
             }
         }
 
@@ -504,30 +504,25 @@ namespace scoof {
         }
 
         /// Changes the block capacity limits, moving the elements if a block falls outside them.
+        /// Has no effect if it throws.
         void reshape(const HiveLimits limits) {
-            const HiveLimits previous = _limits;
-            _limits = checked(limits);
+            const HiveLimits valid = checked(limits);
+            for (const Group* group = _front; group != nullptr; group = group->next) {
+                if (!fits(group->capacity, valid)) {
+                    reallocate(valid); // takes the new limits and frees every old block
+                    return;
+                }
+            }
 
+            _limits = valid;
             Group** link = &_unused;
             while (*link != nullptr) {
                 Group* group = *link;
-                if (fits(group->capacity)) {
+                if (fits(group->capacity, valid)) {
                     link = &group->next;
                 } else {
                     *link = group->next;
                     destroy_group(group);
-                }
-            }
-
-            for (const Group* group = _front; group != nullptr; group = group->next) {
-                if (!fits(group->capacity)) {
-                    try {
-                        reallocate();
-                    } catch (...) {
-                        _limits = previous;
-                        throw;
-                    }
-                    return;
                 }
             }
         }
@@ -590,8 +585,8 @@ namespace scoof {
 
         template<detail::container_compatible_range<T> R>
         void insert_range(R&& range) {
-            if constexpr (std::ranges::sized_range<R>) {
-                grow(_size + static_cast<size_type>(std::ranges::size(range)));
+            if constexpr (std::ranges::forward_range<R> || std::ranges::sized_range<R>) {
+                grow_by(static_cast<size_type>(std::ranges::distance(range)));
             }
             for (auto&& value: range) {
                 emplace(std::forward<decltype(value)>(value));
@@ -601,7 +596,7 @@ namespace scoof {
         template<std::input_iterator It>
         void insert(It first, const It last) {
             if constexpr (std::forward_iterator<It>) {
-                grow(_size + static_cast<size_type>(std::distance(first, last)));
+                grow_by(static_cast<size_type>(std::distance(first, last)));
             }
             for (; first != last; ++first) {
                 emplace(*first);
@@ -609,7 +604,7 @@ namespace scoof {
         }
 
         void insert(const size_type n, const T& value) {
-            grow(_size + n);
+            grow_by(n);
             for (size_type i = 0; i < n; ++i) {
                 emplace(value);
             }
@@ -651,6 +646,11 @@ namespace scoof {
         }
 
         iterator erase(const_iterator first, const const_iterator last) {
+            if (first == cbegin() && last == cend()) {
+                clear(); // same result, without updating the skipfields element by element
+                return end();
+            }
+
             if (last == cend()) {
                 while (first != cend()) { // end() moves if the last block empties
                     first = erase(first);
@@ -684,8 +684,7 @@ namespace scoof {
             for (Group* group = _front; group != nullptr;) {
                 Group* next = group->next;
                 destroy_elements(group);
-                reset_group(group);
-                park(group);
+                recycle(group);
                 group = next;
             }
             _front = _back = _erased = nullptr;
@@ -706,7 +705,7 @@ namespace scoof {
 
             size_type moved = 0;
             for (const Group* group = other._front; group != nullptr; group = group->next) {
-                if (!fits(group->capacity)) {
+                if (!fits(group->capacity, _limits)) {
                     throw std::length_error("Hive::splice block capacity is outside the destination limits");
                 }
                 moved += group->capacity;
@@ -767,28 +766,45 @@ namespace scoof {
             return removed;
         }
 
-        /// Sorts by moving the values between the existing slots; no slot is added or freed.
+        /**
+         * Sorts by moving the values between the existing slots; no slot is added or freed. The
+         * positions are sorted first, then each value moves straight to its place, one permutation
+         * cycle at a time: n moves plus one per cycle, through a single temporary. Nothing is moved
+         * if `comp` throws.
+         */
         template<typename Compare = std::less<T>>
         void sort(Compare comp = Compare()) {
             if (_size < 2) {
                 return;
             }
 
-            std::vector<T*> order;
-            order.reserve(_size);
+            std::vector<T*, typename AllocTraits::template rebind_alloc<T*>> slots(_alloc);
+            slots.reserve(_size);
             for (T& value: *this) {
-                order.push_back(std::addressof(value));
+                slots.push_back(std::addressof(value));
             }
-            std::sort(order.begin(), order.end(), [&](const T* a, const T* b) { return comp(*a, *b); });
+            // source[k]: the position whose value belongs at position k.
+            std::vector<size_type, typename AllocTraits::template rebind_alloc<size_type>> source(_size, _alloc);
+            std::iota(source.begin(), source.end(), size_type{0});
+            std::sort(source.begin(), source.end(), [&](const size_type a, const size_type b) {
+                return comp(*slots[a], *slots[b]);
+            });
 
-            std::vector<T> sorted;
-            sorted.reserve(_size);
-            for (T* value: order) {
-                sorted.push_back(std::move(*value));
-            }
-            auto it = begin();
-            for (T& value: sorted) {
-                *it++ = std::move(value);
+            for (size_type start = 0; start < _size; ++start) {
+                if (source[start] == start) {
+                    continue;
+                }
+
+                T value = std::move(*slots[start]);
+                size_type at = start;
+                while (source[at] != start) {
+                    const size_type from = source[at];
+                    *slots[at] = std::move(*slots[from]);
+                    source[at] = at;
+                    at = from;
+                }
+                *slots[at] = std::move(value);
+                source[at] = at;
             }
         }
 
@@ -821,8 +837,8 @@ namespace scoof {
         }
 
         [[nodiscard]]
-        bool fits(const size_type capacity) const noexcept {
-            return capacity >= _limits.min && capacity <= _limits.max;
+        static bool fits(const size_type capacity, const HiveLimits limits) noexcept {
+            return capacity >= limits.min && capacity <= limits.max;
         }
 
         template<typename... Args>
@@ -834,26 +850,51 @@ namespace scoof {
             AllocTraits::destroy(_alloc, std::addressof(slot.value));
         }
 
-        /// Reserves room for a bulk insertion up to `n` elements. Unlike reserve(), which sizes its
-        /// blocks to the shortfall, the blocks are at least as large as the hive, so it still grows geometrically.
-        void grow(const size_type n) {
+        /// Adds reserved blocks until capacity() is at least `n`, each at least `min_block` large
+        /// (within the limits) or else just as large as the shortfall.
+        void add_blocks(const size_type n, const size_type min_block) {
             if (n <= _capacity) {
                 return;
             }
             if (n > max_size()) {
-                throw std::length_error("Hive insertion exceeds max_size()");
+                throw std::length_error("Hive capacity would exceed max_size()");
             }
 
             while (_capacity < n) {
-                park(create_group(std::clamp(std::max(n - _capacity, _size), _limits.min, _limits.max)));
+                park(create_group(std::clamp(std::max(n - _capacity, min_block), _limits.min, _limits.max)));
             }
         }
 
+        /// Reserves room for `count` more elements ahead of a bulk insertion. Unlike reserve(), the
+        /// blocks are at least as large as the hive, so it keeps growing geometrically.
+        void grow_by(const size_type count) {
+            if (count > max_size() - _size) {
+                throw std::length_error("Hive insertion would exceed max_size()");
+            }
+            add_blocks(_size + count, _size);
+        }
+
         void insert_default(const size_type n) {
-            grow(_size + n);
+            grow_by(n);
             for (size_type i = 0; i < n; ++i) {
                 emplace();
             }
+        }
+
+        /// Size known up front, so the source is walked once (std::distance on hive iterators is O(n)).
+        void copy_elements(const Hive& other) {
+            grow_by(other._size);
+            for (const T& value: other) {
+                emplace(value);
+            }
+        }
+
+        void move_elements(Hive& other) {
+            grow_by(other._size);
+            for (T& value: other) {
+                emplace(std::move(value));
+            }
+            other.clear();
         }
 
         /// Constructs the element in the first slot of the first erased run of the first such group.
@@ -903,11 +944,17 @@ namespace scoof {
             group->free_head = static_cast<Skip>(start);
         }
 
+        /// The free-list link that follows run `prev`: the list head if `prev` is NONE.
+        [[nodiscard]]
+        static Skip& next_link(Group* group, const Skip prev) noexcept {
+            return prev != NONE ? group->slots[prev].links.next : group->free_head;
+        }
+
         /// The erased run listed at `from` now starts at `to`.
         void move_free_run(Group* group, const size_type from, const size_type to) noexcept {
             const FreeLinks links = group->slots[from].links;
             group->slots[to].links = links;
-            (links.prev != NONE ? group->slots[links.prev].links.next : group->free_head) = static_cast<Skip>(to);
+            next_link(group, links.prev) = static_cast<Skip>(to);
             if (links.next != NONE) {
                 group->slots[links.next].links.prev = static_cast<Skip>(to);
             }
@@ -916,7 +963,7 @@ namespace scoof {
         /// Only used when the run merges into an earlier one, so the free list never becomes empty.
         void unlink_free_run(Group* group, const size_type start) noexcept {
             const FreeLinks links = group->slots[start].links;
-            (links.prev != NONE ? group->slots[links.prev].links.next : group->free_head) = links.next;
+            next_link(group, links.prev) = links.next;
             if (links.next != NONE) {
                 group->slots[links.next].links.prev = links.prev;
             }
@@ -954,32 +1001,32 @@ namespace scoof {
             if (group->free_head != NONE) {
                 unlink_erased(group);
             }
-            reset_group(group);
-            park(group);
+            recycle(group);
         }
 
-        /// A reserved empty group if there is one, else a new one sized to grow the hive geometrically.
+        /// A reserved empty group if there is one (link_back() relinks it), else a new one sized to
+        /// grow the hive geometrically.
         [[nodiscard]]
         Group* take_group() {
             if (_unused != nullptr) {
-                Group* group = _unused;
-                _unused = group->next;
-                group->next = nullptr;
-                return group;
+                return std::exchange(_unused, _unused->next);
             }
             return create_group(std::clamp(_size, _limits.min, _limits.max));
         }
 
+        /// Keeps an empty, reset group for reuse.
         void park(Group* group) noexcept {
             group->next = _unused;
             _unused = group;
         }
 
-        void reset_group(Group* group) noexcept {
+        /// Resets a group whose elements are gone, and parks it.
+        void recycle(Group* group) noexcept {
             std::fill_n(group->skipfield, group->high, Skip{0}); // everything from `high` on is 0 already
-            group->next = group->prev = group->next_erased = group->prev_erased = nullptr;
+            group->prev = group->next_erased = group->prev_erased = nullptr;
             group->high = group->size = 0;
             group->free_head = NONE;
+            park(group);
         }
 
         void destroy_elements(Group* group) noexcept {
@@ -1013,7 +1060,7 @@ namespace scoof {
             group->slots = slots;
             group->skipfield = reinterpret_cast<Skip*>(slots + capacity);
             std::uninitialized_fill_n(group->skipfield, capacity + 1, Skip{0});
-            group->capacity = capacity;
+            group->capacity = static_cast<Skip>(capacity); // the limits keep it below NONE
             _capacity += capacity;
             return group;
         }
@@ -1044,8 +1091,9 @@ namespace scoof {
             _size = 0;
         }
 
-        /// Takes the blocks of `other`, whose allocator compares equal; the limits are copied by the caller.
-        void steal(Hive& other) noexcept {
+        /// Takes the blocks of `other`, whose allocator compares equal, and its limits, which they fit.
+        void take_blocks(Hive& other) noexcept {
+            _limits = other._limits;
             _front = std::exchange(other._front, nullptr);
             _back = std::exchange(other._back, nullptr);
             _erased = std::exchange(other._erased, nullptr);
@@ -1054,9 +1102,13 @@ namespace scoof {
             _capacity = std::exchange(other._capacity, 0);
         }
 
-        /// Moves the elements into fresh blocks sized by the current limits.
-        void reallocate() {
-            Hive fresh(_limits, _alloc);
+        /**
+         * Moves the elements into fresh blocks sized for them within `limits`, which become the hive's,
+         * and frees all old blocks. Has no effect if it throws, unless a T that cannot be copied threw
+         * while moving (move_if_noexcept moves only what cannot throw, or cannot be copied).
+         */
+        void reallocate(const HiveLimits limits) {
+            Hive fresh(limits, _alloc);
             fresh.reserve(_size);
             for (T& value: *this) {
                 fresh.emplace(std::move_if_noexcept(value));

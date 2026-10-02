@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <functional>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <memory_resource>
 #include <numeric>
@@ -685,4 +686,169 @@ TEST(Hive, DeductionGuides) {
     static_assert(std::same_as<std::remove_const_t<decltype(from_range)>, Hive<int>>);
     static_assert(std::same_as<std::remove_const_t<decltype(with_limits)>, Hive<int>>);
     EXPECT_EQ(from_range.size(), 3u);
+}
+
+// ---- Regressions from the review ------------------------------------------------------------------
+
+namespace {
+    /// Copying throws on demand; its move may throw too (not noexcept), so a hive copies it when relocating.
+    struct CopyThrows {
+        static inline bool fail = false;
+
+        explicit CopyThrows(const int value): value(value) {}
+
+        CopyThrows(const CopyThrows& other): value(other.value) {
+            if (fail) {
+                throw std::runtime_error("copy failed");
+            }
+        }
+
+        CopyThrows(CopyThrows&& other): value(other.value) {} // NOLINT: deliberately not noexcept
+        CopyThrows& operator=(const CopyThrows&) = default;
+        CopyThrows& operator=(CopyThrows&&) = default;
+
+        int value;
+    };
+
+    std::vector<int> values_of(const Hive<CopyThrows>& hive) {
+        std::vector<int> result;
+        for (const CopyThrows& item: hive) {
+            result.push_back(item.value);
+        }
+        std::ranges::sort(result);
+        return result;
+    }
+}
+
+TEST(Hive, HugeBulkInsertionThrowsInsteadOfOverflowing) {
+    Hive<int> hive{1};
+    constexpr std::size_t huge = std::numeric_limits<std::size_t>::max();
+    EXPECT_THROW(hive.insert(huge, 2), std::length_error); // _size + n used to wrap around to 0
+    EXPECT_THROW(hive.reserve(huge), std::length_error);
+    EXPECT_EQ(hive.size(), 1u);
+}
+
+TEST(Hive, FailedShrinkToFitHasNoEffect) {
+    Hive<CopyThrows> hive(HiveLimits(4, 64));
+    for (int i = 0; i < 200; ++i) {
+        hive.emplace(i);
+    }
+    hive.erase(std::next(hive.cbegin(), 10), hive.cend());
+    hive.reserve(hive.capacity() + 64); // a reserved block, which used to be freed before the throw
+    const auto capacity = hive.capacity();
+
+    CopyThrows::fail = true;
+    EXPECT_THROW(hive.shrink_to_fit(), std::runtime_error);
+    CopyThrows::fail = false;
+    EXPECT_EQ(hive.capacity(), capacity);
+    EXPECT_EQ(values_of(hive), iota(0, 10));
+
+    hive.shrink_to_fit();
+    EXPECT_LT(hive.capacity(), capacity);
+    EXPECT_EQ(values_of(hive), iota(0, 10));
+}
+
+TEST(Hive, FailedReshapeHasNoEffect) {
+    Hive<CopyThrows> hive(HiveLimits(4, 8));
+    for (int i = 0; i < 20; ++i) {
+        hive.emplace(i);
+    }
+    hive.reserve(hive.capacity() + 8);
+    const auto capacity = hive.capacity();
+
+    CopyThrows::fail = true;
+    EXPECT_THROW(hive.reshape(HiveLimits(16, 32)), std::runtime_error);
+    CopyThrows::fail = false;
+    EXPECT_EQ(hive.block_capacity_limits().min, 4u);
+    EXPECT_EQ(hive.capacity(), capacity);
+    EXPECT_EQ(values_of(hive), iota(0, 20));
+}
+
+TEST(Hive, ReshapeWithinTheBlocksKeepsElementsInPlace) {
+    Hive<int> hive(std::from_range, iota(0, 40), HiveLimits(8, 16));
+    const int* first = std::addressof(*hive.begin());
+    hive.reserve(hive.capacity() + 16);
+
+    hive.reshape(HiveLimits(4, 64)); // every block still fits: nothing moves
+    EXPECT_EQ(std::addressof(*hive.begin()), first);
+    EXPECT_EQ(hive.block_capacity_limits().max, 64u);
+}
+
+TEST(Hive, SortMatchesStdSort) {
+    std::mt19937 rng(7);
+    Hive<int> hive(HiveLimits(4, 32));
+    for (int i = 0; i < 2000; ++i) {
+        hive.insert(static_cast<int>(rng() % 300)); // plenty of duplicates
+    }
+    erase_if(hive, [](const int v) { return v % 5 == 0; });
+    std::vector<int> expected(hive.begin(), hive.end());
+    std::ranges::sort(expected);
+
+    std::vector<const int*> addresses;
+    for (const int& value: hive) {
+        addresses.push_back(std::addressof(value));
+    }
+    hive.sort();
+    EXPECT_EQ(std::vector<int>(hive.begin(), hive.end()), expected);
+    std::size_t i = 0;
+    for (const int& value: hive) {
+        EXPECT_EQ(std::addressof(value), addresses[i++]); // values moved, slots did not
+    }
+}
+
+TEST(Hive, ThrowingComparatorLeavesTheOrderAlone) {
+    Hive<int> hive(std::from_range, std::vector<int>{5, 1, 4, 2, 3});
+    const std::vector<int> before(hive.begin(), hive.end());
+    int calls = 0;
+    EXPECT_THROW(hive.sort([&](const int a, const int b) {
+        if (++calls == 3) {
+            throw std::runtime_error("comparison failed");
+        }
+        return a < b;
+    }), std::runtime_error);
+    EXPECT_EQ(std::vector<int>(hive.begin(), hive.end()), before);
+}
+
+TEST(Hive, SortMovesOnlyWhatItMust) {
+    Hive<Tracked> hive;
+    for (int i = 0; i < 6; ++i) {
+        hive.emplace(i);
+    }
+    const int alive = Tracked::alive;
+    hive.sort(); // already sorted: no cycle to apply
+    EXPECT_EQ(Tracked::alive, alive);
+    hive.sort(std::greater<>());
+    EXPECT_EQ(Tracked::alive, alive); // the single temporary is gone again
+    std::vector<int> values;
+    for (const Tracked& t: hive) {
+        values.push_back(t.value);
+    }
+    EXPECT_EQ(values, (std::vector<int>{5, 4, 3, 2, 1, 0}));
+}
+
+TEST(Hive, EraseEverythingKeepsTheBlocks) {
+    Hive<int> hive(std::from_range, iota(0, 100), HiveLimits(8, 16));
+    const auto capacity = hive.capacity();
+    const auto after = hive.erase(hive.cbegin(), hive.cend());
+    EXPECT_EQ(after, hive.end());
+    EXPECT_TRUE(hive.empty());
+    EXPECT_EQ(hive.capacity(), capacity);
+    hive.insert_range(iota(0, 100));
+    EXPECT_EQ(hive.capacity(), capacity);
+}
+
+TEST(Hive, CopyAndMoveAcrossAllocatorsKeepEveryElement) {
+    CountingResource first;
+    CountingResource second;
+    scoof::pmr::Hive<int> source(std::from_range, iota(0, 300), HiveLimits(4, 16), &first);
+    erase_if(source, [](const int v) { return v % 3 == 0; });
+
+    scoof::pmr::Hive<int> copy(source, &second);
+    EXPECT_EQ(sorted(copy), sorted(source));
+    EXPECT_EQ(copy.block_capacity_limits().max, 16u);
+
+    scoof::pmr::Hive<int> target(&second);
+    target = std::move(source); // unequal resources: element-wise
+    EXPECT_EQ(sorted(target), sorted(copy));
+    EXPECT_TRUE(source.empty());
 }
