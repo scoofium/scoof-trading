@@ -2,10 +2,8 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
-#include <iterator>
-#include <list>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -15,6 +13,8 @@
 #include <variant>
 #include <vector>
 
+#include "bus/Handles.h"
+#include "hive/Hive.h"
 #include "hive/MultiHive.h"
 #include "StringMap.h"
 #include "str/CString.h"
@@ -27,6 +27,12 @@ namespace scoof {
      * Every handler takes one concrete message type T, named as the template argument of the call
      * that registers it (it defaults to the only type of a single-type bus), and only ever sees
      * messages of that type. Messages may be passed as a concrete T or as a Message variant.
+     *
+     * Names and topics may be given as strings, or as Topic and Endpoint handles that resolve once
+     * and are then used without a lookup: the fast path for anything sent repeatedly.
+     *
+     * Single-threaded. Subscriptions, Responders and handles refer to the bus, so it is neither
+     * copied nor moved, and Subscriptions and Responders must not outlive it.
      */
     template<typename... Ts>
     class MessageBus final {
@@ -44,34 +50,44 @@ namespace scoof {
         /// Default message type of the registering calls: the only type, if there is just one.
         using Sole = sole_t<Ts...>;
 
+        /// Topics cached at once. Past this, the cache starts over, so publishing to ever new topics
+        /// does not grow it without bound; Topic handles then re-resolve.
+        static constexpr std::size_t TOPIC_CACHE_LIMIT = 4096;
+
     public:
         using Message = std::variant<Ts...>;
 
+        /// Move-only callables are accepted, e.g. ones that own a std::unique_ptr.
         template<typename T>
-        using MessageHandler = std::function<void(const T&)>;
+        using MessageHandler = std::move_only_function<void(const T&)>;
 
-    private:
-        using AnyMessageHandler = std::variant<MessageHandler<Ts>...>;
+        template<typename R>
+        class Responder;
 
-        /// A request awaiting its response.
-        struct Correlation final {
-            explicit Correlation(AnyMessageHandler handler) noexcept:
-                handler(std::move(handler)) {}
+        /// Serves a request of type T, answering with an R through the Responder, now or later.
+        template<typename T, typename R>
+        using ServiceHandler = std::move_only_function<void(const T&, Responder<R>)>;
 
-            AnyMessageHandler handler;
-            bool pending{true};
+        struct Stats final {
+            std::size_t subscriptions{};    // active subscriptions
+            std::size_t published{};        // publish calls
+            std::size_t sent{};             // messages delivered to an endpoint
+            std::size_t requests{};         // requests a service accepted
+            std::size_t responses{};        // requests answered
+            std::size_t unanswered{};       // requests whose Responder was dropped without an answer
+            std::size_t pending_requests{}; // requests awaiting an answer
         };
 
+    private:
         template<typename T>
-        class Subscription final {
-        public:
-            explicit Subscription(CString<> pattern, MessageHandler<T> handler, const int priority, const std::size_t sequence) noexcept:
+        struct Record final {
+            Record(Name pattern, MessageHandler<T> handler, const int priority, const std::size_t sequence) noexcept:
                 pattern(std::move(pattern)),
                 handler(std::move(handler)),
                 priority(priority),
                 sequence(sequence) {}
 
-            CString<> pattern;
+            Name pattern;
             MessageHandler<T> handler;
             int priority;
             std::size_t sequence; // subscription order: Hive slots are reused, so their order is not it
@@ -79,65 +95,172 @@ namespace scoof {
         };
 
         /// One Hive per message type: a scan over the subscriptions is a tight loop per type.
-        using Subscriptions = MultiHive<Subscription<Ts>...>;
+        using Records = MultiHive<Record<Ts>...>;
+        using RecordPtr = std::variant<Record<Ts>*...>;
+
+        /// Active subscribers per message type, best priority first, then in subscription order.
+        template<typename T>
+        using Subscribers = std::vector<Record<T>*>;
+        using Matches = std::tuple<Subscribers<Ts>...>;
+        using TopicCache = NameMap<Matches>;
+
+        using AnyMessageHandler = std::variant<MessageHandler<Ts>...>;
+
+        /// A request awaiting its answer: the requester's callback, of the service's response type.
+        struct Correlation final {
+            AnyMessageHandler callback;
+        };
+
+        /// A service, its handler erased to the indices of its request and response types.
+        struct Service final {
+            std::size_t request_type;
+            std::size_t response_type;
+            std::move_only_function<void(const void* request, Correlation& correlation)> serve;
+        };
 
     public:
-        /// Handle to a subscription. Valid from subscribe() until the first unsubscribe() of it;
-        /// after that it must be discarded (its slot may be reused by a later subscription).
-        class SubscriptionId final {
+        /**
+         * Keeps a subscription active for as long as it lives; destroying it unsubscribes, and
+         * release() keeps the subscription for the life of the bus instead. Move-only.
+         */
+        class Subscription final {
         public:
-            SubscriptionId() noexcept = default;
+            Subscription() noexcept = default;
 
-            friend bool operator==(const SubscriptionId&, const SubscriptionId&) = default;
+            Subscription(Subscription&& other) noexcept:
+                _bus(std::exchange(other._bus, nullptr)),
+                _record(other._record) {}
+
+            Subscription& operator=(Subscription&& other) noexcept {
+                if (this != &other) {
+                    unsubscribe();
+                    _bus = std::exchange(other._bus, nullptr);
+                    _record = other._record;
+                }
+                return *this;
+            }
+
+            ~Subscription() {
+                unsubscribe();
+            }
+
+            /// Ends the subscription now; a no-op once it has ended or been released. May be called
+            /// from a handler, its own included: a publish in flight skips it from then on.
+            void unsubscribe() noexcept {
+                if (_bus != nullptr) {
+                    std::exchange(_bus, nullptr)->remove(_record);
+                }
+            }
+
+            /// Lets go of the subscription without ending it: it stays for the life of the bus.
+            void release() noexcept {
+                _bus = nullptr;
+            }
+
+            /// True while this guard owns an active subscription.
+            [[nodiscard]]
+            explicit operator bool() const noexcept {
+                return _bus != nullptr;
+            }
 
         private:
             friend MessageBus;
 
-            template<typename T>
-            explicit SubscriptionId(Subscription<T>& subscription) noexcept:
-                _subscription(std::in_place_type<Subscription<T>*>, &subscription) {}
+            Subscription(MessageBus* bus, const RecordPtr record) noexcept:
+                _bus(bus),
+                _record(record) {}
 
-            template<typename F>
-            decltype(auto) visit(F&& f) const {
-                return std::visit([&](auto* subscription) -> decltype(auto) { return std::forward<F>(f)(*subscription); }, _subscription);
+            MessageBus* _bus{};
+            RecordPtr _record{};
+        };
+
+        /**
+         * Answers one request with an R, at most once: answering again returns false. May be kept
+         * and answered later. Dropping it unanswered ends the request; the requester's callback is
+         * then never called, and Stats::unanswered counts it. Move-only.
+         */
+        template<typename R>
+        class Responder final {
+        public:
+            Responder(Responder&& other) noexcept:
+                _bus(std::exchange(other._bus, nullptr)),
+                _correlation(std::exchange(other._correlation, nullptr)) {}
+
+            Responder& operator=(Responder&& other) noexcept {
+                if (this != &other) {
+                    drop();
+                    _bus = std::exchange(other._bus, nullptr);
+                    _correlation = std::exchange(other._correlation, nullptr);
+                }
+                return *this;
             }
 
-            std::variant<Subscription<Ts>*...> _subscription;
+            ~Responder() {
+                drop();
+            }
+
+            /// Delivers `response` to the requester's callback. Returns false if already answered.
+            bool operator()(const R& response) {
+                if (_correlation == nullptr) {
+                    return false;
+                }
+
+                auto* const correlation = std::exchange(_correlation, nullptr);
+                std::exchange(_bus, nullptr)->template answer<R>(*correlation, response);
+                return true;
+            }
+
+            /// True while the request still awaits this Responder's answer.
+            [[nodiscard]]
+            explicit operator bool() const noexcept {
+                return _correlation != nullptr;
+            }
+
+        private:
+            friend MessageBus;
+
+            Responder(MessageBus* bus, Correlation* correlation) noexcept:
+                _bus(bus),
+                _correlation(correlation) {}
+
+            void drop() noexcept {
+                if (_correlation != nullptr) {
+                    std::exchange(_bus, nullptr)->abandon(*std::exchange(_correlation, nullptr));
+                }
+            }
+
+            MessageBus* _bus{};
+            Correlation* _correlation{};
         };
-        /// Handle to a pending request. Valid from request() until the first response() to it;
-        /// after that it must be discarded (it refers to an erased list node).
-        using CorrelationId = std::list<Correlation>::iterator;
-        /// Handles a request of type T; answer it (now or later) with MessageBus::response(id, ...).
-        template<typename T>
-        using RequestHandler = std::function<void(CorrelationId id, const T&)>;
 
-    private:
-        using AnyRequestHandler = std::variant<RequestHandler<Ts>...>;
+        MessageBus():
+            _generation(details::next_bus_generation()),
+            _endpoint_generation(details::next_bus_generation()) {}
 
-    public:
+        MessageBus(const MessageBus&) = delete;
+        MessageBus& operator=(const MessageBus&) = delete;
+
+        // ---- Point-to-point ---------------------------------------------------------------------
+
         /// Registers `handler` for messages of type T at `endpoint`. Returns false if the endpoint is already taken.
         template<typename T = Sole> requires one_of<T, Ts...>
         [[nodiscard]]
         bool register_endpoint(const std::string_view endpoint, MessageHandler<std::type_identity_t<T>> handler) {
-            return _endpoints.try_emplace(Name(endpoint), std::in_place_type<MessageHandler<T>>, std::move(handler)).second;
-        }
-
-        /// Registers a handler for requests of type T at `endpoint`. Returns false if the name is taken by a service.
-        template<typename T = Sole> requires one_of<T, Ts...>
-        [[nodiscard]]
-        bool register_service(const std::string_view endpoint, RequestHandler<std::type_identity_t<T>> handler) {
-            return _services.try_emplace(Name(endpoint), std::in_place_type<RequestHandler<T>>, std::move(handler)).second;
+            const bool added = _endpoints.try_emplace(Name(endpoint), std::in_place_type<MessageHandler<T>>, std::move(handler)).second;
+            if (added) {
+                _endpoint_generation = details::next_bus_generation(); // an Endpoint that found nothing may now
+            }
+            return added;
         }
 
         /// Returns false if nothing was registered at `endpoint`.
         [[nodiscard]]
         bool deregister_endpoint(const std::string_view endpoint) {
-            return remove_key(_endpoints, _retired_endpoints, endpoint);
-        }
-
-        [[nodiscard]]
-        bool deregister_service(const std::string_view endpoint) {
-            return remove_key(_services, _retired_services, endpoint);
+            const bool removed = remove_key(_endpoints, _retired_endpoints, endpoint);
+            if (removed) {
+                _endpoint_generation = details::next_bus_generation();
+            }
+            return removed;
         }
 
         [[nodiscard]]
@@ -147,78 +270,84 @@ namespace scoof {
 
         /// Delivers `message` to `endpoint`. Returns false if there is no such endpoint or it takes another type.
         template<typename T> requires one_of<T, Ts...>
-        [[nodiscard]]
         bool send(const std::string_view endpoint, const T& message) {
             const auto it = _endpoints.find(endpoint);
             if (it == _endpoints.end()) {
                 return false;
             }
 
-            const auto* handler = std::get_if<MessageHandler<T>>(&it->second);
-            if (handler == nullptr) {
-                return false;
-            }
-
-            ++_sent_count;
-            const DispatchGuard guard(*this); // keeps the handler alive if it deregisters itself
-            (*handler)(message);
-            return true;
+            auto* const handler = std::get_if<MessageHandler<T>>(&it->second);
+            return handler != nullptr && deliver(*handler, message);
         }
 
-        [[nodiscard]]
         bool send(const std::string_view endpoint, const Message& message) {
             return std::visit([&](const auto& item) { return send(endpoint, item); }, message);
         }
 
+        /// As send() by name, without the lookup once `endpoint` has been resolved.
+        template<typename T> requires one_of<T, Ts...>
+        bool send(const Endpoint<T>& endpoint, const std::type_identity_t<T>& message) {
+            auto* const handler = resolve(endpoint);
+            return handler != nullptr && deliver(*handler, message);
+        }
+
+        // ---- Publish/subscribe ------------------------------------------------------------------
+
         /**
-         * Subscribes `handler` to messages of type T on topics matching `pattern`.
-         * Subscribers with a greater `priority` run first; ties run in subscription order.
+         * Subscribes `handler` to messages of type T on topics matching `pattern` (see matches()),
+         * for as long as the returned Subscription lives. Subscribers with a greater `priority` run
+         * first; ties run in subscription order.
          */
         template<typename T = Sole> requires one_of<T, Ts...>
-        [[nodiscard]]
-        SubscriptionId subscribe(const std::string_view pattern, MessageHandler<std::type_identity_t<T>> handler, int priority = 0) {
-            auto it = _subscriptions.template emplace<Subscription<T>>(Name(pattern), std::move(handler), priority, _next_sequence++);
+        [[nodiscard("the subscription ends when the returned Subscription is destroyed; release() keeps it")]]
+        Subscription subscribe(const std::string_view pattern, MessageHandler<std::type_identity_t<T>> handler, const int priority = 0) {
+            auto it = _records.template emplace<Record<T>>(Name(pattern), std::move(handler), priority, _next_sequence++);
             ++_active_subscriptions;
-            invalidate_cache();
-            return SubscriptionId(*it);
+            // Owned from here, so that if adding it to the cache throws, the guard removes it again.
+            Subscription subscription(this, RecordPtr(std::in_place_type<Record<T>*>, &*it));
+            add_to_cache(*it);
+            return subscription;
         }
 
-        /// O(1). Returns false if `id` was already unsubscribed while a dispatch was still in flight;
-        /// a handle must not be reused once the dispatch has ended.
-        [[nodiscard]]
-        bool unsubscribe(const SubscriptionId id) {
-            if (!id.visit([](auto& s) { return std::exchange(s.active, false); })) {
-                return false;
-            }
-
-            --_active_subscriptions;
-            if (_dispatch_depth == 0) {
-                erase(id);
-            } else {
-                _retired_subscriptions.push_back(id); // an in-flight publish may still point at it
-            }
-            invalidate_cache();
-            return true;
+        /// Delivers `message` to every subscriber of type T matching `topic`. Returns the number of deliveries.
+        template<typename T> requires one_of<T, Ts...>
+        std::size_t publish(const std::string_view topic, const T& message) {
+            // Iterated in place: a handler that changes subscriptions retires this cache entry
+            // instead of changing it (see invalidate_cache), and records are only erased afterwards.
+            return dispatch(std::get<Subscribers<T>>(matching(topic)), message);
         }
 
-        /// True if any subscription, of any message type, matches the concrete `topic`.
+        std::size_t publish(const std::string_view topic, const Message& message) {
+            return std::visit([&](const auto& item) { return publish(topic, item); }, message);
+        }
+
+        /// As publish() by name, without hashing or a lookup once `topic` has been resolved.
+        template<typename T> requires one_of<T, Ts...>
+        std::size_t publish(const Topic<T>& topic, const std::type_identity_t<T>& message) {
+            return dispatch(std::get<Subscribers<T>>(resolve(topic)), message);
+        }
+
+        /// True if any subscription, of any message type, matches the concrete `topic`. Not const:
+        /// the answer is cached like a publish's.
         [[nodiscard]]
         bool has_subscribers(const std::string_view topic) {
             return std::apply([](const auto&... subs) { return (!subs.empty() || ...); }, matching(topic));
         }
 
+        /// True if a subscription of type T matches `topic`.
+        template<typename T> requires one_of<T, Ts...>
         [[nodiscard]]
-        std::size_t subscription_count() const noexcept {
-            return _active_subscriptions;
+        bool has_subscribers(const Topic<T>& topic) {
+            return !std::get<Subscribers<T>>(resolve(topic)).empty();
         }
 
         /// Distinct subscription patterns, sorted.
         [[nodiscard]]
         std::vector<std::string> patterns() const {
             std::vector<std::string> result;
-            _subscriptions.for_each([&](const auto& s) {
-                if (s.active) {
-                    result.emplace_back(s.pattern.view());
+            _records.for_each([&](const auto& record) {
+                if (record.active) {
+                    result.emplace_back(record.pattern.view());
                 }
             });
             std::ranges::sort(result);
@@ -226,122 +355,63 @@ namespace scoof {
             return result;
         }
 
-        /// Delivers `message` to every subscriber of type T matching `topic`. Returns the number of deliveries.
-        template<typename T> 
-        requires one_of<T, Ts...>
+        // ---- Request/response -------------------------------------------------------------------
+
+        /// Registers `handler` for requests of type T answered with an R. Returns false if the name
+        /// is taken by another service.
+        template<typename T = Sole, typename R = T> requires one_of<T, Ts...> && one_of<R, Ts...>
         [[nodiscard]]
-        std::size_t publish(const std::string_view topic, const T& message) {
-            ++_pub_count;
-            // Iterated in place: a handler that changes subscriptions retires this cache entry
-            // instead of destroying it (see invalidate_cache), and nodes are only erased afterwards.
-            const Subscribers<T>& subs = std::get<Subscribers<T>>(matching(topic));
-            const DispatchGuard guard(*this);
-            std::size_t delivered = 0;
-            for (const auto* s: subs) {
-                if (s->active) {
-                    s->handler(message);
-                    ++delivered;
-                }
-            }
-            return delivered;
+        bool register_service(const std::string_view service, ServiceHandler<std::type_identity_t<T>, std::type_identity_t<R>> handler) {
+            auto serve = [this, handler = std::move(handler)](const void* request, Correlation& correlation) mutable {
+                handler(*static_cast<const T*>(request), Responder<R>(this, &correlation));
+            };
+            return _services.try_emplace(Name(service), Service{index_of<T, Ts...>(), index_of<R, Ts...>(), std::move(serve)}).second;
         }
 
         [[nodiscard]]
-        std::size_t publish(const std::string_view topic, const Message& message) {
-            return std::visit([&](const auto& item) { return publish(topic, item); }, message);
+        bool deregister_service(const std::string_view service) {
+            return remove_key(_services, _retired_services, service);
         }
 
         /**
-         * Sends `payload` to the service at `endpoint` and remembers `callback` until it is answered
-         * with a message of type R. Returns the correlation id, or nothing if there is no such
-         * service or it takes requests of another type.
+         * Sends `payload` to `service` and calls `callback` with its answer, now or later. Returns
+         * false if there is no such service, or it takes requests of another type than T or answers
+         * with another than R.
          */
-        template<typename R = Sole, typename T> 
-        requires one_of<R, Ts...> && one_of<T, Ts...>
+        template<typename R = Sole, typename T> requires one_of<R, Ts...> && one_of<T, Ts...>
         [[nodiscard]]
-        std::optional<CorrelationId> request(const std::string_view endpoint, const T& payload, MessageHandler<std::type_identity_t<R>> callback) {
-            const auto it = _services.find(endpoint);
+        bool request(const std::string_view service, const T& payload, MessageHandler<std::type_identity_t<R>> callback) {
+            const auto it = _services.find(service);
             if (it == _services.end()) {
-                return std::nullopt;
-            }
-
-            const auto* service = std::get_if<RequestHandler<T>>(&it->second);
-            if (service == nullptr) {
-                return std::nullopt;
-            }
-
-            _correlation.emplace_back(AnyMessageHandler(std::in_place_type<MessageHandler<R>>, std::move(callback)));
-            ++_pending_requests;
-            ++_req_count;
-            const auto id = std::prev(_correlation.end());
-            const DispatchGuard guard(*this);
-            (*service)(id, payload);
-            return id;
-        }
-
-        template<typename R = Sole> 
-        requires one_of<R, Ts...>
-        [[nodiscard]]
-        std::optional<CorrelationId> request(const std::string_view endpoint, const Message& payload, MessageHandler<std::type_identity_t<R>> callback) {
-            return std::visit([&](const auto& item) { return request<R>(endpoint, item, std::move(callback)); }, payload);
-        }
-
-        /// O(1). Returns false if `id` was already answered while a dispatch was still in flight, or if it
-        /// awaits a response of another type (it then stays pending); a handle must not be reused once
-        /// the dispatch has ended.
-        template<typename T> 
-        requires one_of<T, Ts...>
-        [[nodiscard]]
-        bool response(const CorrelationId id, const T& message) {
-            if (!id->pending) {
                 return false;
             }
 
-            auto* handler = std::get_if<MessageHandler<T>>(&id->handler);
-            if (handler == nullptr) {
+            Service& target = it->second;
+            if (target.request_type != index_of<T, Ts...>() || target.response_type != index_of<R, Ts...>()) {
                 return false;
             }
 
-            id->pending = false;
-            --_pending_requests;
-            const auto callback = std::move(*handler);
-            if (_dispatch_depth == 0) {
-                _correlation.erase(id);
-            } else {
-                _retired_correlations.push_back(id);
-            }
-            ++_res_count;
-            callback(message);
+            auto correlation = _correlations.emplace(Correlation{AnyMessageHandler(std::in_place_type<MessageHandler<R>>, std::move(callback))});
+            ++_stats.requests;
+            const DispatchGuard guard(*this); // keeps the service alive if it deregisters itself
+            target.serve(&payload, *correlation);
             return true;
         }
 
-        bool response(const CorrelationId id, const Message& message) {
-            return std::visit([&](const auto& item) { return response(id, item); }, message);
+        template<typename R = Sole> requires one_of<R, Ts...>
+        [[nodiscard]]
+        bool request(const std::string_view service, const Message& payload, MessageHandler<std::type_identity_t<R>> callback) {
+            return std::visit([&](const auto& item) { return request<R>(service, item, std::move(callback)); }, payload);
         }
 
-        [[nodiscard]]
-        std::size_t pending_requests() const noexcept {
-            return _pending_requests;
-        }
+        // ---- Inspection -------------------------------------------------------------------------
 
         [[nodiscard]]
-        std::size_t sent_count() const noexcept {
-            return _sent_count;
-        }
-
-        [[nodiscard]]
-        std::size_t req_count() const noexcept {
-            return _req_count;
-        }
-
-        [[nodiscard]]
-        std::size_t res_count() const noexcept {
-            return _res_count;
-        }
-
-        [[nodiscard]]
-        std::size_t pub_count() const noexcept {
-            return _pub_count;
+        Stats stats() const noexcept {
+            Stats result = _stats;
+            result.subscriptions = _active_subscriptions;
+            result.pending_requests = _correlations.size();
+            return result;
         }
 
         /// Glob match: '*' matches any run of characters (including none), '?' exactly one.
@@ -370,21 +440,17 @@ namespace scoof {
         }
 
     private:
-        template<typename T>
-        using Subscribers = std::vector<Subscription<T>*>;
-        using Matches = std::tuple<Subscribers<Ts>...>;
-        using TopicCache = NameMap<Matches>;
-
         /// Marks the span in which handlers run. Anything a handler removes is only retired while
         /// a dispatch is in flight and released when the outermost one ends, even by an exception.
-        class DispatchGuard {
+        class DispatchGuard final {
         public:
-            explicit DispatchGuard(MessageBus& bus) noexcept: _bus(bus) {
+            explicit DispatchGuard(MessageBus& bus) noexcept:
+                _bus(bus) {
                 ++_bus._dispatch_depth;
             }
 
             ~DispatchGuard() {
-                if (--_bus._dispatch_depth == 0) {
+                if (--_bus._dispatch_depth == 0 && _bus._has_retired) {
                     _bus.release_retired();
                 }
             }
@@ -396,22 +462,152 @@ namespace scoof {
             MessageBus& _bus;
         };
 
-        void release_retired() {
-            _retired_caches.clear();
-            _retired_endpoints.clear();
-            _retired_services.clear();
-            for (const auto id: _retired_correlations) {
-                _correlation.erase(id);
-            }
-            _retired_correlations.clear();
-            for (const auto id: _retired_subscriptions) {
-                erase(id);
-            }
-            _retired_subscriptions.clear();
+        /// Equal priorities keep subscription order.
+        static bool runs_before(const auto* a, const auto* b) noexcept {
+            return a->priority != b->priority ? a->priority > b->priority : a->sequence < b->sequence;
         }
 
-        void erase(const SubscriptionId id) {
-            id.visit([this](auto& s) { _subscriptions.erase(_subscriptions.get_iterator(&s)); });
+        template<typename T>
+        std::size_t dispatch(Subscribers<T>& subscribers, const T& message) {
+            ++_stats.published;
+            const DispatchGuard guard(*this);
+            std::size_t delivered = 0;
+            for (auto* const record: subscribers) {
+                if (record->active) {
+                    record->handler(message);
+                    ++delivered;
+                }
+            }
+            return delivered;
+        }
+
+        template<typename T>
+        bool deliver(MessageHandler<T>& handler, const T& message) {
+            ++_stats.sent;
+            const DispatchGuard guard(*this); // keeps the handler alive if it deregisters itself
+            handler(message);
+            return true;
+        }
+
+        /// The cache entry `topic` was resolved to, resolving it again when the cache has moved on.
+        template<typename T>
+        Matches& resolve(const Topic<T>& topic) {
+            auto& resolved = topic._resolved;
+            if (resolved.bus != this || resolved.generation != _generation) {
+                resolved.target = &matching(topic.name()); // may start the cache over, so first
+                resolved.bus = this;
+                resolved.generation = _generation;
+            }
+            return *static_cast<Matches*>(resolved.target);
+        }
+
+        /// The handler `endpoint` was resolved to, or null if there is none of type T.
+        template<typename T>
+        MessageHandler<T>* resolve(const Endpoint<T>& endpoint) {
+            auto& resolved = endpoint._resolved;
+            if (resolved.bus != this || resolved.generation != _endpoint_generation) {
+                const auto it = _endpoints.find(endpoint.name());
+                resolved.target = it == _endpoints.end() ? nullptr : std::get_if<MessageHandler<T>>(&it->second);
+                resolved.bus = this;
+                resolved.generation = _endpoint_generation;
+            }
+            return static_cast<MessageHandler<T>*>(resolved.target);
+        }
+
+        /// Active subscriptions matching `topic` per message type, best priority first. The reference
+        /// stays valid until the outermost publish returns, even if the cache is invalidated meanwhile.
+        [[nodiscard]]
+        Matches& matching(const std::string_view topic) {
+            if (const auto it = _topic_cache.find(topic); it != _topic_cache.end()) {
+                return it->second;
+            }
+
+            if (_topic_cache.size() >= TOPIC_CACHE_LIMIT) {
+                invalidate_cache();
+            }
+
+            Matches result;
+            _records.for_each([&]<typename T>(Record<T>& record) {
+                if (record.active && matches(record.pattern, topic)) {
+                    std::get<Subscribers<T>>(result).push_back(&record);
+                }
+            });
+            std::apply([](auto&... subscribers) { (std::ranges::sort(subscribers, [](const auto* a, const auto* b) { return runs_before(a, b); }), ...); }, result);
+            return _topic_cache.emplace(Name(topic), std::move(result)).first->second;
+        }
+
+        /// Adds a new subscription to the cached topics it matches, keeping the cache.
+        template<typename T>
+        void add_to_cache(Record<T>& record) {
+            if (_dispatch_depth != 0) {
+                return invalidate_cache(); // a publish in flight may be iterating these lists
+            }
+
+            for (auto& [topic, cached]: _topic_cache) {
+                if (matches(record.pattern, topic)) {
+                    auto& subscribers = std::get<Subscribers<T>>(cached);
+                    const auto at = std::ranges::upper_bound(subscribers, &record, [](const auto* a, const auto* b) { return runs_before(a, b); });
+                    subscribers.insert(at, &record);
+                }
+            }
+        }
+
+        /// Ends the subscription `record`, unless it has ended already.
+        void remove(const RecordPtr pointer) noexcept {
+            std::visit([&]<typename T>(Record<T>* const record) {
+                if (!std::exchange(record->active, false)) {
+                    return;
+                }
+
+                --_active_subscriptions;
+                if (_dispatch_depth != 0) {
+                    // A publish in flight may hold this record: retire it with the cache instead.
+                    invalidate_cache();
+                    _retired_records.push_back(pointer);
+                    _has_retired = true;
+                    return;
+                }
+
+                for (auto& [topic, cached]: _topic_cache) {
+                    if (matches(record->pattern, topic)) {
+                        std::erase(std::get<Subscribers<T>>(cached), record);
+                    }
+                }
+                erase(record);
+            }, pointer);
+        }
+
+        template<typename T>
+        void erase(Record<T>* const record) noexcept {
+            _records.erase(_records.get_iterator(record));
+        }
+
+        /// Starts the topic cache over; Topic handles re-resolve.
+        void invalidate_cache() {
+            _generation = details::next_bus_generation();
+            if (_dispatch_depth == 0) {
+                _topic_cache.clear();
+            } else if (!_topic_cache.empty()) {
+                // Moving a node-based map keeps its element addresses, so in-flight publishes
+                // holding a reference into it stay valid until the outermost one finishes.
+                _retired_caches.push_back(std::move(_topic_cache));
+                _topic_cache.clear(); // moved-from state is unspecified
+                _has_retired = true;
+            }
+        }
+
+        template<typename R>
+        void answer(Correlation& correlation, const R& response) {
+            // Taken out first: the callback may make requests of its own, which reuse the slot.
+            auto callback = std::move(std::get<MessageHandler<R>>(correlation.callback));
+            _correlations.erase(_correlations.get_iterator(&correlation));
+            ++_stats.responses;
+            callback(response);
+        }
+
+        void abandon(Correlation& correlation) noexcept {
+            _correlations.erase(_correlations.get_iterator(&correlation));
+            ++_stats.unanswered;
         }
 
         template<typename Map, typename Nodes>
@@ -427,62 +623,39 @@ namespace scoof {
             } else {
                 // The running handler may be this very entry: keep its node (and address) alive.
                 retired.push_back(map.extract(it));
+                _has_retired = true;
             }
             return true;
         }
 
-        /// Active subscriptions matching `topic` per message type, best priority first. The reference
-        /// stays valid until the outermost publish returns, even if the cache is invalidated meanwhile.
-        [[nodiscard]]
-        const Matches& matching(const std::string_view topic) {
-            if (const auto it = _topic_cache.find(topic); it != _topic_cache.end()) {
-                return it->second;
+        void release_retired() {
+            _retired_caches.clear();
+            _retired_endpoints.clear();
+            _retired_services.clear();
+            for (const auto pointer: _retired_records) {
+                std::visit([this](auto* const record) { erase(record); }, pointer);
             }
-
-            Matches result;
-            _subscriptions.for_each([&]<typename T>(Subscription<T>& s) {
-                if (s.active && matches(s.pattern, topic)) {
-                    std::get<Subscribers<T>>(result).push_back(&s);
-                }
-            });
-            std::apply([](auto&... subs) {
-                // Equal priorities keep subscription order.
-                (std::ranges::sort(subs, [](const auto* a, const auto* b) {
-                    return a->priority != b->priority ? a->priority > b->priority : a->sequence < b->sequence;
-                }), ...);
-            }, result);
-            return _topic_cache.emplace(Name(topic), std::move(result)).first->second;
-        }
-
-        void invalidate_cache() {
-            if (_dispatch_depth == 0) {
-                _topic_cache.clear();
-            } else if (!_topic_cache.empty()) {
-                // Moving a node-based map keeps its element addresses, so in-flight publishes
-                // holding a reference into it stay valid until the outermost one finishes.
-                _retired_caches.push_back(std::move(_topic_cache));
-                _topic_cache.clear(); // moved-from state is unspecified
-            }
+            _retired_records.clear();
+            _has_retired = false;
         }
 
         NameMap<AnyMessageHandler> _endpoints;
-        NameMap<AnyRequestHandler> _services;
-        Subscriptions _subscriptions;
+        NameMap<Service> _services;
+        Records _records;
         TopicCache _topic_cache;
-        std::vector<TopicCache> _retired_caches;
-        std::vector<SubscriptionId> _retired_subscriptions;
-        std::vector<typename NameMap<AnyMessageHandler>::node_type> _retired_endpoints;
-        std::vector<typename NameMap<AnyRequestHandler>::node_type> _retired_services;
-        std::list<Correlation> _correlation;
-        std::vector<CorrelationId> _retired_correlations;
+        Hive<Correlation> _correlations;
 
+        std::vector<TopicCache> _retired_caches;
+        std::vector<RecordPtr> _retired_records;
+        std::vector<typename NameMap<AnyMessageHandler>::node_type> _retired_endpoints;
+        std::vector<typename NameMap<Service>::node_type> _retired_services;
+        bool _has_retired{false};
+
+        std::uint64_t _generation;          // of the topic cache, for Topic handles
+        std::uint64_t _endpoint_generation; // of the endpoints, for Endpoint handles
         std::size_t _next_sequence{};
         std::size_t _active_subscriptions{};
         std::size_t _dispatch_depth{};
-        std::size_t _pending_requests{};
-        std::size_t _sent_count{};
-        std::size_t _req_count{};
-        std::size_t _res_count{};
-        std::size_t _pub_count{};
+        Stats _stats{};
     };
 }

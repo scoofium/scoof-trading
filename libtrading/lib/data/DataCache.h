@@ -9,23 +9,24 @@
 #include <tuple>
 #include <utility>
 
+#include "bus/Handles.h"
 #include "DataType.h"
 #include "StringMap.h"
 
 namespace scoof {
     /**
      * Keeps the most recent items of each data type per key, oldest dropped first, together with
-     * the bus topic they are published on.
+     * the bus topic they are published on, as a Topic handle so publishing needs no lookup.
      */
     template<MarketData... Ts>
     class DataCache final {
     public:
         template<typename T>
         struct Entry {
-            explicit Entry(std::string topic) noexcept:
-                topic(std::move(topic)) {}
+            explicit Entry(const std::string_view topic):
+                topic(topic) {}
 
-            std::string topic; // node-stable, so it can be published by view
+            Topic<T> topic;
             std::deque<T> history;
             std::optional<std::chrono::milliseconds> last_ts;
         };

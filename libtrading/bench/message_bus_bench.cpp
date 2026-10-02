@@ -20,8 +20,8 @@ namespace {
     /// range(0) Quote subscribers on the topic, plus as many Trade subscribers that must be skipped.
     void subscribe_all(Bus& bus, const std::string& pattern, const std::int64_t count, std::int64_t& sink) {
         for (std::int64_t i = 0; i < count; ++i) {
-            static_cast<void>(bus.subscribe<Quote>(pattern, [&sink](const Quote& q) { sink += q.px; }));
-            static_cast<void>(bus.subscribe<Trade>(pattern, [&sink](const Trade& t) { sink += t.qty; }));
+            bus.subscribe<Quote>(pattern, [&sink](const Quote& q) { sink += q.px; }).release();
+            bus.subscribe<Trade>(pattern, [&sink](const Trade& t) { sink += t.qty; }).release();
         }
     }
 }
@@ -71,7 +71,7 @@ static void BM_PublishManyTopics(benchmark::State& state) {
     Bus bus;
     std::int64_t sink = 0;
     for (std::int64_t i = 0; i < state.range(0); ++i) {
-        static_cast<void>(bus.subscribe<Quote>("data.quotes.SYM" + std::to_string(i) + "*", [&sink](const Quote& q) { sink += q.px; }));
+        bus.subscribe<Quote>("data.quotes.SYM" + std::to_string(i) + "*", [&sink](const Quote& q) { sink += q.px; }).release();
     }
     std::vector<std::string> topics;
     for (int i = 0; i < 1024; ++i) {
@@ -126,8 +126,8 @@ BENCHMARK(BM_Send)->Arg(4)->Arg(256);
 static void BM_RequestResponse(benchmark::State& state) {
     Bus bus;
     std::int64_t sink = 0;
-    static_cast<void>(bus.register_service<Quote>("data.history.quotes", [&bus](const Bus::CorrelationId id, const Quote& q) {
-        static_cast<void>(bus.response(id, Quote{q.px + 1}));
+    static_cast<void>(bus.register_service<Quote, Quote>("data.history.quotes", [](const Quote& q, Bus::Responder<Quote> reply) {
+        reply(Quote{q.px + 1});
     }));
     for (auto _: state) {
         benchmark::DoNotOptimize(bus.request<Quote>("data.history.quotes", Quote{1}, [&sink](const Quote& q) { sink += q.px; }));
@@ -137,19 +137,67 @@ static void BM_RequestResponse(benchmark::State& state) {
 }
 BENCHMARK(BM_RequestResponse);
 
-/// A subscription coming and going between publishes: each one empties the topic cache, so the
-/// publish matches every pattern again and caches the topic anew.
+/// A subscription coming and going between publishes, while range(0) others stay.
 static void BM_ChurnThenPublish(benchmark::State& state) {
     Bus bus;
     std::int64_t sink = 0;
     subscribe_all(bus, "data.quotes.*", state.range(0), sink);
     const std::string topic = "data.quotes.BTCUSDT-PERPETUAL";
     for (auto _: state) {
-        const auto id = bus.subscribe<Trade>("data.trades.BTCUSDT-PERPETUAL.*", [&sink](const Trade& t) { sink += t.qty; });
-        static_cast<void>(bus.unsubscribe(id));
+        bus.subscribe<Trade>("data.trades.BTCUSDT-PERPETUAL.*", [&sink](const Trade& t) { sink += t.qty; }).unsubscribe();
         benchmark::DoNotOptimize(bus.publish(topic, Quote{1}));
     }
     benchmark::DoNotOptimize(sink);
     state.SetItemsProcessed(state.iterations());
 }
 BENCHMARK(BM_ChurnThenPublish)->Arg(8)->Arg(64);
+
+// ---- Handles ------------------------------------------------------------------------------------
+
+/// As BM_PublishExactTopic, through a Topic handle resolved once: no hashing, no lookup.
+static void BM_PublishTopicHandle(benchmark::State& state) {
+    Bus bus;
+    std::int64_t sink = 0;
+    subscribe_all(bus, "data.quotes.BTCUSDT", state.range(0), sink);
+    const scoof::Topic<Quote> topic("data.quotes.BTCUSDT");
+    for (auto _: state) {
+        benchmark::DoNotOptimize(bus.publish(topic, Quote{1}));
+    }
+    benchmark::DoNotOptimize(sink);
+    state.SetItemsProcessed(state.iterations());
+}
+BENCHMARK(BM_PublishTopicHandle)->Arg(1)->Arg(8)->Arg(64);
+
+/// As BM_PublishLongTopic, through a Topic handle.
+static void BM_PublishLongTopicHandle(benchmark::State& state) {
+    Bus bus;
+    std::int64_t sink = 0;
+    subscribe_all(bus, "data.quotes.BTCUSDT-PERPETUAL.*", 8, sink);
+    const scoof::Topic<Quote> topic("data.quotes.BTCUSDT-PERPETUAL.BINANCE-FUTURES");
+    for (auto _: state) {
+        benchmark::DoNotOptimize(bus.publish(topic, Quote{1}));
+    }
+    benchmark::DoNotOptimize(sink);
+    state.SetItemsProcessed(state.iterations());
+}
+BENCHMARK(BM_PublishLongTopicHandle);
+
+/// As BM_Send, through an Endpoint handle per name.
+static void BM_SendEndpointHandle(benchmark::State& state) {
+    Bus bus;
+    std::int64_t sink = 0;
+    std::vector<scoof::Endpoint<Quote>> endpoints;
+    for (std::int64_t i = 0; i < state.range(0); ++i) {
+        const auto name = "exec.binance.account-" + std::to_string(i);
+        static_cast<void>(bus.register_endpoint<Quote>(name, [&sink](const Quote& q) { sink += q.px; }));
+        endpoints.emplace_back(name);
+    }
+    std::size_t next = 0;
+    for (auto _: state) {
+        benchmark::DoNotOptimize(bus.send(endpoints[next], Quote{1}));
+        next = (next + 1) % endpoints.size();
+    }
+    benchmark::DoNotOptimize(sink);
+    state.SetItemsProcessed(state.iterations());
+}
+BENCHMARK(BM_SendEndpointHandle)->Arg(4)->Arg(256);

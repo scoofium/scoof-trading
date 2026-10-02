@@ -296,7 +296,7 @@ namespace scoof {
             }
 
             const PublishGuard guard(_publish_depth);
-            static_cast<void>(_bus.publish(entry->topic, item)); // having no subscribers is fine
+            _bus.publish(entry->topic, item); // having no subscribers is fine
             return true;
         }
 

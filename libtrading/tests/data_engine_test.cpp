@@ -151,9 +151,9 @@ namespace {
         }
 
         template<typename T>
-        void listen(Bus& bus, std::string pattern) {
-            [[maybe_unused]]
-            const auto sub = bus.subscribe<T>(std::move(pattern), [this](const T& item) { log.push_back(describe(item)); });
+        void listen(Bus& bus, const std::string& pattern) {
+            // Released: kept for the life of the bus, beyond this call.
+            bus.subscribe<T>(pattern, [this](const T& item) { log.push_back(describe(item)); }).release();
         }
 
         static std::string describe(const Quote& q) {
