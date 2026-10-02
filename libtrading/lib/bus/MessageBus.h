@@ -10,12 +10,14 @@
 #include <string_view>
 #include <tuple>
 #include <type_traits>
+#include <unordered_map>
 #include <utility>
 #include <variant>
 #include <vector>
 
 #include "hive/MultiHive.h"
 #include "StringMap.h"
+#include "str/CString.h"
 #include "TypePack.h"
 
 namespace scoof {
@@ -30,6 +32,14 @@ namespace scoof {
     class MessageBus final {
         static_assert(sizeof...(Ts) > 0, "MessageBus needs at least one message type");
         static_assert(distinct_types<Ts...>(), "MessageBus message types must be distinct");
+
+        /// Endpoint and service names, subscription patterns and cached topics: immutable, inline up
+        /// to 14 characters, and a copy never allocates.
+        using Name = CString<>;
+
+        /// Keyed by Name and probed by any std::string_view, without building a key.
+        template<typename V>
+        using NameMap = std::unordered_map<Name, V, StringHash, std::equal_to<>>;
 
         /// Default message type of the registering calls: the only type, if there is just one.
         using Sole = sole_t<Ts...>;
@@ -55,13 +65,13 @@ namespace scoof {
         template<typename T>
         class Subscription final {
         public:
-            explicit Subscription(std::string pattern, MessageHandler<T> handler, const int priority, const std::size_t sequence) noexcept:
+            explicit Subscription(CString<> pattern, MessageHandler<T> handler, const int priority, const std::size_t sequence) noexcept:
                 pattern(std::move(pattern)),
                 handler(std::move(handler)),
                 priority(priority),
                 sequence(sequence) {}
 
-            std::string pattern;
+            CString<> pattern;
             MessageHandler<T> handler;
             int priority;
             std::size_t sequence; // subscription order: Hive slots are reused, so their order is not it
@@ -108,15 +118,15 @@ namespace scoof {
         /// Registers `handler` for messages of type T at `endpoint`. Returns false if the endpoint is already taken.
         template<typename T = Sole> requires one_of<T, Ts...>
         [[nodiscard]]
-        bool register_endpoint(std::string endpoint, MessageHandler<std::type_identity_t<T>> handler) {
-            return _endpoints.try_emplace(std::move(endpoint), std::in_place_type<MessageHandler<T>>, std::move(handler)).second;
+        bool register_endpoint(const std::string_view endpoint, MessageHandler<std::type_identity_t<T>> handler) {
+            return _endpoints.try_emplace(Name(endpoint), std::in_place_type<MessageHandler<T>>, std::move(handler)).second;
         }
 
         /// Registers a handler for requests of type T at `endpoint`. Returns false if the name is taken by a service.
         template<typename T = Sole> requires one_of<T, Ts...>
         [[nodiscard]]
-        bool register_service(std::string endpoint, RequestHandler<std::type_identity_t<T>> handler) {
-            return _services.try_emplace(std::move(endpoint), std::in_place_type<RequestHandler<T>>, std::move(handler)).second;
+        bool register_service(const std::string_view endpoint, RequestHandler<std::type_identity_t<T>> handler) {
+            return _services.try_emplace(Name(endpoint), std::in_place_type<RequestHandler<T>>, std::move(handler)).second;
         }
 
         /// Returns false if nothing was registered at `endpoint`.
@@ -166,8 +176,8 @@ namespace scoof {
          */
         template<typename T = Sole> requires one_of<T, Ts...>
         [[nodiscard]]
-        SubscriptionId subscribe(std::string pattern, MessageHandler<std::type_identity_t<T>> handler, int priority = 0) {
-            auto it = _subscriptions.template emplace<Subscription<T>>(std::move(pattern), std::move(handler), priority, _next_sequence++);
+        SubscriptionId subscribe(const std::string_view pattern, MessageHandler<std::type_identity_t<T>> handler, int priority = 0) {
+            auto it = _subscriptions.template emplace<Subscription<T>>(Name(pattern), std::move(handler), priority, _next_sequence++);
             ++_active_subscriptions;
             invalidate_cache();
             return SubscriptionId(*it);
@@ -208,7 +218,7 @@ namespace scoof {
             std::vector<std::string> result;
             _subscriptions.for_each([&](const auto& s) {
                 if (s.active) {
-                    result.push_back(s.pattern);
+                    result.emplace_back(s.pattern.view());
                 }
             });
             std::ranges::sort(result);
@@ -363,7 +373,7 @@ namespace scoof {
         template<typename T>
         using Subscribers = std::vector<Subscription<T>*>;
         using Matches = std::tuple<Subscribers<Ts>...>;
-        using TopicCache = StringMap<Matches>;
+        using TopicCache = NameMap<Matches>;
 
         /// Marks the span in which handlers run. Anything a handler removes is only retired while
         /// a dispatch is in flight and released when the outermost one ends, even by an exception.
@@ -441,7 +451,7 @@ namespace scoof {
                     return a->priority != b->priority ? a->priority > b->priority : a->sequence < b->sequence;
                 }), ...);
             }, result);
-            return _topic_cache.emplace(std::string(topic), std::move(result)).first->second;
+            return _topic_cache.emplace(Name(topic), std::move(result)).first->second;
         }
 
         void invalidate_cache() {
@@ -455,14 +465,14 @@ namespace scoof {
             }
         }
 
-        StringMap<AnyMessageHandler> _endpoints;
-        StringMap<AnyRequestHandler> _services;
+        NameMap<AnyMessageHandler> _endpoints;
+        NameMap<AnyRequestHandler> _services;
         Subscriptions _subscriptions;
         TopicCache _topic_cache;
         std::vector<TopicCache> _retired_caches;
         std::vector<SubscriptionId> _retired_subscriptions;
-        std::vector<typename StringMap<AnyMessageHandler>::node_type> _retired_endpoints;
-        std::vector<typename StringMap<AnyRequestHandler>::node_type> _retired_services;
+        std::vector<typename NameMap<AnyMessageHandler>::node_type> _retired_endpoints;
+        std::vector<typename NameMap<AnyRequestHandler>::node_type> _retired_services;
         std::list<Correlation> _correlation;
         std::vector<CorrelationId> _retired_correlations;
 

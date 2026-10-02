@@ -4,7 +4,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <functional>
 #include <string_view>
+#include <type_traits>
 
 #if defined(_MSC_VER) && !defined(__clang__)
 #include <intrin.h>
@@ -143,3 +145,12 @@ namespace scoof::details {
         }
     };
 }
+
+// libstdc++ stores each element's hash in its unordered containers only for hashes it is told
+// are slow, as it is for std::string's. Without that, a lookup rehashes the elements it passes,
+// and maps of up to 20 elements are searched by comparing every key: MessageBus publishes and
+// sends were up to 2x slower that way.
+#ifdef __GLIBCXX__
+template<>
+struct std::__is_fast_hash<scoof::details::StringHash>: std::false_type {};
+#endif
