@@ -1,0 +1,3 @@
+add_bench_executable(hive_bench hive_bench.cpp trading)
+add_bench_executable(message_bus_bench message_bus_bench.cpp trading)
+add_bench_executable(fix_parser_bench fix_parser_bench.cpp trading)

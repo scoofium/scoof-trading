@@ -10,6 +10,7 @@ list(APPEND CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR})
 
 include(cmake/BuildType)
 include(cmake/GoogleTest)
+include(cmake/GoogleBench)
 
 enable_testing()
 

@@ -10,4 +10,10 @@ FetchContent_Declare(
         EXCLUDE_FROM_ALL
 )
 
+# With BUILD_TESTING on (include(CTest) turns it on), BoringSSL adds its bundled GoogleTest and
+# Google Benchmark, whose "benchmark" targets clash with ours from cmake/GoogleBench.cmake.
+# Its tests are never built here, so configure it without them.
+set(SAVED_BUILD_TESTING ${BUILD_TESTING})
+set(BUILD_TESTING OFF)
 FetchContent_MakeAvailable(boringssl)
+set(BUILD_TESTING ${SAVED_BUILD_TESTING})
