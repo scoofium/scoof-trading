@@ -4,19 +4,22 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <new>
+#include <stdexcept>
 
 namespace scoof::details {
-    // The heap block of a long string: this header, then the characters and a terminating NUL.
-    // Shared by every copy of the string, which is immutable, and freed with the last one.
+    // The heap block of a long string: this count, then the characters and a terminating NUL.
+    // Shared by every copy of the string, which is immutable, and freed with the last one. The
+    // size is kept by each holder (LargeString), so reading it never touches the block.
     class StringControlBlock final {
     public:
         // Throws std::bad_alloc, as any allocation does.
         [[nodiscard]]
         static StringControlBlock* create(const char* data, const std::size_t size) {
             void* const raw = ::operator new(sizeof(StringControlBlock) + size + 1);
-            auto* const block = ::new (raw) StringControlBlock(size);
+            auto* const block = ::new (raw) StringControlBlock;
             char* const chars = chars_of(block);
             std::copy_n(data, size, chars);
             chars[size] = '\0';
@@ -38,26 +41,19 @@ namespace scoof::details {
         }
 
         [[nodiscard]]
-        std::size_t size() const noexcept {
-            return _size;
-        }
-
-        [[nodiscard]]
         static const char* payload(const StringControlBlock* block) noexcept {
             return reinterpret_cast<const char*>(block + 1);
         }
 
     private:
-        explicit StringControlBlock(const std::size_t size) noexcept:
-            _size(size) {}
+        StringControlBlock() noexcept = default;
 
         [[nodiscard]]
         static char* chars_of(StringControlBlock* block) noexcept {
             return reinterpret_cast<char*>(block + 1);
         }
 
-        std::size_t _size;
-        std::atomic<std::uint32_t> _count{1};
+        std::atomic<std::size_t> _count{1};
     };
 
     // A string of up to CAPACITY characters, stored inline with its NUL.
@@ -80,6 +76,7 @@ namespace scoof::details {
         static constexpr std::uint8_t TAG = 0xff;
 
         std::uint8_t tag = TAG;
+        std::uint32_t size{}; // in what would be padding, so the size is read without the block
         StringControlBlock* block{};
     };
 
@@ -91,38 +88,54 @@ namespace scoof::details {
     // a large one: both are the first member of a standard-layout struct, so it may be read
     // through either member (the common initial sequence rule).
     union RawBuffer {
+        // Longer strings throw std::length_error: their size is kept in 32 bits.
+        static constexpr std::size_t MAX_SIZE = std::numeric_limits<std::uint32_t>::max();
+
         constexpr RawBuffer() noexcept:
             small() {}
 
         RawBuffer(const char* data, const std::size_t size) {
             if (size <= SmallString::CAPACITY) {
                 std::construct_at(&small, data, size);
-            } else {
-                std::construct_at(&large, LargeString::TAG, StringControlBlock::create(data, size));
+                return;
             }
+            if (size > MAX_SIZE) {
+                throw std::length_error("CString longer than 4 GiB");
+            }
+            std::construct_at(&large, LargeString::TAG, static_cast<std::uint32_t>(size), StringControlBlock::create(data, size));
         }
 
         RawBuffer(const RawBuffer& other) noexcept {
-            copy_from(other);
+            if (other.is_large()) {
+                other.large.block->retain();
+            }
+            copy_bits(other);
         }
 
         RawBuffer(RawBuffer&& other) noexcept {
-            take_from(other);
+            copy_bits(other);
+            std::construct_at(&other.small);
         }
 
         RawBuffer& operator=(const RawBuffer& other) noexcept {
-            if (this != &other) {
-                // Retained by copy_from before this releases, in case both share a block.
-                const RawBuffer old(std::move(*this));
-                copy_from(other);
+            if (this == &other) {
+                return *this; // copy_bits would construct a member from itself
             }
+
+            // Retained before this releases, so assigning a copy of the same block keeps it alive.
+            if (other.is_large()) {
+                other.large.block->retain();
+            }
+            release();
+            copy_bits(other);
             return *this;
         }
 
         RawBuffer& operator=(RawBuffer&& other) noexcept {
             if (this != &other) {
                 release();
-                take_from(other);
+                copy_bits(other);
+                std::construct_at(&other.small);
             }
             return *this;
         }
@@ -138,7 +151,7 @@ namespace scoof::details {
 
         [[nodiscard]]
         std::size_t size() const noexcept {
-            return is_large() ? large.block->size() : small.size;
+            return is_large() ? large.size : small.size;
         }
 
         // NUL-terminated.
@@ -148,29 +161,19 @@ namespace scoof::details {
         }
 
     private:
-        void copy_from(const RawBuffer& other) noexcept {
+        // Takes over other's value without touching any count.
+        void copy_bits(const RawBuffer& other) noexcept {
             if (other.is_large()) {
-                other.large.block->retain();
                 std::construct_at(&large, other.large);
             } else {
                 std::construct_at(&small, other.small);
             }
         }
 
-        // Leaves `other` empty, whichever kind it was.
-        void take_from(RawBuffer& other) noexcept {
-            if (other.is_large()) {
-                std::construct_at(&large, other.large);
-            } else {
-                std::construct_at(&small, other.small);
-            }
-            std::construct_at(&other.small);
-        }
-
+        // Drops this holder's count; the value is left for the caller to overwrite.
         void release() noexcept {
             if (is_large()) {
                 large.block->release();
-                std::construct_at(&small);
             }
         }
 

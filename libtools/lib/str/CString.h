@@ -6,6 +6,7 @@
 #include <format>
 #include <functional>
 #include <limits>
+#include <type_traits>
 #include <optional>
 #include <string_view>
 
@@ -62,6 +63,12 @@ namespace scoof {
         template<std::size_t OTHER>
         [[nodiscard]]
         friend constexpr bool operator==(const CString& lhs, const CString<OTHER>& rhs) noexcept {
+            if constexpr (N == DYN_SIZE && OTHER == DYN_SIZE) {
+                // Copies share their characters: no need to compare them.
+                if (lhs.data() == rhs.data()) {
+                    return lhs.size() == rhs.size();
+                }
+            }
             return lhs.view() == rhs.view();
         }
 
@@ -84,12 +91,12 @@ namespace scoof {
         }
     };
 
-    // A literal picks the capacity: inline and exactly its length when that is up to 255,
-    // else the immutable kind.
-    template<std::size_t N> requires (N > 0 && N - 1 <= std::numeric_limits<std::uint8_t>::max())
+    // A literal picks the capacity: inline and exactly its length when that is 1 to 255, else
+    // the immutable kind, which holds "" without allocating.
+    template<std::size_t N> requires (N > 1 && N - 1 <= std::numeric_limits<std::uint8_t>::max())
     CString(const char (&)[N]) -> CString<N - 1>;
 
-    template<std::size_t N> requires (N - 1 > std::numeric_limits<std::uint8_t>::max())
+    template<std::size_t N> requires (N == 1 || N - 1 > std::numeric_limits<std::uint8_t>::max())
     CString(const char (&)[N]) -> CString<DYN_SIZE>;
 }
 
@@ -103,9 +110,19 @@ struct std::hash<scoof::CString<N>> {
     }
 };
 
+// libstdc++ stores each element's hash in its unordered containers only for hashes it is told
+// are slow, as it is for std::string's. Without that, a lookup rehashes the elements it passes,
+// which made CString<> keys up to 60% slower to find than std::string ones.
+#ifdef __GLIBCXX__
+template<std::size_t N>
+struct std::__is_fast_hash<std::hash<scoof::CString<N>>>: std::false_type {};
+#endif
+
 template<std::size_t N>
 struct std::formatter<scoof::CString<N>>: std::formatter<std::string_view> {
-    auto format(const scoof::CString<N>& value, std::format_context& context) const {
+    // A template, as std::formattable requires, so CStrings format inside ranges too.
+    template<typename FormatContext>
+    auto format(const scoof::CString<N>& value, FormatContext& context) const {
         return std::formatter<std::string_view>::format(value.view(), context);
     }
 };

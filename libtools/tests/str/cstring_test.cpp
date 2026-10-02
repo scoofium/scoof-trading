@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdio>
 #include <cstring>
 #include <format>
 #include <optional>
@@ -273,4 +274,63 @@ TEST(CString, Formats) {
     EXPECT_EQ(std::format("[{}]", CString<>("BTCUSDT")), "[BTCUSDT]");
     EXPECT_EQ(std::format("[{:>9}]", CString<8>("BTC")), "[      BTC]");
     EXPECT_EQ(std::format("{}", CString<>(long_text(30))), long_text(30));
+}
+
+// ---- Review fixes -------------------------------------------------------------------------------
+
+// "" has no fixed capacity to deduce (CString<0> cannot exist), so it is the immutable kind.
+static_assert(std::is_same_v<decltype(CString("")), CString<>>);
+
+// Formattable as std::formattable requires, so CStrings format inside ranges too.
+static_assert(std::formattable<CString<>, char>);
+static_assert(std::formattable<CString<8>, char>);
+
+TEST(CString, EmptyLiteralDeducesTheImmutableKind) {
+    const CString empty("");
+    EXPECT_TRUE(empty.empty());
+    EXPECT_STREQ(empty.c_str(), "");
+}
+
+TEST(CString, CharBufferConvertsUpToItsNul) {
+    char buffer[64];
+    std::snprintf(buffer, sizeof(buffer), "%s", "BTCUSDT-PERPETUAL");
+    const CString<> symbol = buffer;
+    EXPECT_EQ(symbol.size(), 17u);
+    EXPECT_EQ(symbol, "BTCUSDT-PERPETUAL");
+}
+
+TEST(CString, FormatsInsideRanges) {
+    EXPECT_EQ(std::format("{}", std::vector<CString<>>{CString<>("BTC"), CString<>(HEAP_MIN)}), R"(["BTC", "fifteen-chars!!"])");
+    EXPECT_EQ(std::format("{}", std::vector<CString<8>>{"BTC", "ETH"}), R"(["BTC", "ETH"])");
+}
+
+TEST(CString, SizeOfALongStringIsKeptByEveryHolder) {
+    const CString<> original(long_text(5000));
+    const CString<> copy = original;
+    EXPECT_EQ(original.size(), 5000u);
+    EXPECT_EQ(copy.size(), 5000u);
+    EXPECT_EQ(CString<>::max_size(), 0xffff'ffffu);
+}
+
+TEST(CString, CopiesSharingABlockCompareEqual) {
+    const CString<> a(long_text(1000));
+    const CString<> b = a;
+    ASSERT_TRUE(a.shares_storage_with(b));
+    EXPECT_EQ(a, b);
+    EXPECT_FALSE(a != b);
+    EXPECT_NE(a, CString<>(long_text(999)));
+}
+
+TEST(CString, HashSetsCacheTheHashLikeForStdString) {
+    // Checked through libstdc++'s own trait, since the gain shows only in timings.
+#ifdef __GLIBCXX__
+    static_assert(!std::__is_fast_hash<std::hash<CString<>>>::value);
+    static_assert(!std::__is_fast_hash<std::hash<CString<8>>>::value);
+#endif
+    std::unordered_set<CString<>> set;
+    for (int i = 0; i < 1000; ++i) {
+        set.emplace(long_text(static_cast<std::size_t>(i % 40)) + std::to_string(i));
+    }
+    EXPECT_EQ(set.size(), 1000u);
+    EXPECT_TRUE(set.contains(CString<>(long_text(5) + "5")));
 }

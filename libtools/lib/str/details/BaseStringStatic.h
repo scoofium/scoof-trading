@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -7,6 +8,15 @@
 #include <string_view>
 
 namespace scoof::details {
+    // The length of a char array read as a C string: up to its first NUL, and at most N - 1, so
+    // that a literal's terminator is never counted. A buffer filled by snprintf converts as the
+    // string it holds, not as all of its bytes.
+    template<std::size_t N>
+    [[nodiscard]]
+    constexpr std::size_t c_string_length(const char (&chars)[N]) noexcept {
+        return static_cast<std::size_t>(std::find(chars, chars + (N - 1), '\0') - chars);
+    }
+
     // A string of up to MAX characters stored inline, mutable within that capacity; CString<MAX>
     // adds what has to return or compare CStrings. The size byte packs in front of the
     // characters, so a 7-character symbol is one word.
@@ -17,23 +27,26 @@ namespace scoof::details {
 
     public:
         using value_type = char;
-        using size_type = std::uint8_t;
+        using size_type = std::size_t; // stored in one byte, returned wide so it prints as a number
         using iterator = char*;
         using const_iterator = const char*;
 
+        // The characters past size() are left uninitialized at run time; constant evaluation,
+        // which needs every byte set, zeroes them.
         constexpr BaseString() noexcept:
-            _size(0),
-            _data{} {}
+            _size(0) {
+            if consteval {
+                std::fill_n(_data, MAX, '\0');
+            }
+        }
 
-        // A literal is checked against the capacity at compile time, so the common
-        // CString<8> symbol = "BTCUSDT" needs no error handling.
+        // An array that fits is checked against the capacity at compile time, so the common
+        // CString<8> symbol = "BTCUSDT" needs no error handling. It converts as a C string, up to
+        // its first NUL; text with NULs inside goes through from().
         template<std::size_t N> requires (N > 0 && N - 1 <= MAX)
         constexpr BaseString(const char (&literal)[N]) noexcept:
-            _size(static_cast<std::uint8_t>(N - 1)),
-            _data{} {
-            for (std::size_t i = 0; i + 1 < N; ++i) {
-                _data[i] = literal[i];
-            }
+            BaseString() {
+            unchecked_append(std::string_view(literal, c_string_length(literal)));
         }
 
         [[nodiscard]]
@@ -47,12 +60,12 @@ namespace scoof::details {
         }
 
         [[nodiscard]]
-        constexpr std::uint8_t size() const noexcept {
+        constexpr std::size_t size() const noexcept {
             return _size;
         }
 
         [[nodiscard]]
-        constexpr std::uint8_t length() const noexcept {
+        constexpr std::size_t length() const noexcept {
             return _size;
         }
 
@@ -67,12 +80,12 @@ namespace scoof::details {
         }
 
         [[nodiscard]]
-        static constexpr std::uint8_t capacity() noexcept {
+        static constexpr std::size_t capacity() noexcept {
             return MAX;
         }
 
         [[nodiscard]]
-        static constexpr std::uint8_t max_size() noexcept {
+        static constexpr std::size_t max_size() noexcept {
             return MAX;
         }
 
@@ -206,7 +219,6 @@ namespace scoof::details {
             }
 
             _size = static_cast<std::uint8_t>(_size - 1);
-            _data[_size] = '\0';
             return true;
         }
 
@@ -223,17 +235,12 @@ namespace scoof::details {
 
     protected:
         constexpr void unchecked_append(const std::string_view text) noexcept {
-            std::uint8_t cursor = _size;
-            for (const char symbol : text) {
-                _data[cursor] = symbol;
-                cursor = static_cast<std::uint8_t>(cursor + 1);
-            }
-
-            _size = cursor;
+            std::copy_n(text.data(), text.size(), _data + _size);
+            _size = static_cast<std::uint8_t>(_size + text.size());
         }
 
     private:
         std::uint8_t _size;
-        char _data[MAX]; //TODO: do not zero-initialize this in constructors
+        char _data[MAX];
     };
 }

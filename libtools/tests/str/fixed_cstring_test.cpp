@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <cstdio>
 #include <cstring>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -413,4 +415,44 @@ TEST(CString, SupportsMaximumCapacity) {
     EXPECT_EQ(big.size(), 254u);
     EXPECT_TRUE(big.push_back('y'));
     EXPECT_TRUE(big.ends_with("xy"));
+}
+
+// ---- Review fixes -------------------------------------------------------------------------------
+
+// Sizes are stored in a byte but returned wide, so they print as numbers rather than characters.
+static_assert(std::is_same_v<decltype(CString<8>().size()), std::size_t>);
+static_assert(std::is_same_v<decltype(CString<8>::capacity()), std::size_t>);
+static_assert(std::is_same_v<CString<8>::size_type, std::size_t>);
+static_assert(sizeof(CString<8>) == 9); // still one byte of size
+
+// A char array converts as a C string, at compile time too.
+static_assert(CString<8>("A\0B").size() == 1);
+
+TEST(CString, CharBufferConvertsUpToItsNul) {
+    char buffer[16];
+    std::snprintf(buffer, sizeof(buffer), "%s", "BTC");
+    const CString<15> symbol = buffer;
+    EXPECT_EQ(symbol.size(), 3u);
+    EXPECT_EQ(symbol, "BTC");
+}
+
+TEST(CString, SizePrintsAsANumber) {
+    std::ostringstream out;
+    out << CString<8>("BTC").size() << ' ' << CString<65>::capacity();
+    EXPECT_EQ(out.str(), "3 65");
+}
+
+TEST(CString, LongAppendsCopyEveryCharacter) {
+    std::string text(255, '\0');
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        text[i] = static_cast<char>('a' + i % 26);
+    }
+    auto whole = CString<255>::from_unchecked(text);
+    EXPECT_EQ(whole.view(), text);
+
+    CString<255> pieces;
+    ASSERT_TRUE(pieces.append(std::string_view(text).substr(0, 100)));
+    ASSERT_TRUE(pieces.append(std::string_view(text).substr(100)));
+    EXPECT_EQ(pieces, whole);
+    EXPECT_FALSE(pieces.append("x"));
 }

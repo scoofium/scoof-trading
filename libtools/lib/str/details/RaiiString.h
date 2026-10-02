@@ -25,14 +25,20 @@ namespace scoof::details {
 
         constexpr BaseString() noexcept = default;
 
-        // Allocates once, unless `text` fits inline.
+        // Allocates once, unless `text` fits inline. Throws std::length_error past max_size().
         explicit BaseString(const std::string_view text):
             _buffer(text.data(), text.size()) {}
 
-        // A literal converts implicitly, as with a fixed CString.
+        // A char array converts implicitly, as with a fixed CString, and as a C string: up to
+        // its first NUL.
         template<std::size_t N> requires (N > 0)
         BaseString(const char (&literal)[N]):
-            _buffer(literal, N - 1) {}
+            _buffer(literal, c_string_length(literal)) {}
+
+        [[nodiscard]]
+        static constexpr std::size_t max_size() noexcept {
+            return RawBuffer::MAX_SIZE;
+        }
 
         [[nodiscard]]
         std::string_view view() const noexcept {
