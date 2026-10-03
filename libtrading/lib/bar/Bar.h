@@ -6,7 +6,7 @@
 namespace scoof {
     class Bar final: public Message {
     public:
-        explicit Bar(FixedPrecision precision, SignedValue open, SignedValue close, SignedValue low, SignedValue high, std::chrono::milliseconds ts_event, std::chrono::milliseconds ts_init) noexcept:
+        explicit Bar(FixedPrecision precision, SignedFixedValue open, SignedFixedValue close, SignedFixedValue low, SignedFixedValue high, std::chrono::milliseconds ts_event, std::chrono::milliseconds ts_init) noexcept:
             Message(ts_event, ts_init),
             _precision(precision),
             _open(open),
@@ -36,9 +36,9 @@ namespace scoof {
 
     private:
         FixedPrecision _precision;
-        SignedValue _open;
-        SignedValue _close;
-        SignedValue _low;
-        SignedValue _high;
+        SignedFixedValue _open;
+        SignedFixedValue _close;
+        SignedFixedValue _low;
+        SignedFixedValue _high;
     };
 }

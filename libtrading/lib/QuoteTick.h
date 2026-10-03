@@ -9,7 +9,7 @@
 namespace scoof {
     class QuoteTick final: public Message {
     public:
-        explicit constexpr QuoteTick(FixedPrecision price_precision, FixedPrecision quantity_precision, SignedValue bid_price, SignedValue ask_price, FixedValue bid_size, FixedValue ask_size, std::chrono::milliseconds ts_event, std::chrono::milliseconds ts_init) noexcept:
+        explicit constexpr QuoteTick(FixedPrecision price_precision, FixedPrecision quantity_precision, SignedFixedValue bid_price, SignedFixedValue ask_price, FixedValue bid_size, FixedValue ask_size, std::chrono::milliseconds ts_event, std::chrono::milliseconds ts_init) noexcept:
             Message(ts_event, ts_init),
             _price_precision(price_precision),
             _quantity_precision(quantity_precision),
@@ -41,8 +41,8 @@ namespace scoof {
     private:
         FixedPrecision _price_precision;
         FixedPrecision _quantity_precision;
-        SignedValue _bid_price;
-        SignedValue _ask_price;
+        SignedFixedValue _bid_price;
+        SignedFixedValue _ask_price;
         FixedValue _bid_size;
         FixedValue _ask_size;
     };

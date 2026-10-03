@@ -7,14 +7,14 @@
 
 namespace scoof::details {
 
-    template<std::uint8_t P>
+    template<std::uint8_t P, typename Raw>
     class FixedBase {
     public:
-        constexpr explicit FixedBase(FixedValue raw, FixedPrecision) noexcept:
+        constexpr explicit FixedBase(Raw raw, FixedPrecision) noexcept:
             _raw(raw) {}
 
         [[nodiscard]]
-        constexpr std::uint64_t raw() const noexcept {
+        constexpr Raw raw() const noexcept {
             return _raw;
         }
 
@@ -24,19 +24,19 @@ namespace scoof::details {
         }
 
     protected:
-        FixedValue _raw;
+        Raw _raw;
         static constexpr FixedPrecision _precision = P;
     };
 
-    template<>
-    class FixedBase<DYNAMIC_PRECISION> {
+    template<typename Raw>
+    class FixedBase<DYNAMIC_PRECISION, Raw> {
     public:
-        constexpr explicit FixedBase(FixedValue raw, FixedPrecision precision) noexcept:
+        constexpr explicit FixedBase(Raw raw, FixedPrecision precision) noexcept:
             _raw(raw),
             _precision(precision) {}
 
         [[nodiscard]]
-        constexpr FixedValue raw() const noexcept {
+        constexpr Raw raw() const noexcept {
             return _raw;
         }
 
@@ -46,7 +46,7 @@ namespace scoof::details {
         }
 
     protected:
-        FixedValue _raw;
+        Raw _raw;
         FixedPrecision _precision;
     };
 }
