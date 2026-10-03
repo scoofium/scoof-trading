@@ -2,6 +2,7 @@
 
 #include <limits>
 #include <optional>
+#include <random>
 #include <string>
 #include <string_view>
 
@@ -266,4 +267,130 @@ TEST(Fixed, FromStringRespectsViewBounds) {
 TEST(Fixed, FromStringAcceptsStdString) {
     const std::string price = "123.45";
     EXPECT_EQ(scoof::Fixed<>::from(price, 2)->raw(), 12345u);
+}
+
+TEST(Fixed, FromFpRoundsTheScaledValueNotTheSum) {
+    // 0.49999999999999994 + 0.5 is exactly 1.0 in double; the value itself is below half.
+    EXPECT_EQ(scoof::Fixed<0>::from(0.49999999999999994)->raw(), 0u);
+    // From 2^52 up doubles are integers, and adding 0.5 rounded odd ones up by one.
+    EXPECT_EQ(scoof::Fixed<0>::from(4503599627370497.0)->raw(), 4503599627370497u);
+    EXPECT_EQ(scoof::Fixed<0>::from(4503599627370495.5)->raw(), 4503599627370496u);
+    EXPECT_EQ(scoof::Fixed<2>::from(2.5)->raw(), 250u);
+    // The largest double below 2^64, and 2^64 itself.
+    EXPECT_EQ(scoof::Fixed<0>::from(18446744073709549568.0)->raw(), 18446744073709549568u);
+    EXPECT_FALSE(scoof::Fixed<0>::from(18446744073709551616.0).has_value());
+}
+
+TEST(Fixed, StaticPrecisionNeedsNoPrecisionArgument) {
+    constexpr scoof::Fixed<4> price(123);
+    EXPECT_EQ(price.raw(), 123u);
+    EXPECT_EQ(price.precision(), 4);
+}
+
+#ifndef NDEBUG
+TEST(FixedDeathTest, StaticPrecisionRejectsAnotherPrecision) {
+    EXPECT_DEATH((void)scoof::Fixed<4>(123, 2), "another precision");
+}
+#endif
+
+namespace {
+    // A plain reference for from(string): digit by digit, in 128 bits, with a sticky overflow.
+    std::optional<std::uint64_t> reference_parse(const std::string_view text, const unsigned precision) {
+        if (precision == scoof::DYNAMIC_PRECISION) {
+            return std::nullopt;
+        }
+        __extension__ using Wide = unsigned __int128;
+        constexpr Wide limit = std::numeric_limits<std::uint64_t>::max();
+        Wide value = 0;
+        bool overflow = false;
+        const auto push = [&](const unsigned digit) {
+            value = value * 10 + digit;
+            if (value > limit) {
+                overflow = true;
+                value = limit + 1; // stays above the limit
+            }
+        };
+        const auto is_digit = [](const char c) { return c >= '0' && c <= '9'; };
+
+        std::size_t i = 0;
+        for (; i < text.size() && is_digit(text[i]); ++i) {
+            push(static_cast<unsigned>(text[i] - '0'));
+        }
+        if (i == 0) {
+            return std::nullopt;
+        }
+        unsigned kept = 0;
+        bool round_up = false;
+        if (i < text.size()) {
+            if (text[i] != '.' || i + 1 == text.size() || !is_digit(text[i + 1])) {
+                return std::nullopt;
+            }
+            for (++i; i < text.size(); ++i) {
+                if (!is_digit(text[i])) {
+                    return std::nullopt;
+                }
+                if (kept < precision) {
+                    push(static_cast<unsigned>(text[i] - '0'));
+                    ++kept;
+                } else if (kept == precision) {
+                    round_up = text[i] >= '5';
+                    ++kept; // only the first dropped digit counts
+                }
+            }
+        }
+        for (; kept < precision; ++kept) {
+            push(0);
+        }
+        if (round_up) {
+            value += 1;
+        }
+        if (overflow || value > limit) {
+            return std::nullopt;
+        }
+        return static_cast<std::uint64_t>(value);
+    }
+}
+
+TEST(Fixed, FromStringMatchesAReferenceOnRandomInput) {
+    // Every length around the 8-character steps of the fast path and the 19 digits that always
+    // fit, with stray characters anywhere, parsed from views into a larger buffer so that
+    // nothing past the view is used.
+    std::mt19937_64 rng(42);
+    const auto pick = [&](const std::size_t n) { return static_cast<std::size_t>(rng() % n); };
+    constexpr std::string_view digits = "0123456789";
+    constexpr std::string_view others(".-+ e/:x\0\xff", 10); // with the NUL
+    int parsed = 0;
+    for (int round = 0; round < 200'000; ++round) {
+        std::string text;
+        const std::size_t int_digits = pick(26);
+        for (std::size_t i = 0; i < int_digits; ++i) {
+            text += digits[pick(round % 3 == 0 ? 2 : 10)]; // some runs of mostly zeros
+        }
+        if (pick(4) != 0) {
+            text += '.';
+            const std::size_t frac_digits = pick(26);
+            for (std::size_t i = 0; i < frac_digits; ++i) {
+                text += digits[pick(10)];
+            }
+        }
+        if (!text.empty() && pick(5) == 0) {
+            text[pick(text.size())] = others[pick(others.size())];
+        }
+        const auto precision = static_cast<std::uint8_t>(pick(5) == 0 ? pick(256) : pick(21));
+
+        // Digits on both sides of the view, which a parse reading past it would pick up.
+        const std::string buffer = "12345678" + text + "87654321";
+        const std::string_view view(buffer.data() + 8, text.size());
+
+        const auto expected = reference_parse(view, precision);
+        const auto actual = scoof::Fixed<>::from(view, precision);
+        ASSERT_EQ(actual.has_value(), expected.has_value()) << '"' << text << "\" at precision " << int{precision};
+        if (expected) {
+            ASSERT_EQ(actual->raw(), *expected) << '"' << text << "\" at precision " << int{precision};
+            ASSERT_EQ(actual->precision(), precision);
+            ++parsed;
+        }
+    }
+    // About a quarter parse (most others overflow), so the comparison is not just of rejections.
+    EXPECT_GT(parsed, 40'000);
 }

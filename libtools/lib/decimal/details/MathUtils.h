@@ -1,22 +1,18 @@
 #pragma once
 
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
 #include <limits>
+#include <optional>
 
-namespace scoof::detail {
-    [[nodiscard]]
-    constexpr double pow10(std::uint8_t exp) noexcept {
-        double scale = 1.0;
-        for (std::uint8_t i = 0; i < exp; ++i) {
-            scale *= 10.0;
-        }
+#include "decimal/FixedValue.h"
 
-        return scale;
-    }
-
-    // Powers of ten that still fit in the raw value; the largest index is digits10.
+// Integer arithmetic for Fixed: overflow checks, wrapping, rounding division and moving values
+// between precisions.
+namespace scoof::details {
+    // Powers of ten that fit in a FixedValue; the largest index is digits10.
     inline constexpr std::uint64_t POW10_U64[] = {
         1ull,
         10ull,
@@ -40,136 +36,29 @@ namespace scoof::detail {
         10000000000000000000ull,
     };
 
-    // A decimal with this many digits always fits, so a parse that stays within the
-    // budget needs no overflow check at all.
-    inline constexpr std::size_t SAFE_DIGITS = std::numeric_limits<std::uint64_t>::digits10;
-
-    // Shifts `value` one decimal digit left and appends `digit`, reporting overflow
-    // instead of wrapping. `value` is left untouched when the operation would overflow.
     [[nodiscard]]
-    constexpr bool shift_digit(std::uint64_t& value, std::uint64_t digit) noexcept {
-        constexpr std::uint64_t max_raw = std::numeric_limits<std::uint64_t>::max();
-        if (value > max_raw / 10) {
-            return false;
+    constexpr double pow10(const std::uint8_t exp) noexcept {
+        double scale = 1.0;
+        for (std::uint8_t i = 0; i < exp; ++i) {
+            scale *= 10.0;
         }
-
-        const std::uint64_t shifted = value * 10;
-        if (shifted > max_raw - digit) {
-            return false;
-        }
-
-        value = shifted + digit;
-        return true;
+        return scale;
     }
 
-    // One unsigned compare: anything below '0' wraps past nine.
-    [[nodiscard]]
-    static constexpr bool is_digit(char c) noexcept {
-        return static_cast<unsigned>(static_cast<unsigned char>(c) - '0') < 10u;
-    }
-
-    [[nodiscard]]
-    static constexpr std::uint64_t digit_of(char c) noexcept {
-        return static_cast<std::uint64_t>(static_cast<unsigned char>(c) - '0');
-    }
-
-    template<bool Checked>
-    static constexpr bool fold_digits(std::uint64_t& raw, const char*& cursor, const char* limit) noexcept {
-        for (; cursor != limit && is_digit(*cursor); ++cursor) {
-            if constexpr (Checked) {
-                if (!detail::shift_digit(raw, digit_of(*cursor))) {
-                    return false;
-                }
-            } else {
-                raw = raw * 10 + digit_of(*cursor);
-            }
-        }
-
-        return true;
-    }
-
-    template<bool Checked>
-    static constexpr bool scale_by_pow10(std::uint64_t& raw, std::size_t exp) noexcept {
-        if constexpr (Checked) {
-            // Zero stays zero at any scale, however absurd the requested precision.
-            if (raw == 0) {
-                return true;
-            }
-
-            if (exp >= std::size(detail::POW10_U64)) {
-                return false;
-            }
-
-            const std::uint64_t factor = detail::POW10_U64[exp];
-            if (raw > std::numeric_limits<std::uint64_t>::max() / factor) {
-                return false;
-            }
-
-            raw *= factor;
-        } else {
-            raw *= detail::POW10_U64[exp];
-        }
-
-        return true;
-    }
-
-    // Overflow-checked unsigned arithmetic: stores the result and returns true, or leaves `out`
+    // Overflow-checked arithmetic: stores the result and returns true, or leaves `out`
     // untouched and returns false. The builtins compile to the operation plus a flag test.
+    template<FixedRep Raw>
     [[nodiscard]]
-    constexpr bool checked_add(const std::uint64_t a, const std::uint64_t b, std::uint64_t& out) noexcept {
+    constexpr bool checked_add(const Raw a, const Raw b, Raw& out) noexcept {
 #if defined(__GNUC__) || defined(__clang__)
-        std::uint64_t result;
+        Raw result;
         if (__builtin_add_overflow(a, b, &result)) {
             return false;
         }
         out = result;
 #else
-        if (a > std::numeric_limits<std::uint64_t>::max() - b) {
-            return false;
-        }
-        out = a + b;
-#endif
-        return true;
-    }
-
-    [[nodiscard]]
-    constexpr bool checked_sub(const std::uint64_t a, const std::uint64_t b, std::uint64_t& out) noexcept {
-        if (a < b) {
-            return false;
-        }
-        out = a - b;
-        return true;
-    }
-
-    [[nodiscard]]
-    constexpr bool checked_mul(const std::uint64_t a, const std::uint64_t b, std::uint64_t& out) noexcept {
-#if defined(__GNUC__) || defined(__clang__)
-        std::uint64_t result;
-        if (__builtin_mul_overflow(a, b, &result)) {
-            return false;
-        }
-        out = result;
-#else
-        if (b != 0 && a > std::numeric_limits<std::uint64_t>::max() / b) {
-            return false;
-        }
-        out = a * b;
-#endif
-        return true;
-    }
-
-    // The same for signed values: overflow is leaving the range of std::int64_t.
-    [[nodiscard]]
-    constexpr bool checked_add(const std::int64_t a, const std::int64_t b, std::int64_t& out) noexcept {
-#if defined(__GNUC__) || defined(__clang__)
-        std::int64_t result;
-        if (__builtin_add_overflow(a, b, &result)) {
-            return false;
-        }
-        out = result;
-#else
-        constexpr std::int64_t max = std::numeric_limits<std::int64_t>::max();
-        constexpr std::int64_t min = std::numeric_limits<std::int64_t>::min();
+        constexpr Raw max = std::numeric_limits<Raw>::max();
+        constexpr Raw min = std::numeric_limits<Raw>::min();
         if ((b > 0 && a > max - b) || (b < 0 && a < min - b)) {
             return false;
         }
@@ -178,17 +67,18 @@ namespace scoof::detail {
         return true;
     }
 
+    template<FixedRep Raw>
     [[nodiscard]]
-    constexpr bool checked_sub(const std::int64_t a, const std::int64_t b, std::int64_t& out) noexcept {
+    constexpr bool checked_sub(const Raw a, const Raw b, Raw& out) noexcept {
 #if defined(__GNUC__) || defined(__clang__)
-        std::int64_t result;
+        Raw result;
         if (__builtin_sub_overflow(a, b, &result)) {
             return false;
         }
         out = result;
 #else
-        constexpr std::int64_t max = std::numeric_limits<std::int64_t>::max();
-        constexpr std::int64_t min = std::numeric_limits<std::int64_t>::min();
+        constexpr Raw max = std::numeric_limits<Raw>::max();
+        constexpr Raw min = std::numeric_limits<Raw>::min();
         if ((b < 0 && a > max + b) || (b > 0 && a < min + b)) {
             return false;
         }
@@ -197,47 +87,177 @@ namespace scoof::detail {
         return true;
     }
 
+    template<FixedRep Raw>
     [[nodiscard]]
-    constexpr bool checked_mul(const std::int64_t a, const std::int64_t b, std::int64_t& out) noexcept {
+    constexpr bool checked_mul(const Raw a, const Raw b, Raw& out) noexcept;
+
+    // The magnitude of `value`, which for the signed minimum is one past the signed maximum.
+    template<FixedRep Raw>
+    [[nodiscard]]
+    constexpr FixedValue magnitude(const Raw value) noexcept {
+        if constexpr (std::signed_integral<Raw>) {
+            return value < 0 ? 0 - static_cast<FixedValue>(value) : static_cast<FixedValue>(value);
+        } else {
+            return value;
+        }
+    }
+
+    // `magnitude` with the given sign as a Raw, or nothing out of Raw's range, which for a
+    // signed Raw reaches one further below zero than above.
+    template<FixedRep Raw>
+    [[nodiscard]]
+    constexpr std::optional<Raw> with_sign(const FixedValue magnitude, const bool negative) noexcept {
+        if constexpr (std::signed_integral<Raw>) {
+            const FixedValue limit = static_cast<FixedValue>(std::numeric_limits<Raw>::max()) + (negative ? 1 : 0);
+            if (magnitude > limit) {
+                return std::nullopt;
+            }
+            return negative ? static_cast<Raw>(0 - magnitude) : static_cast<Raw>(magnitude);
+        } else {
+            if (negative && magnitude != 0) {
+                return std::nullopt;
+            }
+            return magnitude;
+        }
+    }
+
+    template<FixedRep Raw>
+    constexpr bool checked_mul(const Raw a, const Raw b, Raw& out) noexcept {
 #if defined(__GNUC__) || defined(__clang__)
-        std::int64_t result;
+        Raw result;
         if (__builtin_mul_overflow(a, b, &result)) {
             return false;
         }
         out = result;
-#else
-        // Multiplies the magnitudes, then checks the signed range, which reaches one further below zero.
-        const auto magnitude = [](const std::int64_t v) { return v < 0 ? 0 - static_cast<std::uint64_t>(v) : static_cast<std::uint64_t>(v); };
-        std::uint64_t product = 0;
-        if (!checked_mul(magnitude(a), magnitude(b), product)) {
-            return false;
-        }
-        const bool negative = (a < 0) != (b < 0);
-        const auto limit = static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()) + (negative ? 1 : 0);
-        if (product > limit) {
-            return false;
-        }
-        out = negative ? static_cast<std::int64_t>(0 - product) : static_cast<std::int64_t>(product);
-#endif
         return true;
+#else
+        const FixedValue x = magnitude(a);
+        const FixedValue y = magnitude(b);
+        if (y != 0 && x > std::numeric_limits<FixedValue>::max() / y) {
+            return false;
+        }
+        const auto result = with_sign<Raw>(x * y, (a < 0) != (b < 0));
+        if (!result) {
+            return false;
+        }
+        out = *result;
+        return true;
+#endif
+    }
+
+    // Two's complement arithmetic, which wraps for signed values as for unsigned ones. The
+    // operators compute with these and assert the checked versions separately: computing
+    // through checked_add() would leave a select on its overflow flag in release builds, which
+    // stops the compiler from vectorizing loops over values.
+    template<FixedRep Raw>
+    [[nodiscard]]
+    constexpr Raw wrapping_add(const Raw a, const Raw b) noexcept {
+        return static_cast<Raw>(static_cast<FixedValue>(a) + static_cast<FixedValue>(b));
+    }
+
+    template<FixedRep Raw>
+    [[nodiscard]]
+    constexpr Raw wrapping_sub(const Raw a, const Raw b) noexcept {
+        return static_cast<Raw>(static_cast<FixedValue>(a) - static_cast<FixedValue>(b));
+    }
+
+    template<FixedRep Raw>
+    [[nodiscard]]
+    constexpr Raw wrapping_mul(const Raw a, const Raw b) noexcept {
+        return static_cast<Raw>(static_cast<FixedValue>(a) * static_cast<FixedValue>(b));
+    }
+
+    // Whether an operation stays in range, for asserts.
+    template<FixedRep Raw>
+    [[nodiscard]]
+    constexpr bool add_fits(const Raw a, const Raw b) noexcept {
+        Raw ignored = 0;
+        return checked_add(a, b, ignored);
+    }
+
+    template<FixedRep Raw>
+    [[nodiscard]]
+    constexpr bool sub_fits(const Raw a, const Raw b) noexcept {
+        Raw ignored = 0;
+        return checked_sub(a, b, ignored);
+    }
+
+    template<FixedRep Raw>
+    [[nodiscard]]
+    constexpr bool mul_fits(const Raw a, const Raw b) noexcept {
+        Raw ignored = 0;
+        return checked_mul(a, b, ignored);
     }
 
     // `value / divisor`, rounded half up. `divisor` must not be zero. Never overflows: the
     // quotient is at most max / 2 whenever there is a remainder to round.
     [[nodiscard]]
-    constexpr std::uint64_t divide_half_up(const std::uint64_t value, const std::uint64_t divisor) noexcept {
-        const std::uint64_t quotient = value / divisor;
-        const std::uint64_t remainder = value % divisor;
+    constexpr FixedValue divide_half_up(const FixedValue value, const FixedValue divisor) noexcept {
+        const FixedValue quotient = value / divisor;
+        const FixedValue remainder = value % divisor;
         // remainder >= divisor / 2, written so that it cannot overflow.
         return quotient + (remainder >= divisor - remainder ? 1 : 0);
     }
 
+    // `value / divisor` rounded half away from zero, or nothing when it does not fit: only the
+    // signed minimum divided by -1. `divisor` must not be zero.
+    template<FixedRep Raw>
+    [[nodiscard]]
+    constexpr std::optional<Raw> divide_rounded(const Raw value, const Raw divisor) noexcept {
+        if constexpr (std::signed_integral<Raw>) {
+            return with_sign<Raw>(divide_half_up(magnitude(value), magnitude(divisor)), (value < 0) != (divisor < 0));
+        } else {
+            return divide_half_up(value, divisor);
+        }
+    }
+
+    // Multiplies `raw` by 10^exp, or returns false when it does not fit. Zero fits at any scale,
+    // however absurd the precision.
+    [[nodiscard]]
+    constexpr bool scale_by_pow10(FixedValue& raw, const std::size_t exp) noexcept {
+        if (raw == 0) {
+            return true;
+        }
+        if (exp >= std::size(POW10_U64)) {
+            return false;
+        }
+        const FixedValue factor = POW10_U64[exp];
+        if (raw > std::numeric_limits<FixedValue>::max() / factor) {
+            return false;
+        }
+        raw *= factor;
+        return true;
+    }
+
     // Drops `exp` decimal digits from `value`, rounding half up.
     [[nodiscard]]
-    constexpr std::uint64_t drop_digits_half_up(const std::uint64_t value, const std::size_t exp) noexcept {
+    constexpr FixedValue drop_digits_half_up(const FixedValue value, const std::size_t exp) noexcept {
         if (exp >= std::size(POW10_U64)) {
             return 0; // even the raw maximum is below half of 10^20
         }
         return divide_half_up(value, POW10_U64[exp]);
+    }
+
+    // Moves `value` from precision `from` to `to`: exact when adding digits, rounded half away
+    // from zero when dropping them. Returns false when the value does not fit, leaving it as it
+    // was. An out parameter rather than an optional: rescale() wrapping one optional in another
+    // made a Fixed<> rescale 4x slower, as the copies stall store forwarding.
+    template<FixedRep Raw>
+    [[nodiscard]]
+    constexpr bool rescale_value(Raw& value, const FixedPrecision from, const FixedPrecision to) noexcept {
+        FixedValue raw = magnitude(value);
+        if (to >= from) {
+            if (!scale_by_pow10(raw, to - from)) {
+                return false;
+            }
+        } else {
+            raw = drop_digits_half_up(raw, from - to);
+        }
+        const auto result = with_sign<Raw>(raw, value < 0);
+        if (!result) {
+            return false;
+        }
+        value = *result;
+        return true;
     }
 }

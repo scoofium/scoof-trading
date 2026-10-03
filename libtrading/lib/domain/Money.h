@@ -29,7 +29,7 @@ namespace scoof {
     constexpr std::optional<Notional<A, B>> checked_mul(const Price<A> price, const Quantity<B> quantity) noexcept {
         const unsigned precision = price.precision() + quantity.precision();
         FixedValue product = 0;
-        if (precision >= DYNAMIC_PRECISION || !detail::checked_mul(details::magnitude(price.raw()), quantity.raw(), product)) {
+        if (precision >= DYNAMIC_PRECISION || !details::checked_mul(details::magnitude(price.raw()), quantity.raw(), product)) {
             return std::nullopt;
         }
         const auto raw = details::with_sign<SignedFixedValue>(product, price.raw() < 0);

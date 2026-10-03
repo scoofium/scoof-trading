@@ -1,9 +1,11 @@
 #include <benchmark/benchmark.h>
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <random>
+#include <string>
 #include <vector>
 
 #include "decimal/Fixed.h"
@@ -176,7 +178,7 @@ namespace {
     void BM_Multiply_Fixed(benchmark::State& state) {
         const auto a = to_fixed<PRICE_PRECISION>(prices(), PRICE_PRECISION);
         const auto b = to_fixed<SIZE_PRECISION>(sizes(), SIZE_PRECISION);
-        std::vector<Fixed<PRICE_PRECISION + SIZE_PRECISION>> out(COUNT, Fixed<PRICE_PRECISION + SIZE_PRECISION>(0, 0));
+        std::vector<Fixed<PRICE_PRECISION + SIZE_PRECISION>> out(COUNT, Fixed<PRICE_PRECISION + SIZE_PRECISION>(0));
         for (auto _: state) {
             for (std::size_t i = 0; i < COUNT; ++i) {
                 out[i] = a[i] * b[i];
@@ -207,10 +209,10 @@ namespace {
         const auto a = to_fixed<PRICE_PRECISION>(prices(), PRICE_PRECISION);
         const auto b = to_fixed<SIZE_PRECISION>(sizes(), SIZE_PRECISION);
         using Notional = Fixed<PRICE_PRECISION + SIZE_PRECISION>;
-        std::vector<Notional> out(COUNT, Notional(0, 0));
+        std::vector<Notional> out(COUNT, Notional(0));
         for (auto _: state) {
             for (std::size_t i = 0; i < COUNT; ++i) {
-                out[i] = scoof::checked_mul(a[i], b[i]).value_or(Notional(0, 0));
+                out[i] = scoof::checked_mul(a[i], b[i]).value_or(Notional(0));
             }
             benchmark::DoNotOptimize(out.data());
             benchmark::ClobberMemory();
@@ -239,7 +241,7 @@ namespace {
     void BM_NotionalAtPricePrecision_Fixed(benchmark::State& state) {
         const auto a = to_fixed<PRICE_PRECISION>(prices(), PRICE_PRECISION);
         const auto b = to_fixed<SIZE_PRECISION>(sizes(), SIZE_PRECISION);
-        std::vector<Fixed<PRICE_PRECISION>> out(COUNT, Fixed<PRICE_PRECISION>(0, 0));
+        std::vector<Fixed<PRICE_PRECISION>> out(COUNT, Fixed<PRICE_PRECISION>(0));
         for (auto _: state) {
             for (std::size_t i = 0; i < COUNT; ++i) {
                 out[i] = *scoof::rescale<PRICE_PRECISION>(a[i] * b[i]);
@@ -270,7 +272,7 @@ namespace {
 
     void BM_Mid_Fixed(benchmark::State& state) {
         const auto a = to_fixed<PRICE_PRECISION>(prices(), PRICE_PRECISION);
-        std::vector<Fixed<PRICE_PRECISION>> out(COUNT, Fixed<PRICE_PRECISION>(0, 0));
+        std::vector<Fixed<PRICE_PRECISION>> out(COUNT, Fixed<PRICE_PRECISION>(0));
         for (auto _: state) {
             for (std::size_t i = 0; i < COUNT; ++i) {
                 out[i] = (a[i] + a[COUNT - 1 - i]) / 2;
@@ -325,4 +327,80 @@ namespace {
         count_items(state);
     }
     BENCHMARK(BM_Compare_Double);
+
+    // Parsing, as from an exchange's JSON: prices like "65000.12", sizes like "0.00150000", and
+    // long values that take the overflow-checked path.
+
+    std::vector<std::string> decimal_strings(const std::vector<std::uint64_t>& raws, const unsigned precision) {
+        std::vector<std::string> strings;
+        strings.reserve(raws.size());
+        for (const auto raw: raws) {
+            auto digits = std::to_string(raw);
+            if (digits.size() <= precision) {
+                digits.insert(0, precision + 1 - digits.size(), '0');
+            }
+            digits.insert(digits.size() - precision, ".");
+            strings.push_back(std::move(digits));
+        }
+        return strings;
+    }
+
+    void parse_strings(benchmark::State& state, const std::vector<std::string>& strings, const std::uint8_t precision) {
+        for (auto _: state) {
+            std::uint64_t sum = 0;
+            for (const auto& text: strings) {
+                sum += Fixed<>::from(text, precision).value_or(Fixed<>(0, precision)).raw();
+            }
+            benchmark::DoNotOptimize(sum);
+        }
+        count_items(state);
+    }
+
+    void BM_FromString_Price(benchmark::State& state) {
+        parse_strings(state, decimal_strings(prices(), PRICE_PRECISION), PRICE_PRECISION); // "65000.12"
+    }
+    BENCHMARK(BM_FromString_Price);
+
+    void BM_FromString_Size(benchmark::State& state) {
+        parse_strings(state, decimal_strings(sizes(), SIZE_PRECISION), SIZE_PRECISION); // "0.00150000"
+    }
+    BENCHMARK(BM_FromString_Size);
+
+    void BM_FromString_Long(benchmark::State& state) {
+        // 18 to 20 digits at precision 8, e.g. "1234567890.12345678": the checked path.
+        parse_strings(state, decimal_strings(random_raws(100'000'000'000'000'000, 9'999'999'999'999'999'999u, 3), SIZE_PRECISION), SIZE_PRECISION);
+    }
+    BENCHMARK(BM_FromString_Long);
+
+    void BM_FromString_Mixed(benchmark::State& state) {
+        // Magnitudes spread evenly over 1e-8 to 1e6 at precision 8, as across many symbols:
+        // lengths vary from string to string, so the branch predictor cannot learn them.
+        std::mt19937_64 rng(4);
+        std::uniform_real_distribution<double> exponent(0.0, 14.0);
+        std::vector<std::uint64_t> raws(COUNT);
+        for (auto& raw: raws) {
+            raw = static_cast<std::uint64_t>(std::pow(10.0, exponent(rng)));
+        }
+        parse_strings(state, decimal_strings(raws, SIZE_PRECISION), SIZE_PRECISION);
+    }
+    BENCHMARK(BM_FromString_Mixed);
+
+    void BM_FromString_ExtraDigits(benchmark::State& state) {
+        // More fraction digits than the precision, rounded away: "0.00150000" at precision 4.
+        parse_strings(state, decimal_strings(sizes(), SIZE_PRECISION), 4);
+    }
+    BENCHMARK(BM_FromString_ExtraDigits);
+
+    void BM_FromDouble(benchmark::State& state) {
+        const auto values = to_double(prices(), 1e2);
+        for (auto _: state) {
+            std::uint64_t sum = 0;
+            for (const auto value: values) {
+                sum += Fixed<PRICE_PRECISION>::from(value).value_or(Fixed<PRICE_PRECISION>(0, PRICE_PRECISION)).raw();
+            }
+            benchmark::DoNotOptimize(sum);
+        }
+        count_items(state);
+    }
+    BENCHMARK(BM_FromDouble);
 }

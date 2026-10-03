@@ -1,17 +1,25 @@
 #pragma once
 
+#include <cassert>
 #include <cstdint>
 
-#include "decimal/FixedValue.h"
 #include "decimal/DynamicPrecision.h"
+#include "decimal/FixedValue.h"
 
 namespace scoof::details {
-
-    template<std::uint8_t P, typename Raw>
+    // The storage of a Fixed: the raw value, and the precision when it is only known at run time.
+    template<std::uint8_t P, FixedRep Raw>
     class FixedBase {
     public:
-        constexpr explicit FixedBase(Raw raw, FixedPrecision) noexcept:
+        constexpr explicit FixedBase(const Raw raw) noexcept:
             _raw(raw) {}
+
+        // The precision is P; passing another is a bug the static type would otherwise hide,
+        // e.g. Fixed<4>(123, 2) meaning 0.0123.
+        constexpr explicit FixedBase(const Raw raw, [[maybe_unused]] const FixedPrecision precision) noexcept:
+            _raw(raw) {
+            assert(precision == P && "a static-precision Fixed given another precision");
+        }
 
         [[nodiscard]]
         constexpr Raw raw() const noexcept {
@@ -20,18 +28,17 @@ namespace scoof::details {
 
         [[nodiscard]]
         static constexpr FixedPrecision precision() noexcept {
-            return _precision;
+            return P;
         }
 
-    protected:
+    private:
         Raw _raw;
-        static constexpr FixedPrecision _precision = P;
     };
 
-    template<typename Raw>
+    template<FixedRep Raw>
     class FixedBase<DYNAMIC_PRECISION, Raw> {
     public:
-        constexpr explicit FixedBase(Raw raw, FixedPrecision precision) noexcept:
+        constexpr explicit FixedBase(const Raw raw, const FixedPrecision precision) noexcept:
             _raw(raw),
             _precision(precision) {}
 
@@ -45,8 +52,17 @@ namespace scoof::details {
             return _precision;
         }
 
-    protected:
+    private:
         Raw _raw;
         FixedPrecision _precision;
     };
+
+    // Static precisions multiply into one that is static too; dynamic ones only with each other.
+    template<std::uint8_t A, std::uint8_t B>
+    concept FixedMultipliable = (A == DYNAMIC_PRECISION && B == DYNAMIC_PRECISION)
+        || (A != DYNAMIC_PRECISION && B != DYNAMIC_PRECISION && A + B < DYNAMIC_PRECISION);
+
+    // The precision of a product of a Fixed<A> and a Fixed<B>.
+    template<std::uint8_t A, std::uint8_t B>
+    inline constexpr std::uint8_t PRODUCT_PRECISION = A == DYNAMIC_PRECISION ? DYNAMIC_PRECISION : static_cast<std::uint8_t>(A + B);
 }

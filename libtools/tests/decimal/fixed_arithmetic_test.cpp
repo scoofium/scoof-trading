@@ -336,6 +336,32 @@ TEST(SignedFixed, MultipliesKeepingTheSign) {
     EXPECT_EQ(scoof::checked_mul(signed_fixed<0>(MIN_SIGNED), signed_fixed<0>(1)), signed_fixed<0>(MIN_SIGNED));
 }
 
+TEST(SignedFixed, TheMinimumWorksWhereItFits) {
+    // The minimum divided by one, or rescaled to where it fits, is exact.
+    EXPECT_EQ(signed_fixed<0>(MIN_SIGNED) / 1, signed_fixed<0>(MIN_SIGNED));
+    EXPECT_EQ(signed_fixed<0>(MIN_SIGNED) / 2, signed_fixed<0>(MIN_SIGNED / 2));
+    EXPECT_EQ(scoof::rescale<0>(signed_fixed<0>(MIN_SIGNED)), signed_fixed<0>(MIN_SIGNED));
+    EXPECT_EQ(scoof::rescale<0>(signed_fixed<2>(MIN_SIGNED)), signed_fixed<0>(-92233720368547758));
+    EXPECT_FALSE(scoof::rescale<1>(signed_fixed<0>(MIN_SIGNED)).has_value());
+    EXPECT_EQ(scoof::checked_sub(signed_fixed<0>(-MAX_SIGNED), signed_fixed<0>(1)), signed_fixed<0>(MIN_SIGNED));
+}
+
+TEST(FixedArithmetic, CountsOfAnyIntegerType) {
+    EXPECT_EQ(fixed<2>(100) * std::uint8_t{3}, fixed<2>(300));
+    EXPECT_EQ(fixed<2>(100) * 3ll, fixed<2>(300));
+    EXPECT_EQ(signed_fixed<2>(100) * -3, signed_fixed<2>(-300));
+    EXPECT_EQ(signed_fixed<2>(100) * 3u, signed_fixed<2>(300));
+    EXPECT_EQ(fixed<2>(300) / std::uint16_t{3}, fixed<2>(100));
+    EXPECT_EQ(signed_fixed<2>(300) / -3, signed_fixed<2>(-100));
+}
+
+TEST(FixedArithmetic, CheckedMulRejectsACountOutOfTheRawRange) {
+    // A negative count was converted to a huge unsigned one before.
+    EXPECT_FALSE(scoof::checked_mul(fixed<0>(1), -1).has_value());
+    EXPECT_FALSE(scoof::checked_mul(signed_fixed<0>(1), MAX_RAW).has_value());
+    EXPECT_EQ(scoof::checked_mul(signed_fixed<0>(-2), 4u), signed_fixed<0>(-8));
+}
+
 #ifndef NDEBUG
 // The unchecked operators assert their preconditions in debug builds.
 TEST(FixedArithmeticDeathTest, UncheckedOperatorsAssertTheirPreconditions) {
@@ -351,5 +377,9 @@ TEST(FixedArithmeticDeathTest, UncheckedOperatorsAssertTheirPreconditions) {
     EXPECT_DEATH((void)(signed_fixed<0>(MIN_SIGNED) / -1), "division overflowed");
     EXPECT_DEATH((void)(signed_fixed<0>(MAX_SIGNED) * signed_fixed<0>(2)), "overflowed");
     EXPECT_DEATH((void)(SignedFixed<>(1, 2) + SignedFixed<>(1, 3)), "different precisions");
+    // A count the raw type cannot hold, which used to wrap silently.
+    EXPECT_DEATH((void)(fixed<0>(1) * -1), "count out of the raw range");
+    EXPECT_DEATH((void)(fixed<0>(100) / -1), "count out of the raw range");
+    EXPECT_DEATH((void)(signed_fixed<0>(1) * MAX_RAW), "count out of the raw range");
 }
 #endif

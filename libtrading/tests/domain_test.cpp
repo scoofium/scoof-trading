@@ -138,6 +138,9 @@ TEST(Money, CheckedNotionalReportsOverflow) {
     // Fits a std::uint64_t, but not a std::int64_t.
     EXPECT_FALSE(scoof::checked_mul(price<0>(1), quantity<0>(static_cast<std::uint64_t>(MAX_SIGNED) + 1)).has_value());
     EXPECT_FALSE(scoof::checked_mul(price<0>(MAX_SIGNED), quantity<0>(2)).has_value());
+    // Exactly the signed minimum fits.
+    EXPECT_EQ(scoof::checked_mul(price<0>(-1), quantity<0>(static_cast<std::uint64_t>(MAX_SIGNED) + 1)), money<0>(MIN_SIGNED));
+    EXPECT_EQ(price<0>(-1) * quantity<0>(static_cast<std::uint64_t>(MAX_SIGNED) + 1), money<0>(MIN_SIGNED));
     EXPECT_FALSE(scoof::checked_mul(Price<>(1, 200), Quantity<>(1, 55)).has_value());
 }
 
