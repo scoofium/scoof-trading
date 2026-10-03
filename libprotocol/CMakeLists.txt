@@ -1,0 +1,28 @@
+include(cmake/SimdJson)
+include(cmake/BoringSSL)
+
+file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS lib/*.h)
+
+# Parsers and request builders for exchange protocols, without any IO: bytes in, messages out,
+# and messages in, bytes out. simdjson and BoringSSL stay private to the library.
+add_library(protocol STATIC
+        lib/common/Hmac.cpp
+        lib/bybit/BybitParser.cpp
+        lib/bybit/details/PublicReaders.cpp
+        lib/bybit/details/PrivateReaders.cpp
+        lib/bybit/BybitRequests.cpp
+)
+
+target_sources(protocol PUBLIC
+        FILE_SET HEADERS
+        BASE_DIRS lib
+        FILES ${HEADERS}
+)
+target_compile_features(protocol PUBLIC cxx_std_23)
+target_include_directories(protocol PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib)
+target_link_libraries(protocol PUBLIC tools PRIVATE simdjson crypto)
+
+strict_build_mode(protocol)
+
+add_subdirectory(tests)
+add_subdirectory(bench)

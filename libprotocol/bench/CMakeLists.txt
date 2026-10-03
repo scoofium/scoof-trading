@@ -1,0 +1,1 @@
+add_bench_executable(bybit_parser_bench bybit_parser_bench.cpp protocol)
