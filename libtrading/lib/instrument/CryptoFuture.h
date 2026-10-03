@@ -1,13 +1,12 @@
 #pragma once
 
 #include "domain/Currency.h"
-#include "decimal/Fixed.h"
-#include "decimal/FixedRaw.h"
+#include "domain/Quantity.h"
 
 namespace scoof {
     class CryptoFuture final {
     public:
-        explicit CryptoFuture(Currency underlying, Currency quote_currency, FixedPrecision price_precision, Fixed size_increment) noexcept:
+        explicit CryptoFuture(Currency underlying, Currency quote_currency, FixedPrecision price_precision, Quantity<> size_increment) noexcept:
             _underlying(underlying),
             _quote_currency(quote_currency),
             _price_precision(price_precision),
@@ -29,7 +28,7 @@ namespace scoof {
         }
 
         [[nodiscard]]
-        Fixed size_increment() const noexcept {
+        Quantity<> size_increment() const noexcept {
             return _size_increment;
         }
 
@@ -37,6 +36,6 @@ namespace scoof {
         Currency _underlying;
         Currency _quote_currency;
         FixedPrecision _price_precision;
-        Fixed _size_increment;
+        Quantity<> _size_increment;
     };
 }

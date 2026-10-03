@@ -12,3 +12,4 @@ endfunction()
 
 add_test_executable(message_bus_test message_bus_test.cpp)
 add_test_executable(data_engine_test data_engine_test.cpp)
+add_test_executable(domain_test domain_test.cpp)

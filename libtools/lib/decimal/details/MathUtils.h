@@ -158,6 +158,70 @@ namespace scoof::detail {
         return true;
     }
 
+    // The same for signed values: overflow is leaving the range of std::int64_t.
+    [[nodiscard]]
+    constexpr bool checked_add(const std::int64_t a, const std::int64_t b, std::int64_t& out) noexcept {
+#if defined(__GNUC__) || defined(__clang__)
+        std::int64_t result;
+        if (__builtin_add_overflow(a, b, &result)) {
+            return false;
+        }
+        out = result;
+#else
+        constexpr std::int64_t max = std::numeric_limits<std::int64_t>::max();
+        constexpr std::int64_t min = std::numeric_limits<std::int64_t>::min();
+        if ((b > 0 && a > max - b) || (b < 0 && a < min - b)) {
+            return false;
+        }
+        out = a + b;
+#endif
+        return true;
+    }
+
+    [[nodiscard]]
+    constexpr bool checked_sub(const std::int64_t a, const std::int64_t b, std::int64_t& out) noexcept {
+#if defined(__GNUC__) || defined(__clang__)
+        std::int64_t result;
+        if (__builtin_sub_overflow(a, b, &result)) {
+            return false;
+        }
+        out = result;
+#else
+        constexpr std::int64_t max = std::numeric_limits<std::int64_t>::max();
+        constexpr std::int64_t min = std::numeric_limits<std::int64_t>::min();
+        if ((b < 0 && a > max + b) || (b > 0 && a < min + b)) {
+            return false;
+        }
+        out = a - b;
+#endif
+        return true;
+    }
+
+    [[nodiscard]]
+    constexpr bool checked_mul(const std::int64_t a, const std::int64_t b, std::int64_t& out) noexcept {
+#if defined(__GNUC__) || defined(__clang__)
+        std::int64_t result;
+        if (__builtin_mul_overflow(a, b, &result)) {
+            return false;
+        }
+        out = result;
+#else
+        // Multiplies the magnitudes, then checks the signed range, which reaches one further below zero.
+        const auto magnitude = [](const std::int64_t v) { return v < 0 ? 0 - static_cast<std::uint64_t>(v) : static_cast<std::uint64_t>(v); };
+        std::uint64_t product = 0;
+        if (!checked_mul(magnitude(a), magnitude(b), product)) {
+            return false;
+        }
+        const bool negative = (a < 0) != (b < 0);
+        const auto limit = static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()) + (negative ? 1 : 0);
+        if (product > limit) {
+            return false;
+        }
+        out = negative ? static_cast<std::int64_t>(0 - product) : static_cast<std::int64_t>(product);
+#endif
+        return true;
+    }
+
     // `value / divisor`, rounded half up. `divisor` must not be zero. Never overflows: the
     // quotient is at most max / 2 whenever there is a remainder to round.
     [[nodiscard]]

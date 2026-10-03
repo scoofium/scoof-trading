@@ -10,7 +10,7 @@ namespace scoof {
         template<typename ...Args>
         [[nodiscard]]
         const CryptoFuture* crypto_future(Args&&... args) {
-            return _instruments.emplace_back(std::forward<Args>(args));
+            return &_instruments.emplace_back(std::forward<Args>(args)...);
         }
 
     private:

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "FixedRaw.h"
+#include "decimal/FixedValue.h"
 #include "str/CString.h"
 #include <optional>
 #include <string_view>
