@@ -6,15 +6,16 @@
 #include <optional>
 #include <string_view>
 
-#include "FixedBase.h"
+#include "details/FixedBase.h"
 #include "MathUtils.h"
 #include "FixedRaw.h"
+#include "decimal/DynamicPrecision.h"
 
 namespace scoof {
     template<std::uint8_t P = DYNAMIC_PRECISION>
-    class Fixed final: public FixedBase<P> {
+    class Fixed final: public details::FixedBase<P> {
     public:
-        using FixedBase<P>::FixedBase;
+        using details::FixedBase<P>::FixedBase;
             
         template<std::floating_point F>
         [[nodiscard]]

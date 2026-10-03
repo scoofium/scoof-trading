@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Message.h"
-#include "domain/Fixed.h"
+#include "decimal/Fixed.h"
 
 namespace scoof {
     class QuoteTick final: public Message {

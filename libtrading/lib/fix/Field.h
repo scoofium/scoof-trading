@@ -5,7 +5,7 @@
 #include <optional>
 #include <string_view>
 
-#include "domain/Fixed.h"
+#include "decimal/Fixed.h"
 #include "Integer.h"
 #include "Tags.h"
 #include "Timestamp.h"

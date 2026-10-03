@@ -3,10 +3,9 @@
 #include <cstdint>
 #include <limits>
 
-#include "FixedRaw.h"
+#include "decimal/FixedRaw.h"
 
-namespace scoof {
-    static constexpr std::uint8_t DYNAMIC_PRECISION = std::numeric_limits<std::uint8_t>::max();
+namespace scoof::details {
 
     template<std::uint8_t P>
     class FixedBase {

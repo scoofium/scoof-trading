@@ -1,8 +1,8 @@
 #pragma once
 
 #include "domain/Currency.h"
-#include "domain/Fixed.h"
-#include "domain/FixedRaw.h"
+#include "decimal/Fixed.h"
+#include "decimal/FixedRaw.h"
 
 namespace scoof {
     class CryptoFuture final {

@@ -5,7 +5,7 @@
 #include <string>
 #include <string_view>
 
-#include "domain/Fixed.h"
+#include "decimal/Fixed.h"
 
 static_assert(sizeof(scoof::Fixed<4>) == 8);
 

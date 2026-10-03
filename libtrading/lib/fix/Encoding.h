@@ -10,7 +10,7 @@
 #include <string_view>
 #include <type_traits>
 
-#include "domain/Fixed.h"
+#include "decimal/Fixed.h"
 #include "Decimal.h"
 #include "Integer.h"
 #include "Tags.h"

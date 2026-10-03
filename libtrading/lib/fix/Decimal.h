@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-#include "domain/FixedRaw.h"
+#include "decimal/FixedRaw.h"
 
 namespace scoof::fix {
     // A decimal given as an integer count of 10^-precision units: {12345, 2} is 123.45.

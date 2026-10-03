@@ -9,7 +9,7 @@
 #include <string_view>
 #include <type_traits>
 
-#include "domain/MathUtils.h"
+#include "decimal/MathUtils.h"
 
 namespace scoof::fix {
     [[nodiscard]]

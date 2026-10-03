@@ -1,7 +1,7 @@
 #pragma once
 
-#include "domain/Fixed.h"
-#include "domain/FixedRaw.h"
+#include "decimal/Fixed.h"
+#include "decimal/FixedRaw.h"
 #include "Message.h"
 
 namespace scoof {
