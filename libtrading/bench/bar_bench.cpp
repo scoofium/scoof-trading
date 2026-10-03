@@ -8,7 +8,7 @@
 
 #include "QuoteTick.h"
 #include "TradeTick.h"
-#include "bar/BarAggregator.h"
+#include "bar/aggregator/BarAggregatorFactory.h"
 
 // The cost of one update through each bar aggregator: trades, or quotes for the mid, arriving
 // 10 ms apart with BTCUSDT-like prices and sizes, so that bars close as they would live. Each
