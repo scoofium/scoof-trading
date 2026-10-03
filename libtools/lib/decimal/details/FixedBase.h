@@ -18,6 +18,11 @@ namespace scoof::details {
             return _raw;
         }
 
+        [[nodiscard]]
+        static constexpr FixedPrecision precision() noexcept {
+            return _precision;
+        }
+
     protected:
         FixedValue _raw;
         static constexpr FixedPrecision _precision = P;
@@ -33,6 +38,11 @@ namespace scoof::details {
         [[nodiscard]]
         constexpr FixedValue raw() const noexcept {
             return _raw;
+        }
+
+        [[nodiscard]]
+        constexpr FixedPrecision precision() const noexcept {
+            return _precision;
         }
 
     protected:

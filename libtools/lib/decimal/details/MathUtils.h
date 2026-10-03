@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <limits>
 
 namespace scoof::detail {
@@ -109,5 +111,69 @@ namespace scoof::detail {
         }
 
         return true;
+    }
+
+    // Overflow-checked unsigned arithmetic: stores the result and returns true, or leaves `out`
+    // untouched and returns false. The builtins compile to the operation plus a flag test.
+    [[nodiscard]]
+    constexpr bool checked_add(const std::uint64_t a, const std::uint64_t b, std::uint64_t& out) noexcept {
+#if defined(__GNUC__) || defined(__clang__)
+        std::uint64_t result;
+        if (__builtin_add_overflow(a, b, &result)) {
+            return false;
+        }
+        out = result;
+#else
+        if (a > std::numeric_limits<std::uint64_t>::max() - b) {
+            return false;
+        }
+        out = a + b;
+#endif
+        return true;
+    }
+
+    [[nodiscard]]
+    constexpr bool checked_sub(const std::uint64_t a, const std::uint64_t b, std::uint64_t& out) noexcept {
+        if (a < b) {
+            return false;
+        }
+        out = a - b;
+        return true;
+    }
+
+    [[nodiscard]]
+    constexpr bool checked_mul(const std::uint64_t a, const std::uint64_t b, std::uint64_t& out) noexcept {
+#if defined(__GNUC__) || defined(__clang__)
+        std::uint64_t result;
+        if (__builtin_mul_overflow(a, b, &result)) {
+            return false;
+        }
+        out = result;
+#else
+        if (b != 0 && a > std::numeric_limits<std::uint64_t>::max() / b) {
+            return false;
+        }
+        out = a * b;
+#endif
+        return true;
+    }
+
+    // `value / divisor`, rounded half up. `divisor` must not be zero. Never overflows: the
+    // quotient is at most max / 2 whenever there is a remainder to round.
+    [[nodiscard]]
+    constexpr std::uint64_t divide_half_up(const std::uint64_t value, const std::uint64_t divisor) noexcept {
+        const std::uint64_t quotient = value / divisor;
+        const std::uint64_t remainder = value % divisor;
+        // remainder >= divisor / 2, written so that it cannot overflow.
+        return quotient + (remainder >= divisor - remainder ? 1 : 0);
+    }
+
+    // Drops `exp` decimal digits from `value`, rounding half up.
+    [[nodiscard]]
+    constexpr std::uint64_t drop_digits_half_up(const std::uint64_t value, const std::size_t exp) noexcept {
+        if (exp >= std::size(POW10_U64)) {
+            return 0; // even the raw maximum is below half of 10^20
+        }
+        return divide_half_up(value, POW10_U64[exp]);
     }
 }

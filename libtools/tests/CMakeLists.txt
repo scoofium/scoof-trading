@@ -11,6 +11,7 @@ function(add_tools_test target path)
 endfunction()
 
 add_tools_test(fixed_test         decimal/fixed_test.cpp)
+add_tools_test(fixed_arithmetic_test decimal/fixed_arithmetic_test.cpp)
 add_tools_test(hive_test          hive/hive_test.cpp)
 add_tools_test(multi_hive_test    hive/multi_hive_test.cpp)
 add_tools_test(fixed_cstring_test str/fixed_cstring_test.cpp)
