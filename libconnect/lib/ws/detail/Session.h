@@ -8,6 +8,7 @@
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/ip/tcp.hpp>
 #include <boost/asio/ssl.hpp>
+#include <boost/asio/steady_timer.hpp>
 #include <boost/beast/core.hpp>
 #include <boost/beast/ssl.hpp>
 #include <boost/beast/websocket.hpp>
@@ -59,6 +60,13 @@ namespace scoof::ws::detail {
         void read();
         void on_read(error_code ec);
 
+        // Detects a silent connection: checks every quarter of the idle timeout, pings once
+        // nothing has arrived for two checks, and fails once nothing has for four, so after
+        // between three quarters and all of the idle timeout.
+        void watch_idle();
+        void on_idle_check(error_code ec);
+        void on_ping(error_code ec);
+
         // Moves the frames staged by other threads into the outbox.
         void drain();
 
@@ -79,8 +87,12 @@ namespace scoof::ws::detail {
         WSCloseInfo describe_close(error_code ec) const;
 
         static constexpr auto HANDSHAKE_TIMEOUT = std::chrono::seconds(30);
+        static constexpr int IDLE_CHECKS = 4; // per idle timeout
+        static constexpr std::size_t WRITE_BUFFER_SIZE = 16 * 1024;
 
-        boost::asio::io_context _io;
+        // Only ever run by one thread at a time, which spares the scheduler its cross-thread
+        // wake-ups; posting from other threads stays safe.
+        boost::asio::io_context _io{BOOST_ASIO_CONCURRENCY_HINT_1};
         tcp::resolver _resolver;
         // Built by connect() once TLS is set up; null before that, or if setup failed.
         std::unique_ptr<boost::asio::ssl::context> _tls;
@@ -90,6 +102,13 @@ namespace scoof::ws::detail {
         WSCallbacks _callbacks;
         WSOptions _options;
         boost::beast::flat_buffer _inbox;
+        // Beast's own idle timeout re-arms its timer on every read, which costs a cancelled
+        // wait and a timerfd update per message; this timer instead fires a few times per
+        // idle timeout and checks whether anything arrived in between.
+        boost::asio::steady_timer _idle_timer;
+        bool _heard{false};          // something arrived since the last idle check
+        int _silent_checks{0};       // idle checks in a row that found nothing had arrived
+        bool _ping_in_flight{false}; // an idle check sent a ping that is not out yet
         boost::beast::websocket::response_type _upgrade_response;
 
         Outbox _outbox;

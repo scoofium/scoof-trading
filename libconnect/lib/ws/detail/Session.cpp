@@ -63,7 +63,8 @@ namespace scoof::ws::detail {
         _resolver(_io),
         _endpoint(std::move(endpoint)),
         _callbacks(std::move(callbacks)),
-        _options(std::move(options)) {}
+        _options(std::move(options)),
+        _idle_timer(_io) {}
 
     void Session::connect(std::expected<ssl::context, tls::TlsSetupError> tls) {
         if (_started) {
@@ -117,14 +118,21 @@ namespace scoof::ws::detail {
         }
 
         _stage = WSStage::ws_handshake;
-        // From here the WebSocket stream keeps its own timeouts. The suggested client settings
-        // have no idle timeout and no pings, so a silently dropped connection would never be
-        // noticed: ping after half the idle timeout, and fail if nothing arrives in all of it.
+        // From here the WebSocket stream times the handshake and the close itself; the idle
+        // timeout, which the suggested client settings leave off, is watch_idle()'s job.
         beast::get_lowest_layer(*_stream).expires_never();
-        auto timeout = websocket::stream_base::timeout::suggested(beast::role_type::client);
-        timeout.idle_timeout = _options.idle_timeout;
-        timeout.keep_alive_pings = true;
-        _stream->set_option(timeout);
+        _stream->set_option(websocket::stream_base::timeout::suggested(beast::role_type::client));
+        // Masking only guards against proxy cache poisoning, which TLS already rules out, so
+        // the mask keys need not come from the slower cryptographic generator.
+        _stream->secure_prng(false);
+        // A message goes out as one frame, written in chunks of up to a TLS record, rather
+        // than as one frame per 4 KiB.
+        _stream->auto_fragment(false);
+        _stream->write_buffer_bytes(WRITE_BUFFER_SIZE);
+        // Pongs, and the server's own pings, show the connection is alive too.
+        _stream->control_callback([this](websocket::frame_type, beast::string_view) {
+            _heard = true;
+        });
         // Keeps the response, so that a declined upgrade can be reported with its status and body.
         _stream->async_handshake(_upgrade_response, _endpoint.host, _endpoint.target, [this](const error_code ec) {
             on_handshake(ec);
@@ -145,6 +153,7 @@ namespace scoof::ws::detail {
 
         read();
         write_next(); // frames sent before the handshake finished
+        watch_idle();
     }
 
     void Session::read() {
@@ -162,6 +171,7 @@ namespace scoof::ws::detail {
             return;
         }
 
+        _heard = true;
         if (_callbacks.on_message) {
             const auto data = _inbox.cdata();
             _callbacks.on_message(std::string_view(static_cast<const char*>(data.data()), data.size()));
@@ -170,6 +180,44 @@ namespace scoof::ws::detail {
         _inbox.clear();
         if (!_finished) {
             read();
+        }
+    }
+
+    void Session::watch_idle() {
+        _idle_timer.expires_after(_options.idle_timeout / IDLE_CHECKS);
+        _idle_timer.async_wait([this](const error_code ec) {
+            on_idle_check(ec);
+        });
+    }
+
+    void Session::on_idle_check(const error_code ec) {
+        // Once the close frame is out, the stream's own close timeout takes over.
+        if (ec || _finished || _close_sent) {
+            return;
+        }
+
+        if (_heard) {
+            _heard = false;
+            _silent_checks = 0;
+        } else if (++_silent_checks == IDLE_CHECKS) {
+            return finish(beast::error::timeout);
+        } else if (_silent_checks == IDLE_CHECKS / 2 && !_ping_in_flight && !_closing) {
+            _ping_in_flight = true;
+            _stream->async_ping({}, [this](const error_code ping_ec) {
+                on_ping(ping_ec);
+            });
+        }
+        watch_idle();
+    }
+
+    void Session::on_ping(const error_code ec) {
+        if (ec) {
+            return finish(ec);
+        }
+
+        _ping_in_flight = false;
+        if (_closing) {
+            start_close_if_idle();
         }
     }
 
@@ -260,7 +308,8 @@ namespace scoof::ws::detail {
     }
 
     void Session::start_close_if_idle() {
-        if (_close_sent || _write_in_flight || _outbox.has_pending() || _finished) {
+        // Beast allows only one of ping and close at a time.
+        if (_close_sent || _write_in_flight || _ping_in_flight || _outbox.has_pending() || _finished) {
             return;
         }
 
@@ -290,11 +339,13 @@ namespace scoof::ws::detail {
         // Cancels whatever is still in flight; those handlers then see `_finished`.
         error_code ignored;
         _resolver.cancel();
+        _idle_timer.cancel();
         if (_stream) {
             beast::get_lowest_layer(*_stream).socket().close(ignored);
         }
         _outbox.clear();
         _write_in_flight = false;
+        _ping_in_flight = false;
 
         if (_callbacks.on_close) {
             _callbacks.on_close(info);

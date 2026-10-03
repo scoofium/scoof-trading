@@ -79,7 +79,9 @@ namespace scoof::https::detail {
         // until then, since operations still pending on it refer to it.
         void drop_connection();
 
-        boost::asio::io_context _io;
+        // Only ever run by one thread at a time, which spares the scheduler its cross-thread
+        // wake-ups; posting from other threads stays safe.
+        boost::asio::io_context _io{BOOST_ASIO_CONCURRENCY_HINT_1};
         // Keeps run() going between requests, until close().
         std::optional<boost::asio::executor_work_guard<boost::asio::io_context::executor_type>> _work;
         tcp::resolver _resolver;

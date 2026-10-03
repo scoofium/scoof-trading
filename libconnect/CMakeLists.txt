@@ -50,3 +50,5 @@ strict_build_mode(https_get)
 target_link_libraries(https_get PRIVATE connect)
 
 add_subdirectory(tests)
+
+add_subdirectory(bench)
