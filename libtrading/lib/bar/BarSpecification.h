@@ -1,10 +1,8 @@
 #pragma once
 
-#include <array>
 #include <cassert>
 #include <charconv>
 #include <chrono>
-#include <cstddef>
 #include <cstdint>
 #include <format>
 #include <limits>
@@ -13,78 +11,11 @@
 #include <string_view>
 #include <system_error>
 
+#include "bar/BarAggregation.h"
+#include "bar/ParseEnum.h"
+#include "bar/PriceType.h"
+
 namespace scoof {
-    // What closes a bar: a number of updates, an amount traded, or a span of time.
-    enum class BarAggregation: std::uint8_t {
-        Tick,   // every `step` updates
-        Volume, // every `step` units of the instrument traded
-        Value,  // every `step` units of the quote currency traded (price times size)
-        Millisecond,
-        Second,
-        Minute,
-        Hour,
-        Day,
-    };
-
-    // Which price of the updates a bar follows: from quotes, the bid, the ask or their mid;
-    // from trades, the last traded price.
-    enum class PriceType: std::uint8_t {
-        Bid,
-        Ask,
-        Mid,
-        Last,
-    };
-
-    // Where bars come from: a venue's own (External), or built here from quotes and trades (Internal).
-    enum class AggregationSource: std::uint8_t {
-        External,
-        Internal,
-    };
-
-    namespace details {
-        inline constexpr std::array<std::string_view, 8> BAR_AGGREGATION_NAMES{"TICK", "VOLUME", "VALUE", "MILLISECOND", "SECOND", "MINUTE", "HOUR", "DAY"};
-        inline constexpr std::array<std::string_view, 4> PRICE_TYPE_NAMES{"BID", "ASK", "MID", "LAST"};
-        inline constexpr std::array<std::string_view, 2> AGGREGATION_SOURCE_NAMES{"EXTERNAL", "INTERNAL"};
-
-        // The enumerator named `name` in `names`, in the enum's order.
-        template<typename E, std::size_t N>
-        constexpr std::optional<E> parse_enum(const std::array<std::string_view, N>& names, const std::string_view name) noexcept {
-            for (std::size_t i = 0; i < N; ++i) {
-                if (names[i] == name) {
-                    return static_cast<E>(i);
-                }
-            }
-            return std::nullopt;
-        }
-
-        // The length of one unit of a time aggregation, in milliseconds.
-        constexpr std::int64_t unit_ms(const BarAggregation aggregation) noexcept {
-            switch (aggregation) {
-                case BarAggregation::Millisecond: return 1;
-                case BarAggregation::Second: return 1'000;
-                case BarAggregation::Minute: return 60'000;
-                case BarAggregation::Hour: return 3'600'000;
-                case BarAggregation::Day: return 86'400'000;
-                default: return 0;
-            }
-        }
-    }
-
-    [[nodiscard]]
-    constexpr std::string_view to_string(const BarAggregation aggregation) noexcept {
-        return details::BAR_AGGREGATION_NAMES[static_cast<std::size_t>(aggregation)];
-    }
-
-    [[nodiscard]]
-    constexpr std::string_view to_string(const PriceType price_type) noexcept {
-        return details::PRICE_TYPE_NAMES[static_cast<std::size_t>(price_type)];
-    }
-
-    [[nodiscard]]
-    constexpr std::string_view to_string(const AggregationSource source) noexcept {
-        return details::AGGREGATION_SOURCE_NAMES[static_cast<std::size_t>(source)];
-    }
-
     // How bars are made: a step of an aggregation, following one price type, written
     // "<step>-<aggregation>-<price type>", e.g. "1-MINUTE-LAST" or "100-TICK-MID".
     class BarSpecification final {

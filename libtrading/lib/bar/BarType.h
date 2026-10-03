@@ -7,7 +7,9 @@
 #include <string>
 #include <string_view>
 
+#include "AggregationSource.h"
 #include "BarSpecification.h"
+#include "ParseEnum.h"
 #include "domain/InstrumentId.h"
 
 namespace scoof {
