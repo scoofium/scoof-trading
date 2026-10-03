@@ -7,8 +7,8 @@
 #include <string_view>
 
 #include "details/FixedBase.h"
-#include "MathUtils.h"
-#include "FixedRaw.h"
+#include "details/MathUtils.h"
+#include "FixedValue.h"
 #include "decimal/DynamicPrecision.h"
 
 namespace scoof {
@@ -130,5 +130,5 @@ namespace scoof {
     };
 
     template <std::uint8_t P = DYNAMIC_PRECISION>
-    Fixed(FixedRaw, FixedPrecision) -> Fixed<DYNAMIC_PRECISION>;
+    Fixed(FixedValue, FixedPrecision) -> Fixed<DYNAMIC_PRECISION>;
 }

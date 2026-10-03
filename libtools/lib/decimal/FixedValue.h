@@ -3,6 +3,6 @@
 #include <cstdint>
 
 namespace scoof {
-    using FixedRaw = std::uint64_t;
+    using FixedValue = std::uint64_t;
     using FixedPrecision = std::uint8_t;
 }

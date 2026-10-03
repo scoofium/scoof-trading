@@ -1,16 +1,16 @@
 #pragma once
 
 #include <cstdint>
-#include <limits>
 
-#include "decimal/FixedRaw.h"
+#include "decimal/FixedValue.h"
+#include "decimal/DynamicPrecision.h"
 
 namespace scoof::details {
 
     template<std::uint8_t P>
     class FixedBase {
     public:
-        constexpr explicit FixedBase(FixedRaw raw, FixedPrecision) noexcept:
+        constexpr explicit FixedBase(FixedValue raw, FixedPrecision) noexcept:
             _raw(raw) {}
 
         [[nodiscard]]
@@ -19,24 +19,24 @@ namespace scoof::details {
         }
 
     protected:
-        FixedRaw _raw;
+        FixedValue _raw;
         static constexpr FixedPrecision _precision = P;
     };
 
     template<>
     class FixedBase<DYNAMIC_PRECISION> {
     public:
-        constexpr explicit FixedBase(FixedRaw raw, FixedPrecision precision) noexcept:
+        constexpr explicit FixedBase(FixedValue raw, FixedPrecision precision) noexcept:
             _raw(raw),
             _precision(precision) {}
 
         [[nodiscard]]
-        constexpr FixedRaw raw() const noexcept {
+        constexpr FixedValue raw() const noexcept {
             return _raw;
         }
 
     protected:
-        FixedRaw _raw;
+        FixedValue _raw;
         FixedPrecision _precision;
     };
 }
