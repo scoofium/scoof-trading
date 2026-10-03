@@ -92,14 +92,6 @@ concept Negatable = requires(T t) { -t; };
 static_assert(Negatable<Price<2>> && Negatable<Money<2>> && !Negatable<Quantity<2>>);
 
 
-
-
-
-
-
-
-
-
 TEST(Quantity, IsAnUnsignedFixed) {
     EXPECT_EQ(quantity<8>(150) + quantity<8>(50), quantity<8>(200));
     EXPECT_EQ(quantity<8>(150) - quantity<8>(50), quantity<8>(100));
