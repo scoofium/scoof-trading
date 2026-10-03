@@ -24,7 +24,7 @@ TEST(HttpsClientTest, GetsAPublicPage) {
     std::optional<HttpsResult> result;
     client.request({.target = "/"}, [&](HttpsResult r) {
         result = std::move(r);
-        client.close();
+        client.stop();
     });
 
     std::jthread watchdog([&client](const std::stop_token& stop) {
