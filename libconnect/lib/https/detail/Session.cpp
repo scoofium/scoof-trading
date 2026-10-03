@@ -1,6 +1,8 @@
 #include "Session.h"
 
+#include <algorithm>
 #include <utility>
+#include <vector>
 
 #include <boost/asio/post.hpp>
 
@@ -24,6 +26,30 @@ namespace scoof::https::detail {
                 case HttpMethod::delete_: return http::verb::delete_;
             }
             std::unreachable();
+        }
+
+        // The addresses in the resolver's order, but alternating between IPv6 and IPv4 from the
+        // first one's family on, as RFC 8305 does, so that a family that does not work here is
+        // not tried address after address before the other.
+        std::vector<asio::ip::tcp::endpoint> interleave_families(const asio::ip::tcp::resolver::results_type& results) {
+            std::vector<asio::ip::tcp::endpoint> first;
+            std::vector<asio::ip::tcp::endpoint> other;
+            for (const auto& entry: results) {
+                const auto endpoint = entry.endpoint();
+                (first.empty() || endpoint.protocol() == first.front().protocol() ? first : other).push_back(endpoint);
+            }
+
+            std::vector<asio::ip::tcp::endpoint> endpoints;
+            endpoints.reserve(first.size() + other.size());
+            for (std::size_t i = 0; i < std::max(first.size(), other.size()); ++i) {
+                if (i < first.size()) {
+                    endpoints.push_back(first[i]);
+                }
+                if (i < other.size()) {
+                    endpoints.push_back(other[i]);
+                }
+            }
+            return endpoints;
         }
 
         // Maps the error that failed a request to errc.
@@ -148,8 +174,22 @@ namespace scoof::https::detail {
 
     void Session::connect_to(const tcp::resolver::results_type& endpoints) {
         _stage = HttpsStage::connect;
-        beast::get_lowest_layer(*_stream).expires_after(_options.connect_timeout);
-        beast::get_lowest_layer(*_stream).async_connect(endpoints, [this](const error_code ec, const tcp::endpoint&) {
+        _endpoints = interleave_families(endpoints);
+        _attempt = 0;
+        _connect_deadline = Clock::now() + _options.connect_timeout;
+        if (_endpoints.empty()) {
+            return on_connect(asio::error::not_found);
+        }
+        connect_next();
+    }
+
+    void Session::connect_next() {
+        auto& layer = beast::get_lowest_layer(*_stream);
+        const auto left = static_cast<Clock::rep>(_endpoints.size() - _attempt);
+        layer.expires_after(std::max(_connect_deadline - Clock::now(), Clock::duration::zero()) / left);
+        error_code ignored;
+        layer.socket().close(ignored); // a failed attempt may leave it open, maybe for the other family
+        layer.async_connect(_endpoints[_attempt], [this](const error_code ec) {
             on_connect(ec);
         });
     }
@@ -157,6 +197,9 @@ namespace scoof::https::detail {
     void Session::on_connect(const error_code ec) {
         if (_closed) {
             return;
+        }
+        if (ec && ++_attempt < _endpoints.size() && Clock::now() < _connect_deadline) {
+            return connect_next();
         }
         if (ec && _connecting_to_cached) {
             // The addresses may have changed since they were resolved: look them up again.
@@ -168,6 +211,7 @@ namespace scoof::https::detail {
         }
 
         _stage = HttpsStage::tls_handshake;
+        beast::get_lowest_layer(*_stream).expires_at(_connect_deadline); // what the connect left of the time
         if (const auto prepare_ec = tls::prepare_client_stream(*_stream, _endpoint.host)) {
             return fail(prepare_ec);
         }

@@ -5,6 +5,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <boost/asio/executor_work_guard.hpp>
 #include <boost/asio/io_context.hpp>
@@ -61,6 +62,9 @@ namespace scoof::https::detail {
         void resolve();
         void on_resolve(error_code ec, const tcp::resolver::results_type& results);
         void connect_to(const tcp::resolver::results_type& endpoints);
+        // Tries the address at `_attempt` with its share of the time left to connect, so that an
+        // address that never answers, such as IPv6 without a route, leaves time for the others.
+        void connect_next();
         void on_connect(error_code ec);
         void on_tls_handshake(error_code ec);
 
@@ -95,6 +99,9 @@ namespace scoof::https::detail {
         std::optional<tcp::resolver::results_type> _resolved;
         Clock::time_point _resolved_at;
         bool _connecting_to_cached{false};
+        std::vector<tcp::endpoint> _endpoints; // being connected to, the address families alternating
+        std::size_t _attempt{0};
+        Clock::time_point _connect_deadline; // for connecting and the TLS handshake together
 
         // Front first; elements keep their address while others are added, so the message in
         // flight stays put.
