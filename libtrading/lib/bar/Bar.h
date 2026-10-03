@@ -72,7 +72,7 @@ namespace scoof {
             _price_precision(open.precision()),
             _volume_precision(volume.precision()) {}
 
-        BarType _bar_type;
+        const BarType& _bar_type; // not owned: must outlive the bar
         SignedFixedValue _open;
         SignedFixedValue _high;
         SignedFixedValue _low;
