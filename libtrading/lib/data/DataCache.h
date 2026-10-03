@@ -11,7 +11,6 @@
 
 #include "bus/Handles.h"
 #include "DataType.h"
-#include "StringMap.h"
 #include "str/CString.h"
 
 namespace scoof {
@@ -91,7 +90,7 @@ namespace scoof {
 
     private:
         template<typename T>
-        using Entries = std::unordered_map<CString<>, Entry<T>, StringHash, std::equal_to<>>; // by key
+        using Entries = std::unordered_map<CString<>, Entry<T>, std::hash<CString<>>, std::equal_to<>>; // by key
 
         std::size_t _capacity;
         bool _validate_sequence;

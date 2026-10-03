@@ -27,7 +27,6 @@
 #include "RequestData.h"
 #include "SubscriptionInfo.h"
 #include "bus/MessageBus.h"
-#include "StringMap.h"
 #include "str/CString.h"
 
 namespace scoof {
@@ -402,7 +401,7 @@ namespace scoof {
 
         /// Keyed by Name and probed by any std::string_view, without building a key.
         template<typename V>
-        using NameMap = std::unordered_map<Name, V, StringHash, std::equal_to<>>;
+        using NameMap = std::unordered_map<Name, V, std::hash<CString<>>, std::equal_to<>>;
 
         struct Subscription {
             explicit Subscription(const DataType type, Name key) noexcept:

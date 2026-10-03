@@ -104,12 +104,12 @@ namespace scoof {
 template<std::size_t N>
 struct std::hash<scoof::CString<N>> {
     using is_transparent = void; // allows heterogeneous lookup by std::string_view
-    
-    // scoof::hash_bytes, so equal CStrings of any capacity hash alike, and as scoof::StringHash
-    // does: use that for containers searched by std::string_view. It is not std::hash of the view.
+
+    // scoof::hash_bytes, so equal CStrings of any capacity hash alike, and alike with any
+    // std::string_view they are looked up by. It is not std::hash of the view.
     [[nodiscard]]
-    std::size_t operator()(const scoof::CString<N>& value) const noexcept {
-        return scoof::details::StringHash{}(value.view());
+    std::size_t operator()(const std::string_view value) const noexcept {
+        return scoof::details::StringHash{}(value);
     }
 };
 

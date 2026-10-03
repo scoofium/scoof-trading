@@ -17,7 +17,6 @@
 #include "bus/Handles.h"
 #include "hive/Hive.h"
 #include "hive/MultiHive.h"
-#include "StringMap.h"
 #include "str/CString.h"
 #include "TypePack.h"
 
@@ -46,7 +45,7 @@ namespace scoof {
 
         /// Keyed by Name and probed by any std::string_view, without building a key.
         template<typename V>
-        using NameMap = std::unordered_map<Name, V, StringHash, std::equal_to<>>;
+        using NameMap = std::unordered_map<Name, V, std::hash<CString<>>, std::equal_to<>>;
 
         /// The part of `pattern` before its first wildcard: every topic it matches starts with it.
         static constexpr std::string_view literal_prefix(const std::string_view pattern) noexcept {
