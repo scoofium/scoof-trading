@@ -153,12 +153,14 @@ TEST(Money, AddsAndSubtracts) {
 }
 
 TEST(DomainTypes, QuoteTickAndBarHandOutPricesAndQuantities) {
-    const scoof::QuoteTick tick(2, 8, 6500000, 6500010, 150000, 250000, 1ms, 2ms);
+    const auto btcusdt = *scoof::InstrumentId::from("BTCUSDT.BINANCE");
+    const scoof::QuoteTick tick(btcusdt, 2, 8, 6500000, 6500010, 150000, 250000, 1ms, 2ms);
     EXPECT_EQ(tick.ask() - tick.bid(), Price<>(10, 2));
     EXPECT_EQ(tick.bid_size() + tick.ask_size(), Quantity<>(400000, 8));
     EXPECT_EQ(tick.bid() * tick.bid_size(), Money<>(975000000000, 10));
 
-    const scoof::Bar bar(2, 100, 105, -20, 110, 1ms, 2ms);
+    const scoof::BarType bar_type(btcusdt, *scoof::BarSpecification::from("1-MINUTE-LAST"));
+    const auto bar = *scoof::Bar::from(bar_type, Price<>(100, 2), Price<>(110, 2), Price<>(-20, 2), Price<>(105, 2), Quantity<>(7, 8), 1ms, 2ms);
     EXPECT_EQ(bar.close() - bar.open(), Price<>(5, 2));
     EXPECT_LT(bar.low(), Price<>(0, 2));
     EXPECT_EQ(bar.high(), Price<>(110, 2));
