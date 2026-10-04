@@ -8,9 +8,9 @@
 #include "okx/enums/InstType.h"
 
 #include "common/DecimalText.h"
-#include "common/Hmac.h"
-#include "common/JsonText.h"
-#include "common/JsonWriter.h"
+#include "details/Hmac.h"
+#include "details/JsonText.h"
+#include "details/JsonWriter.h"
 
 namespace {
     using scoof::protocol::parse_decimal;
@@ -92,20 +92,20 @@ TEST(DecimalTextTest, RoundedRejectsWhatIsNotADecimal) {
 
 TEST(JsonTextTest, EscapesWhatJsonRequires) {
     std::string out;
-    scoof::protocol::append_json_string(out, "a\"b\\c\n\x01");
+    scoof::protocol::details::append_json_string(out, "a\"b\\c\n\x01");
     EXPECT_EQ(out, R"("a\"b\\c\n\u0001")");
 }
 
 TEST(HmacTest, MatchesRfc4231) {
     // RFC 4231, test case 2.
-    EXPECT_EQ(scoof::protocol::hmac_sha256_hex("Jefe", "what do ya want for nothing?"),
+    EXPECT_EQ(scoof::protocol::details::hmac_sha256_hex("Jefe", "what do ya want for nothing?"),
               "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
-    EXPECT_EQ(scoof::protocol::hmac_sha256_base64("Jefe", "what do ya want for nothing?"),
+    EXPECT_EQ(scoof::protocol::details::hmac_sha256_base64("Jefe", "what do ya want for nothing?"),
               "W9zBRr9gdU5qBCQmCJV1x1oAPwidJzmDnexYuWTsOEM=");
 }
 
 TEST(JsonWriterTest, PlacesCommasAndEscapes) {
-    scoof::protocol::JsonWriter json;
+    scoof::protocol::details::JsonWriter json;
     json.begin_object()
         .member("op", "sub\"scribe")
         .member_unless_empty("id", "")

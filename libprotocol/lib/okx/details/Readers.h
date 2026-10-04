@@ -7,15 +7,15 @@
 
 #include "common/NamedEnum.h"
 #include "common/ParseError.h"
-#include "common/json/JsonFields.h"
+#include "details/JsonFields.h"
 #include "okx/msg/Message.h"
 
 namespace scoof::okx::details {
     namespace dom = simdjson::dom;
     using protocol::ParseErrc;
     using protocol::parse;
-    using protocol::json::Fields;
-    using protocol::json::Object;
+    using protocol::details::Fields;
+    using protocol::details::Object;
 
     // The "arg" of a push or an event.
     [[nodiscard]]

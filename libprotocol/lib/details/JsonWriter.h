@@ -9,9 +9,9 @@
 #include <string_view>
 #include <utility>
 
-#include "common/JsonText.h"
+#include "details/JsonText.h"
 
-namespace scoof::protocol {
+namespace scoof::protocol::details {
     // Writes JSON into a string, placing the commas and escaping the strings: for the requests
     // exchanges take. Members are written as key() then a value; values in an array directly.
     //

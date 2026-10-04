@@ -3,7 +3,7 @@
 #include <string>
 #include <string_view>
 
-namespace scoof::protocol {
+namespace scoof::protocol::details {
     // HMAC-SHA256 of `message` under `key`, as 64 lowercase hex digits: how Bybit and Binance
     // sign requests with an API secret.
     [[nodiscard]]

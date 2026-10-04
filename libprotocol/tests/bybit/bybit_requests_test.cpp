@@ -9,7 +9,7 @@
 #include "bybit/Endpoints.h"
 #include "bybit/Requests.h"
 #include "bybit/Topics.h"
-#include "common/Hmac.h"
+#include "details/Hmac.h"
 
 namespace bybit = scoof::bybit;
 using namespace std::chrono_literals;
@@ -57,7 +57,7 @@ TEST(BybitRequestsTest, ReqIdIsEscaped) {
 TEST(BybitRequestsTest, AuthSignsGetRealtimeAndTheExpiry) {
     const auto expires = 1662350400000ms;
     const std::string signature = bybit::auth_signature("secret", expires);
-    EXPECT_EQ(signature, scoof::protocol::hmac_sha256_hex("secret", "GET/realtime1662350400000"));
+    EXPECT_EQ(signature, scoof::protocol::details::hmac_sha256_hex("secret", "GET/realtime1662350400000"));
     EXPECT_EQ(signature.size(), 64u);
 
     EXPECT_EQ(bybit::auth("key", "secret", expires, "auth-1"),

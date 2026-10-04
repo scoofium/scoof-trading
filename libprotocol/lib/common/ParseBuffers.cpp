@@ -1,10 +1,10 @@
 #include "ParseBuffers.h"
 
-#include "common/json/JsonDocument.h"
+#include "details/JsonDocument.h"
 
 namespace scoof::protocol {
     ParseBuffers::ParseBuffers():
-        _document(std::make_unique<json::JsonDocument>()) {}
+        _document(std::make_unique<details::JsonDocument>()) {}
 
     ParseBuffers::~ParseBuffers() = default;
     ParseBuffers::ParseBuffers(ParseBuffers&&) noexcept = default;

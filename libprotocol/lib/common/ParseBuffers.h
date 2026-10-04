@@ -3,7 +3,7 @@
 #include <memory>
 
 namespace scoof::protocol {
-    namespace json {
+    namespace details {
         class JsonDocument;
     }
 
@@ -21,13 +21,13 @@ namespace scoof::protocol {
         ParseBuffers(const ParseBuffers&) = delete;
         ParseBuffers& operator=(const ParseBuffers&) = delete;
 
-        // For the parsers' .cpp files, which include common/json/JsonDocument.h.
+        // For the parsers' .cpp files, which include details/JsonDocument.h.
         [[nodiscard]]
-        json::JsonDocument& document() noexcept {
+        details::JsonDocument& document() noexcept {
             return *_document;
         }
 
     private:
-        std::unique_ptr<json::JsonDocument> _document;
+        std::unique_ptr<details::JsonDocument> _document;
     };
 }

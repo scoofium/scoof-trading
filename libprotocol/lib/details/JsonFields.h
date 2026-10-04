@@ -20,7 +20,7 @@
 #include "common/NamedEnum.h"
 #include "common/ParseError.h"
 
-namespace scoof::protocol::json {
+namespace scoof::protocol::details {
     namespace dom = simdjson::dom;
 
     // A JSON object whose fields are looked up from where the last lookup stopped, wrapping

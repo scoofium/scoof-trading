@@ -4,20 +4,20 @@
 #include <string>
 #include <utility>
 
-#include "common/Hmac.h"
-#include "common/JsonWriter.h"
+#include "details/Hmac.h"
+#include "details/JsonWriter.h"
 
 namespace scoof::okx {
     namespace {
         // {"id":...,"op":op, as every request starts, without the id if it is empty.
-        protocol::JsonWriter begin_request(const std::string_view op, const std::string_view id) {
-            protocol::JsonWriter json;
+        protocol::details::JsonWriter begin_request(const std::string_view op, const std::string_view id) {
+            protocol::details::JsonWriter json;
             json.begin_object().member_unless_empty("id", id).member("op", op);
             return json;
         }
 
         std::string channel_request(const std::string_view op, const std::span<const ChannelArg> channels, const std::string_view id) {
-            protocol::JsonWriter json = begin_request(op, id);
+            protocol::details::JsonWriter json = begin_request(op, id);
             json.key("args").begin_array();
             for (const ChannelArg& arg: channels) {
                 json.begin_object()
@@ -41,11 +41,11 @@ namespace scoof::okx {
     }
 
     std::string login_signature(const std::string_view api_secret, const std::chrono::seconds timestamp) {
-        return protocol::hmac_sha256_base64(api_secret, std::format("{}GET/users/self/verify", timestamp.count()));
+        return protocol::details::hmac_sha256_base64(api_secret, std::format("{}GET/users/self/verify", timestamp.count()));
     }
 
     std::string login(const std::string_view api_key, const std::string_view api_secret, const std::string_view passphrase, const std::chrono::seconds timestamp, const std::string_view id) {
-        protocol::JsonWriter json = begin_request("login", id);
+        protocol::details::JsonWriter json = begin_request("login", id);
         // The timestamp is a string here, unlike Bybit's expiry.
         json.key("args").begin_array().begin_object()
             .member("apiKey", api_key)

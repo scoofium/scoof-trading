@@ -8,7 +8,7 @@
 #include <openssl/hmac.h>
 #include <openssl/sha.h>
 
-namespace scoof::protocol {
+namespace scoof::protocol::details {
     namespace {
         using Digest = std::array<std::uint8_t, SHA256_DIGEST_LENGTH>;
 

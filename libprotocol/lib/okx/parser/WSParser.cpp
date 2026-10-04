@@ -4,13 +4,13 @@
 #include <utility>
 #include <vector>
 
-#include "common/json/JsonDocument.h"
+#include "details/JsonDocument.h"
 #include "okx/details/Readers.h"
 
 namespace scoof::okx {
     namespace dom = simdjson::dom;
-    using protocol::json::Fields;
-    using protocol::json::Object;
+    using protocol::details::Fields;
+    using protocol::details::Object;
 
     namespace {
         // Book channels, whose pushes are BookUpdates.

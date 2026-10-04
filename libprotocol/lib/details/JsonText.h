@@ -3,7 +3,7 @@
 #include <string>
 #include <string_view>
 
-namespace scoof::protocol {
+namespace scoof::protocol::details {
     // Appends `text` to `out` as a JSON string, quotes included, escaping what JSON requires.
     inline void append_json_string(std::string& out, const std::string_view text) {
         constexpr std::string_view HEX = "0123456789abcdef";

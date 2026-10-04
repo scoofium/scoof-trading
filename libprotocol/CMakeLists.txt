@@ -2,11 +2,14 @@ include(cmake/SimdJson)
 include(cmake/BoringSSL)
 
 file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS lib/*.h)
+# details/ directories hold what the library's own sources share, such as the simdjson readers:
+# not part of its interface, so not among the headers it exports.
+list(FILTER HEADERS EXCLUDE REGEX "/details/")
 
 # Parsers and request builders for exchange protocols, without any IO: bytes in, messages out,
 # and messages in, bytes out. simdjson and BoringSSL stay private to the library.
 add_library(protocol STATIC
-        lib/common/Hmac.cpp
+        lib/details/Hmac.cpp
         lib/common/ParseBuffers.cpp
         lib/bybit/parser/WSParser.cpp
         lib/bybit/parser/RestParser.cpp

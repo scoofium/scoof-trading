@@ -2,19 +2,19 @@
 
 #include <utility>
 
-#include "common/json/JsonDocument.h"
-#include "common/json/JsonFields.h"
+#include "details/JsonDocument.h"
+#include "details/JsonFields.h"
 
 namespace scoof::okx {
     namespace dom = simdjson::dom;
-    using protocol::json::Fields;
-    using protocol::json::Object;
+    using protocol::details::Fields;
+    using protocol::details::Object;
 
     namespace {
         // The envelope of a response, and its "data" read by `read` unless OKX rejected the
         // request, in which case the data is empty.
         template<typename T, typename Read>
-        std::expected<RestResponse<T>, ParseError> read_response(protocol::json::JsonDocument& document, const std::string_view json, Read read) {
+        std::expected<RestResponse<T>, ParseError> read_response(protocol::details::JsonDocument& document, const std::string_view json, Read read) {
             const auto root = document.parse(json);
             if (!root) {
                 return std::unexpected(ParseError{ParseErrc::invalid_json, {}});
