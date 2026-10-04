@@ -1,11 +1,14 @@
 #pragma once
 
+#include <chrono>
 #include <format>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <string_view>
 
 #include "bybit/enums/Category.h"
+#include "bybit/enums/KlineInterval.h"
 
 namespace scoof::bybit {
     // Where the WebSocket streams are; connecting to them is up to the caller.
@@ -39,4 +42,40 @@ namespace scoof::bybit {
         }
         return target;
     }
+
+    // The target of GET /v5/market/kline: klines of `symbol` at `interval`, newest first, read by
+    // RestParser::kline_history(). Spot, linear and inverse only. Without `start` and `end` the
+    // latest; `limit` is 1 to 1000, Bybit's default 200. Times in milliseconds since the epoch.
+    [[nodiscard]]
+    inline std::string kline_target(const Category category, const std::string_view symbol, const KlineInterval interval,
+                                    const std::optional<std::chrono::milliseconds> start = std::nullopt,
+                                    const std::optional<std::chrono::milliseconds> end = std::nullopt,
+                                    const std::optional<unsigned> limit = std::nullopt) {
+        std::string target = std::format("/v5/market/kline?category={}&symbol={}&interval={}", to_string(category), symbol, to_string(interval));
+        if (start) {
+            std::format_to(std::back_inserter(target), "&start={}", start->count());
+        }
+        if (end) {
+            std::format_to(std::back_inserter(target), "&end={}", end->count());
+        }
+        if (limit) {
+            std::format_to(std::back_inserter(target), "&limit={}", *limit);
+        }
+        return target;
+    }
+
+    // The target of GET /v5/market/recent-trade: the latest trades of `symbol`, read by
+    // RestParser::recent_trades(). `limit` is 1 to 60 for spot, 1 to 1000 for the others;
+    // Bybit's default is the most for spot, 500 for the others.
+    [[nodiscard]]
+    inline std::string recent_trade_target(const Category category, const std::string_view symbol, const std::optional<unsigned> limit = std::nullopt) {
+        std::string target = std::format("/v5/market/recent-trade?category={}&symbol={}", to_string(category), symbol);
+        if (limit) {
+            std::format_to(std::back_inserter(target), "&limit={}", *limit);
+        }
+        return target;
+    }
+
+    // The target of GET /v5/market/time, read by RestParser::server_time().
+    inline constexpr std::string_view SERVER_TIME_TARGET = "/v5/market/time";
 }

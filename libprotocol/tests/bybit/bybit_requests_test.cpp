@@ -2,6 +2,7 @@
 
 #include <array>
 #include <chrono>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -26,6 +27,21 @@ TEST(BybitTopicsTest, NamesTopicsAsBybitDoes) {
 TEST(BybitEndpointsTest, PublicPathsFollowTheCategory) {
     EXPECT_EQ(bybit::public_stream_path(bybit::Category::Spot), "/v5/public/spot");
     EXPECT_EQ(bybit::public_stream_path(bybit::Category::Option), "/v5/public/option");
+}
+
+TEST(BybitEndpointsTest, KlineTargetAddsOnlyWhatIsGiven) {
+    EXPECT_EQ(bybit::kline_target(bybit::Category::Linear, "BTCUSDT", bybit::KlineInterval::Hour1),
+              "/v5/market/kline?category=linear&symbol=BTCUSDT&interval=60");
+    EXPECT_EQ(bybit::kline_target(bybit::Category::Spot, "ETHUSDT", bybit::KlineInterval::Day, 1670601600000ms, 1670608800000ms, 1000),
+              "/v5/market/kline?category=spot&symbol=ETHUSDT&interval=D&start=1670601600000&end=1670608800000&limit=1000");
+    EXPECT_EQ(bybit::kline_target(bybit::Category::Inverse, "BTCUSD", bybit::KlineInterval::Minute5, std::nullopt, 1670608800000ms),
+              "/v5/market/kline?category=inverse&symbol=BTCUSD&interval=5&end=1670608800000");
+}
+
+TEST(BybitEndpointsTest, RecentTradeAndTimeTargets) {
+    EXPECT_EQ(bybit::recent_trade_target(bybit::Category::Spot, "BTCUSDT"), "/v5/market/recent-trade?category=spot&symbol=BTCUSDT");
+    EXPECT_EQ(bybit::recent_trade_target(bybit::Category::Linear, "BTCUSDT", 1000), "/v5/market/recent-trade?category=linear&symbol=BTCUSDT&limit=1000");
+    EXPECT_EQ(bybit::SERVER_TIME_TARGET, "/v5/market/time");
 }
 
 TEST(BybitEndpointsTest, InstrumentsInfoPagesAllButSpot) {

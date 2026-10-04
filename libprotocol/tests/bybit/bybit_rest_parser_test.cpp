@@ -189,3 +189,75 @@ TEST_F(BybitRestParserTest, InvalidResponsesAreNamed) {
         "quoteCoin":"Q","priceScale":"300","priceFilter":{"tickSize":"0.1"},"lotSizeFilter":{"maxOrderQty":"10","minOrderQty":"1","qtyStep":"1"}}]}})"),
               (ParseError{ParseErrc::invalid_field, "priceScale"}));
 }
+
+TEST_F(BybitRestParserTest, KlineHistoryIsNewestFirst) {
+    const auto response = parser.kline_history(R"({"retCode":0,"retMsg":"OK","result":{"symbol":"BTCUSD","category":"inverse",
+        "list":[["1670608800000","17071","17073","17027","17055.5","268611","15.74462667"],
+                ["1670605200000","17071.5","17071.5","17061","17071","4177","0.24469757"]]},"retExtInfo":{},"time":1672025956592})");
+    ASSERT_TRUE(response) << to_string(response.error().errc) << " at " << response.error().field;
+    ASSERT_TRUE(response->ok());
+    const auto& history = response->result;
+    EXPECT_EQ(history.symbol, "BTCUSD");
+    EXPECT_EQ(history.category, bybit::Category::Inverse);
+    ASSERT_EQ(history.klines.size(), 2u);
+    const auto& newest = history.klines[0];
+    EXPECT_EQ(newest.start, 1670608800000ms);
+    expect_decimal(newest.open, 17071, 0);
+    expect_decimal(newest.high, 17073, 0);
+    expect_decimal(newest.low, 17027, 0);
+    expect_decimal(newest.close, 170555, 1);
+    expect_decimal(newest.volume, 268611, 0);
+    expect_decimal(newest.turnover, 1574462667, 8);
+    EXPECT_EQ(history.klines[1].start, 1670605200000ms);
+}
+
+TEST_F(BybitRestParserTest, KlineMustHaveSevenStrings) {
+    const auto error = [&](const std::string_view list) {
+        const auto response = parser.kline_history(std::string(R"({"retCode":0,"result":{"symbol":"X","category":"linear","list":[)") + std::string(list) + "]}}");
+        EXPECT_FALSE(response) << "parsed";
+        return response ? ParseError{} : response.error();
+    };
+    EXPECT_EQ(error(R"(["1","1","1","1","1","1"])"), (ParseError{ParseErrc::invalid_field, "list"}));
+    EXPECT_EQ(error(R"(["1","1","1","1","1","1",1])"), (ParseError{ParseErrc::invalid_field, "list"}));
+    EXPECT_EQ(error(R"(["soon","1","1","1","1","1","1"])"), (ParseError{ParseErrc::invalid_field, "list"}));
+    EXPECT_EQ(error(R"(["1","1","x","1","1","1","1"])"), (ParseError{ParseErrc::invalid_field, "list"}));
+}
+
+TEST_F(BybitRestParserTest, RecentTradesReadAsPublicTrades) {
+    const auto response = parser.recent_trades(R"({"retCode":0,"retMsg":"OK","result":{"category":"spot",
+        "list":[{"execId":"2100000000007764263","symbol":"BTCUSDT","price":"16618.49","size":"0.00012","side":"Buy",
+                 "time":"1672052955758","isBlockTrade":false}]},"retExtInfo":{},"time":1672053054358})");
+    ASSERT_TRUE(response) << to_string(response.error().errc) << " at " << response.error().field;
+    ASSERT_TRUE(response->ok());
+    EXPECT_EQ(response->result.category, bybit::Category::Spot);
+    ASSERT_EQ(response->result.trades.size(), 1u);
+    const auto& trade = response->result.trades[0];
+    EXPECT_EQ(trade.trade_id, "2100000000007764263");
+    EXPECT_EQ(trade.symbol, "BTCUSDT");
+    expect_decimal(trade.price, 1661849, 2);
+    expect_decimal(trade.size, 12, 5);
+    EXPECT_EQ(trade.side, bybit::Side::Buy);
+    EXPECT_EQ(trade.time, 1672052955758ms);
+    EXPECT_FALSE(trade.block_trade);
+    EXPECT_FALSE(trade.tick_direction);
+    EXPECT_EQ(trade.seq, 0u);
+}
+
+TEST_F(BybitRestParserTest, ServerTime) {
+    const auto response = parser.server_time(R"({"retCode":0,"retMsg":"OK","result":{"timeSecond":"1688639403",
+        "timeNano":"1688639403423213947"},"retExtInfo":{},"time":1688639403423})");
+    ASSERT_TRUE(response);
+    ASSERT_TRUE(response->ok());
+    EXPECT_EQ(response->result.seconds, std::chrono::seconds(1688639403));
+    EXPECT_EQ(response->result.nanoseconds, std::chrono::nanoseconds(1688639403423213947));
+    EXPECT_EQ(response->time, 1688639403423ms);
+}
+
+TEST_F(BybitRestParserTest, NewEndpointsReportRejections) {
+    const auto response = parser.kline_history(R"({"retCode":10001,"retMsg":"Invalid period!","result":{},"retExtInfo":{},"time":1})");
+    ASSERT_TRUE(response);
+    EXPECT_FALSE(response->ok());
+    EXPECT_EQ(response->ret_msg, "Invalid period!");
+    EXPECT_TRUE(response->result.klines.empty());
+}
+

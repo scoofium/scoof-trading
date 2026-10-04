@@ -1,14 +1,13 @@
 #include "RestParser.h"
 
 #include <chrono>
-#include <cstdint>
 #include <utility>
 
+#include "bybit/details/RestReaders.h"
 #include "details/JsonDocument.h"
 #include "details/JsonFields.h"
 
 namespace scoof::bybit {
-    namespace dom = simdjson::dom;
     using protocol::details::Fields;
     using protocol::details::Object;
 
@@ -40,78 +39,21 @@ namespace scoof::bybit {
             }
             return out;
         }
-
-        // The fields are read in the order Bybit writes them for linear contracts, the longest
-        // list; the other categories have fewer and in other orders, which only costs a little.
-        void read_instrument(Fields& fields, Object& item, InstrumentInfo& out) {
-            out.symbol = fields.string(item, "symbol");
-            out.contract_type = fields.optional_enum<ContractType>(item, "contractType");
-            out.status = fields.enumeration<InstrumentStatus>(item, "status");
-            out.base_coin = fields.string(item, "baseCoin");
-            out.quote_coin = fields.string(item, "quoteCoin");
-            out.launch_time = fields.optional_time(item, "launchTime");
-            // "0" for perpetuals, which are never delivered.
-            if (const auto delivery = fields.optional_time(item, "deliveryTime"); delivery && delivery->count() != 0) {
-                out.delivery_time = delivery;
-            }
-            out.delivery_fee_rate = fields.optional_decimal(item, "deliveryFeeRate");
-            if (const auto scale = fields.optional_integer(item, "priceScale")) {
-                if (*scale < 0 || *scale >= DYNAMIC_PRECISION) {
-                    fields.fail(ParseErrc::invalid_field, "priceScale");
-                } else {
-                    out.price_scale = static_cast<FixedPrecision>(*scale);
-                }
-            }
-
-            if (const auto raw_leverage = fields.optional_object(item, "leverageFilter")) {
-                Object leverage(*raw_leverage);
-                out.min_leverage = fields.optional_decimal(leverage, "minLeverage");
-                out.max_leverage = fields.optional_decimal(leverage, "maxLeverage");
-                out.leverage_step = fields.optional_decimal(leverage, "leverageStep");
-            }
-
-            if (const auto raw_price = fields.require_object(item, "priceFilter")) {
-                Object price(*raw_price);
-                out.min_price = fields.optional_decimal(price, "minPrice");
-                out.max_price = fields.optional_decimal(price, "maxPrice");
-                out.tick_size = fields.decimal(price, "tickSize");
-            }
-
-            if (const auto raw_lot = fields.require_object(item, "lotSizeFilter")) {
-                Object lot(*raw_lot);
-                out.max_order_qty = fields.decimal(lot, "maxOrderQty");
-                out.min_order_qty = fields.decimal(lot, "minOrderQty");
-                // Spot names the step basePrecision, and the order values minOrderAmt and maxOrderAmt.
-                if (const auto step = fields.optional_decimal(lot, "qtyStep")) {
-                    out.qty_step = *step;
-                } else {
-                    out.qty_step = fields.decimal(lot, "basePrecision");
-                }
-                out.max_market_order_qty = fields.optional_decimal(lot, "maxMktOrderQty");
-                out.min_notional = fields.optional_decimal(lot, "minNotionalValue");
-                if (!out.min_notional) {
-                    out.min_notional = fields.optional_decimal(lot, "minOrderAmt");
-                }
-                out.max_notional = fields.optional_decimal(lot, "maxOrderAmt");
-            }
-
-            if (const auto interval = fields.optional_integer(item, "fundingInterval")) {
-                out.funding_interval = std::chrono::minutes(*interval);
-            }
-            out.settle_coin = fields.optional_string(item, "settleCoin");
-            out.upper_funding_rate = fields.optional_decimal(item, "upperFundingRate");
-            out.lower_funding_rate = fields.optional_decimal(item, "lowerFundingRate");
-            out.option_type = fields.optional_enum<OptionType>(item, "optionsType");
-        }
-
-        void read_instruments(Fields& fields, Object& result, InstrumentsPage& out) {
-            out.category = fields.enumeration<Category>(result, "category");
-            fields.objects(result, "list", out.instruments, read_instrument);
-            out.next_page_cursor = fields.optional_string(result, "nextPageCursor");
-        }
     }
 
     std::expected<RestResponse<InstrumentsPage>, ParseError> RestParser::instruments(const std::string_view json) {
-        return read_response<InstrumentsPage>(_buffers.document(), json, read_instruments);
+        return read_response<InstrumentsPage>(_buffers.document(), json, details::read_instruments);
+    }
+
+    std::expected<RestResponse<KlineHistory>, ParseError> RestParser::kline_history(const std::string_view json) {
+        return read_response<KlineHistory>(_buffers.document(), json, details::read_kline_history);
+    }
+
+    std::expected<RestResponse<RecentTrades>, ParseError> RestParser::recent_trades(const std::string_view json) {
+        return read_response<RecentTrades>(_buffers.document(), json, details::read_recent_trades);
+    }
+
+    std::expected<RestResponse<ServerTime>, ParseError> RestParser::server_time(const std::string_view json) {
+        return read_response<ServerTime>(_buffers.document(), json, details::read_server_time);
     }
 }
