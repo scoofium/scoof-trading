@@ -13,7 +13,7 @@
 #include "bybit/msg/Wallet.h"
 
 namespace scoof::bybit {
-    // Anything BybitParser reads from the public and private WebSocket streams.
+    // Anything WSParser reads from the public and private WebSocket streams.
     using Message = std::variant<
         OpResponse,
         OrderBookUpdate,
