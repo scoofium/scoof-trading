@@ -12,3 +12,4 @@ endfunction()
 
 add_test_executable(domain_test      domain/domain_test.cpp)
 add_test_executable(account_test     account/account_test.cpp)
+add_test_executable(instrument_test  instrument/instrument_test.cpp)

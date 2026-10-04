@@ -15,7 +15,6 @@
 #include "domain/Money.h"
 #include "domain/Price.h"
 #include "domain/Quantity.h"
-#include "instrument/Instruments.h"
 
 namespace {
     using scoof::DYNAMIC_PRECISION;
@@ -156,17 +155,6 @@ TEST(DomainTypes, QuoteTickAndBarHandOutPricesAndQuantities) {
     EXPECT_EQ(bar.close() - bar.open(), Price<>(5, 2));
     EXPECT_LT(bar.low(), Price<>(0, 2));
     EXPECT_EQ(bar.high(), Price<>(110, 2));
-}
-
-TEST(DomainTypes, InstrumentsHoldCryptoFutures) {
-    scoof::Instruments instruments;
-    const auto btc = scoof::Currency::from(8, "BTC");
-    const auto usdt = scoof::Currency::from(2, "USDT");
-    ASSERT_TRUE(btc && usdt);
-    const scoof::CryptoFuture* future = instruments.crypto_future(*btc, *usdt, std::uint8_t{2}, Quantity<>(1000, 8));
-    ASSERT_NE(future, nullptr);
-    EXPECT_EQ(future->size_increment() * 3u, Quantity<>(3000, 8));
-    EXPECT_EQ(future->price_precision(), 2);
 }
 
 #ifndef NDEBUG
