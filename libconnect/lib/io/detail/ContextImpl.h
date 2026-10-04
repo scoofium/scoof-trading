@@ -13,7 +13,7 @@
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/ssl/context.hpp>
 
-#include "tls/TlsContext.h"
+#include "tls/TlsSetupError.h"
 
 namespace scoof::io::detail {
     struct ContextImpl final {

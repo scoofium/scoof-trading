@@ -7,6 +7,7 @@
 
 #include <boost/asio/post.hpp>
 
+#include "https/HttpsConnection.h"
 #include "https/HttpsError.h"
 #include "tls/TlsContext.h"
 

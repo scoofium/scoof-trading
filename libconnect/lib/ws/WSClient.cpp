@@ -1,43 +1,23 @@
 #include "WSClient.h"
 
-#include <cassert>
 #include <utility>
 
 #include <boost/asio/post.hpp>
 
 #include "detail/Session.h"
+#include "WSError.h"
 #include "io/detail/ContextImpl.h"
+#include "tls/TlsSetupError.h"
 
 namespace scoof::ws {
     namespace asio = boost::asio;
 
     WSClient::WSClient(std::shared_ptr<detail::Session> session) noexcept:
-        _session(std::move(session)) {
-        ++_session->context().clients;
-    }
+        _session(std::move(session)) {}
 
-    WSClient::~WSClient() {
-        release();
-    }
-
+    WSClient::~WSClient() = default;
     WSClient::WSClient(WSClient&&) noexcept = default;
-
-    WSClient& WSClient::operator=(WSClient&& other) noexcept {
-        if (this != &other) {
-            release();
-            _session = std::move(other._session);
-        }
-        return *this;
-    }
-
-    void WSClient::release() noexcept {
-        if (!_session) {
-            return;
-        }
-        _session->abandon();
-        --_session->context().clients;
-        _session.reset(); // the handlers still pending keep the session until they have run
-    }
+    WSClient& WSClient::operator=(WSClient&&) noexcept = default;
 
     std::expected<WSClient, std::error_code> WSClient::connect(const io::IOContext& context, WSEndpoint endpoint, WSCallbacks callbacks, WSOptions options) {
         auto& impl = io::detail::impl_of(context);
@@ -47,7 +27,7 @@ namespace scoof::ws {
         }
 
         WSClient client(std::make_shared<detail::Session>(impl, std::move(endpoint), std::move(callbacks), std::move(options)));
-        asio::post(impl.io, [session = client._session, tls = std::move(*tls)]() mutable {
+        asio::post(impl.io, [session = client._session.shared(), tls = std::move(*tls)]() mutable {
             session->connect(std::move(tls));
         });
         return client;
@@ -61,22 +41,9 @@ namespace scoof::ws {
         }
     }
 
-    void WSConnection::send(const std::string_view text) const {
-        assert(_session->calling_back() && "a WSConnection used outside the callback it was passed to");
-        _session->send(text);
-    }
-
-    void WSConnection::close() const {
-        assert(_session->calling_back() && "a WSConnection used outside the callback it was passed to");
-        _session->request_close();
-        asio::post(_session->io(), [session = _session->shared_from_this()] {
-            session->close();
-        });
-    }
-
     void WSClient::close() const {
         _session->request_close();
-        asio::post(_session->io(), [session = _session] {
+        asio::post(_session->io(), [session = _session.shared()] {
             session->close();
         });
     }

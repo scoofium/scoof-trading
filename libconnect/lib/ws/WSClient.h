@@ -6,9 +6,10 @@
 #include <system_error>
 
 #include "WSCallbacks.h"
-#include "WSOptions.h"
 #include "WSEndpoint.h"
+#include "WSOptions.h"
 #include "io/IOContext.h"
+#include "io/detail/SessionHandle.h"
 
 namespace scoof::ws {
     namespace detail {
@@ -39,7 +40,7 @@ namespace scoof::ws {
         WSClient(const WSClient&) = delete;
         WSClient& operator=(const WSClient&) = delete;
         WSClient(WSClient&&) noexcept;
-        WSClient& operator=(WSClient&& other) noexcept;
+        WSClient& operator=(WSClient&&) noexcept;
 
         // Sets up TLS, loading the CA store on the calling thread unless a client of the same
         // CA settings has, then starts resolving, connecting and the TLS and WebSocket
@@ -63,9 +64,6 @@ namespace scoof::ws {
     private:
         explicit WSClient(std::shared_ptr<detail::Session> session) noexcept;
 
-        // Ends the connection without calling back, and lets go of it.
-        void release() noexcept;
-
-        std::shared_ptr<detail::Session> _session;
+        io::detail::SessionHandle<detail::Session> _session;
     };
 }

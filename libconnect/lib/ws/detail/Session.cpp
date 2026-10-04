@@ -43,7 +43,6 @@ namespace scoof::ws::detail {
             }
 
             switch (stage) {
-                case WSStage::setup: return errc::tls_setup_failed; // reported by connect(), not here
                 case WSStage::resolve: return errc::resolve_failed;
                 case WSStage::connect: return errc::connect_failed;
                 case WSStage::tls_handshake: return errc::tls_failed;

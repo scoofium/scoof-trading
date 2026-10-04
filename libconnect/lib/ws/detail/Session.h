@@ -16,7 +16,11 @@
 #include "StagingQueue.h"
 #include "io/detail/ContextImpl.h"
 #include "tls/TlsContext.h"
-#include "ws/WSClient.h"
+#include "ws/WSCallbacks.h"
+#include "ws/WSCloseInfo.h"
+#include "ws/WSEndpoint.h"
+#include "ws/WSOptions.h"
+#include "ws/WSStage.h"
 
 namespace scoof::ws::detail {
     // One connection. Its handlers each hold a reference to it, so that it stays alive until the

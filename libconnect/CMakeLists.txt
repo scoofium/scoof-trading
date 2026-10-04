@@ -12,23 +12,22 @@ ca_bundle_source(CA_BUNDLE_SOURCE lib/tls/NoCaBundle.cpp)
 
 add_library(connect STATIC
         lib/io/IOContext.cpp
-        lib/ws/WSError.cpp
+        lib/io/Timer.cpp
+        lib/io/detail/ContextImpl.cpp
+        lib/tls/TlsContext.cpp
         lib/ws/WSClient.cpp
+        lib/ws/WSConnection.cpp
+        lib/ws/WSError.cpp
         lib/ws/detail/FrameQueue.cpp
         lib/ws/detail/Outbox.cpp
         lib/ws/detail/Session.cpp
         lib/ws/detail/StagingQueue.cpp
-        lib/tls/TlsContext.cpp
         lib/https/HttpsClient.cpp
+        lib/https/HttpsConnection.cpp
         lib/https/HttpsError.cpp
         lib/https/HttpsResponse.cpp
         lib/https/detail/Session.cpp
         ${CA_BUNDLE_SOURCE}
-        lib/ws/WSStage.h
-        lib/ws/WSCloseInfo.h
-        lib/ws/WSCallbacks.h
-        lib/ws/WSEndpoint.h
-        lib/ws/WSOptions.h
 )
 
 target_sources(connect PUBLIC

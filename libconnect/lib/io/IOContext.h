@@ -5,47 +5,18 @@
 #include <functional>
 #include <memory>
 
+#include "Timer.h"
+
 namespace scoof::io {
     class IOContext;
 
     namespace detail {
         struct ContextImpl;
-        struct TimerState;
 
         // The context's insides, for the clients made on it.
         [[nodiscard]]
         ContextImpl& impl_of(const IOContext& context) noexcept;
     }
-
-    // A one-shot timer made by IOContext::after(). Cancels its callback when cancelled, destroyed
-    // or assigned another timer; an empty Timer, default-constructed or moved from, does nothing.
-    //
-    // Use it on the context's thread, or while no thread runs the context: only then is a
-    // cancelled callback sure not to run.
-    class Timer final {
-    public:
-        Timer() noexcept = default;
-        ~Timer();
-
-        Timer(Timer&& other) noexcept = default;
-        Timer& operator=(Timer&& other) noexcept;
-
-        Timer(const Timer&) = delete;
-        Timer& operator=(const Timer&) = delete;
-
-        void cancel() noexcept;
-
-        // Whether the callback is still to run: neither run nor cancelled.
-        [[nodiscard]]
-        bool pending() const noexcept;
-
-    private:
-        friend class IOContext;
-
-        explicit Timer(std::shared_ptr<detail::TimerState> state) noexcept;
-
-        std::shared_ptr<detail::TimerState> _state;
-    };
 
     // One event loop (Asio's io_context) for any number of clients and timers. Nothing happens,
     // and no callback runs, until run() or poll() is called, and everything then runs on the

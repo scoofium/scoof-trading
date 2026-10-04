@@ -1,17 +1,17 @@
 #pragma once
 
 #include <expected>
-#include <functional>
 #include <memory>
 #include <system_error>
 
 #include "HttpsConnection.h"
 #include "HttpsEndpoint.h"
-#include "HttpsFailure.h"
+#include "HttpsHandler.h"
 #include "HttpsOptions.h"
 #include "HttpsRequest.h"
-#include "HttpsResponse.h"
+#include "HttpsResult.h"
 #include "io/IOContext.h"
+#include "io/detail/SessionHandle.h"
 
 namespace scoof::https {
     namespace detail {
@@ -46,7 +46,7 @@ namespace scoof::https {
         HttpsClient(const HttpsClient&) = delete;
         HttpsClient& operator=(const HttpsClient&) = delete;
         HttpsClient(HttpsClient&&) noexcept;
-        HttpsClient& operator=(HttpsClient&& other) noexcept;
+        HttpsClient& operator=(HttpsClient&&) noexcept;
 
         // Sets up TLS, loading the CA store on the calling thread unless a client of the same
         // CA settings has. Connects on the first request.
@@ -69,9 +69,6 @@ namespace scoof::https {
     private:
         explicit HttpsClient(std::shared_ptr<detail::Session> session) noexcept;
 
-        // Drops the requests without calling back, and lets go of the session.
-        void release() noexcept;
-
-        std::shared_ptr<detail::Session> _session;
+        io::detail::SessionHandle<detail::Session> _session;
     };
 }

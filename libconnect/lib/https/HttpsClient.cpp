@@ -1,44 +1,23 @@
 #include "HttpsClient.h"
 
-#include <cassert>
 #include <utility>
 
 #include <boost/asio/post.hpp>
 
 #include "detail/Session.h"
+#include "HttpsError.h"
 #include "io/detail/ContextImpl.h"
-#include "tls/TlsContext.h"
+#include "tls/TlsSetupError.h"
 
 namespace scoof::https {
     namespace asio = boost::asio;
 
     HttpsClient::HttpsClient(std::shared_ptr<detail::Session> session) noexcept:
-        _session(std::move(session)) {
-        ++_session->context().clients;
-    }
+        _session(std::move(session)) {}
 
-    HttpsClient::~HttpsClient() {
-        release();
-    }
-
+    HttpsClient::~HttpsClient() = default;
     HttpsClient::HttpsClient(HttpsClient&&) noexcept = default;
-
-    HttpsClient& HttpsClient::operator=(HttpsClient&& other) noexcept {
-        if (this != &other) {
-            release();
-            _session = std::move(other._session);
-        }
-        return *this;
-    }
-
-    void HttpsClient::release() noexcept {
-        if (!_session) {
-            return;
-        }
-        _session->abandon();
-        --_session->context().clients;
-        _session.reset(); // the handlers still pending keep the session until they have run
-    }
+    HttpsClient& HttpsClient::operator=(HttpsClient&&) noexcept = default;
 
     std::expected<HttpsClient, std::error_code> HttpsClient::create(const io::IOContext& context, HttpsEndpoint endpoint, HttpsOptions options) {
         auto& impl = io::detail::impl_of(context);
@@ -55,19 +34,9 @@ namespace scoof::https {
             return;
         }
 
-        asio::post(_session->io(), [session = _session, request = std::move(request), handler = std::move(handler)]() mutable {
+        asio::post(_session->io(), [session = _session.shared(), request = std::move(request), handler = std::move(handler)]() mutable {
             session->request(std::move(request), std::move(handler));
         });
-    }
-
-    void HttpsConnection::request(HttpsRequest request, HttpsHandler handler) const {
-        assert(_session->calling_back() && "an HttpsConnection used outside the handler it was passed to");
-        _session->request(std::move(request), std::move(handler));
-    }
-
-    void HttpsConnection::close() const {
-        assert(_session->calling_back() && "an HttpsConnection used outside the handler it was passed to");
-        _session->close();
     }
 
     void HttpsClient::close() const {
@@ -76,7 +45,7 @@ namespace scoof::https {
             return;
         }
 
-        asio::post(_session->io(), [session = _session] {
+        asio::post(_session->io(), [session = _session.shared()] {
             session->close();
         });
     }
