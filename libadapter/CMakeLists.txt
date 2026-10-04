@@ -12,6 +12,7 @@ list(FILTER COMMON_HEADERS EXCLUDE REGEX "/details/")
 add_library(adapter_common STATIC
         lib/common/Backoff.cpp
         lib/common/RestFetch.cpp
+        lib/common/StreamConnection.cpp
 )
 target_sources(adapter_common PUBLIC
         FILE_SET HEADERS
@@ -30,6 +31,7 @@ list(FILTER BYBIT_HEADERS EXCLUDE REGEX "/details/")
 
 add_library(adapter_bybit STATIC
         lib/bybit/InstrumentLoader.cpp
+        lib/bybit/Streams.cpp
         lib/bybit/Symbology.cpp
         lib/bybit/details/InstrumentConverter.cpp
 )
@@ -42,5 +44,13 @@ target_compile_features(adapter_bybit PUBLIC cxx_std_23)
 target_link_libraries(adapter_bybit PUBLIC adapter_common protocol)
 
 strict_build_mode(adapter_bybit)
+
+add_executable(bybit_instruments examples/bybit_instruments.cpp)
+strict_build_mode(bybit_instruments)
+target_link_libraries(bybit_instruments PRIVATE adapter_bybit)
+
+add_executable(bybit_stream examples/bybit_stream.cpp)
+strict_build_mode(bybit_stream)
+target_link_libraries(bybit_stream PRIVATE adapter_bybit)
 
 add_subdirectory(tests)

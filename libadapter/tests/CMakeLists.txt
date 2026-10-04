@@ -12,9 +12,12 @@ function(add_adapter_test target path library)
 endfunction()
 
 add_adapter_test(adapter_backoff_test common/backoff_test.cpp adapter_common)
+add_adapter_test(adapter_stream_connection_test common/stream_connection_test.cpp adapter_common)
+target_link_libraries(adapter_stream_connection_test PRIVATE connect_test_support)
 add_adapter_test(bybit_symbology_test bybit/symbology_test.cpp adapter_bybit)
 add_adapter_test(bybit_instrument_converter_test bybit/instrument_converter_test.cpp adapter_bybit)
 add_adapter_test(bybit_instrument_loader_test bybit/instrument_loader_test.cpp adapter_bybit)
+add_adapter_test(bybit_streams_test bybit/streams_test.cpp adapter_bybit)
 
 # Against Bybit itself: `ctest -LE network` skips it.
 add_executable(bybit_instrument_loader_network_test bybit/instrument_loader_network_test.cpp)
@@ -22,3 +25,9 @@ strict_build_mode(bybit_instrument_loader_network_test)
 target_compile_features(bybit_instrument_loader_network_test PUBLIC cxx_std_23)
 target_link_libraries(bybit_instrument_loader_network_test PRIVATE adapter_bybit GTest::gtest GTest::gtest_main)
 gtest_discover_tests(bybit_instrument_loader_network_test PROPERTIES LABELS network TIMEOUT 90)
+
+add_executable(bybit_streams_network_test bybit/streams_network_test.cpp)
+strict_build_mode(bybit_streams_network_test)
+target_compile_features(bybit_streams_network_test PUBLIC cxx_std_23)
+target_link_libraries(bybit_streams_network_test PRIVATE adapter_bybit GTest::gtest GTest::gtest_main)
+gtest_discover_tests(bybit_streams_network_test PROPERTIES LABELS network TIMEOUT 60)
