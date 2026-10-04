@@ -28,6 +28,13 @@ TEST(BybitEndpointsTest, PublicPathsFollowTheCategory) {
     EXPECT_EQ(bybit::public_stream_path(bybit::Category::Option), "/v5/public/option");
 }
 
+TEST(BybitEndpointsTest, InstrumentsInfoPagesAllButSpot) {
+    EXPECT_EQ(bybit::instruments_info_target(bybit::Category::Linear), "/v5/market/instruments-info?category=linear&limit=1000");
+    EXPECT_EQ(bybit::instruments_info_target(bybit::Category::Option, "0%2C2"),
+              "/v5/market/instruments-info?category=option&limit=1000&cursor=0%2C2");
+    EXPECT_EQ(bybit::instruments_info_target(bybit::Category::Spot), "/v5/market/instruments-info?category=spot");
+}
+
 TEST(BybitRequestsTest, SubscribeListsTheTopics) {
     const std::vector<std::string> topics{bybit::orderbook_topic(1, "BTCUSDT"), bybit::public_trade_topic("BTCUSDT")};
     EXPECT_EQ(bybit::subscribe(topics, "req-1"), R"({"req_id":"req-1","op":"subscribe","args":["orderbook.1.BTCUSDT","publicTrade.BTCUSDT"]})");

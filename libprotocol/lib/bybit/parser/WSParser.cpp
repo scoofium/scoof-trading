@@ -1,5 +1,6 @@
 #include "WSParser.h"
 
+#include "bybit/details/JsonDocument.h"
 #include "bybit/details/JsonFields.h"
 #include "bybit/details/Readers.h"
 
@@ -102,8 +103,7 @@ namespace scoof::bybit {
     }
 
     struct WSParser::Impl final {
-        dom::parser parser;
-        std::string buffer; // the frame, followed by the padding simdjson reads past its end
+        details::JsonDocument document;
     };
 
     WSParser::WSParser():
@@ -114,19 +114,12 @@ namespace scoof::bybit {
     WSParser& WSParser::operator=(WSParser&&) noexcept = default;
 
     std::expected<Message, ParseError> WSParser::parse(const std::string_view json) {
-        // Copied, so that simdjson may read whole blocks past the end of the frame.
-        std::string& buffer = _impl->buffer;
-        buffer.assign(json);
-        buffer.resize(json.size() + simdjson::SIMDJSON_PADDING);
-
-        dom::element document;
-        dom::object root;
-        if (_impl->parser.parse(buffer.data(), json.size(), false).get(document) != simdjson::SUCCESS
-            || document.get_object().get(root) != simdjson::SUCCESS) {
+        const auto root = _impl->document.parse(json);
+        if (!root) {
             return std::unexpected(ParseError{ParseErrc::invalid_json, {}});
         }
 
-        Object message(root);
+        Object message(*root);
         Fields fields;
         Message result;
         if (const auto topic = fields.optional_view(message, "topic")) {

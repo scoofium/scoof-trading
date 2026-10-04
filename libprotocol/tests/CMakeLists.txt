@@ -12,4 +12,5 @@ endfunction()
 
 add_test_executable(decimal_text_test   common/decimal_text_test.cpp)
 add_test_executable(bybit_parser_test   bybit/bybit_parser_test.cpp)
+add_test_executable(bybit_rest_parser_test bybit/bybit_rest_parser_test.cpp)
 add_test_executable(bybit_requests_test bybit/bybit_requests_test.cpp)

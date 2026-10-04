@@ -106,6 +106,19 @@ namespace scoof::bybit::details {
             return result;
         }
 
+        // The object `key`, which must be there.
+        [[nodiscard]]
+        std::optional<dom::object> require_object(Object& object, const std::string_view key) noexcept {
+            const auto element = require(object, key);
+            return element ? as_object(*element, key) : std::nullopt;
+        }
+
+        [[nodiscard]]
+        std::optional<dom::object> optional_object(Object& object, const std::string_view key) noexcept {
+            const auto element = object.find(key);
+            return element ? as_object(*element, key) : std::nullopt;
+        }
+
         [[nodiscard]]
         dom::array array(const dom::element element, const std::string_view key) noexcept {
             dom::array result;
@@ -298,6 +311,15 @@ namespace scoof::bybit::details {
                 return std::nullopt;
             }
             return value;
+        }
+
+        std::optional<dom::object> as_object(const dom::element element, const std::string_view key) noexcept {
+            dom::object result;
+            if (element.get_object().get(result) != simdjson::SUCCESS) {
+                fail(ParseErrc::invalid_field, key);
+                return std::nullopt;
+            }
+            return result;
         }
 
         template<BybitEnum E>

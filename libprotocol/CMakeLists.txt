@@ -8,6 +8,7 @@ file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS lib/*.h)
 add_library(protocol STATIC
         lib/common/Hmac.cpp
         lib/bybit/parser/WSParser.cpp
+        lib/bybit/parser/RestParser.cpp
         lib/bybit/details/PublicReaders.cpp
         lib/bybit/details/PrivateReaders.cpp
         lib/bybit/Requests.cpp
