@@ -11,6 +11,7 @@ list(FILTER COMMON_HEADERS EXCLUDE REGEX "/details/")
 
 add_library(adapter_common STATIC
         lib/common/Backoff.cpp
+        lib/common/RestFetch.cpp
 )
 target_sources(adapter_common PUBLIC
         FILE_SET HEADERS
@@ -23,10 +24,23 @@ target_link_libraries(adapter_common PUBLIC connect engine model)
 
 strict_build_mode(adapter_common)
 
-# Bybit's V5 API. Header-only until its first source, the data client of milestone M1, when it
-# becomes a STATIC library like adapter_common.
-add_library(adapter_bybit INTERFACE)
-target_compile_features(adapter_bybit INTERFACE cxx_std_23)
-target_link_libraries(adapter_bybit INTERFACE adapter_common protocol)
+# Bybit's V5 API.
+file(GLOB_RECURSE BYBIT_HEADERS CONFIGURE_DEPENDS lib/bybit/*.h)
+list(FILTER BYBIT_HEADERS EXCLUDE REGEX "/details/")
+
+add_library(adapter_bybit STATIC
+        lib/bybit/InstrumentLoader.cpp
+        lib/bybit/Symbology.cpp
+        lib/bybit/details/InstrumentConverter.cpp
+)
+target_sources(adapter_bybit PUBLIC
+        FILE_SET HEADERS
+        BASE_DIRS lib
+        FILES ${BYBIT_HEADERS}
+)
+target_compile_features(adapter_bybit PUBLIC cxx_std_23)
+target_link_libraries(adapter_bybit PUBLIC adapter_common protocol)
+
+strict_build_mode(adapter_bybit)
 
 add_subdirectory(tests)
