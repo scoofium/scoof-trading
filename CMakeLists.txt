@@ -15,6 +15,7 @@ include(cmake/GoogleBench)
 enable_testing()
 
 add_subdirectory(libtools)
-add_subdirectory(libtrading)
+add_subdirectory(libmodel)
+add_subdirectory(libengine)
 add_subdirectory(libconnect)
 add_subdirectory(libprotocol)

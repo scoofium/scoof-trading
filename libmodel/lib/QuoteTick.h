@@ -3,7 +3,7 @@
 #include <chrono>
 
 #include "Message.h"
-#include "data/DataTraits.h"
+#include "DataTraits.h"
 #include "domain/InstrumentId.h"
 #include "domain/Price.h"
 #include "domain/Quantity.h"

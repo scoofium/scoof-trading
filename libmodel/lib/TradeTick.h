@@ -6,7 +6,7 @@
 #include <string_view>
 
 #include "Message.h"
-#include "data/DataTraits.h"
+#include "DataTraits.h"
 #include "decimal/FixedValue.h"
 #include "domain/InstrumentId.h"
 #include "domain/Price.h"

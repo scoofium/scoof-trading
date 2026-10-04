@@ -10,8 +10,8 @@
 #include <utility>
 #include <vector>
 
-#include "../lib/Message.h"
-#include "../lib/data/DataEngine.h"
+#include "Message.h"
+#include "data/DataEngine.h"
 
 using namespace std::chrono_literals;
 using std::chrono::milliseconds;

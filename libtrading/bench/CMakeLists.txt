@@ -1,4 +1,0 @@
-add_bench_executable(message_bus_bench message_bus_bench.cpp trading)
-add_bench_executable(data_engine_bench data_engine_bench.cpp trading)
-add_bench_executable(domain_bench domain_bench.cpp trading)
-add_bench_executable(bar_bench bar_bench.cpp trading)

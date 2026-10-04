@@ -7,7 +7,7 @@
 
 #include "BarType.h"
 #include "Message.h"
-#include "data/DataTraits.h"
+#include "DataTraits.h"
 #include "decimal/FixedValue.h"
 #include "domain/Price.h"
 #include "domain/Quantity.h"
