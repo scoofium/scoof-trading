@@ -1,11 +1,11 @@
 #pragma once
 
 #include <expected>
-#include <memory>
 #include <string_view>
 
 #include "bybit/RestResponse.h"
 #include "bybit/msg/InstrumentInfo.h"
+#include "common/ParseBuffers.h"
 #include "common/ParseError.h"
 
 namespace scoof::bybit {
@@ -19,22 +19,12 @@ namespace scoof::bybit {
     // Not thread-safe; give each thread its own.
     class RestParser final {
     public:
-        RestParser();
-        ~RestParser();
-
-        RestParser(RestParser&&) noexcept;
-        RestParser& operator=(RestParser&&) noexcept;
-
-        RestParser(const RestParser&) = delete;
-        RestParser& operator=(const RestParser&) = delete;
-
         // GET /v5/market/instruments-info, see instruments_info_target(). The result owns all its
         // data; nothing refers to `json`.
         [[nodiscard]]
         std::expected<RestResponse<InstrumentsPage>, ParseError> instruments(std::string_view json);
 
     private:
-        struct Impl;
-        std::unique_ptr<Impl> _impl;
+        protocol::ParseBuffers _buffers;
     };
 }

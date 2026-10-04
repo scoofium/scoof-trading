@@ -25,11 +25,7 @@ namespace scoof::bybit {
             Object message(*root);
             Fields fields;
             RestResponse<T> out;
-            const std::int64_t ret_code = fields.integer(message, "retCode");
-            if (!std::in_range<int>(ret_code)) {
-                fields.fail(ParseErrc::invalid_field, "retCode");
-            }
-            out.ret_code = static_cast<int>(ret_code);
+            out.ret_code = fields.number<int>(message, "retCode");
             out.ret_msg = fields.optional_string(message, "retMsg");
             if (out.ok() && !fields.failed()) {
                 if (const auto raw_result = fields.require_object(message, "result")) {
@@ -110,35 +106,12 @@ namespace scoof::bybit {
 
         void read_instruments(Fields& fields, Object& result, InstrumentsPage& out) {
             out.category = fields.enumeration<Category>(result, "category");
-            const dom::array list = fields.array(result, "list");
-            if (fields.failed()) {
-                return;
-            }
-            out.instruments.reserve(list.size());
-            for (const dom::element element: list) {
-                const dom::object raw_item = fields.object(element, "list");
-                if (fields.failed()) {
-                    return;
-                }
-                Object item(raw_item);
-                read_instrument(fields, item, out.instruments.emplace_back());
-            }
+            fields.objects(result, "list", out.instruments, read_instrument);
             out.next_page_cursor = fields.optional_string(result, "nextPageCursor");
         }
     }
 
-    struct RestParser::Impl final {
-        protocol::json::JsonDocument document;
-    };
-
-    RestParser::RestParser():
-        _impl(std::make_unique<Impl>()) {}
-
-    RestParser::~RestParser() = default;
-    RestParser::RestParser(RestParser&&) noexcept = default;
-    RestParser& RestParser::operator=(RestParser&&) noexcept = default;
-
     std::expected<RestResponse<InstrumentsPage>, ParseError> RestParser::instruments(const std::string_view json) {
-        return read_response<InstrumentsPage>(_impl->document, json, read_instruments);
+        return read_response<InstrumentsPage>(_buffers.document(), json, read_instruments);
     }
 }

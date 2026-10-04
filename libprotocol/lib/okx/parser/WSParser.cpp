@@ -1,6 +1,5 @@
 #include "WSParser.h"
 
-#include <limits>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -36,12 +35,7 @@ namespace scoof::okx {
             if (const auto arg = message.find("arg")) {
                 out.arg = read_arg(fields, *arg);
             }
-            // A string of digits, as "60012", or absent on success.
-            const auto code = fields.optional_integer(message, "code").value_or(0);
-            if (code < 0 || code > std::numeric_limits<int>::max()) {
-                fields.fail(ParseErrc::invalid_field, "code");
-            }
-            out.code = static_cast<int>(code);
+            out.code = fields.optional_number<int>(message, "code").value_or(0); // as "60012"; absent on success
             out.msg = fields.optional_string(message, "msg");
             out.channel = fields.optional_string(message, "channel");
             out.conn_count = fields.optional_count(message, "connCount");
@@ -49,28 +43,10 @@ namespace scoof::okx {
             return out;
         }
 
-        // Each object of "data", read by `read`.
-        template<typename T, typename Read>
-        void read_items(Fields& fields, Object& message, std::vector<T>& out, Read read) {
-            const dom::array data = fields.array(message, "data");
-            if (fields.failed()) {
-                return;
-            }
-            out.reserve(data.size());
-            for (const dom::element element: data) {
-                const dom::object raw_item = fields.object(element, "data");
-                if (fields.failed()) {
-                    return;
-                }
-                Object item(raw_item);
-                read(fields, item, out.emplace_back());
-            }
-        }
-
         template<typename T, typename Read>
         Push<T> read_push(Fields& fields, Object& message, ChannelArg arg, Read read) {
             Push<T> out{.arg = std::move(arg)};
-            read_items(fields, message, out.data, read);
+            fields.objects(message, "data", out.data, read);
             return out;
         }
 
@@ -78,7 +54,7 @@ namespace scoof::okx {
             BookUpdate out{.arg = std::move(arg)};
             // "books5" and "bbo-tbt" send no action: each of their pushes is a snapshot.
             out.action = fields.optional_enum<BookAction>(message, "action").value_or(BookAction::Snapshot);
-            read_items(fields, message, out.data, details::read_book);
+            fields.objects(message, "data", out.data, details::read_book);
             return out;
         }
 
@@ -131,23 +107,12 @@ namespace scoof::okx {
         }
     }
 
-    struct WSParser::Impl final {
-        protocol::json::JsonDocument document;
-    };
-
-    WSParser::WSParser():
-        _impl(std::make_unique<Impl>()) {}
-
-    WSParser::~WSParser() = default;
-    WSParser::WSParser(WSParser&&) noexcept = default;
-    WSParser& WSParser::operator=(WSParser&&) noexcept = default;
-
     std::expected<Message, ParseError> WSParser::parse(const std::string_view text) {
         if (text == "pong") {
             return Pong{};
         }
 
-        const auto root = _impl->document.parse(text);
+        const auto root = _buffers.document().parse(text);
         if (!root) {
             return std::unexpected(ParseError{ParseErrc::invalid_json, {}});
         }

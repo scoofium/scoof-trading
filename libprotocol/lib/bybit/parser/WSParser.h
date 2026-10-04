@@ -1,10 +1,10 @@
 #pragma once
 
 #include <expected>
-#include <memory>
 #include <string_view>
 
 #include "bybit/msg/Message.h"
+#include "common/ParseBuffers.h"
 #include "common/ParseError.h"
 
 namespace scoof::bybit {
@@ -19,21 +19,11 @@ namespace scoof::bybit {
     // one per frame. Not thread-safe; give each thread its own.
     class WSParser final {
     public:
-        WSParser();
-        ~WSParser();
-
-        WSParser(WSParser&&) noexcept;
-        WSParser& operator=(WSParser&&) noexcept;
-
-        WSParser(const WSParser&) = delete;
-        WSParser& operator=(const WSParser&) = delete;
-
         // The message `json` holds. The result owns all its data; nothing refers to `json`.
         [[nodiscard]]
         std::expected<Message, ParseError> parse(std::string_view json);
 
     private:
-        struct Impl;
-        std::unique_ptr<Impl> _impl;
+        protocol::ParseBuffers _buffers;
     };
 }

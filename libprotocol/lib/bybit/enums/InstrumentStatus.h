@@ -4,7 +4,11 @@
 #include <cstdint>
 #include <string_view>
 
+#include "common/NamedEnum.h"
+
 namespace scoof::bybit {
+    using protocol::to_string;
+
     // Where an instrument is in its life: only a Trading one takes orders.
     enum class InstrumentStatus: std::uint8_t {
         PreLaunch,

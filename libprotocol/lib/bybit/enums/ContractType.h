@@ -4,7 +4,11 @@
 #include <cstdint>
 #include <string_view>
 
+#include "common/NamedEnum.h"
+
 namespace scoof::bybit {
+    using protocol::to_string;
+
     // The kind of a linear or inverse contract.
     enum class ContractType: std::uint8_t {
         LinearPerpetual,

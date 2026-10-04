@@ -4,7 +4,11 @@
 #include <cstdint>
 #include <string_view>
 
+#include "common/NamedEnum.h"
+
 namespace scoof::bybit {
+    using protocol::to_string;
+
     // How a trade's price moved against the previous trade's.
     enum class TickDirection: std::uint8_t {
         PlusTick,

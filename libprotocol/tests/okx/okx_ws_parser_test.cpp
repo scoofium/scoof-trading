@@ -8,6 +8,7 @@
 #include <utility>
 #include <variant>
 
+#include "common/protocol_test_utils.h"
 #include "okx/parser/WSParser.h"
 
 namespace {
@@ -16,37 +17,9 @@ namespace {
     using okx::ParseErrc;
     using okx::ParseError;
     using scoof::protocol::Decimal;
-
-    // `text` parsed as a T, failing the test if it is not.
-    template<typename T>
-    T parse_as(okx::WSParser& parser, const std::string_view text) {
-        auto result = parser.parse(text);
-        if (!result) {
-            ADD_FAILURE() << to_string(result.error().errc) << " at '" << result.error().field << "'";
-            return T{};
-        }
-        if (!std::holds_alternative<T>(*result)) {
-            ADD_FAILURE() << "another message type, index " << result->index();
-            return T{};
-        }
-        return std::get<T>(std::move(*result));
-    }
-
-    ParseError parse_error(okx::WSParser& parser, const std::string_view text) {
-        const auto result = parser.parse(text);
-        EXPECT_FALSE(result) << "parsed";
-        return result ? ParseError{} : result.error();
-    }
-
-    void expect_decimal(const Decimal value, const std::int64_t raw, const unsigned precision) {
-        EXPECT_EQ(value.raw(), raw);
-        EXPECT_EQ(value.precision(), precision);
-    }
-
-    void expect_decimal(const std::optional<Decimal>& value, const std::int64_t raw, const unsigned precision) {
-        ASSERT_TRUE(value.has_value());
-        expect_decimal(*value, raw, precision);
-    }
+    using scoof::protocol::test::expect_decimal;
+    using scoof::protocol::test::parse_as;
+    using scoof::protocol::test::parse_error;
 }
 
 class OkxParserTest: public testing::Test {

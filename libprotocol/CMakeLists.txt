@@ -7,6 +7,7 @@ file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS lib/*.h)
 # and messages in, bytes out. simdjson and BoringSSL stay private to the library.
 add_library(protocol STATIC
         lib/common/Hmac.cpp
+        lib/common/ParseBuffers.cpp
         lib/bybit/parser/WSParser.cpp
         lib/bybit/parser/RestParser.cpp
         lib/bybit/details/PublicReaders.cpp

@@ -4,7 +4,11 @@
 #include <cstdint>
 #include <string_view>
 
+#include "common/NamedEnum.h"
+
 namespace scoof::okx {
+    using protocol::to_string;
+
     // Linear contracts are margined in the quote currency, inverse ones in the base currency.
     enum class ContractType: std::uint8_t {
         Linear,

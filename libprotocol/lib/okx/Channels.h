@@ -26,20 +26,8 @@ namespace scoof::okx {
     }
 
     [[nodiscard]]
-    constexpr std::string_view book_channel_name(const BookDepth depth) noexcept {
-        switch (depth) {
-            case BookDepth::Bbo:          return "bbo-tbt";
-            case BookDepth::Books5:       return "books5";
-            case BookDepth::Books:        return "books";
-            case BookDepth::Books50L2Tbt: return "books50-l2-tbt";
-            case BookDepth::BooksL2Tbt:   return "books-l2-tbt";
-        }
-        return "books";
-    }
-
-    [[nodiscard]]
     inline ChannelArg book_channel(const BookDepth depth, const std::string_view inst_id) {
-        return {.channel = std::string(book_channel_name(depth)), .inst_id = std::string(inst_id)};
+        return {.channel = std::string(to_string(depth)), .inst_id = std::string(inst_id)};
     }
 
     // Business stream.

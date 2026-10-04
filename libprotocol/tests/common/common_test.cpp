@@ -1,10 +1,16 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <utility>
+
+#include "bybit/enums/Category.h"
+#include "okx/enums/BookDepth.h"
+#include "okx/enums/InstType.h"
 
 #include "common/DecimalText.h"
 #include "common/Hmac.h"
 #include "common/JsonText.h"
+#include "common/JsonWriter.h"
 
 namespace {
     using scoof::protocol::parse_decimal;
@@ -96,4 +102,22 @@ TEST(HmacTest, MatchesRfc4231) {
               "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
     EXPECT_EQ(scoof::protocol::hmac_sha256_base64("Jefe", "what do ya want for nothing?"),
               "W9zBRr9gdU5qBCQmCJV1x1oAPwidJzmDnexYuWTsOEM=");
+}
+
+TEST(JsonWriterTest, PlacesCommasAndEscapes) {
+    scoof::protocol::JsonWriter json;
+    json.begin_object()
+        .member("op", "sub\"scribe")
+        .member_unless_empty("id", "")
+        .key("args").begin_array().string("a").number(-42).begin_object().end_object().begin_array().end_array().end_array()
+        .key("n").number(7)
+        .end_object();
+    EXPECT_EQ(std::move(json).take(), R"({"op":"sub\"scribe","args":["a",-42,{},[]],"n":7})");
+}
+
+TEST(NamedEnumTest, ToStringIsTheExchangesName) {
+    EXPECT_EQ(to_string(scoof::bybit::Category::Linear), "linear");
+    EXPECT_EQ(to_string(scoof::okx::InstType::Swap), "SWAP");
+    EXPECT_EQ(to_string(scoof::okx::BookDepth::Bbo), "bbo-tbt");
+    EXPECT_EQ(scoof::protocol::parse<scoof::okx::BookDepth>("books5"), scoof::okx::BookDepth::Books5);
 }

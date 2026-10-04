@@ -1,6 +1,23 @@
 #include "okx/details/Readers.h"
 
 namespace scoof::okx::details {
+    namespace {
+        // In OKX's order, which is alphabetical.
+        void read_balance(Fields& fields, Object& balance, Balance& out) {
+            out.available_balance = fields.optional_rounded_decimal(balance, "availBal");
+            out.available_equity = fields.optional_rounded_decimal(balance, "availEq");
+            out.cash_balance = fields.optional_rounded_decimal(balance, "cashBal");
+            out.ccy = fields.string(balance, "ccy");
+            out.equity = fields.optional_rounded_decimal(balance, "eq");
+            out.equity_usd = fields.optional_rounded_decimal(balance, "eqUsd");
+            out.frozen_balance = fields.optional_rounded_decimal(balance, "frozenBal");
+            out.liability = fields.optional_rounded_decimal(balance, "liab");
+            out.order_frozen = fields.optional_rounded_decimal(balance, "ordFrozen");
+            out.updated_time = fields.time(balance, "uTime");
+            out.upl = fields.optional_rounded_decimal(balance, "upl");
+        }
+    }
+
     // Prices and sizes are read exactly; computed values, such as averages, fees and the
     // account's valuations, rounded to fit, as OKX writes them to more digits than a Decimal holds.
 
@@ -51,31 +68,7 @@ namespace scoof::okx::details {
         out.margin_ratio = fields.optional_rounded_decimal(item, "mgnRatio");
         out.notional_usd = fields.optional_rounded_decimal(item, "notionalUsd");
 
-        const dom::array details = fields.array(item, "details");
-        if (fields.failed()) {
-            return;
-        }
-        out.details.reserve(details.size());
-        for (const dom::element element: details) {
-            const dom::object raw_balance = fields.object(element, "details");
-            if (fields.failed()) {
-                return;
-            }
-            // In OKX's order, which is alphabetical.
-            Object balance(raw_balance);
-            Balance& b = out.details.emplace_back();
-            b.available_balance = fields.optional_rounded_decimal(balance, "availBal");
-            b.available_equity = fields.optional_rounded_decimal(balance, "availEq");
-            b.cash_balance = fields.optional_rounded_decimal(balance, "cashBal");
-            b.ccy = fields.string(balance, "ccy");
-            b.equity = fields.optional_rounded_decimal(balance, "eq");
-            b.equity_usd = fields.optional_rounded_decimal(balance, "eqUsd");
-            b.frozen_balance = fields.optional_rounded_decimal(balance, "frozenBal");
-            b.liability = fields.optional_rounded_decimal(balance, "liab");
-            b.order_frozen = fields.optional_rounded_decimal(balance, "ordFrozen");
-            b.updated_time = fields.time(balance, "uTime");
-            b.upl = fields.optional_rounded_decimal(balance, "upl");
-        }
+        fields.objects(item, "details", out.details, read_balance);
     }
 
     void read_position(Fields& fields, Object& item, Position& out) {

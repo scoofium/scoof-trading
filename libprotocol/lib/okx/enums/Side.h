@@ -4,7 +4,11 @@
 #include <cstdint>
 #include <string_view>
 
+#include "common/NamedEnum.h"
+
 namespace scoof::okx {
+    using protocol::to_string;
+
     // For a trade, the taker's.
     enum class Side: std::uint8_t {
         Buy,

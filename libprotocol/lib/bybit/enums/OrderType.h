@@ -4,7 +4,11 @@
 #include <cstdint>
 #include <string_view>
 
+#include "common/NamedEnum.h"
+
 namespace scoof::bybit {
+    using protocol::to_string;
+
     enum class OrderType: std::uint8_t {
         Market,
         Limit

@@ -1,40 +1,32 @@
 #include "Requests.h"
 
 #include <format>
-#include <iterator>
+#include <utility>
 
 #include "common/Hmac.h"
-#include "common/JsonText.h"
+#include "common/JsonWriter.h"
 
 namespace scoof::bybit {
     namespace {
-        void begin_request(std::string& out, const std::string_view op, const std::string_view req_id) {
-            out.push_back('{');
-            if (!req_id.empty()) {
-                out += "\"req_id\":";
-                protocol::append_json_string(out, req_id);
-                out.push_back(',');
-            }
-            out += "\"op\":";
-            protocol::append_json_string(out, op);
+        // {"req_id":...,"op":op, as every request starts, without the req_id if it is empty.
+        protocol::JsonWriter begin_request(const std::string_view op, const std::string_view req_id) {
+            protocol::JsonWriter json;
+            json.begin_object().member_unless_empty("req_id", req_id).member("op", op);
+            return json;
         }
     }
 
     std::string details::op_request(const std::string_view op, const std::span<const std::string_view> args, const std::string_view req_id) {
-        std::string out;
-        begin_request(out, op, req_id);
+        protocol::JsonWriter json = begin_request(op, req_id);
         if (!args.empty()) {
-            out += ",\"args\":[";
-            for (std::size_t i = 0; i < args.size(); ++i) {
-                if (i != 0) {
-                    out.push_back(',');
-                }
-                protocol::append_json_string(out, args[i]);
+            json.key("args").begin_array();
+            for (const std::string_view arg: args) {
+                json.string(arg);
             }
-            out.push_back(']');
+            json.end_array();
         }
-        out.push_back('}');
-        return out;
+        json.end_object();
+        return std::move(json).take();
     }
 
     std::string ping(const std::string_view req_id) {
@@ -46,14 +38,10 @@ namespace scoof::bybit {
     }
 
     std::string auth(const std::string_view api_key, const std::string_view api_secret, const std::chrono::milliseconds expires, const std::string_view req_id) {
+        protocol::JsonWriter json = begin_request("auth", req_id);
         // The expiry is a number, unlike the other arguments.
-        std::string out;
-        begin_request(out, "auth", req_id);
-        out += ",\"args\":[";
-        protocol::append_json_string(out, api_key);
-        std::format_to(std::back_inserter(out), ",{},", expires.count());
-        protocol::append_json_string(out, auth_signature(api_secret, expires));
-        out += "]}";
-        return out;
+        json.key("args").begin_array().string(api_key).number(expires.count()).string(auth_signature(api_secret, expires)).end_array();
+        json.end_object();
+        return std::move(json).take();
     }
 }

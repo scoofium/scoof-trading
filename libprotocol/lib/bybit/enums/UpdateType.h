@@ -4,7 +4,11 @@
 #include <cstdint>
 #include <string_view>
 
+#include "common/NamedEnum.h"
+
 namespace scoof::bybit {
+    using protocol::to_string;
+
     // A snapshot replaces what was known of the topic; a delta changes it.
     enum class UpdateType: std::uint8_t {
         Snapshot,

@@ -46,19 +46,7 @@ namespace scoof::bybit {
             out.topic = topic;
             out.id = fields.optional_string(message, "id");
             out.creation_time = fields.time(message, "creationTime");
-            const dom::array data = fields.array(message, "data");
-            if (fields.failed()) {
-                return out;
-            }
-            out.data.reserve(data.size());
-            for (const dom::element element: data) {
-                const dom::object raw_item = fields.object(element, "data");
-                if (fields.failed()) {
-                    break;
-                }
-                Object item(raw_item);
-                read(fields, item, out.data.emplace_back());
-            }
+            fields.objects(message, "data", out.data, read);
             return out;
         }
 
@@ -101,19 +89,8 @@ namespace scoof::bybit {
         }
     }
 
-    struct WSParser::Impl final {
-        protocol::json::JsonDocument document;
-    };
-
-    WSParser::WSParser():
-        _impl(std::make_unique<Impl>()) {}
-
-    WSParser::~WSParser() = default;
-    WSParser::WSParser(WSParser&&) noexcept = default;
-    WSParser& WSParser::operator=(WSParser&&) noexcept = default;
-
     std::expected<Message, ParseError> WSParser::parse(const std::string_view json) {
-        const auto root = _impl->document.parse(json);
+        const auto root = _buffers.document().parse(json);
         if (!root) {
             return std::unexpected(ParseError{ParseErrc::invalid_json, {}});
         }

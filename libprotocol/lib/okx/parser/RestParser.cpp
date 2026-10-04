@@ -1,7 +1,5 @@
 #include "RestParser.h"
 
-#include <cstdint>
-#include <limits>
 #include <utility>
 
 #include "common/json/JsonDocument.h"
@@ -25,12 +23,7 @@ namespace scoof::okx {
             Object message(*root);
             Fields fields;
             RestResponse<T> out;
-            // A string of digits, as "51000".
-            const std::int64_t code = fields.integer(message, "code");
-            if (code < 0 || code > std::numeric_limits<int>::max()) {
-                fields.fail(ParseErrc::invalid_field, "code");
-            }
-            out.code = static_cast<int>(code);
+            out.code = fields.number<int>(message, "code"); // a string of digits, as "51000"
             out.msg = fields.optional_string(message, "msg");
             if (out.ok() && !fields.failed()) {
                 read(fields, message, out.data);
@@ -73,34 +66,11 @@ namespace scoof::okx {
         }
 
         void read_instruments(Fields& fields, Object& message, std::vector<InstrumentInfo>& out) {
-            const dom::array data = fields.array(message, "data");
-            if (fields.failed()) {
-                return;
-            }
-            out.reserve(data.size());
-            for (const dom::element element: data) {
-                const dom::object raw_item = fields.object(element, "data");
-                if (fields.failed()) {
-                    return;
-                }
-                Object item(raw_item);
-                read_instrument(fields, item, out.emplace_back());
-            }
+            fields.objects(message, "data", out, read_instrument);
         }
     }
 
-    struct RestParser::Impl final {
-        protocol::json::JsonDocument document;
-    };
-
-    RestParser::RestParser():
-        _impl(std::make_unique<Impl>()) {}
-
-    RestParser::~RestParser() = default;
-    RestParser::RestParser(RestParser&&) noexcept = default;
-    RestParser& RestParser::operator=(RestParser&&) noexcept = default;
-
     std::expected<RestResponse<std::vector<InstrumentInfo>>, ParseError> RestParser::instruments(const std::string_view json) {
-        return read_response<std::vector<InstrumentInfo>>(_impl->document, json, read_instruments);
+        return read_response<std::vector<InstrumentInfo>>(_buffers.document(), json, read_instruments);
     }
 }

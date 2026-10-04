@@ -4,6 +4,7 @@
 #include <string_view>
 #include <variant>
 
+#include "common/protocol_test_utils.h"
 #include "bybit/parser/WSParser.h"
 
 namespace {
@@ -12,37 +13,9 @@ namespace {
     using bybit::ParseErrc;
     using bybit::ParseError;
     using scoof::protocol::Decimal;
-
-    // `json` parsed as a T, failing the test if it is not.
-    template<typename T>
-    T parse_as(bybit::WSParser& parser, const std::string_view json) {
-        auto result = parser.parse(json);
-        if (!result) {
-            ADD_FAILURE() << to_string(result.error().errc) << " at '" << result.error().field << "'";
-            return T{};
-        }
-        if (!std::holds_alternative<T>(*result)) {
-            ADD_FAILURE() << "another message type, index " << result->index();
-            return T{};
-        }
-        return std::get<T>(std::move(*result));
-    }
-
-    ParseError parse_error(bybit::WSParser& parser, const std::string_view json) {
-        const auto result = parser.parse(json);
-        EXPECT_FALSE(result) << "parsed";
-        return result ? ParseError{} : result.error();
-    }
-
-    void expect_decimal(const Decimal value, const std::int64_t raw, const unsigned precision) {
-        EXPECT_EQ(value.raw(), raw);
-        EXPECT_EQ(value.precision(), precision);
-    }
-
-    void expect_decimal(const std::optional<Decimal>& value, const std::int64_t raw, const unsigned precision) {
-        ASSERT_TRUE(value.has_value());
-        expect_decimal(*value, raw, precision);
-    }
+    using scoof::protocol::test::expect_decimal;
+    using scoof::protocol::test::parse_as;
+    using scoof::protocol::test::parse_error;
 }
 
 class BybitParserTest: public testing::Test {

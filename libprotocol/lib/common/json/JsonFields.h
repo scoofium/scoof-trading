@@ -10,6 +10,9 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <type_traits>
+#include <utility>
+#include <vector>
 
 #include <simdjson.h>
 
@@ -134,6 +137,33 @@ namespace scoof::protocol::json {
             return element ? array(*element, key) : dom::array{};
         }
 
+        // Each element of `items`, which must be an object, read into a new element of `out`
+        // by read(fields, item, element). Stops at the first failure; `key` names the array.
+        template<typename T, typename Read>
+        void objects(const dom::array items, const std::string_view key, std::vector<T>& out, Read&& read) {
+            out.reserve(out.size() + items.size());
+            for (const dom::element element: items) {
+                dom::object raw_item;
+                if (element.get_object().get(raw_item) != simdjson::SUCCESS) {
+                    return fail(ParseErrc::invalid_field, key);
+                }
+                Object item(raw_item);
+                read(*this, item, out.emplace_back());
+                if (failed()) {
+                    return;
+                }
+            }
+        }
+
+        // The same for the array `key` of `object`, which must be there.
+        template<typename T, typename Read>
+        void objects(Object& object, const std::string_view key, std::vector<T>& out, Read&& read) {
+            const dom::array items = array(object, key);
+            if (!failed()) {
+                objects(items, key, out, std::forward<Read>(read));
+            }
+        }
+
         // Strings
 
         [[nodiscard]]
@@ -214,22 +244,36 @@ namespace scoof::protocol::json {
 
         // Integers, written as numbers or as strings
 
+        // Nothing if absent or ""; out of I's range is invalid.
+        template<std::integral I>
+        [[nodiscard]]
+        std::optional<I> optional_number(Object& object, const std::string_view key) noexcept {
+            return number_of<I>(object, key, false);
+        }
+
+        // "" is invalid here, as is anything out of I's range.
+        template<std::integral I>
+        [[nodiscard]]
+        I number(Object& object, const std::string_view key) noexcept {
+            return number_of<I>(object, key, true).value_or(I{});
+        }
+
         // Nothing if absent or "".
         [[nodiscard]]
         std::optional<std::int64_t> optional_integer(Object& object, const std::string_view key) noexcept {
-            return number<std::int64_t>(object, key, false);
+            return number_of<std::int64_t>(object, key, false);
         }
 
         // "" is invalid here.
         [[nodiscard]]
         std::int64_t integer(Object& object, const std::string_view key) noexcept {
-            return number<std::int64_t>(object, key, true).value_or(0);
+            return number_of<std::int64_t>(object, key, true).value_or(0);
         }
 
         // A count, such as a sequence number, which is never negative; 0 if absent or "".
         [[nodiscard]]
         std::uint64_t optional_count(Object& object, const std::string_view key) noexcept {
-            return number<std::uint64_t>(object, key, false).value_or(0);
+            return number_of<std::uint64_t>(object, key, false).value_or(0);
         }
 
         [[nodiscard]]
@@ -300,15 +344,22 @@ namespace scoof::protocol::json {
 
         // A number, or a string of digits; "" counts as absent unless required.
         template<std::integral I>
-        std::optional<I> number(Object& object, const std::string_view key, const bool required) noexcept {
+        std::optional<I> number_of(Object& object, const std::string_view key, const bool required) noexcept {
             const auto element = lookup(object, key, required);
             if (!element) {
                 return std::nullopt;
             }
-            I value = 0;
-            if (element->get<I>().get(value) == simdjson::SUCCESS) {
-                return value;
+            // simdjson reads 64 bits, signed or not; narrower types are checked against their range.
+            using Wide = std::conditional_t<std::is_signed_v<I>, std::int64_t, std::uint64_t>;
+            Wide wide = 0;
+            if (element->get<Wide>().get(wide) == simdjson::SUCCESS) {
+                if (!std::in_range<I>(wide)) {
+                    fail(ParseErrc::invalid_field, key);
+                    return std::nullopt;
+                }
+                return static_cast<I>(wide);
             }
+            I value = 0;
             std::string_view digits;
             if (element->get_string().get(digits) != simdjson::SUCCESS || (digits.empty() && required)) {
                 fail(ParseErrc::invalid_field, key);

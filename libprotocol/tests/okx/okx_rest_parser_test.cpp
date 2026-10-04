@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "common/protocol_test_utils.h"
 #include "okx/parser/RestParser.h"
 
 namespace {
@@ -15,16 +16,7 @@ namespace {
     using okx::ParseErrc;
     using okx::ParseError;
     using scoof::protocol::Decimal;
-
-    void expect_decimal(const Decimal value, const std::int64_t raw, const unsigned precision) {
-        EXPECT_EQ(value.raw(), raw);
-        EXPECT_EQ(value.precision(), precision);
-    }
-
-    void expect_decimal(const std::optional<Decimal>& value, const std::int64_t raw, const unsigned precision) {
-        ASSERT_TRUE(value.has_value());
-        expect_decimal(*value, raw, precision);
-    }
+    using scoof::protocol::test::expect_decimal;
 }
 
 class OkxRestParserTest: public testing::Test {

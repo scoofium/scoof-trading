@@ -1,6 +1,23 @@
 #include "bybit/details/Readers.h"
 
 namespace scoof::bybit::details {
+    namespace {
+        void read_coin_balance(Fields& fields, Object& coin, CoinBalance& out) {
+            out.coin = fields.string(coin, "coin");
+            out.equity = fields.optional_decimal(coin, "equity");
+            out.usd_value = fields.optional_decimal(coin, "usdValue");
+            out.wallet_balance = fields.optional_decimal(coin, "walletBalance");
+            out.borrow_amount = fields.optional_decimal(coin, "borrowAmount");
+            out.accrued_interest = fields.optional_decimal(coin, "accruedInterest");
+            out.total_order_im = fields.optional_decimal(coin, "totalOrderIM");
+            out.total_position_im = fields.optional_decimal(coin, "totalPositionIM");
+            out.total_position_mm = fields.optional_decimal(coin, "totalPositionMM");
+            out.unrealised_pnl = fields.optional_decimal(coin, "unrealisedPnl");
+            out.cum_realised_pnl = fields.optional_decimal(coin, "cumRealisedPnl");
+            out.locked = fields.optional_decimal(coin, "locked");
+        }
+    }
+
     void read_order(Fields& fields, Object& item, Order& out) {
         out.symbol = fields.string(item, "symbol");
         out.order_id = fields.string(item, "orderId");
@@ -92,31 +109,10 @@ namespace scoof::bybit::details {
         out.total_maintenance_margin = fields.optional_decimal(item, "totalMaintenanceMargin");
         out.account_type = fields.string(item, "accountType");
 
-        if (const auto element = item.find("coin")) {
-            const dom::array coins = fields.array(*element, "coin");
-            if (fields.failed()) {
-                return;
-            }
-            out.coins.reserve(coins.size());
-            for (const dom::element entry: coins) {
-                const dom::object raw_coin = fields.object(entry, "coin");
-                if (fields.failed()) {
-                    return;
-                }
-                Object coin(raw_coin);
-                CoinBalance& balance = out.coins.emplace_back();
-                balance.coin = fields.string(coin, "coin");
-                balance.equity = fields.optional_decimal(coin, "equity");
-                balance.usd_value = fields.optional_decimal(coin, "usdValue");
-                balance.wallet_balance = fields.optional_decimal(coin, "walletBalance");
-                balance.borrow_amount = fields.optional_decimal(coin, "borrowAmount");
-                balance.accrued_interest = fields.optional_decimal(coin, "accruedInterest");
-                balance.total_order_im = fields.optional_decimal(coin, "totalOrderIM");
-                balance.total_position_im = fields.optional_decimal(coin, "totalPositionIM");
-                balance.total_position_mm = fields.optional_decimal(coin, "totalPositionMM");
-                balance.unrealised_pnl = fields.optional_decimal(coin, "unrealisedPnl");
-                balance.cum_realised_pnl = fields.optional_decimal(coin, "cumRealisedPnl");
-                balance.locked = fields.optional_decimal(coin, "locked");
+        if (const auto coins = item.find("coin")) {
+            const dom::array items = fields.array(*coins, "coin");
+            if (!fields.failed()) {
+                fields.objects(items, "coin", out.coins, read_coin_balance);
             }
         }
     }

@@ -4,7 +4,11 @@
 #include <cstdint>
 #include <string_view>
 
+#include "common/NamedEnum.h"
+
 namespace scoof::okx {
+    using protocol::to_string;
+
     enum class OrderState: std::uint8_t {
         Live,
         PartiallyFilled,

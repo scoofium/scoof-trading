@@ -4,7 +4,11 @@
 #include <cstdint>
 #include <string_view>
 
+#include "common/NamedEnum.h"
+
 namespace scoof::okx {
+    using protocol::to_string;
+
     // "net" in one-way mode; "long" or "short" in long/short mode.
     enum class PositionSide: std::uint8_t {
         Net,

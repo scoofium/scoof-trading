@@ -4,7 +4,11 @@
 #include <cstdint>
 #include <string_view>
 
+#include "common/NamedEnum.h"
+
 namespace scoof::okx {
+    using protocol::to_string;
+
     // What an event message answers or announces.
     enum class EventType: std::uint8_t {
         Subscribe,

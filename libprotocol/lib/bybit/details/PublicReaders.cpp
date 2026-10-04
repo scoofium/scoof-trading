@@ -43,6 +43,32 @@ namespace scoof::bybit::details {
             return true;
         }
 
+        void read_public_trade(Fields& fields, Object& item, PublicTrade& out) {
+            out.time = fields.time(item, "T");
+            out.symbol = fields.string(item, "s");
+            out.side = fields.enumeration<Side>(item, "S");
+            out.size = fields.decimal(item, "v");
+            out.price = fields.decimal(item, "p");
+            out.tick_direction = fields.optional_enum<TickDirection>(item, "L");
+            out.trade_id = fields.string(item, "i");
+            out.block_trade = fields.optional_bool(item, "BT", false);
+            out.seq = fields.optional_count(item, "seq");
+        }
+
+        void read_kline_item(Fields& fields, Object& item, Kline& out) {
+            out.start = fields.time(item, "start");
+            out.end = fields.time(item, "end");
+            out.interval = fields.enumeration<KlineInterval>(item, "interval");
+            out.open = fields.decimal(item, "open");
+            out.close = fields.decimal(item, "close");
+            out.high = fields.decimal(item, "high");
+            out.low = fields.decimal(item, "low");
+            out.volume = fields.decimal(item, "volume");
+            out.turnover = fields.decimal(item, "turnover");
+            out.confirm = fields.boolean(item, "confirm");
+            out.timestamp = fields.time(item, "timestamp");
+        }
+
         // The whole of `text` as a number.
         bool parse_whole(const std::string_view text, unsigned& out) noexcept {
             const char* const end = text.data() + text.size();
@@ -82,28 +108,7 @@ namespace scoof::bybit::details {
 
     void read_public_trades(Fields& fields, Object& message, PublicTrades& out) {
         out.ts = fields.time(message, "ts");
-        const dom::array data = fields.array(message, "data");
-        if (fields.failed()) {
-            return;
-        }
-        out.trades.reserve(data.size());
-        for (const dom::element element: data) {
-            const dom::object raw_item = fields.object(element, "data");
-            if (fields.failed()) {
-                return;
-            }
-            Object item(raw_item);
-            PublicTrade& trade = out.trades.emplace_back();
-            trade.time = fields.time(item, "T");
-            trade.symbol = fields.string(item, "s");
-            trade.side = fields.enumeration<Side>(item, "S");
-            trade.size = fields.decimal(item, "v");
-            trade.price = fields.decimal(item, "p");
-            trade.tick_direction = fields.optional_enum<TickDirection>(item, "L");
-            trade.trade_id = fields.string(item, "i");
-            trade.block_trade = fields.optional_bool(item, "BT", false);
-            trade.seq = fields.optional_count(item, "seq");
-        }
+        fields.objects(message, "data", out.trades, read_public_trade);
     }
 
     void read_ticker(Fields& fields, Object& message, Ticker& out) {
@@ -158,30 +163,7 @@ namespace scoof::bybit::details {
         out.symbol = symbol;
         out.interval = *parsed;
 
-        const dom::array data = fields.array(message, "data");
+        fields.objects(message, "data", out.klines, read_kline_item);
         out.ts = fields.time(message, "ts");
-        if (fields.failed()) {
-            return;
-        }
-        out.klines.reserve(data.size());
-        for (const dom::element element: data) {
-            const dom::object raw_item = fields.object(element, "data");
-            if (fields.failed()) {
-                return;
-            }
-            Object item(raw_item);
-            Kline& kline = out.klines.emplace_back();
-            kline.start = fields.time(item, "start");
-            kline.end = fields.time(item, "end");
-            kline.interval = fields.enumeration<KlineInterval>(item, "interval");
-            kline.open = fields.decimal(item, "open");
-            kline.close = fields.decimal(item, "close");
-            kline.high = fields.decimal(item, "high");
-            kline.low = fields.decimal(item, "low");
-            kline.volume = fields.decimal(item, "volume");
-            kline.turnover = fields.decimal(item, "turnover");
-            kline.confirm = fields.boolean(item, "confirm");
-            kline.timestamp = fields.time(item, "timestamp");
-        }
     }
 }
