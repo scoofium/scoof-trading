@@ -2,11 +2,10 @@
 
 #include <expected>
 #include <memory>
-#include <string>
 #include <string_view>
 
 #include "bybit/msg/BybitMessage.h"
-#include "bybit/BybitParseError.h"
+#include "bybit/parser/BybitParseError.h"
 
 namespace scoof::bybit {
     // Reads the text frames of Bybit's V5 public and private WebSocket streams into Messages:

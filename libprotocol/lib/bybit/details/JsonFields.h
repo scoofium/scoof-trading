@@ -12,8 +12,8 @@
 
 #include <simdjson.h>
 
-#include "bybit/BybitEnums.h"
-#include "bybit/BybitParseError.h"
+#include "bybit/details/ParseEnum.h"
+#include "bybit/parser/BybitParseError.h"
 #include "common/DecimalText.h"
 
 namespace scoof::bybit::details {
@@ -229,7 +229,7 @@ namespace scoof::bybit::details {
             return optional_bool(object, key, false);
         }
 
-        // Enumerations, by the names in BybitEnums.h
+        // Enumerations, by the names their enum_names() list (bybit/enums/)
 
         // Nothing if absent or "".
         template<typename E>

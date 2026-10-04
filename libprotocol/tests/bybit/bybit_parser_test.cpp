@@ -4,7 +4,7 @@
 #include <string_view>
 #include <variant>
 
-#include "bybit/BybitParser.h"
+#include "bybit/parser/BybitParser.h"
 
 namespace {
     namespace bybit = scoof::bybit;

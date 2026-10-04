@@ -4,7 +4,11 @@
 #include <optional>
 #include <string>
 
-#include "bybit/BybitEnums.h"
+#include "bybit/enums/Category.h"
+#include "bybit/enums/OrderStatus.h"
+#include "bybit/enums/OrderType.h"
+#include "bybit/enums/Side.h"
+#include "bybit/enums/TimeInForce.h"
 #include "bybit/BybitPrivateUpdate.h"
 #include "common/DecimalText.h"
 

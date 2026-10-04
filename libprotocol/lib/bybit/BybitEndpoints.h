@@ -4,7 +4,7 @@
 #include <string>
 #include <string_view>
 
-#include "bybit/BybitEnums.h"
+#include "bybit/enums/Category.h"
 
 namespace scoof::bybit {
     // Where the WebSocket streams are; connecting to them is up to the caller.

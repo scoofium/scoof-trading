@@ -6,7 +6,8 @@
 #include <string>
 #include <vector>
 
-#include "bybit/BybitEnums.h"
+#include "bybit/enums/Side.h"
+#include "bybit/enums/TickDirection.h"
 #include "common/DecimalText.h"
 
 namespace scoof::bybit {

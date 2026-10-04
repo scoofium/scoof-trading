@@ -4,7 +4,8 @@
 #include <string>
 #include <string_view>
 
-#include "bybit/BybitEnums.h"
+#include "bybit/enums/Category.h"
+#include "bybit/enums/KlineInterval.h"
 
 namespace scoof::bybit {
     // Public topics, subscribed to on the endpoint of the symbol's category.

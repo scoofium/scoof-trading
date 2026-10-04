@@ -2,7 +2,7 @@
 
 #include <string>
 
-#include "bybit/BybitParser.h"
+#include "bybit/parser/BybitParser.h"
 
 namespace {
     // An order book delta of `levels` levels a side, as Bybit sends for orderbook.200.

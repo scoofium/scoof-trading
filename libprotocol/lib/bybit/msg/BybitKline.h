@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-#include "bybit/BybitEnums.h"
+#include "bybit/enums/KlineInterval.h"
 #include "common/DecimalText.h"
 
 namespace scoof::bybit {
