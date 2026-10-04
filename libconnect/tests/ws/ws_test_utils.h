@@ -12,13 +12,19 @@
 #include <utility>
 #include <vector>
 
+#include "io/IOContext.h"
 #include "ws/WSClient.h"
 
 namespace scoof::ws::test {
     constexpr auto DEADLINE = std::chrono::seconds(30);
 
-    // What the callbacks saw.
+    // What the callbacks saw. The connection ending stops `context`, so that a test can run it
+    // until then.
     struct Recorder final {
+        explicit Recorder(const io::IOContext& context) noexcept:
+            context(&context) {}
+
+        const io::IOContext* context;
         int opens{};
         int closes{};
         std::error_code close_error; // close_info.error, for brevity
@@ -39,22 +45,24 @@ namespace scoof::ws::test {
                     ++closes;
                     close_error = info.error;
                     close_info = info;
+                    context->stop();
                 },
             };
         }
     };
 
-    // Runs the loop, stopping it if the connection has not ended within `deadline`.
-    inline void run_with_deadline(const WSClient& client, const std::chrono::milliseconds deadline = DEADLINE) {
-        std::jthread watchdog([&client, deadline](const std::stop_token& stop) {
+    // Runs the loop until it is stopped, as a Recorder does when the connection ends, or for at
+    // most `deadline`.
+    inline void run_with_deadline(const io::IOContext& context, const std::chrono::milliseconds deadline = DEADLINE) {
+        std::jthread watchdog([&context, deadline](const std::stop_token& stop) {
             std::mutex mutex;
             std::condition_variable_any cv;
             std::unique_lock lock(mutex);
             if (!cv.wait_for(lock, stop, deadline, [&stop] { return stop.stop_requested(); })) {
-                client.stop();
+                context.stop();
             }
         });
-        client.run();
+        context.run();
     }
 
     inline WSClient connect_or_throw(std::expected<WSClient, std::error_code> client) {

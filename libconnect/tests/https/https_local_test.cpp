@@ -2,6 +2,7 @@
 // The server's certificate is made at startup and trusted through SSL_CERT_FILE, which the
 // client honours.
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -29,6 +30,7 @@
 #include <boost/beast/ssl.hpp>
 
 #include "https/HttpsClient.h"
+#include "io/IOContext.h"
 #include "tls_test_utils.h"
 
 namespace {
@@ -39,6 +41,7 @@ namespace {
     using tcp = asio::ip::tcp;
     using boost::system::error_code;
 
+    using scoof::io::IOContext;
     using scoof::https::HttpMethod;
     using scoof::https::HttpsClient;
     using scoof::https::HttpsEndpoint;
@@ -275,25 +278,70 @@ namespace {
         return LocalServer::Respond{.body = request.target};
     }
 
-    // Runs the loop, stopping it if it has not returned within `deadline`.
-    void run_with_deadline(const HttpsClient& client, const std::chrono::milliseconds deadline = 10s) {
-        std::jthread watchdog([&client, deadline](const std::stop_token& stop) {
+    // Runs `context` until it is stopped, or for at most `deadline`.
+    void run_with_deadline(const IOContext& context, const std::chrono::milliseconds deadline = 10s) {
+        std::jthread watchdog([&context, deadline](const std::stop_token& stop) {
             std::mutex mutex;
             std::condition_variable_any cv;
             std::unique_lock lock(mutex);
             if (!cv.wait_for(lock, stop, deadline, [&stop] { return stop.stop_requested(); })) {
-                client.stop();
+                context.stop();
             }
         });
-        client.run();
+        context.run();
     }
 
-    HttpsClient create_or_throw(HttpsEndpoint endpoint, HttpsOptions options = {}) {
-        auto client = HttpsClient::create(std::move(endpoint), std::move(options));
+    HttpsClient create_or_throw(const IOContext& context, HttpsEndpoint endpoint, HttpsOptions options = {}) {
+        auto client = HttpsClient::create(context, std::move(endpoint), std::move(options));
         if (!client) {
             throw std::system_error(client.error());
         }
         return std::move(*client);
+    }
+
+    // A client with a context of its own, whose close() also stops the context once the close
+    // has run: most tests here run the loop until they close the client.
+    class TestClient final {
+    public:
+        explicit TestClient(HttpsEndpoint endpoint, HttpsOptions options = {}):
+            _context(std::make_unique<IOContext>()),
+            _client(create_or_throw(*_context, std::move(endpoint), std::move(options))) {}
+
+        void request(HttpsRequest request, scoof::https::HttpsHandler handler) const {
+            _client.request(std::move(request), std::move(handler));
+        }
+
+        void close() const {
+            _client.close();
+            // Queued after the close, which so runs first even when called from another thread,
+            // and then queued once more, so that what the same handler queues after close(),
+            // such as the failure of a request made after it, runs before the loop stops.
+            _context->post([context = _context.get()] {
+                context->post([context] { context->stop(); });
+            });
+        }
+
+        [[nodiscard]]
+        std::size_t poll() const {
+            return _context->poll();
+        }
+
+        [[nodiscard]]
+        const IOContext& context() const noexcept {
+            return *_context;
+        }
+
+    private:
+        std::unique_ptr<IOContext> _context; // first, so that it outlives the client
+        HttpsClient _client;
+    };
+
+    TestClient create_or_throw(HttpsEndpoint endpoint, HttpsOptions options = {}) {
+        return TestClient(std::move(endpoint), std::move(options));
+    }
+
+    void run_with_deadline(const TestClient& client, const std::chrono::milliseconds deadline = 10s) {
+        run_with_deadline(client.context(), deadline);
     }
 
     // Makes all `requests` at once, runs until every one has completed, then closes.
@@ -625,7 +673,8 @@ TEST_F(HttpsLocalTest, PinnedCertificateIsTrustedInsteadOfCaStore) {
 
 TEST_F(HttpsLocalTest, FailedTlsSetupReturnsError) {
     const ScopedEnv env("SSL_CERT_FILE", (std::filesystem::temp_directory_path() / "https_local_test_missing.pem").string());
-    const auto client = HttpsClient::create({.host = "localhost"});
+    const IOContext context;
+    const auto client = HttpsClient::create(context, {.host = "localhost"});
 
     ASSERT_FALSE(client);
     EXPECT_EQ(client.error(), errc::ca_file_not_found) << client.error().message();
@@ -896,14 +945,15 @@ TEST_F(HttpsLocalTest, PollDrivesRequestsWithoutBlocking) {
 
 TEST_F(HttpsLocalTest, MovedClientKeepsWorking) {
     const LocalServer server(certificate, echo_target);
-    auto original = create_or_throw(server.endpoint());
+    const IOContext context;
+    auto original = create_or_throw(context, server.endpoint());
     const HttpsClient client = std::move(original);
     std::optional<HttpsResult> result;
     client.request({.target = "/moved"}, [&](HttpsResult r) {
         result = std::move(r);
-        client.close();
+        context.stop();
     });
-    run_with_deadline(client);
+    run_with_deadline(context);
 
     ASSERT_TRUE(result);
     EXPECT_EQ(expect_response(*result).body, "/moved");
@@ -924,4 +974,52 @@ TEST_F(HttpsLocalTest, DestroyingTheClientWithARequestInFlightIsSafe) {
         ASSERT_EQ(server.received().size(), 1u);
     }
     EXPECT_FALSE(called); // handlers only run from run() or poll()
+}
+
+TEST_F(HttpsLocalTest, DestroyedClientNeverCallsBackWhileTheContextRuns) {
+    const LocalServer server(certificate, [](const Received&) { return LocalServer::Hang{}; });
+    const IOContext context;
+    bool called = false;
+    {
+        const auto client = create_or_throw(context, server.endpoint());
+        client.request({.target = "/"}, [&called](HttpsResult) { called = true; });
+        client.request({.target = "/queued"}, [&called](HttpsResult) { called = true; });
+        const auto deadline = std::chrono::steady_clock::now() + 10s;
+        while (server.received().empty() && std::chrono::steady_clock::now() < deadline) {
+            static_cast<void>(context.poll());
+            std::this_thread::sleep_for(1ms);
+        }
+        ASSERT_EQ(server.received().size(), 1u);
+    }
+    // The cancelled exchange's handlers run without the client.
+    const scoof::io::Timer stop = context.after(100ms, [&] { context.stop(); });
+    run_with_deadline(context);
+
+    EXPECT_FALSE(called);
+}
+
+TEST_F(HttpsLocalTest, ClientsOnOneContextWorkAtOnce) {
+    const LocalServer first(certificate, echo_target);
+    const LocalServer second(certificate, echo_target);
+    const IOContext context;
+    const auto a = create_or_throw(context, first.endpoint());
+    const auto b = create_or_throw(context, second.endpoint());
+    std::vector<std::string> bodies;
+    const auto record = [&](HttpsResult result) {
+        bodies.push_back(expect_response(result).body);
+        if (bodies.size() == 4) {
+            context.stop();
+        }
+    };
+    a.request({.target = "/a1"}, record);
+    b.request({.target = "/b1"}, record);
+    a.request({.target = "/a2"}, record);
+    b.request({.target = "/b2"}, record);
+    run_with_deadline(context);
+
+    ASSERT_EQ(bodies.size(), 4u);
+    std::ranges::sort(bodies);
+    EXPECT_EQ(bodies, (std::vector<std::string>{"/a1", "/a2", "/b1", "/b2"}));
+    EXPECT_EQ(first.connections(), 1);
+    EXPECT_EQ(second.connections(), 1);
 }

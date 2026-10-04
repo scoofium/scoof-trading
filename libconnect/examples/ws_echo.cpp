@@ -6,6 +6,7 @@
 #include <print>
 #include <string>
 
+#include "io/IOContext.h"
 #include "ws/WSClient.h"
 
 int main(const int argc, char** argv) {
@@ -15,10 +16,11 @@ int main(const int argc, char** argv) {
     };
     const std::string message = argc > 3 ? argv[3] : "hello from scoof";
 
+    const scoof::io::IOContext context;
     const scoof::ws::WSClient* client = nullptr;
     int exit_code = 0;
 
-    auto connected = scoof::ws::WSClient::connect(std::move(endpoint), {
+    auto connected = scoof::ws::WSClient::connect(context, std::move(endpoint), {
         .on_open = [&] {
             std::println("connected");
             client->send(message);
@@ -32,6 +34,7 @@ int main(const int argc, char** argv) {
             }
         },
         .on_close = [&](const scoof::ws::WSCloseInfo& info) {
+            context.stop();
             if (!info.error) {
                 std::println("closed");
                 return;
@@ -53,6 +56,6 @@ int main(const int argc, char** argv) {
     }
 
     client = &*connected;
-    client->run();
+    context.run();
     return exit_code;
 }

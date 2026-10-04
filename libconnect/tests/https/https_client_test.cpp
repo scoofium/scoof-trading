@@ -12,30 +12,33 @@
 #include <gtest/gtest.h>
 
 #include "https/HttpsClient.h"
+#include "io/IOContext.h"
 
 using scoof::https::HttpsClient;
 using scoof::https::HttpsResult;
+using scoof::io::IOContext;
 
 TEST(HttpsClientTest, GetsAPublicPage) {
-    auto created = HttpsClient::create({.host = "example.com"});
+    const IOContext context;
+    auto created = HttpsClient::create(context, {.host = "example.com"});
     ASSERT_TRUE(created) << created.error().message();
     const auto& client = *created;
 
     std::optional<HttpsResult> result;
     client.request({.target = "/"}, [&](HttpsResult r) {
         result = std::move(r);
-        client.close();
+        context.stop();
     });
 
-    std::jthread watchdog([&client](const std::stop_token& stop) {
+    std::jthread watchdog([&context](const std::stop_token& stop) {
         std::mutex mutex;
         std::condition_variable_any cv;
         std::unique_lock lock(mutex);
         if (!cv.wait_for(lock, stop, std::chrono::seconds(30), [&stop] { return stop.stop_requested(); })) {
-            client.stop();
+            context.stop();
         }
     });
-    client.run();
+    context.run();
 
     ASSERT_TRUE(result) << "timed out";
     ASSERT_TRUE(*result) << (*result).error().error.message() << " (" << (*result).error().cause.message() << ")";

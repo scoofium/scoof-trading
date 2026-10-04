@@ -23,6 +23,7 @@
 #include <boost/beast/websocket.hpp>
 
 #include "https/HttpsClient.h"
+#include "io/IOContext.h"
 #include "tls_test_utils.h"
 #include "ws/WSClient.h"
 
@@ -157,7 +158,9 @@ namespace {
         scoof::ws::WSClient* self = nullptr;
         bool done = false;
 
+        const scoof::io::IOContext context;
         auto client = scoof::ws::WSClient::connect(
+            context,
             {.host = "localhost", .port = server.port()},
             {
                 .on_open = [&] { sent = Clock::now(); self->send(message); },
@@ -175,7 +178,7 @@ namespace {
             {.ca_certificates = ca});
         self = &*client;
         while (!done) {
-            (void)client->poll();
+            (void)context.poll();
         }
         report(std::format("ws round trip {}B", size), samples);
     }
@@ -188,7 +191,9 @@ namespace {
         scoof::ws::WSClient* self = nullptr;
         bool done = false;
 
+        const scoof::io::IOContext context;
         auto client = scoof::ws::WSClient::connect(
+            context,
             {.host = "localhost", .port = server.port()},
             {
                 .on_open = [&] {
@@ -208,7 +213,7 @@ namespace {
             {.ca_certificates = ca});
         self = &*client;
         while (!done) {
-            (void)client->poll();
+            (void)context.poll();
         }
         const double seconds = std::chrono::duration<double>(elapsed).count();
         std::println("{:<28} n={:<7} {:8.0f} msg/s  total={:.1f}ms", std::format("ws burst echo {}B", size), count,
@@ -217,7 +222,8 @@ namespace {
     }
 
     void https_round_trip(const HttpServer& server, const std::string& ca, const int count) {
-        auto client = scoof::https::HttpsClient::create({.host = "localhost", .port = server.port()}, {.ca_certificates = ca});
+        const scoof::io::IOContext context;
+        auto client = scoof::https::HttpsClient::create(context, {.host = "localhost", .port = server.port()}, {.ca_certificates = ca});
         std::vector<Clock::duration> samples;
         samples.reserve(static_cast<std::size_t>(count));
         for (int i = 0; i < count; ++i) {
@@ -226,7 +232,7 @@ namespace {
             client->request({.target = "/api/v3/ticker/price?symbol=BTCUSDT", .headers = {{"X-MBX-APIKEY", "key"}}},
                             [&](const scoof::https::HttpsResult&) { done = true; });
             while (!done) {
-                (void)client->poll();
+                (void)context.poll();
             }
             if (i > 0) { // the first one connects
                 samples.push_back(Clock::now() - sent);
@@ -236,7 +242,8 @@ namespace {
     }
 
     void https_connect(const HttpServer& server, const std::string& ca, const int count) {
-        auto client = scoof::https::HttpsClient::create({.host = "localhost", .port = server.port()}, {.ca_certificates = ca});
+        const scoof::io::IOContext context;
+        auto client = scoof::https::HttpsClient::create(context, {.host = "localhost", .port = server.port()}, {.ca_certificates = ca});
         std::vector<Clock::duration> samples;
         for (int i = 0; i < count; ++i) {
             bool done = false;
@@ -245,7 +252,7 @@ namespace {
             client->request({.target = "/", .headers = {{"Connection", "close"}}},
                             [&](const scoof::https::HttpsResult&) { done = true; });
             while (!done) {
-                (void)client->poll();
+                (void)context.poll();
             }
             samples.push_back(Clock::now() - sent);
         }

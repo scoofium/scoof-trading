@@ -11,6 +11,7 @@ file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS lib/*.h)
 ca_bundle_source(CA_BUNDLE_SOURCE lib/tls/NoCaBundle.cpp)
 
 add_library(connect STATIC
+        lib/io/IOContext.cpp
         lib/ws/WSError.cpp
         lib/ws/WSClient.cpp
         lib/ws/detail/FrameQueue.cpp

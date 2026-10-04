@@ -1,6 +1,7 @@
 #include "Session.h"
 
 #include <algorithm>
+#include <iterator>
 #include <utility>
 #include <vector>
 
@@ -85,8 +86,9 @@ namespace scoof::https::detail {
         }
     }
 
-    Session::Session(HttpsEndpoint endpoint, HttpsOptions options, ssl::context tls):
-        _work(asio::make_work_guard(_io)),
+    Session::Session(io::detail::ContextImpl& context, HttpsEndpoint endpoint, HttpsOptions options, std::shared_ptr<ssl::context> tls):
+        _context(context),
+        _io(context.io),
         _resolver(_io),
         _tls(std::move(tls)),
         _endpoint(std::move(endpoint)),
@@ -142,7 +144,7 @@ namespace scoof::https::detail {
     void Session::connect() {
         _reused = false;
         _buffer.clear();
-        _stream = std::make_unique<Stream>(_io, _tls);
+        _stream = std::make_unique<Stream>(_io, *_tls);
         if (_resolved && Clock::now() - _resolved_at < RESOLVE_CACHE_LIFETIME) {
             _connecting_to_cached = true;
             connect_to(*_resolved);
@@ -154,8 +156,8 @@ namespace scoof::https::detail {
     void Session::resolve() {
         _stage = HttpsStage::resolve;
         _connecting_to_cached = false;
-        _resolver.async_resolve(_endpoint.host, _endpoint.port, [this](const error_code ec, const tcp::resolver::results_type& results) {
-            on_resolve(ec, results);
+        _resolver.async_resolve(_endpoint.host, _endpoint.port, [self = shared_from_this()](const error_code ec, const tcp::resolver::results_type& results) {
+            self->on_resolve(ec, results);
         });
     }
 
@@ -189,8 +191,8 @@ namespace scoof::https::detail {
         layer.expires_after(std::max(_connect_deadline - Clock::now(), Clock::duration::zero()) / left);
         error_code ignored;
         layer.socket().close(ignored); // a failed attempt may leave it open, maybe for the other family
-        layer.async_connect(_endpoints[_attempt], [this](const error_code ec) {
-            on_connect(ec);
+        layer.async_connect(_endpoints[_attempt], [self = shared_from_this()](const error_code ec) {
+            self->on_connect(ec);
         });
     }
 
@@ -215,8 +217,8 @@ namespace scoof::https::detail {
         if (const auto prepare_ec = tls::prepare_client_stream(*_stream, _endpoint.host)) {
             return fail(prepare_ec);
         }
-        _stream->async_handshake(ssl::stream_base::client, [this](const error_code ec) {
-            on_tls_handshake(ec);
+        _stream->async_handshake(ssl::stream_base::client, [self = shared_from_this()](const error_code ec) {
+            self->on_tls_handshake(ec);
         });
     }
 
@@ -241,8 +243,8 @@ namespace scoof::https::detail {
         _parser->skip(message.method() == http::verb::head); // no body follows, whatever the headers say
 
         beast::get_lowest_layer(*_stream).expires_after(_options.request_timeout);
-        http::async_write(*_stream, message, [this](const error_code ec, std::size_t) {
-            on_write(ec);
+        http::async_write(*_stream, message, [self = shared_from_this()](const error_code ec, std::size_t) {
+            self->on_write(ec);
         });
     }
 
@@ -255,8 +257,8 @@ namespace scoof::https::detail {
         }
 
         _stage = HttpsStage::read;
-        http::async_read(*_stream, _buffer, *_parser, [this](const error_code ec, std::size_t) {
-            on_read(ec);
+        http::async_read(*_stream, _buffer, *_parser, [self = shared_from_this()](const error_code ec, std::size_t) {
+            self->on_read(ec);
         });
     }
 
@@ -333,14 +335,26 @@ namespace scoof::https::detail {
         _resolver.cancel();
         drop_connection();
 
-        const auto in_flight_stage = _stage;
-        auto queue = std::move(_queue);
-        _queue.clear(); // moved-from state is unspecified
-        for (std::size_t i = 0; i < queue.size(); ++i) {
-            const auto stage = i == 0 && _in_flight ? in_flight_stage : HttpsStage::queued;
-            queue[i].handler(std::unexpected(HttpsFailure{.error = errc::aborted, .stage = stage}));
+        std::vector<std::pair<HttpsHandler, HttpsStage>> handlers;
+        handlers.reserve(_queue.size());
+        for (std::size_t i = 0; i < _queue.size(); ++i) {
+            handlers.emplace_back(std::move(_queue[i].handler), i == 0 && _in_flight ? _stage : HttpsStage::queued);
         }
+        // The cancelled write of the request in flight may still refer to its message, until
+        // its handler has run: that one stays, for as long as the session does.
+        _queue.erase(_in_flight && !_queue.empty() ? std::next(_queue.begin()) : _queue.begin(), _queue.end());
         _in_flight = false;
-        _work.reset();
+
+        if (_abandoned) {
+            return;
+        }
+        for (auto& [handler, stage]: handlers) {
+            handler(std::unexpected(HttpsFailure{.error = errc::aborted, .stage = stage}));
+        }
+    }
+
+    void Session::abandon() {
+        _abandoned = true;
+        close();
     }
 }

@@ -1,7 +1,6 @@
 #pragma once
 
 #include <chrono>
-#include <expected>
 #include <memory>
 #include <string_view>
 
@@ -15,13 +14,16 @@
 
 #include "Outbox.h"
 #include "StagingQueue.h"
+#include "io/detail/ContextImpl.h"
 #include "tls/TlsContext.h"
 #include "ws/WSClient.h"
 
 namespace scoof::ws::detail {
-    class Session final {
+    // One connection. Its handlers each hold a reference to it, so that it stays alive until the
+    // last of them has run, even once the WSClient is gone.
+    class Session final: public std::enable_shared_from_this<Session> {
     public:
-        Session(WSEndpoint endpoint, WSCallbacks callbacks, WSOptions options);
+        Session(io::detail::ContextImpl& context, WSEndpoint endpoint, WSCallbacks callbacks, WSOptions options);
 
         Session(const Session&) = delete;
         Session& operator=(const Session&) = delete;
@@ -31,9 +33,13 @@ namespace scoof::ws::detail {
             return _io;
         }
 
-        // Takes the TLS context WSClient::connect() made on the caller's thread; if that
-        // failed, reports the error through on_close instead of connecting.
-        void connect(std::expected<boost::asio::ssl::context, tls::TlsSetupError> tls);
+        [[nodiscard]]
+        io::detail::ContextImpl& context() noexcept {
+            return _context;
+        }
+
+        // Starts connecting with the TLS context WSClient::connect() got on the caller's thread.
+        void connect(std::shared_ptr<boost::asio::ssl::context> tls);
 
         // send() from the event loop thread.
         void send(std::string_view text);
@@ -46,6 +52,9 @@ namespace scoof::ws::detail {
         void request_close();
 
         void close();
+
+        // Ends the connection without calling back: the WSClient is being destroyed.
+        void abandon();
 
     private:
         using error_code = boost::system::error_code;
@@ -90,12 +99,11 @@ namespace scoof::ws::detail {
         static constexpr int IDLE_CHECKS = 4; // per idle timeout
         static constexpr std::size_t WRITE_BUFFER_SIZE = 16 * 1024;
 
-        // Only ever run by one thread at a time, which spares the scheduler its cross-thread
-        // wake-ups; posting from other threads stays safe.
-        boost::asio::io_context _io{BOOST_ASIO_CONCURRENCY_HINT_1};
+        io::detail::ContextImpl& _context;
+        boost::asio::io_context& _io;
         tcp::resolver _resolver;
-        // Built by connect() once TLS is set up; null before that, or if setup failed.
-        std::unique_ptr<boost::asio::ssl::context> _tls;
+        // Shared with the context's other clients of the same CA settings; null until connect().
+        std::shared_ptr<boost::asio::ssl::context> _tls;
         std::unique_ptr<Stream> _stream;
 
         WSEndpoint _endpoint;

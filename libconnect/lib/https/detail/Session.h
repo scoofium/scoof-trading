@@ -7,7 +7,6 @@
 #include <string>
 #include <vector>
 
-#include <boost/asio/executor_work_guard.hpp>
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/ip/tcp.hpp>
 #include <boost/asio/ssl.hpp>
@@ -16,11 +15,14 @@
 #include <boost/beast/ssl.hpp>
 
 #include "https/HttpsClient.h"
+#include "io/detail/ContextImpl.h"
 
 namespace scoof::https::detail {
-    class Session final {
+    // The connection and the queue of requests. Its handlers each hold a reference to it, so
+    // that it stays alive until the last of them has run, even once the HttpsClient is gone.
+    class Session final: public std::enable_shared_from_this<Session> {
     public:
-        Session(HttpsEndpoint endpoint, HttpsOptions options, boost::asio::ssl::context tls);
+        Session(io::detail::ContextImpl& context, HttpsEndpoint endpoint, HttpsOptions options, std::shared_ptr<boost::asio::ssl::context> tls);
 
         Session(const Session&) = delete;
         Session& operator=(const Session&) = delete;
@@ -30,9 +32,17 @@ namespace scoof::https::detail {
             return _io;
         }
 
+        [[nodiscard]]
+        io::detail::ContextImpl& context() noexcept {
+            return _context;
+        }
+
         // request() and close() from the event loop thread.
         void request(HttpsRequest request, HttpsHandler handler);
         void close();
+
+        // Fails everything without calling back: the HttpsClient is being destroyed.
+        void abandon();
 
     private:
         using error_code = boost::system::error_code;
@@ -83,13 +93,11 @@ namespace scoof::https::detail {
         // until then, since operations still pending on it refer to it.
         void drop_connection();
 
-        // Only ever run by one thread at a time, which spares the scheduler its cross-thread
-        // wake-ups; posting from other threads stays safe.
-        boost::asio::io_context _io{BOOST_ASIO_CONCURRENCY_HINT_1};
-        // Keeps run() going between requests, until close().
-        std::optional<boost::asio::executor_work_guard<boost::asio::io_context::executor_type>> _work;
+        io::detail::ContextImpl& _context;
+        boost::asio::io_context& _io;
         tcp::resolver _resolver;
-        boost::asio::ssl::context _tls;
+        // Shared with the context's other clients of the same CA settings.
+        std::shared_ptr<boost::asio::ssl::context> _tls;
         std::unique_ptr<Stream> _stream;
 
         HttpsEndpoint _endpoint;
@@ -114,5 +122,6 @@ namespace scoof::https::detail {
         bool _connected{false};
         bool _reused{false}; // the connection has carried a whole exchange before the current one
         bool _closed{false};
+        bool _abandoned{false}; // closed by the client's destructor: no handler is called
     };
 }

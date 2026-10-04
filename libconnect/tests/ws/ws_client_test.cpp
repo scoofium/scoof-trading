@@ -22,6 +22,7 @@ namespace {
     using scoof::ws::WSEndpoint;
     using scoof::ws::WSStage;
     using scoof::ws::errc;
+    using scoof::io::IOContext;
     using scoof::ws::WSClient;
     using namespace std::chrono_literals;
     using scoof::ws::test::DEADLINE;
@@ -87,16 +88,17 @@ namespace {
 
 TEST(WSClientTest, ReceivesStreamSelectedByTarget) {
     constexpr std::size_t wanted = 3;
-    Recorder rec;
+    const IOContext context;
+    Recorder rec(context);
     const WSClient* client = nullptr;
-    const WSClient connected = connect_or_throw(WSClient::connect(binance("/ws/" + std::string(BOOK_TICKER)), rec.callbacks([&](std::string_view) {
+    const WSClient connected = connect_or_throw(WSClient::connect(context, binance("/ws/" + std::string(BOOK_TICKER)), rec.callbacks([&](std::string_view) {
         if (rec.messages.size() == wanted) {
             client->close();
         }
     })));
     client = &connected;
 
-    run_with_deadline(connected);
+    run_with_deadline(context);
 
     ASSERT_EQ(rec.closes, 1) << "timed out";
     EXPECT_EQ(rec.opens, 1);
@@ -109,9 +111,10 @@ TEST(WSClientTest, ReceivesStreamSelectedByTarget) {
 }
 
 TEST(WSClientTest, SendsFramesQueuedBeforeHandshake) {
-    Recorder rec;
+    const IOContext context;
+    Recorder rec(context);
     const WSClient* client = nullptr;
-    const WSClient connected = connect_or_throw(WSClient::connect(binance("/ws"), rec.callbacks([&](const std::string_view message) {
+    const WSClient connected = connect_or_throw(WSClient::connect(context, binance("/ws"), rec.callbacks([&](const std::string_view message) {
         if (is_book_ticker(message)) {
             client->close();
         }
@@ -120,7 +123,7 @@ TEST(WSClientTest, SendsFramesQueuedBeforeHandshake) {
     // Queued before the loop even runs; must go out once the handshake is done.
     connected.send(R"({"method":"SUBSCRIBE","params":["btcusdt@bookTicker"],"id":1})");
 
-    run_with_deadline(connected);
+    run_with_deadline(context);
 
     ASSERT_EQ(rec.closes, 1) << "timed out";
     EXPECT_FALSE(rec.close_error) << rec.close_error.message();
@@ -130,7 +133,8 @@ TEST(WSClientTest, SendsFramesQueuedBeforeHandshake) {
 }
 
 TEST(WSClientTest, SendsFromInsideCallbacks) {
-    Recorder rec;
+    const IOContext context;
+    Recorder rec(context);
     std::optional<std::string> reply;
     const WSClient* client = nullptr;
     auto callbacks = rec.callbacks([&](const std::string_view message) {
@@ -143,10 +147,10 @@ TEST(WSClientTest, SendsFromInsideCallbacks) {
         ++rec.opens;
         client->send(R"({"method":"LIST_SUBSCRIPTIONS","id":7})");
     };
-    const WSClient connected = connect_or_throw(WSClient::connect(binance("/ws/" + std::string(BOOK_TICKER)), std::move(callbacks)));
+    const WSClient connected = connect_or_throw(WSClient::connect(context, binance("/ws/" + std::string(BOOK_TICKER)), std::move(callbacks)));
     client = &connected;
 
-    run_with_deadline(connected);
+    run_with_deadline(context);
 
     ASSERT_EQ(rec.closes, 1) << "timed out";
     EXPECT_FALSE(rec.close_error) << rec.close_error.message();
@@ -155,7 +159,8 @@ TEST(WSClientTest, SendsFromInsideCallbacks) {
 }
 
 TEST(WSClientTest, SendsFromAnotherThreadInOrder) {
-    Recorder rec;
+    const IOContext context;
+    Recorder rec(context);
     std::atomic<bool> opened{false};
     std::vector<std::string> replies;
     const WSClient* client = nullptr;
@@ -172,7 +177,7 @@ TEST(WSClientTest, SendsFromAnotherThreadInOrder) {
         opened = true;
         opened.notify_one();
     };
-    const WSClient connected = connect_or_throw(WSClient::connect(binance("/ws/" + std::string(BOOK_TICKER)), std::move(callbacks)));
+    const WSClient connected = connect_or_throw(WSClient::connect(context, binance("/ws/" + std::string(BOOK_TICKER)), std::move(callbacks)));
     client = &connected;
 
     // Binance allows at most 5 incoming messages a second.
@@ -182,7 +187,7 @@ TEST(WSClientTest, SendsFromAnotherThreadInOrder) {
             connected.send(std::format(R"({{"method":"LIST_SUBSCRIPTIONS","id":{}}})", id));
         }
     });
-    run_with_deadline(connected);
+    run_with_deadline(context);
 
     ASSERT_EQ(rec.closes, 1) << "timed out";
     EXPECT_FALSE(rec.close_error) << rec.close_error.message();
@@ -193,7 +198,8 @@ TEST(WSClientTest, SendsFromAnotherThreadInOrder) {
 }
 
 TEST(WSClientTest, CloseWaitsForQueuedFrames) {
-    Recorder rec;
+    const IOContext context;
+    Recorder rec(context);
     const WSClient* client = nullptr;
     auto callbacks = rec.callbacks();
     callbacks.on_open = [&] {
@@ -203,10 +209,10 @@ TEST(WSClientTest, CloseWaitsForQueuedFrames) {
         client->close();
         client->send(R"({"method":"LIST_SUBSCRIPTIONS","id":3})"); // after close(): dropped
     };
-    const WSClient connected = connect_or_throw(WSClient::connect(binance("/ws/" + std::string(BOOK_TICKER)), std::move(callbacks)));
+    const WSClient connected = connect_or_throw(WSClient::connect(context, binance("/ws/" + std::string(BOOK_TICKER)), std::move(callbacks)));
     client = &connected;
 
-    run_with_deadline(connected);
+    run_with_deadline(context);
 
     ASSERT_EQ(rec.closes, 1) << "timed out";
     EXPECT_FALSE(rec.close_error) << rec.close_error.message();
@@ -216,16 +222,17 @@ TEST(WSClientTest, CloseWaitsForQueuedFrames) {
 }
 
 TEST(WSClientTest, PollDrivesConnectionWithoutBlocking) {
-    Recorder rec;
+    const IOContext context;
+    Recorder rec(context);
     const WSClient* client = nullptr;
-    const WSClient connected = connect_or_throw(WSClient::connect(binance("/ws/" + std::string(BOOK_TICKER)), rec.callbacks([&](std::string_view) {
+    const WSClient connected = connect_or_throw(WSClient::connect(context, binance("/ws/" + std::string(BOOK_TICKER)), rec.callbacks([&](std::string_view) {
         client->close();
     })));
     client = &connected;
 
     const auto deadline = std::chrono::steady_clock::now() + DEADLINE;
     while (rec.closes == 0 && std::chrono::steady_clock::now() < deadline) {
-        static_cast<void>(connected.poll());
+        static_cast<void>(context.poll());
         std::this_thread::yield();
     }
 
@@ -237,11 +244,12 @@ TEST(WSClientTest, PollDrivesConnectionWithoutBlocking) {
 }
 
 TEST(WSClientTest, CloseWhileConnectingAborts) {
-    Recorder rec;
-    const WSClient client = connect_or_throw(WSClient::connect(binance("/ws/" + std::string(BOOK_TICKER)), rec.callbacks()));
+    const IOContext context;
+    Recorder rec(context);
+    const WSClient client = connect_or_throw(WSClient::connect(context, binance("/ws/" + std::string(BOOK_TICKER)), rec.callbacks()));
     client.close();
 
-    run_with_deadline(client);
+    run_with_deadline(context);
 
     ASSERT_EQ(rec.closes, 1) << "timed out";
     EXPECT_EQ(rec.opens, 0);
@@ -251,11 +259,12 @@ TEST(WSClientTest, CloseWhileConnectingAborts) {
 
 TEST(WSClientTest, ServerDisconnectEndsRun) {
     // Binance closes the connection with a policy violation when it gets a request it cannot parse.
-    Recorder rec;
-    const WSClient client = connect_or_throw(WSClient::connect(binance("/ws/" + std::string(BOOK_TICKER)), rec.callbacks()));
+    const IOContext context;
+    Recorder rec(context);
+    const WSClient client = connect_or_throw(WSClient::connect(context, binance("/ws/" + std::string(BOOK_TICKER)), rec.callbacks()));
     client.send("not json");
 
-    run_with_deadline(client);
+    run_with_deadline(context);
 
     ASSERT_EQ(rec.closes, 1) << "timed out";
     EXPECT_EQ(rec.opens, 1);
@@ -264,10 +273,11 @@ TEST(WSClientTest, ServerDisconnectEndsRun) {
 }
 
 TEST(WSClientTest, UnresolvableHostFails) {
-    Recorder rec;
-    const WSClient client = connect_or_throw(WSClient::connect({.host = "nonexistent.invalid"}, rec.callbacks()));
+    const IOContext context;
+    Recorder rec(context);
+    const WSClient client = connect_or_throw(WSClient::connect(context, {.host = "nonexistent.invalid"}, rec.callbacks()));
 
-    run_with_deadline(client);
+    run_with_deadline(context);
 
     ASSERT_EQ(rec.closes, 1) << "timed out";
     EXPECT_EQ(rec.opens, 0);

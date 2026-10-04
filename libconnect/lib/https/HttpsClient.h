@@ -1,6 +1,5 @@
 #pragma once
 
-#include <cstddef>
 #include <expected>
 #include <functional>
 #include <memory>
@@ -11,6 +10,7 @@
 #include "HttpsOptions.h"
 #include "HttpsRequest.h"
 #include "HttpsResponse.h"
+#include "io/IOContext.h"
 
 namespace scoof::https {
     namespace detail {
@@ -22,9 +22,14 @@ namespace scoof::https {
 
     // Asynchronous HTTPS client for one server (Boost.Beast + BoringSSL), over HTTP/1.1.
     //
-    // The client owns its event loop: nothing happens, and no handler runs, until run() or
-    // poll() is called, and handlers run on the thread that calls them. request() and close()
-    // only queue work, so they may be called from any thread and from inside handlers.
+    // The client runs on the IOContext it was made on, which it shares with other clients and
+    // timers: nothing happens, and no handler runs, until the context's run() or poll() is
+    // called, and handlers run on that thread. request() and close() only queue work, so they
+    // may be called from any thread and from inside handlers.
+    //
+    // Destroying the client drops its requests without calling their handlers, so handlers may
+    // refer to things destroyed with it. Destroy it on the context's thread, or while no thread
+    // runs the context.
     //
     // Requests go out one at a time, in the order they were made, over one kept-alive
     // connection that is opened on the first request and reopened as needed. A server may
@@ -42,40 +47,32 @@ namespace scoof::https {
         HttpsClient(const HttpsClient&) = delete;
         HttpsClient& operator=(const HttpsClient&) = delete;
         HttpsClient(HttpsClient&&) noexcept;
-        HttpsClient& operator=(HttpsClient&&) noexcept;
+        HttpsClient& operator=(HttpsClient&& other) noexcept;
 
-        // Sets up TLS, loading the CA store on the calling thread. Connects on the first request.
+        // Sets up TLS, loading the CA store on the calling thread unless a client of the same
+        // CA settings has. Connects on the first request.
         //
         // Returns an error when TLS cannot be set up, e.g. the CA certificates in `options`
         // cannot be loaded, or SSL_CERT_FILE or SSL_CERT_DIR names something that does not
         // exist.
         [[nodiscard]]
-        static std::expected<HttpsClient, std::error_code> create(HttpsEndpoint endpoint, HttpsOptions options = {});
+        static std::expected<HttpsClient, std::error_code> create(const io::IOContext& context, HttpsEndpoint endpoint, HttpsOptions options = {});
 
         // Queues `request`. `handler` is called once, with the response or why there is none,
-        // unless the event loop is stopped or the client destroyed first. After close(),
-        // requests fail at once with errc::aborted.
+        // unless the client is destroyed first. After close(), requests fail at once with
+        // errc::aborted.
         void request(HttpsRequest request, HttpsHandler handler) const;
 
-        // Fails the request in flight and every queued one with errc::aborted, closes the
-        // connection, and lets run() return once those handlers have run.
+        // Fails the request in flight and every queued one with errc::aborted, and closes the
+        // connection.
         void close() const;
 
-        // Runs the event loop until close() has taken effect or stop() is called. Between
-        // requests it waits for more, so that other threads can make them.
-        void run() const;
-
-        // Runs whatever is ready without blocking and returns the number of handlers run.
-        // Meant for an existing busy-poll loop.
-        [[nodiscard]]
-        std::size_t poll() const;
-
-        // Makes a run() in progress return as soon as possible.
-        void stop() const;
-
     private:
-        explicit HttpsClient(std::unique_ptr<detail::Session> session) noexcept;
+        explicit HttpsClient(std::shared_ptr<detail::Session> session) noexcept;
 
-        std::unique_ptr<detail::Session> _session;
+        // Drops the requests without calling back, and lets go of the session.
+        void release() noexcept;
+
+        std::shared_ptr<detail::Session> _session;
     };
 }

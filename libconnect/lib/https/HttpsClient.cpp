@@ -5,24 +5,47 @@
 #include <boost/asio/post.hpp>
 
 #include "detail/Session.h"
+#include "io/detail/ContextImpl.h"
 #include "tls/TlsContext.h"
 
 namespace scoof::https {
     namespace asio = boost::asio;
 
-    HttpsClient::HttpsClient(std::unique_ptr<detail::Session> session) noexcept:
-        _session(std::move(session)) {}
+    HttpsClient::HttpsClient(std::shared_ptr<detail::Session> session) noexcept:
+        _session(std::move(session)) {
+        ++_session->context().clients;
+    }
 
-    HttpsClient::~HttpsClient() = default;
+    HttpsClient::~HttpsClient() {
+        release();
+    }
+
     HttpsClient::HttpsClient(HttpsClient&&) noexcept = default;
-    HttpsClient& HttpsClient::operator=(HttpsClient&&) noexcept = default;
 
-    std::expected<HttpsClient, std::error_code> HttpsClient::create(HttpsEndpoint endpoint, HttpsOptions options) {
-        auto tls = tls::make_tls_context(options.ca_certificates);
+    HttpsClient& HttpsClient::operator=(HttpsClient&& other) noexcept {
+        if (this != &other) {
+            release();
+            _session = std::move(other._session);
+        }
+        return *this;
+    }
+
+    void HttpsClient::release() noexcept {
+        if (!_session) {
+            return;
+        }
+        _session->abandon();
+        --_session->context().clients;
+        _session.reset(); // the handlers still pending keep the session until they have run
+    }
+
+    std::expected<HttpsClient, std::error_code> HttpsClient::create(const io::IOContext& context, HttpsEndpoint endpoint, HttpsOptions options) {
+        auto& impl = io::detail::impl_of(context);
+        auto tls = impl.tls_context(options.ca_certificates);
         if (!tls) {
             return std::unexpected(make_error_code(tls::to_errc<errc>(tls.error().failure)));
         }
-        return HttpsClient(std::make_unique<detail::Session>(std::move(endpoint), std::move(options), std::move(*tls)));
+        return HttpsClient(std::make_shared<detail::Session>(impl, std::move(endpoint), std::move(options), std::move(*tls)));
     }
 
     void HttpsClient::request(HttpsRequest request, HttpsHandler handler) const {
@@ -31,7 +54,7 @@ namespace scoof::https {
             return;
         }
 
-        asio::post(_session->io(), [session = _session.get(), request = std::move(request), handler = std::move(handler)]() mutable {
+        asio::post(_session->io(), [session = _session, request = std::move(request), handler = std::move(handler)]() mutable {
             session->request(std::move(request), std::move(handler));
         });
     }
@@ -42,22 +65,8 @@ namespace scoof::https {
             return;
         }
 
-        asio::post(_session->io(), [session = _session.get()] {
+        asio::post(_session->io(), [session = _session] {
             session->close();
         });
-    }
-
-    void HttpsClient::run() const {
-        _session->io().restart();
-        _session->io().run();
-    }
-
-    std::size_t HttpsClient::poll() const {
-        _session->io().restart();
-        return _session->io().poll();
-    }
-
-    void HttpsClient::stop() const {
-        _session->io().stop();
     }
 }

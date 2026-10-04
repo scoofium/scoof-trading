@@ -59,28 +59,26 @@ namespace scoof::ws::detail {
         }
     }
 
-    Session::Session(WSEndpoint endpoint, WSCallbacks callbacks, WSOptions options):
+    Session::Session(io::detail::ContextImpl& context, WSEndpoint endpoint, WSCallbacks callbacks, WSOptions options):
+        _context(context),
+        _io(context.io),
         _resolver(_io),
         _endpoint(std::move(endpoint)),
         _callbacks(std::move(callbacks)),
         _options(std::move(options)),
         _idle_timer(_io) {}
 
-    void Session::connect(std::expected<ssl::context, tls::TlsSetupError> tls) {
-        if (_started) {
+    void Session::connect(std::shared_ptr<ssl::context> tls) {
+        // Closed, or the client abandoned, before the loop got to it.
+        if (_started || _finished) {
             return;
         }
 
         _started = true;
-        if (!tls) {
-            _stage = WSStage::setup;
-            return finish_with({.error = tls::to_errc<errc>(tls.error().failure), .cause = tls.error().cause, .stage = WSStage::setup});
-        }
-
-        _tls = std::make_unique<ssl::context>(std::move(*tls));
+        _tls = std::move(tls);
         _stream = std::make_unique<Stream>(_io, *_tls);
-        _resolver.async_resolve(_endpoint.host, _endpoint.port, [this](const error_code ec, const tcp::resolver::results_type& results) {
-            on_resolve(ec, results);
+        _resolver.async_resolve(_endpoint.host, _endpoint.port, [self = shared_from_this()](const error_code ec, const tcp::resolver::results_type& results) {
+            self->on_resolve(ec, results);
         });
     }
 
@@ -91,8 +89,8 @@ namespace scoof::ws::detail {
 
         _stage = WSStage::connect;
         beast::get_lowest_layer(*_stream).expires_after(HANDSHAKE_TIMEOUT);
-        beast::get_lowest_layer(*_stream).async_connect(results, [this](const error_code ec, const tcp::endpoint&) {
-            on_connect(ec);
+        beast::get_lowest_layer(*_stream).async_connect(results, [self = shared_from_this()](const error_code ec, const tcp::endpoint&) {
+            self->on_connect(ec);
         });
     }
 
@@ -107,8 +105,8 @@ namespace scoof::ws::detail {
             return finish(prepare_ec);
         }
 
-        tls_stream.async_handshake(ssl::stream_base::client, [this](const error_code ec) {
-            on_tls_handshake(ec);
+        tls_stream.async_handshake(ssl::stream_base::client, [self = shared_from_this()](const error_code ec) {
+            self->on_tls_handshake(ec);
         });
     }
 
@@ -129,13 +127,15 @@ namespace scoof::ws::detail {
         // than as one frame per 4 KiB.
         _stream->auto_fragment(false);
         _stream->write_buffer_bytes(WRITE_BUFFER_SIZE);
-        // Pongs, and the server's own pings, show the connection is alive too.
+        // Pongs, and the server's own pings, show the connection is alive too. The stream keeps
+        // the callback, and the session the stream, so it holds `this` rather than a reference
+        // that would keep the session alive for ever; the stream only calls it while reading.
         _stream->control_callback([this](websocket::frame_type, beast::string_view) {
             _heard = true;
         });
         // Keeps the response, so that a declined upgrade can be reported with its status and body.
-        _stream->async_handshake(_upgrade_response, _endpoint.host, _endpoint.target, [this](const error_code ec) {
-            on_handshake(ec);
+        _stream->async_handshake(_upgrade_response, _endpoint.host, _endpoint.target, [self = shared_from_this()](const error_code ec) {
+            self->on_handshake(ec);
         });
     }
 
@@ -157,8 +157,8 @@ namespace scoof::ws::detail {
     }
 
     void Session::read() {
-        _stream->async_read(_inbox, [this](const error_code ec, std::size_t) {
-            on_read(ec);
+        _stream->async_read(_inbox, [self = shared_from_this()](const error_code ec, std::size_t) {
+            self->on_read(ec);
         });
     }
 
@@ -185,8 +185,8 @@ namespace scoof::ws::detail {
 
     void Session::watch_idle() {
         _idle_timer.expires_after(_options.idle_timeout / IDLE_CHECKS);
-        _idle_timer.async_wait([this](const error_code ec) {
-            on_idle_check(ec);
+        _idle_timer.async_wait([self = shared_from_this()](const error_code ec) {
+            self->on_idle_check(ec);
         });
     }
 
@@ -203,8 +203,8 @@ namespace scoof::ws::detail {
             return finish(beast::error::timeout);
         } else if (_silent_checks == IDLE_CHECKS / 2 && !_ping_in_flight && !_closing) {
             _ping_in_flight = true;
-            _stream->async_ping({}, [this](const error_code ping_ec) {
-                on_ping(ping_ec);
+            _stream->async_ping({}, [self = shared_from_this()](const error_code ping_ec) {
+                self->on_ping(ping_ec);
             });
         }
         watch_idle();
@@ -239,7 +239,7 @@ namespace scoof::ws::detail {
 
     void Session::stage(const std::string_view text) {
         if (_staging.push(text)) {
-            asio::post(_io, [this] { drain(); });
+            asio::post(_io, [self = shared_from_this()] { self->drain(); });
         }
     }
 
@@ -273,8 +273,8 @@ namespace scoof::ws::detail {
         }
 
         _write_in_flight = true;
-        _stream->async_write(asio::buffer(*frame), [this](const error_code ec, std::size_t) {
-            on_write(ec);
+        _stream->async_write(asio::buffer(*frame), [self = shared_from_this()](const error_code ec, std::size_t) {
+            self->on_write(ec);
         });
     }
 
@@ -314,10 +314,10 @@ namespace scoof::ws::detail {
         }
 
         _close_sent = true;
-        _stream->async_close(websocket::close_code::normal, [this](const error_code ec) {
+        _stream->async_close(websocket::close_code::normal, [self = shared_from_this()](const error_code ec) {
             // Many servers drop TCP right after the close frame without a TLS close_notify;
             // the WebSocket session has ended cleanly by then, so that is not an error.
-            finish(ec == ssl::error::stream_truncated ? error_code{} : ec);
+            self->finish(ec == ssl::error::stream_truncated ? error_code{} : ec);
         });
     }
 
@@ -350,11 +350,12 @@ namespace scoof::ws::detail {
         if (_callbacks.on_close) {
             _callbacks.on_close(info);
         }
+    }
 
-        // Makes run() return now. When an operation fails, Beast leaves its handshake or ping
-        // timer armed, and run() would otherwise wait for it to expire, up to 30 seconds. The
-        // stale timer does nothing when it fires, and goes away with the io_context.
-        _io.stop();
+    void Session::abandon() {
+        _staging.close();
+        _callbacks = {};
+        finish(asio::error::operation_aborted);
     }
 
     WSCloseInfo Session::describe_close(const error_code ec) const {
