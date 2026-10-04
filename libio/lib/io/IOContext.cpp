@@ -6,6 +6,7 @@
 #include <boost/asio/post.hpp>
 
 #include "detail/ContextImpl.h"
+#include "detail/SignalState.h"
 #include "detail/TimerState.h"
 
 namespace scoof::io {
@@ -55,5 +56,20 @@ namespace scoof::io {
             callback();
         });
         return Timer(std::move(state));
+    }
+
+    std::expected<SignalWatch, std::error_code> IOContext::on_signals(const std::initializer_list<int> signals, std::move_only_function<void(int)> callback) const {
+        auto state = std::make_shared<detail::SignalState>(_impl->io, std::move(callback));
+        for (const int signal: signals) {
+            boost::system::error_code ec;
+            state->signals.add(signal, ec);
+            if (ec) {
+                boost::system::error_code ignored;
+                state->signals.clear(ignored); // undoes the signals added before the one that failed
+                return std::unexpected(std::error_code(ec));
+            }
+        }
+        state->wait();
+        return SignalWatch(std::move(state));
     }
 }

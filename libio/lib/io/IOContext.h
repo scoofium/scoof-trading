@@ -2,9 +2,13 @@
 
 #include <chrono>
 #include <cstddef>
+#include <expected>
 #include <functional>
+#include <initializer_list>
 #include <memory>
+#include <system_error>
 
+#include "SignalWatch.h"
 #include "Timer.h"
 
 namespace scoof::io {
@@ -54,6 +58,18 @@ namespace scoof::io {
         // cancelled first. See Timer for the threads it may be used from.
         [[nodiscard]]
         Timer after(std::chrono::nanoseconds delay, std::move_only_function<void()> callback) const;
+
+        // Runs `callback` on the loop with each of `signals` delivered to the process, e.g.
+        // SIGINT and SIGTERM for a clean shutdown, until the returned watch ends. The signals are
+        // caught only while a watch is on them, and only when asked for: nothing is caught by
+        // default. As for every callback, it runs only while the loop runs.
+        //
+        // An error for a signal that cannot be caught, such as SIGKILL, or a number that is no
+        // signal. Not for crashes (SIGSEGV, SIGABRT), which leave the process unable to run its
+        // loop; nor alongside std::signal() for the same signal, as the last handler set wins.
+        // See SignalWatch for the threads it may be used from.
+        [[nodiscard]]
+        std::expected<SignalWatch, std::error_code> on_signals(std::initializer_list<int> signals, std::move_only_function<void(int)> callback) const;
 
     private:
         friend detail::ContextImpl& detail::impl_of(const IOContext& context) noexcept;

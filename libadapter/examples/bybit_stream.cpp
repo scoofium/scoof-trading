@@ -1,15 +1,14 @@
 // Subscribes to topics of one of Bybit's public streams and prints what arrives, one line a
-// message, reconnecting whenever the connection drops. Stops on Ctrl+C, or after --seconds.
+// message, reconnecting whenever the connection drops. Stops on Ctrl+C or SIGTERM, or after
+// --seconds.
 //
 // Usage: bybit_stream [--seconds N] [category] [topic ...]
 //   defaults: linear orderbook.1.BTCUSDT publicTrade.BTCUSDT
 //   topics:   orderbook.<depth>.<symbol>, publicTrade.<symbol>, tickers.<symbol>, kline.<interval>.<symbol>
 
-#include <atomic>
 #include <chrono>
 #include <csignal>
 #include <format>
-#include <functional>
 #include <print>
 #include <string>
 #include <string_view>
@@ -24,8 +23,6 @@
 namespace {
     namespace api = scoof::bybit;
     using namespace std::chrono_literals;
-
-    std::atomic<bool> interrupted{false};
 
     // One line for each kind of message; the private kinds do not come on public streams.
     struct Printer final {
@@ -104,19 +101,20 @@ int main(const int argc, char** argv) {
     }
     stream.start();
 
-    // Ctrl+C sets a flag, which a timer on the loop checks.
-    std::signal(SIGINT, [](int) { interrupted = true; });
-    const auto deadline = std::chrono::steady_clock::now() + duration;
-    scoof::io::Timer watch;
-    std::function<void()> check = [&] {
-        if (interrupted || (duration.count() != 0 && std::chrono::steady_clock::now() >= deadline)) {
-            stream.stop();
-            context.stop();
-            return;
-        }
-        watch = context.after(100ms, check);
+    // Ctrl+C, or a termination request, closes the connection and ends the loop.
+    const auto shutdown = [&] {
+        stream.stop();
+        context.stop();
     };
-    watch = context.after(100ms, check);
+    auto signals = context.on_signals({SIGINT, SIGTERM}, [&](int) { shutdown(); });
+    if (!signals) {
+        std::println(stderr, "error: {}", signals.error().message());
+        return 1;
+    }
+    scoof::io::Timer deadline;
+    if (duration.count() != 0) {
+        deadline = context.after(duration, shutdown);
+    }
     context.run();
     return 0;
 }

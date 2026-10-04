@@ -13,6 +13,7 @@ list(FILTER HEADERS EXCLUDE REGEX "/detail/")
 
 add_library(io STATIC
         lib/io/IOContext.cpp
+        lib/io/SignalWatch.cpp
         lib/io/Timer.cpp
 )
 target_sources(io PUBLIC
