@@ -22,12 +22,8 @@ namespace scoof::io {
     // and no callback runs, until run() or poll() is called, and everything then runs on the
     // thread that calls them; one thread at a time may.
     //
-    // Clients made on a context refer to it, so it must outlive them. Destroy a client, as
-    // a Timer, on the context's thread or while no thread runs the context.
-    //
-    // TLS contexts are shared by the clients made with the same CA settings, so the CA store is
-    // loaded once rather than per client. Changes to SSL_CERT_FILE or SSL_CERT_DIR made after
-    // the first client therefore do not apply to later ones.
+    // Clients made on a context, such as libconnect's, refer to it, so it must outlive them.
+    // Destroy a client, as a Timer, on the context's thread or while no thread runs the context.
     class IOContext final {
     public:
         IOContext();

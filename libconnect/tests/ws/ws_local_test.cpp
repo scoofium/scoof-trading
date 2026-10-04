@@ -41,6 +41,7 @@
 #include "io/IOContext.h"
 #include "ws/WSClient.h"
 #include "tls/CaBundle.h"
+#include "tls/TlsCache.h"
 #include "tls_test_utils.h"
 #include "ws_test_utils.h"
 
@@ -681,5 +682,19 @@ TEST_F(WSSharedContextTest, ClientMayBeReplacedFromOnClose) {
     run_with_deadline(context, 10s);
 
     EXPECT_EQ(closes, 2);
+}
+
+TEST_F(WSTlsSetupTest, ClientsWithTheSameCaSettingsShareOneTlsContext) {
+    asio::io_context io;
+    auto& cache = asio::use_service<scoof::tls::TlsCache>(io);
+    const auto pinned = cache.get(certificate.cert_pem);
+    ASSERT_TRUE(pinned);
+    EXPECT_EQ(*cache.get(certificate.cert_pem), *pinned); // the same context, not another
+    EXPECT_NE(*cache.get(make_localhost_certificate().cert_pem), *pinned);
+
+    // A failure is not kept: each attempt tries again, and fails again here.
+    EXPECT_FALSE(cache.get("not a certificate"));
+    EXPECT_FALSE(cache.get("not a certificate"));
+    EXPECT_EQ(&asio::use_service<scoof::tls::TlsCache>(io), &cache); // one per io_context
 }
 

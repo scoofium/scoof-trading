@@ -11,9 +11,7 @@ file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS lib/*.h)
 ca_bundle_source(CA_BUNDLE_SOURCE lib/tls/NoCaBundle.cpp)
 
 add_library(connect STATIC
-        lib/io/IOContext.cpp
-        lib/io/Timer.cpp
-        lib/io/detail/ContextImpl.cpp
+        lib/tls/TlsCache.cpp
         lib/tls/TlsContext.cpp
         lib/ws/WSClient.cpp
         lib/ws/WSConnection.cpp
@@ -37,7 +35,7 @@ target_sources(connect PUBLIC
 )
 target_compile_features(connect PUBLIC cxx_std_23)
 target_include_directories(connect PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib)
-target_link_libraries(connect PRIVATE Boost::beast ssl crypto)
+target_link_libraries(connect PUBLIC io PRIVATE Boost::beast ssl crypto)
 
 strict_build_mode(connect)
 

@@ -7,6 +7,7 @@
 #include "detail/Session.h"
 #include "WSError.h"
 #include "io/detail/ContextImpl.h"
+#include "tls/TlsCache.h"
 #include "tls/TlsSetupError.h"
 
 namespace scoof::ws {
@@ -21,7 +22,7 @@ namespace scoof::ws {
 
     std::expected<WSClient, std::error_code> WSClient::connect(const io::IOContext& context, WSEndpoint endpoint, WSCallbacks callbacks, WSOptions options) {
         auto& impl = io::detail::impl_of(context);
-        auto tls = impl.tls_context(options.ca_certificates);
+        auto tls = boost::asio::use_service<tls::TlsCache>(impl.io).get(options.ca_certificates);
         if (!tls) {
             return std::unexpected(make_error_code(tls::to_errc<errc>(tls.error().failure)));
         }

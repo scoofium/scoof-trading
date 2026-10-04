@@ -3,8 +3,6 @@
 #include <memory>
 
 namespace scoof::io {
-    class IOContext;
-
     namespace detail {
         struct TimerState;
     }
