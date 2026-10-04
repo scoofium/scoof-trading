@@ -155,7 +155,6 @@ namespace {
         std::vector<Clock::duration> samples;
         samples.reserve(static_cast<std::size_t>(count));
         Clock::time_point sent;
-        scoof::ws::WSClient* self = nullptr;
         bool done = false;
 
         const scoof::io::IOContext context;
@@ -163,20 +162,19 @@ namespace {
             context,
             {.host = "localhost", .port = server.port()},
             {
-                .on_open = [&] { sent = Clock::now(); self->send(message); },
-                .on_message = [&](std::string_view) {
+                .on_open = [&](const scoof::ws::WSConnection ws) { sent = Clock::now(); ws.send(message); },
+                .on_message = [&](const scoof::ws::WSConnection ws, std::string_view) {
                     samples.push_back(Clock::now() - sent);
                     if (std::ssize(samples) == count) {
-                        self->close();
+                        ws.close();
                     } else {
                         sent = Clock::now();
-                        self->send(message);
+                        ws.send(message);
                     }
                 },
                 .on_close = [&](const scoof::ws::WSCloseInfo&) { done = true; },
             },
             {.ca_certificates = ca});
-        self = &*client;
         while (!done) {
             (void)context.poll();
         }
@@ -188,7 +186,6 @@ namespace {
         Clock::time_point start;
         Clock::duration elapsed{};
         int received = 0;
-        scoof::ws::WSClient* self = nullptr;
         bool done = false;
 
         const scoof::io::IOContext context;
@@ -196,22 +193,21 @@ namespace {
             context,
             {.host = "localhost", .port = server.port()},
             {
-                .on_open = [&] {
+                .on_open = [&](const scoof::ws::WSConnection ws) {
                     start = Clock::now();
                     for (int i = 0; i < count; ++i) {
-                        self->send(message);
+                        ws.send(message);
                     }
                 },
-                .on_message = [&](std::string_view) {
+                .on_message = [&](const scoof::ws::WSConnection ws, std::string_view) {
                     if (++received == count) {
                         elapsed = Clock::now() - start;
-                        self->close();
+                        ws.close();
                     }
                 },
                 .on_close = [&](const scoof::ws::WSCloseInfo&) { done = true; },
             },
             {.ca_certificates = ca});
-        self = &*client;
         while (!done) {
             (void)context.poll();
         }
@@ -230,7 +226,7 @@ namespace {
             bool done = false;
             const auto sent = Clock::now();
             client->request({.target = "/api/v3/ticker/price?symbol=BTCUSDT", .headers = {{"X-MBX-APIKEY", "key"}}},
-                            [&](const scoof::https::HttpsResult&) { done = true; });
+                            [&](const scoof::https::HttpsResult&, scoof::https::HttpsConnection) { done = true; });
             while (!done) {
                 (void)context.poll();
             }
@@ -250,7 +246,7 @@ namespace {
             const auto sent = Clock::now();
             // "Connection: close" makes the client reconnect for the next request.
             client->request({.target = "/", .headers = {{"Connection", "close"}}},
-                            [&](const scoof::https::HttpsResult&) { done = true; });
+                            [&](const scoof::https::HttpsResult&, scoof::https::HttpsConnection) { done = true; });
             while (!done) {
                 (void)context.poll();
             }

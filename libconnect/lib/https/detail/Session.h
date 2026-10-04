@@ -44,6 +44,12 @@ namespace scoof::https::detail {
         // Fails everything without calling back: the HttpsClient is being destroyed.
         void abandon();
 
+        // Whether a handler is running: the only time an HttpsConnection may be used.
+        [[nodiscard]]
+        bool calling_back() const noexcept {
+            return _calling_back > 0;
+        }
+
     private:
         using error_code = boost::system::error_code;
         using tcp = boost::asio::ip::tcp;
@@ -89,6 +95,8 @@ namespace scoof::https::detail {
         // Removes the request in flight and calls its handler with `result`, then starts the next.
         void complete(HttpsResult result);
 
+        void call_back(HttpsHandler& handler, HttpsResult result);
+
         // Closes the connection; the next request opens a new one. The stream itself is kept
         // until then, since operations still pending on it refer to it.
         void drop_connection();
@@ -123,5 +131,6 @@ namespace scoof::https::detail {
         bool _reused{false}; // the connection has carried a whole exchange before the current one
         bool _closed{false};
         bool _abandoned{false}; // closed by the client's destructor: no handler is called
+        int _calling_back{0};   // handlers running; close() from one calls others
     };
 }

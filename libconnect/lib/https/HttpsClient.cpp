@@ -1,5 +1,6 @@
 #include "HttpsClient.h"
 
+#include <cassert>
 #include <utility>
 
 #include <boost/asio/post.hpp>
@@ -57,6 +58,16 @@ namespace scoof::https {
         asio::post(_session->io(), [session = _session, request = std::move(request), handler = std::move(handler)]() mutable {
             session->request(std::move(request), std::move(handler));
         });
+    }
+
+    void HttpsConnection::request(HttpsRequest request, HttpsHandler handler) const {
+        assert(_session->calling_back() && "an HttpsConnection used outside the handler it was passed to");
+        _session->request(std::move(request), std::move(handler));
+    }
+
+    void HttpsConnection::close() const {
+        assert(_session->calling_back() && "an HttpsConnection used outside the handler it was passed to");
+        _session->close();
     }
 
     void HttpsClient::close() const {

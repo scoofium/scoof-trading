@@ -32,13 +32,13 @@ namespace scoof::ws::test {
         std::vector<std::string> messages;
 
         // Callbacks that only record; `on_message` also runs `react` after recording.
-        WSCallbacks callbacks(std::function<void(std::string_view)> react = {}) {
+        WSCallbacks callbacks(std::function<void(WSConnection, std::string_view)> react = {}) {
             return {
-                .on_open = [this] { ++opens; },
-                .on_message = [this, react = std::move(react)](const std::string_view message) {
+                .on_open = [this](WSConnection) { ++opens; },
+                .on_message = [this, react = std::move(react)](const WSConnection connection, const std::string_view message) {
                     messages.emplace_back(message);
                     if (react) {
-                        react(message);
+                        react(connection, message);
                     }
                 },
                 .on_close = [this](const WSCloseInfo& info) {

@@ -15,6 +15,7 @@
 #include "io/IOContext.h"
 
 using scoof::https::HttpsClient;
+using scoof::https::HttpsConnection;
 using scoof::https::HttpsResult;
 using scoof::io::IOContext;
 
@@ -25,7 +26,7 @@ TEST(HttpsClientTest, GetsAPublicPage) {
     const auto& client = *created;
 
     std::optional<HttpsResult> result;
-    client.request({.target = "/"}, [&](HttpsResult r) {
+    client.request({.target = "/"}, [&](HttpsResult r, HttpsConnection) {
         result = std::move(r);
         context.stop();
     });

@@ -117,8 +117,10 @@ namespace scoof::https::detail {
     void Session::request(HttpsRequest request, HttpsHandler handler) {
         if (_closed) {
             // Posted rather than called, so that a handler never runs inside request().
-            asio::post(_io, [handler = std::move(handler)]() mutable {
-                handler(std::unexpected(HttpsFailure{.error = errc::aborted, .stage = HttpsStage::queued}));
+            asio::post(_io, [self = shared_from_this(), handler = std::move(handler)]() mutable {
+                if (!self->_abandoned) {
+                    self->call_back(handler, std::unexpected(HttpsFailure{.error = errc::aborted, .stage = HttpsStage::queued}));
+                }
             });
             return;
         }
@@ -312,7 +314,7 @@ namespace scoof::https::detail {
         _in_flight = false;
         _stage = HttpsStage::queued;
 
-        handler(std::move(result));
+        call_back(handler, std::move(result));
         next();
     }
 
@@ -349,8 +351,14 @@ namespace scoof::https::detail {
             return;
         }
         for (auto& [handler, stage]: handlers) {
-            handler(std::unexpected(HttpsFailure{.error = errc::aborted, .stage = stage}));
+            call_back(handler, std::unexpected(HttpsFailure{.error = errc::aborted, .stage = stage}));
         }
+    }
+
+    void Session::call_back(HttpsHandler& handler, HttpsResult result) {
+        ++_calling_back;
+        handler(std::move(result), HttpsConnection(*this));
+        --_calling_back;
     }
 
     void Session::abandon() {

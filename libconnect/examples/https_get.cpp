@@ -22,7 +22,7 @@ int main(const int argc, char** argv) {
 
     const auto& client = *created;
     int exit_code = 0;
-    client.request({.target = target}, [&](scoof::https::HttpsResult result) {
+    client.request({.target = target}, [&](scoof::https::HttpsResult result, scoof::https::HttpsConnection) {
         if (result) {
             std::println("HTTP {}", result->status);
             for (const auto& [name, value]: result->headers) {

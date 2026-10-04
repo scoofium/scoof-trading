@@ -147,9 +147,7 @@ namespace scoof::ws::detail {
         _open = true;
         _stage = WSStage::open;
         _stream->text(true);
-        if (_callbacks.on_open) {
-            _callbacks.on_open();
-        }
+        call_back(_callbacks.on_open, WSConnection(*this));
 
         read();
         write_next(); // frames sent before the handshake finished
@@ -163,6 +161,11 @@ namespace scoof::ws::detail {
     }
 
     void Session::on_read(const error_code ec) {
+        // A read that completed before finish() closed the socket may still arrive after it:
+        // nothing may be delivered after on_close.
+        if (_finished) {
+            return;
+        }
         if (ec) {
             // During our own close the read is expected to fail; the close handler reports.
             if (!_closing) {
@@ -172,10 +175,8 @@ namespace scoof::ws::detail {
         }
 
         _heard = true;
-        if (_callbacks.on_message) {
-            const auto data = _inbox.cdata();
-            _callbacks.on_message(std::string_view(static_cast<const char*>(data.data()), data.size()));
-        }
+        const auto data = _inbox.cdata();
+        call_back(_callbacks.on_message, WSConnection(*this), std::string_view(static_cast<const char*>(data.data()), data.size()));
 
         _inbox.clear();
         if (!_finished) {
@@ -279,6 +280,10 @@ namespace scoof::ws::detail {
     }
 
     void Session::on_write(const error_code ec) {
+        // finish() emptied the outbox, so a write that completed just before it has nothing to pop.
+        if (_finished) {
+            return;
+        }
         if (ec) {
             return finish(ec);
         }
@@ -347,15 +352,29 @@ namespace scoof::ws::detail {
         _write_in_flight = false;
         _ping_in_flight = false;
 
-        if (_callbacks.on_close) {
-            _callbacks.on_close(info);
-        }
+        call_back(_callbacks.on_close, info);
     }
 
     void Session::abandon() {
+        _abandoned = true;
         _staging.close();
-        _callbacks = {};
+        if (!_calling_back) {
+            _callbacks = {}; // lets go of what they hold now; else once the running one returns
+        }
         finish(asio::error::operation_aborted);
+    }
+
+    template<typename Callback, typename... Args>
+    void Session::call_back(const Callback& callback, Args&&... args) {
+        if (!callback || _abandoned) {
+            return;
+        }
+        _calling_back = true;
+        callback(std::forward<Args>(args)...);
+        _calling_back = false;
+        if (_abandoned) {
+            _callbacks = {};
+        }
     }
 
     WSCloseInfo Session::describe_close(const error_code ec) const {

@@ -60,6 +60,7 @@ namespace {
     using scoof::ws::errc;
     using scoof::io::IOContext;
     using scoof::ws::WSClient;
+    using scoof::ws::WSConnection;
     using scoof::ws::test::Recorder;
     using scoof::ws::test::connect_or_throw;
     using scoof::ws::test::run_with_deadline;
@@ -261,18 +262,15 @@ namespace {
         const LocalServer server(certificate, LocalServer::AnswerPings{});
         const IOContext context;
         Recorder rec(context);
-        const WSClient* client = nullptr;
         auto callbacks = rec.callbacks();
-        callbacks.on_open = [&] {
+        callbacks.on_open = [&](const WSConnection ws) {
             ++rec.opens;
-            client->close();
+            ws.close();
         };
         auto connected = WSClient::connect(context, server.endpoint(), std::move(callbacks), std::move(options));
         if (!connected) {
             return std::unexpected(connected.error());
         }
-
-        client = &*connected;
         run_with_deadline(context, 10s);
         return rec;
     }
@@ -328,16 +326,14 @@ TEST_F(WSKeepAliveTest, OpeningDoesNotWaitForADelayedAck) {
         const LocalServer server(certificate, LocalServer::AnswerPings{});
         const IOContext context;
         Recorder rec(context);
-        const WSClient* client = nullptr;
         std::optional<std::chrono::steady_clock::duration> open_after;
         const auto start = std::chrono::steady_clock::now();
         auto callbacks = rec.callbacks();
-        callbacks.on_open = [&] {
+        callbacks.on_open = [&](const WSConnection ws) {
             open_after = std::chrono::steady_clock::now() - start;
-            client->close();
+            ws.close();
         };
         const WSClient connected = connect_or_throw(WSClient::connect(context, server.endpoint(), std::move(callbacks)));
-        client = &connected;
         run_with_deadline(context, 10s);
 
         ASSERT_TRUE(open_after) << "did not open";
@@ -351,7 +347,7 @@ TEST_F(WSKeepAliveTest, UnresponsiveServerTimesOut) {
     Recorder rec(context);
     std::optional<std::chrono::steady_clock::time_point> opened;
     auto callbacks = rec.callbacks();
-    callbacks.on_open = [&] {
+    callbacks.on_open = [&](WSConnection) {
         ++rec.opens;
         opened = std::chrono::steady_clock::now();
     };
@@ -576,23 +572,24 @@ TEST_F(WSSharedContextTest, WebSocketHttpsAndTimersRunOnOneContext) {
 
     auto https = scoof::https::HttpsClient::create(context, {.host = "localhost", .port = https_server.port()});
     ASSERT_TRUE(https) << https.error().message();
-    const WSClient* ws = nullptr;
+    // Closed from an HTTPS handler, outside its own callbacks, so the client itself is kept:
+    // in an optional, which stays where it is.
+    std::optional<WSClient> client;
     scoof::io::Timer timer;
 
     // Each step starts the next: open, then a timer, then a request, then the close.
     auto callbacks = rec.callbacks();
-    callbacks.on_open = [&] {
+    callbacks.on_open = [&](WSConnection) {
         ++rec.opens;
         timer = context.after(10ms, [&] {
             timer_fired = true;
-            https->request({.target = "/"}, [&](scoof::https::HttpsResult result) {
+            https->request({.target = "/"}, [&](scoof::https::HttpsResult result, scoof::https::HttpsConnection) {
                 response = std::move(result);
-                ws->close(); // its on_close stops the context
+                client->close(); // its on_close stops the context
             });
         });
     };
-    const WSClient client = connect_or_throw(WSClient::connect(context, ws_server.endpoint(), std::move(callbacks)));
-    ws = &client;
+    client = connect_or_throw(WSClient::connect(context, ws_server.endpoint(), std::move(callbacks)));
     run_with_deadline(context, 10s);
 
     EXPECT_EQ(rec.opens, 1);
@@ -639,3 +636,50 @@ TEST_F(WSSharedContextTest, ClientDestroyedBeforeTheLoopRanNeverConnects) {
     EXPECT_EQ(rec.opens, 0);
     EXPECT_EQ(rec.closes, 0);
 }
+
+TEST_F(WSSharedContextTest, ClientMayBeDestroyedFromItsOwnMessageCallback) {
+    const LocalServer server(certificate, LocalServer::AnswerPings{});
+    const IOContext context;
+    Recorder rec(context);
+    std::optional<WSClient> client;
+    auto callbacks = rec.callbacks([&](WSConnection, std::string_view) {
+        client.reset(); // from inside on_message, whose std::function must outlive the call
+    });
+    callbacks.on_open = [&](const WSConnection ws) {
+        ++rec.opens;
+        ws.send("echo me"); // the server does not answer; the open is the trigger below
+    };
+    const auto on_open = std::move(callbacks.on_open);
+    callbacks.on_open = [&, on_open](const WSConnection ws) {
+        on_open(ws);
+        client.reset(); // from inside on_open
+    };
+    client = connect_or_throw(WSClient::connect(context, server.endpoint(), std::move(callbacks)));
+    const scoof::io::Timer stop = context.after(300ms, [&] { context.stop(); });
+    run_with_deadline(context, 10s);
+
+    EXPECT_EQ(rec.opens, 1);
+    EXPECT_EQ(rec.closes, 0); // destroyed: no on_close
+    EXPECT_FALSE(client);
+}
+
+TEST_F(WSSharedContextTest, ClientMayBeReplacedFromOnClose) {
+    // The reconnect pattern: when the connection ends, its client is replaced by a new one.
+    const LocalServer first(certificate, LocalServer::Drop{});
+    const LocalServer second(certificate, LocalServer::Close{websocket::close_code::normal, "bye"});
+    const IOContext context;
+    std::optional<WSClient> client;
+    int closes = 0;
+    std::function<void(const WSCloseInfo&)> on_close = [&](const WSCloseInfo&) {
+        if (++closes == 1) {
+            client = connect_or_throw(WSClient::connect(context, second.endpoint(), {.on_close = on_close}));
+        } else {
+            context.stop();
+        }
+    };
+    client = connect_or_throw(WSClient::connect(context, first.endpoint(), {.on_close = on_close}));
+    run_with_deadline(context, 10s);
+
+    EXPECT_EQ(closes, 2);
+}
+

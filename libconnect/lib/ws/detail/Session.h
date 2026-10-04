@@ -56,6 +56,12 @@ namespace scoof::ws::detail {
         // Ends the connection without calling back: the WSClient is being destroyed.
         void abandon();
 
+        // Whether a callback is running: the only time a WSConnection may be used.
+        [[nodiscard]]
+        bool calling_back() const noexcept {
+            return _calling_back;
+        }
+
     private:
         using error_code = boost::system::error_code;
         using tcp = boost::asio::ip::tcp;
@@ -90,6 +96,12 @@ namespace scoof::ws::detail {
 
         // Ends the connection and reports `info` through on_close.
         void finish_with(const WSCloseInfo& info);
+
+        // Calls `callback` unless the client is gone. The client may be destroyed from inside
+        // the callback, which must then not be destroyed while it runs: the callbacks are let
+        // go of once it has returned.
+        template<typename Callback, typename... Args>
+        void call_back(const Callback& callback, Args&&... args);
 
         // How the connection ended, given the error that ended it.
         [[nodiscard]]
@@ -130,5 +142,7 @@ namespace scoof::ws::detail {
         bool _closing{false};
         bool _close_sent{false};
         bool _finished{false};
+        bool _calling_back{false};
+        bool _abandoned{false}; // the WSClient is gone: no more callbacks
     };
 }

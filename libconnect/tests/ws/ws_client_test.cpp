@@ -24,6 +24,7 @@ namespace {
     using scoof::ws::errc;
     using scoof::io::IOContext;
     using scoof::ws::WSClient;
+    using scoof::ws::WSConnection;
     using namespace std::chrono_literals;
     using scoof::ws::test::DEADLINE;
     using scoof::ws::test::Recorder;
@@ -90,13 +91,11 @@ TEST(WSClientTest, ReceivesStreamSelectedByTarget) {
     constexpr std::size_t wanted = 3;
     const IOContext context;
     Recorder rec(context);
-    const WSClient* client = nullptr;
-    const WSClient connected = connect_or_throw(WSClient::connect(context, binance("/ws/" + std::string(BOOK_TICKER)), rec.callbacks([&](std::string_view) {
+    const WSClient connected = connect_or_throw(WSClient::connect(context, binance("/ws/" + std::string(BOOK_TICKER)), rec.callbacks([&](const WSConnection ws, const std::string_view) {
         if (rec.messages.size() == wanted) {
-            client->close();
+            ws.close();
         }
     })));
-    client = &connected;
 
     run_with_deadline(context);
 
@@ -113,13 +112,11 @@ TEST(WSClientTest, ReceivesStreamSelectedByTarget) {
 TEST(WSClientTest, SendsFramesQueuedBeforeHandshake) {
     const IOContext context;
     Recorder rec(context);
-    const WSClient* client = nullptr;
-    const WSClient connected = connect_or_throw(WSClient::connect(context, binance("/ws"), rec.callbacks([&](const std::string_view message) {
+    const WSClient connected = connect_or_throw(WSClient::connect(context, binance("/ws"), rec.callbacks([&](const WSConnection ws, const std::string_view message) {
         if (is_book_ticker(message)) {
-            client->close();
+            ws.close();
         }
     })));
-    client = &connected;
     // Queued before the loop even runs; must go out once the handshake is done.
     connected.send(R"({"method":"SUBSCRIBE","params":["btcusdt@bookTicker"],"id":1})");
 
@@ -136,19 +133,17 @@ TEST(WSClientTest, SendsFromInsideCallbacks) {
     const IOContext context;
     Recorder rec(context);
     std::optional<std::string> reply;
-    const WSClient* client = nullptr;
-    auto callbacks = rec.callbacks([&](const std::string_view message) {
+    auto callbacks = rec.callbacks([&](const WSConnection ws, const std::string_view message) {
         if (message.find(R"("id":7)") != std::string_view::npos) {
             reply = message;
-            client->close();
+            ws.close();
         }
     });
-    callbacks.on_open = [&] {
+    callbacks.on_open = [&](const WSConnection ws) {
         ++rec.opens;
-        client->send(R"({"method":"LIST_SUBSCRIPTIONS","id":7})");
+        ws.send(R"({"method":"LIST_SUBSCRIPTIONS","id":7})");
     };
     const WSClient connected = connect_or_throw(WSClient::connect(context, binance("/ws/" + std::string(BOOK_TICKER)), std::move(callbacks)));
-    client = &connected;
 
     run_with_deadline(context);
 
@@ -163,22 +158,20 @@ TEST(WSClientTest, SendsFromAnotherThreadInOrder) {
     Recorder rec(context);
     std::atomic<bool> opened{false};
     std::vector<std::string> replies;
-    const WSClient* client = nullptr;
-    auto callbacks = rec.callbacks([&](const std::string_view message) {
+    auto callbacks = rec.callbacks([&](const WSConnection ws, const std::string_view message) {
         if (!is_book_ticker(message)) {
             replies.emplace_back(message);
             if (replies.size() == 3) {
-                client->close();
+                ws.close();
             }
         }
     });
-    callbacks.on_open = [&] {
+    callbacks.on_open = [&](WSConnection) {
         ++rec.opens;
         opened = true;
         opened.notify_one();
     };
     const WSClient connected = connect_or_throw(WSClient::connect(context, binance("/ws/" + std::string(BOOK_TICKER)), std::move(callbacks)));
-    client = &connected;
 
     // Binance allows at most 5 incoming messages a second.
     std::jthread sender([&connected, &opened] {
@@ -200,17 +193,15 @@ TEST(WSClientTest, SendsFromAnotherThreadInOrder) {
 TEST(WSClientTest, CloseWaitsForQueuedFrames) {
     const IOContext context;
     Recorder rec(context);
-    const WSClient* client = nullptr;
     auto callbacks = rec.callbacks();
-    callbacks.on_open = [&] {
+    callbacks.on_open = [&](const WSConnection ws) {
         ++rec.opens;
-        client->send(R"({"method":"LIST_SUBSCRIPTIONS","id":1})");
-        client->send(R"({"method":"LIST_SUBSCRIPTIONS","id":2})");
-        client->close();
-        client->send(R"({"method":"LIST_SUBSCRIPTIONS","id":3})"); // after close(): dropped
+        ws.send(R"({"method":"LIST_SUBSCRIPTIONS","id":1})");
+        ws.send(R"({"method":"LIST_SUBSCRIPTIONS","id":2})");
+        ws.close();
+        ws.send(R"({"method":"LIST_SUBSCRIPTIONS","id":3})"); // after close(): dropped
     };
     const WSClient connected = connect_or_throw(WSClient::connect(context, binance("/ws/" + std::string(BOOK_TICKER)), std::move(callbacks)));
-    client = &connected;
 
     run_with_deadline(context);
 
@@ -224,11 +215,9 @@ TEST(WSClientTest, CloseWaitsForQueuedFrames) {
 TEST(WSClientTest, PollDrivesConnectionWithoutBlocking) {
     const IOContext context;
     Recorder rec(context);
-    const WSClient* client = nullptr;
-    const WSClient connected = connect_or_throw(WSClient::connect(context, binance("/ws/" + std::string(BOOK_TICKER)), rec.callbacks([&](std::string_view) {
-        client->close();
+    const WSClient connected = connect_or_throw(WSClient::connect(context, binance("/ws/" + std::string(BOOK_TICKER)), rec.callbacks([&](const WSConnection ws, const std::string_view) {
+        ws.close();
     })));
-    client = &connected;
 
     const auto deadline = std::chrono::steady_clock::now() + DEADLINE;
     while (rec.closes == 0 && std::chrono::steady_clock::now() < deadline) {

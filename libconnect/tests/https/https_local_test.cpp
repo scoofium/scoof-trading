@@ -49,6 +49,7 @@ namespace {
     using scoof::https::HttpsOptions;
     using scoof::https::HttpsRequest;
     using scoof::https::HttpsResponse;
+    using scoof::https::HttpsConnection;
     using scoof::https::HttpsResult;
     using scoof::https::HttpsStage;
     using scoof::https::errc;
@@ -350,7 +351,7 @@ namespace {
         std::vector<HttpsResult> results;
         const auto count = requests.size();
         for (auto& request: requests) {
-            client.request(std::move(request), [&results, &client, count](HttpsResult result) {
+            client.request(std::move(request), [&results, &client, count](HttpsResult result, HttpsConnection) {
                 results.push_back(std::move(result));
                 if (results.size() == count) {
                     client.close();
@@ -369,7 +370,7 @@ namespace {
             if (results.size() == requests.size()) {
                 return client.close();
             }
-            client.request(requests[results.size()], [&](HttpsResult result) {
+            client.request(requests[results.size()], [&](HttpsResult result, HttpsConnection) {
                 results.push_back(std::move(result));
                 next();
             });
@@ -601,7 +602,7 @@ TEST_F(HttpsLocalTest, CloseAbortsTheRequestInFlightAndTheQueuedOnes) {
     const auto client = create_or_throw(server.endpoint());
     std::vector<HttpsResult> results;
     for (const char* target: {"/1", "/2"}) {
-        client.request({.target = target}, [&results](HttpsResult result) { results.push_back(std::move(result)); });
+        client.request({.target = target}, [&results](HttpsResult result, HttpsConnection) { results.push_back(std::move(result)); });
     }
     std::jthread closer([&client, &server] {
         while (server.received().empty()) {
@@ -624,9 +625,9 @@ TEST_F(HttpsLocalTest, RequestAfterCloseFailsAtOnce) {
     const LocalServer server(certificate, echo_target);
     const auto client = create_or_throw(server.endpoint());
     std::optional<HttpsResult> after_close;
-    client.request({.target = "/"}, [&](HttpsResult) {
+    client.request({.target = "/"}, [&](HttpsResult, HttpsConnection) {
         client.close();
-        client.request({.target = "/late"}, [&](HttpsResult result) { after_close = std::move(result); });
+        client.request({.target = "/late"}, [&](HttpsResult result, HttpsConnection) { after_close = std::move(result); });
     });
     run_with_deadline(client);
 
@@ -644,7 +645,7 @@ TEST_F(HttpsLocalTest, RequestsFromAnotherThreadCompleteInOrder) {
     std::vector<std::string> bodies;
     std::jthread producer([&client, &bodies] {
         for (int i = 0; i < count; ++i) {
-            client.request({.target = "/" + std::to_string(i)}, [&client, &bodies](HttpsResult result) {
+            client.request({.target = "/" + std::to_string(i)}, [&client, &bodies](HttpsResult result, HttpsConnection) {
                 bodies.push_back(result ? result->body : "error: " + result.error().error.message());
                 if (bodies.size() == count) {
                     client.close();
@@ -907,7 +908,7 @@ TEST_F(HttpsLocalTest, CloseFromAHandlerAbortsTheQueuedRequests) {
     const auto client = create_or_throw(server.endpoint());
     std::vector<HttpsResult> results;
     for (const char* target: {"/1", "/2", "/3"}) {
-        client.request({.target = target}, [&](HttpsResult result) {
+        client.request({.target = target}, [&](HttpsResult result, HttpsConnection) {
             results.push_back(std::move(result));
             if (results.size() == 1) {
                 client.close();
@@ -930,7 +931,7 @@ TEST_F(HttpsLocalTest, PollDrivesRequestsWithoutBlocking) {
     const LocalServer server(certificate, echo_target);
     const auto client = create_or_throw(server.endpoint());
     std::optional<HttpsResult> result;
-    client.request({.target = "/polled"}, [&](HttpsResult r) { result = std::move(r); });
+    client.request({.target = "/polled"}, [&](HttpsResult r, HttpsConnection) { result = std::move(r); });
 
     const auto deadline = std::chrono::steady_clock::now() + 10s;
     while (!result && std::chrono::steady_clock::now() < deadline) {
@@ -949,7 +950,7 @@ TEST_F(HttpsLocalTest, MovedClientKeepsWorking) {
     auto original = create_or_throw(context, server.endpoint());
     const HttpsClient client = std::move(original);
     std::optional<HttpsResult> result;
-    client.request({.target = "/moved"}, [&](HttpsResult r) {
+    client.request({.target = "/moved"}, [&](HttpsResult r, HttpsConnection) {
         result = std::move(r);
         context.stop();
     });
@@ -964,8 +965,8 @@ TEST_F(HttpsLocalTest, DestroyingTheClientWithARequestInFlightIsSafe) {
     bool called = false;
     {
         const auto client = create_or_throw(server.endpoint());
-        client.request({.target = "/"}, [&called](HttpsResult) { called = true; });
-        client.request({.target = "/queued"}, [&called](HttpsResult) { called = true; });
+        client.request({.target = "/"}, [&called](HttpsResult, HttpsConnection) { called = true; });
+        client.request({.target = "/queued"}, [&called](HttpsResult, HttpsConnection) { called = true; });
         const auto deadline = std::chrono::steady_clock::now() + 10s;
         while (server.received().empty() && std::chrono::steady_clock::now() < deadline) {
             static_cast<void>(client.poll());
@@ -982,8 +983,8 @@ TEST_F(HttpsLocalTest, DestroyedClientNeverCallsBackWhileTheContextRuns) {
     bool called = false;
     {
         const auto client = create_or_throw(context, server.endpoint());
-        client.request({.target = "/"}, [&called](HttpsResult) { called = true; });
-        client.request({.target = "/queued"}, [&called](HttpsResult) { called = true; });
+        client.request({.target = "/"}, [&called](HttpsResult, HttpsConnection) { called = true; });
+        client.request({.target = "/queued"}, [&called](HttpsResult, HttpsConnection) { called = true; });
         const auto deadline = std::chrono::steady_clock::now() + 10s;
         while (server.received().empty() && std::chrono::steady_clock::now() < deadline) {
             static_cast<void>(context.poll());
@@ -1005,7 +1006,7 @@ TEST_F(HttpsLocalTest, ClientsOnOneContextWorkAtOnce) {
     const auto a = create_or_throw(context, first.endpoint());
     const auto b = create_or_throw(context, second.endpoint());
     std::vector<std::string> bodies;
-    const auto record = [&](HttpsResult result) {
+    const auto record = [&](HttpsResult result, HttpsConnection) {
         bodies.push_back(expect_response(result).body);
         if (bodies.size() == 4) {
             context.stop();
@@ -1023,3 +1024,64 @@ TEST_F(HttpsLocalTest, ClientsOnOneContextWorkAtOnce) {
     EXPECT_EQ(first.connections(), 1);
     EXPECT_EQ(second.connections(), 1);
 }
+
+TEST_F(HttpsLocalTest, HandlerChainsRequestsThroughItsConnection) {
+    // As a paged download does: each page's handler asks for the next.
+    const LocalServer server(certificate, echo_target);
+    const IOContext context;
+    const auto client = create_or_throw(context, server.endpoint());
+    std::vector<std::string> pages;
+    std::function<void(HttpsResult, HttpsConnection)> on_page = [&](HttpsResult result, const HttpsConnection connection) {
+        pages.push_back(expect_response(result).body);
+        if (pages.size() < 3) {
+            connection.request({.target = "/page" + std::to_string(pages.size())}, on_page);
+        } else {
+            context.stop();
+        }
+    };
+    client.request({.target = "/page0"}, on_page);
+    run_with_deadline(context);
+
+    EXPECT_EQ(pages, (std::vector<std::string>{"/page0", "/page1", "/page2"}));
+    EXPECT_EQ(server.connections(), 1);
+}
+
+TEST_F(HttpsLocalTest, ConnectionCloseFromAHandlerAbortsTheQueuedRequests) {
+    const LocalServer server(certificate, echo_target);
+    const IOContext context;
+    const auto client = create_or_throw(context, server.endpoint());
+    std::vector<HttpsResult> results;
+    for (const char* target: {"/1", "/2"}) {
+        client.request({.target = target}, [&](HttpsResult result, const HttpsConnection connection) {
+            results.push_back(std::move(result));
+            if (results.size() == 1) {
+                connection.close(); // calls the other handler before returning
+                context.stop();
+            }
+        });
+    }
+    run_with_deadline(context);
+
+    ASSERT_EQ(results.size(), 2u);
+    EXPECT_EQ(expect_response(results[0]).body, "/1");
+    ASSERT_FALSE(results[1]);
+    EXPECT_EQ(results[1].error().error, errc::aborted);
+}
+
+TEST_F(HttpsLocalTest, ClientMayBeDestroyedFromItsOwnHandler) {
+    const LocalServer server(certificate, echo_target);
+    const IOContext context;
+    std::optional<HttpsClient> client = create_or_throw(context, server.endpoint());
+    int called = 0;
+    client->request({.target = "/1"}, [&](HttpsResult, HttpsConnection) {
+        ++called;
+        client.reset(); // drops the queued request below without calling it
+    });
+    client->request({.target = "/2"}, [&](HttpsResult, HttpsConnection) { ++called; });
+    const scoof::io::Timer stop = context.after(200ms, [&] { context.stop(); });
+    run_with_deadline(context);
+
+    EXPECT_EQ(called, 1);
+    EXPECT_FALSE(client);
+}
+

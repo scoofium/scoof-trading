@@ -5,6 +5,7 @@
 #include <memory>
 #include <system_error>
 
+#include "HttpsConnection.h"
 #include "HttpsEndpoint.h"
 #include "HttpsFailure.h"
 #include "HttpsOptions.h"
@@ -17,8 +18,6 @@ namespace scoof::https {
         class Session;
     }
 
-    using HttpsResult = std::expected<HttpsResponse, HttpsFailure>;
-    using HttpsHandler = std::move_only_function<void(HttpsResult)>;
 
     // Asynchronous HTTPS client for one server (Boost.Beast + BoringSSL), over HTTP/1.1.
     //
@@ -59,7 +58,7 @@ namespace scoof::https {
         static std::expected<HttpsClient, std::error_code> create(const io::IOContext& context, HttpsEndpoint endpoint, HttpsOptions options = {});
 
         // Queues `request`. `handler` is called once, with the response or why there is none,
-        // unless the client is destroyed first. After close(), requests fail at once with
+        // and the connection to make more requests on, unless the client is destroyed first. After close(), requests fail at once with
         // errc::aborted.
         void request(HttpsRequest request, HttpsHandler handler) const;
 
