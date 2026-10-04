@@ -8,9 +8,15 @@
 #include <string_view>
 
 #include "bybit/msg/Message.h"
-#include "bybit/details/JsonFields.h"
+#include "common/json/JsonFields.h"
 
 namespace scoof::bybit::details {
+    namespace dom = simdjson::dom;
+    using protocol::ParseErrc;
+    using protocol::parse;
+    using protocol::json::Fields;
+    using protocol::json::Object;
+
     // Public topics; `topic` is the whole topic, e.g. "orderbook.50.BTCUSDT".
     void read_order_book(Fields& fields, Object& message, std::string_view topic, OrderBookUpdate& out);
     void read_public_trades(Fields& fields, Object& message, PublicTrades& out);

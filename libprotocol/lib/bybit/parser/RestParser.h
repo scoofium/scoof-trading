@@ -6,9 +6,12 @@
 
 #include "bybit/RestResponse.h"
 #include "bybit/msg/InstrumentInfo.h"
-#include "bybit/parser/ParseError.h"
+#include "common/ParseError.h"
 
 namespace scoof::bybit {
+    using protocol::ParseErrc;
+    using protocol::ParseError;
+
     // Reads the bodies of Bybit's V5 REST responses, one method per endpoint. Does no IO; feed it
     // what the HTTP client received.
     //

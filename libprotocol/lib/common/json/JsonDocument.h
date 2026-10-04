@@ -8,7 +8,7 @@
 
 #include <simdjson.h>
 
-namespace scoof::bybit::details {
+namespace scoof::protocol::json {
     // simdjson's DOM parser and the padded copy of its input that it needs. Both keep their
     // memory between documents, so that a parser reused for each message seldom allocates.
     class JsonDocument final {

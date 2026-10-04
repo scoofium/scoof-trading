@@ -13,16 +13,16 @@
 
 #include <simdjson.h>
 
-#include "bybit/details/ParseEnum.h"
-#include "bybit/parser/ParseError.h"
 #include "common/DecimalText.h"
+#include "common/NamedEnum.h"
+#include "common/ParseError.h"
 
-namespace scoof::bybit::details {
+namespace scoof::protocol::json {
     namespace dom = simdjson::dom;
 
     // A JSON object whose fields are looked up from where the last lookup stopped, wrapping
     // around. simdjson's at_key() scans from the first field every time, which makes reading
-    // all n fields of an object O(n^2); Bybit writes the fields of a message in a fixed order,
+    // all n fields of an object O(n^2); exchanges write the fields of a message in a fixed order,
     // and a reader that asks for them in that order finds each one at the cursor. Asking out
     // of order is still correct, only slower.
     class Object final {
@@ -157,11 +157,11 @@ namespace scoof::bybit::details {
             return std::string(optional_view(object, key).value_or(std::string_view{}));
         }
 
-        // Decimals, which Bybit writes as strings
+        // Decimals, which exchanges write as strings
 
-        // Nothing if absent or "", as Bybit writes a value that does not apply.
+        // Nothing if absent or "", as exchanges write a value that does not apply.
         [[nodiscard]]
-        std::optional<protocol::Decimal> optional_decimal(Object& object, const std::string_view key) noexcept {
+        std::optional<Decimal> optional_decimal(Object& object, const std::string_view key) noexcept {
             const auto value = text(object, key, false);
             if (!value || value->empty()) {
                 return std::nullopt;
@@ -169,24 +169,50 @@ namespace scoof::bybit::details {
             return decimal_of(*value, key);
         }
 
-        // "" is invalid here.
+        // As optional_decimal(), but rounded to fit when it has more digits than a Decimal holds;
+        // see parse_decimal_rounded(). For valuations only, never prices or sizes.
         [[nodiscard]]
-        protocol::Decimal decimal(Object& object, const std::string_view key) noexcept {
-            const auto value = text(object, key, true);
-            return value ? decimal_of(*value, key) : protocol::Decimal(0, 0);
+        std::optional<Decimal> optional_rounded_decimal(Object& object, const std::string_view key) noexcept {
+            const auto value = text(object, key, false);
+            if (!value || value->empty()) {
+                return std::nullopt;
+            }
+            const auto parsed = parse_decimal_rounded(*value);
+            if (!parsed) {
+                fail(ParseErrc::invalid_field, key);
+            }
+            return parsed;
         }
 
+        // "" is invalid here.
         [[nodiscard]]
-        protocol::Decimal decimal_of(const std::string_view text, const std::string_view key) noexcept {
-            const auto value = protocol::parse_decimal(text);
+        Decimal decimal(Object& object, const std::string_view key) noexcept {
+            const auto value = text(object, key, true);
+            return value ? decimal_of(*value, key) : Decimal(0, 0);
+        }
+
+        // As decimal_of(), rounded to fit; see parse_decimal_rounded().
+        [[nodiscard]]
+        Decimal rounded_decimal_of(const std::string_view text, const std::string_view key) noexcept {
+            const auto value = parse_decimal_rounded(text);
             if (!value) {
                 fail(ParseErrc::invalid_field, key);
-                return protocol::Decimal(0, 0);
+                return Decimal(0, 0);
             }
             return *value;
         }
 
-        // Integers, which Bybit writes as numbers or, in private topics, as strings
+        [[nodiscard]]
+        Decimal decimal_of(const std::string_view text, const std::string_view key) noexcept {
+            const auto value = parse_decimal(text);
+            if (!value) {
+                fail(ParseErrc::invalid_field, key);
+                return Decimal(0, 0);
+            }
+            return *value;
+        }
+
+        // Integers, written as numbers or as strings
 
         // Nothing if absent or "".
         [[nodiscard]]
@@ -229,10 +255,10 @@ namespace scoof::bybit::details {
             return flag(object, key, true).value_or(false);
         }
 
-        // Enumerations, by the names their enum_names() list (bybit/enums/)
+        // Enumerations, by the names their enum_names() list
 
         // Nothing if absent or "".
-        template<BybitEnum E>
+        template<NamedEnum E>
         [[nodiscard]]
         std::optional<E> optional_enum(Object& object, const std::string_view key) noexcept {
             const auto value = text(object, key, false);
@@ -243,7 +269,7 @@ namespace scoof::bybit::details {
         }
 
         // "" is invalid here.
-        template<BybitEnum E>
+        template<NamedEnum E>
         [[nodiscard]]
         E enumeration(Object& object, const std::string_view key) noexcept {
             const auto value = text(object, key, true);
@@ -322,7 +348,7 @@ namespace scoof::bybit::details {
             return result;
         }
 
-        template<BybitEnum E>
+        template<NamedEnum E>
         std::optional<E> enum_of(const std::string_view text, const std::string_view key) noexcept {
             const auto value = parse<E>(text);
             if (!value) {

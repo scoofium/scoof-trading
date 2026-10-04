@@ -1,0 +1,48 @@
+#include <gtest/gtest.h>
+
+#include <array>
+#include <chrono>
+#include <string>
+
+#include "okx/Channels.h"
+#include "okx/Endpoints.h"
+#include "okx/Requests.h"
+
+namespace okx = scoof::okx;
+using namespace std::chrono_literals;
+
+TEST(OkxRequestsTest, SubscribeListsTheChannelsAsObjects) {
+    const std::array channels{
+        okx::tickers_channel("BTC-USDT"),
+        okx::book_channel(okx::BookDepth::Bbo, "BTC-USDT-SWAP"),
+        okx::orders_channel(),
+    };
+    EXPECT_EQ(okx::subscribe(channels, "17"),
+              R"({"id":"17","op":"subscribe","args":[{"channel":"tickers","instId":"BTC-USDT"},)"
+              R"({"channel":"bbo-tbt","instId":"BTC-USDT-SWAP"},{"channel":"orders","instType":"ANY"}]})");
+    EXPECT_EQ(okx::unsubscribe(std::array{okx::candle_channel("1m", "ETH-USDT")}),
+              R"({"op":"unsubscribe","args":[{"channel":"candle1m","instId":"ETH-USDT"}]})");
+}
+
+TEST(OkxRequestsTest, ChannelsNameWhatTheyCover) {
+    EXPECT_EQ(okx::trades_channel("BTC-USDT").channel, "trades");
+    EXPECT_EQ(okx::trades_all_channel("BTC-USDT").channel, "trades-all");
+    EXPECT_EQ(okx::book_channel(okx::BookDepth::Books5, "X").channel, "books5");
+    EXPECT_EQ(okx::book_channel(okx::BookDepth::BooksL2Tbt, "X").channel, "books-l2-tbt");
+    EXPECT_EQ(okx::positions_channel(okx::InstType::Swap).inst_type, "SWAP");
+    EXPECT_EQ(okx::account_channel().channel, "account");
+}
+
+TEST(OkxRequestsTest, LoginIsSignedAsOkxDocuments) {
+    // HMAC-SHA256 of "1538054050GET/users/self/verify" under "secret", in base64.
+    EXPECT_EQ(okx::login_signature("secret", 1538054050s), "Gj2hQIVKFcXbiwCak8SmVOu5mxPCizWDdmUAhbx8Z+s=");
+    EXPECT_EQ(okx::login("key", "secret", "pass phrase", 1538054050s),
+              R"({"op":"login","args":[{"apiKey":"key","passphrase":"pass phrase","timestamp":"1538054050",)"
+              R"("sign":"Gj2hQIVKFcXbiwCak8SmVOu5mxPCizWDdmUAhbx8Z+s="}]})");
+    EXPECT_EQ(okx::PING, "ping");
+}
+
+TEST(OkxEndpointsTest, InstrumentsTargetNamesTheType) {
+    EXPECT_EQ(okx::instruments_target(okx::InstType::Swap), "/api/v5/public/instruments?instType=SWAP");
+    EXPECT_EQ(okx::instruments_target(okx::InstType::Spot), "/api/v5/public/instruments?instType=SPOT");
+}

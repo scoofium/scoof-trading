@@ -3,11 +3,11 @@
 #include <cstdint>
 #include <string_view>
 
-namespace scoof::bybit {
+namespace scoof::protocol {
     enum class ParseErrc: std::uint8_t {
         invalid_json,    // not JSON, or not a JSON object
         unknown_message, // neither a push nor the answer to a request
-        unknown_topic,   // a push of a topic this library does not read, such as "greeks"
+        unknown_topic,   // a push of a topic or channel this library does not read
         missing_field,   // a field the message must have is absent or null
         invalid_field,   // a field of the wrong type, a malformed number, or an unknown name
     };
@@ -26,7 +26,7 @@ namespace scoof::bybit {
 
     struct ParseError final {
         ParseErrc errc = ParseErrc::invalid_json;
-        // The field at fault as Bybit names it, e.g. "execPrice"; empty if none is.
+        // The field at fault as the exchange names it, e.g. "execPrice"; empty if none is.
         std::string_view field{};
 
         friend constexpr bool operator==(const ParseError&, const ParseError&) noexcept = default;

@@ -1,13 +1,12 @@
 #include "WSParser.h"
 
-#include "bybit/details/JsonDocument.h"
-#include "bybit/details/JsonFields.h"
 #include "bybit/details/Readers.h"
+#include "common/json/JsonDocument.h"
 
 namespace scoof::bybit {
     namespace dom = simdjson::dom;
-    using details::Fields;
-    using details::Object;
+    using protocol::json::Fields;
+    using protocol::json::Object;
 
     namespace {
         // The topic's first part, which names its kind: "orderbook" of "orderbook.50.BTCUSDT".
@@ -103,7 +102,7 @@ namespace scoof::bybit {
     }
 
     struct WSParser::Impl final {
-        details::JsonDocument document;
+        protocol::json::JsonDocument document;
     };
 
     WSParser::WSParser():

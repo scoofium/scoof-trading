@@ -5,9 +5,12 @@
 #include <string_view>
 
 #include "bybit/msg/Message.h"
-#include "bybit/parser/ParseError.h"
+#include "common/ParseError.h"
 
 namespace scoof::bybit {
+    using protocol::ParseErrc;
+    using protocol::ParseError;
+
     // Reads the text frames of Bybit's V5 public and private WebSocket streams into Messages:
     // pushes of the topics in Message.h, and the answers to subscribe, unsubscribe, auth
     // and ping. Does no IO; feed it what the socket received.

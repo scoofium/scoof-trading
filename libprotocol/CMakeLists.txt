@@ -12,6 +12,11 @@ add_library(protocol STATIC
         lib/bybit/details/PublicReaders.cpp
         lib/bybit/details/PrivateReaders.cpp
         lib/bybit/Requests.cpp
+        lib/okx/parser/WSParser.cpp
+        lib/okx/parser/RestParser.cpp
+        lib/okx/details/PublicReaders.cpp
+        lib/okx/details/PrivateReaders.cpp
+        lib/okx/Requests.cpp
 )
 
 target_sources(protocol PUBLIC

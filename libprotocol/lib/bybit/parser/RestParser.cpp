@@ -4,19 +4,19 @@
 #include <cstdint>
 #include <utility>
 
-#include "bybit/details/JsonDocument.h"
-#include "bybit/details/JsonFields.h"
+#include "common/json/JsonDocument.h"
+#include "common/json/JsonFields.h"
 
 namespace scoof::bybit {
     namespace dom = simdjson::dom;
-    using details::Fields;
-    using details::Object;
+    using protocol::json::Fields;
+    using protocol::json::Object;
 
     namespace {
         // The envelope of a response, and its "result" read by `read` unless Bybit rejected the
         // request, in which case the result is empty.
         template<typename T, typename Read>
-        std::expected<RestResponse<T>, ParseError> read_response(details::JsonDocument& document, const std::string_view json, Read read) {
+        std::expected<RestResponse<T>, ParseError> read_response(protocol::json::JsonDocument& document, const std::string_view json, Read read) {
             const auto root = document.parse(json);
             if (!root) {
                 return std::unexpected(ParseError{ParseErrc::invalid_json, {}});
@@ -128,7 +128,7 @@ namespace scoof::bybit {
     }
 
     struct RestParser::Impl final {
-        details::JsonDocument document;
+        protocol::json::JsonDocument document;
     };
 
     RestParser::RestParser():

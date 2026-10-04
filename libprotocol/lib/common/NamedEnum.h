@@ -6,7 +6,7 @@
 #include <string_view>
 #include <type_traits>
 
-namespace scoof::bybit::details {
+namespace scoof::protocol {
     // The enumerator named `name` in `names`, in the enum's order.
     template<typename E, std::size_t N>
     constexpr std::optional<E> parse_enum(const std::array<std::string_view, N>& names, const std::string_view name) noexcept {
@@ -18,13 +18,14 @@ namespace scoof::bybit::details {
         return std::nullopt;
     }
 
-    // An enum with `enum_names(E)`: the names Bybit writes, listed in the order of the enumerators.
+    // An enum with `enum_names(E)`: the names an exchange writes, listed in the order of the
+    // enumerators, and found by argument-dependent lookup.
     template<typename E>
-    concept BybitEnum = std::is_enum_v<E> && requires(E e) { enum_names(e); };
+    concept NamedEnum = std::is_enum_v<E> && requires(E e) { enum_names(e); };
 
-    // The enumerator Bybit writes as `text`, or nothing for a name this library does not know.
-    template<BybitEnum E>
+    // The enumerator the exchange writes as `text`, or nothing for a name this library does not know.
+    template<NamedEnum E>
     constexpr std::optional<E> parse(const std::string_view text) noexcept {
-        return details::parse_enum<E>(enum_names(E{}), text);
+        return parse_enum<E>(enum_names(E{}), text);
     }
 }
