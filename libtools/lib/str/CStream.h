@@ -3,14 +3,20 @@
 #include <charconv>
 #include <concepts>
 #include <cstddef>
+#include <format>
+#include <iterator>
 #include <limits>
 #include <memory_resource>
 #include <string>
 #include <string_view>
+#include <type_traits>
+#include <utility>
 
 #include "str/CString.h"
 
 namespace scoof {
+    class CStream;
+
     namespace details {
         template<typename T>
         concept WideCharacter = std::same_as<T, wchar_t> || std::same_as<T, char8_t> ||
@@ -20,11 +26,26 @@ namespace scoof {
         // a character, bool as a word, and the wide character types are rejected.
         template<typename T>
         concept StreamInteger = std::integral<T> && !std::same_as<T, bool> && !std::same_as<T, char> && !WideCharacter<T>;
+
+        template<typename T>
+        concept HasWriteTo = requires(CStream& out, const T& value) { write_to(out, value); };
+
+        // Any other type, written by its write_to() or else its std::formatter. Arithmetic types,
+        // pointers and text have overloads of their own, or are rejected on purpose.
+        template<typename T>
+        concept StreamExtension = !std::is_arithmetic_v<T> && !std::is_pointer_v<T> && !std::is_null_pointer_v<T> &&
+                                  !std::convertible_to<const T&, std::string_view> &&
+                                  (HasWriteTo<T> || std::formattable<T, char>);
     }
 
     // Builds text in a buffer taken from a memory resource, then hands it out as a view or as a
     // CString<>. Numbers are written with std::to_chars: locale independent, floating point in
     // the shortest form that reads back to the same value.
+    //
+    // Other types stream through, in order of preference:
+    // - write_to(CStream&, const T&), found by argument-dependent lookup, so it is declared
+    //   next to T;
+    // - std::formatter<T>, as with format("{}", value).
     class CStream final {
     public:
         using allocator_type = std::pmr::polymorphic_allocator<char>;
@@ -77,6 +98,23 @@ namespace scoof {
             // Ample for the shortest form of any standard floating-point type, including
             // the sign, the exponent and "-inf" or "nan".
             return write_chars<64>(value);
+        }
+
+        template<details::StreamExtension T>
+        CStream& operator<<(const T& value) {
+            if constexpr (details::HasWriteTo<T>) {
+                write_to(*this, value);
+            } else {
+                format("{}", value);
+            }
+            return *this;
+        }
+
+        // Appends as std::format would, without building a std::string first.
+        template<typename... Args>
+        CStream& format(const std::format_string<Args...> fmt, Args&&... args) {
+            std::format_to(std::back_inserter(m_buffer), fmt, std::forward<Args>(args)...);
+            return *this;
         }
 
         [[nodiscard]]

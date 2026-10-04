@@ -1,12 +1,18 @@
 #pragma once
 
+#include <algorithm>
 #include <cassert>
+#include <charconv>
 #include <compare>
 #include <concepts>
+#include <cstddef>
 #include <cstdint>
+#include <format>
+#include <iterator>
 #include <limits>
 #include <optional>
 #include <string_view>
+#include <system_error>
 #include <utility>
 
 #include "decimal/DynamicPrecision.h"
@@ -253,4 +259,60 @@ namespace scoof {
         }
         return Fixed<DYNAMIC_PRECISION, Raw, Tag>(raw, precision);
     }
+
+    // Text
+    //
+    // The most characters to_chars() writes for any Fixed: a sign, "0." and the largest
+    // precision's fraction digits.
+    inline constexpr std::size_t FIXED_CHARS_MAX = 3 + DYNAMIC_PRECISION - 1;
+
+    // Writes exactly precision() fraction digits, so that values equal as Fixed read alike:
+    // 123.45, 1.50, -0.05, or 7 at precision 0. std::errc::value_too_large, with ptr at `last`,
+    // when the value does not fit in [first, last); FIXED_CHARS_MAX characters always do.
+    template<std::uint8_t P, FixedRep Raw, typename Tag>
+    constexpr std::to_chars_result to_chars(char* first, char* last, const Fixed<P, Raw, Tag> value) noexcept {
+        char digits[std::numeric_limits<FixedValue>::digits10 + 1]{};
+        char* const digits_end = std::to_chars(digits, digits + std::size(digits), details::magnitude(value.raw())).ptr;
+        const std::size_t count = static_cast<std::size_t>(digits_end - digits);
+        const std::size_t precision = value.precision();
+        bool negative = false;
+        if constexpr (std::signed_integral<Raw>) {
+            negative = value.raw() < 0;
+        }
+
+        // The digits before the point; when there are none, a 0 is written and the fraction
+        // starts with zeros instead.
+        const std::size_t whole = count > precision ? count - precision : 0;
+        const std::size_t size = (negative ? 1 : 0) + std::max<std::size_t>(whole, 1) + (precision == 0 ? 0 : 1 + precision);
+        if (std::cmp_less(last - first, size)) {
+            return {last, std::errc::value_too_large};
+        }
+
+        char* out = first;
+        if (negative) {
+            *out++ = '-';
+        }
+        if (whole == 0) {
+            *out++ = '0';
+        } else {
+            out = std::copy_n(digits, whole, out);
+        }
+        if (precision != 0) {
+            *out++ = '.';
+            out = std::fill_n(out, precision + whole - count, '0');
+            out = std::copy(digits + whole, digits_end, out);
+        }
+        return {out, std::errc{}};
+    }
 }
+
+// Formats as to_chars() writes, with the std::string_view options: width, fill and alignment.
+template<std::uint8_t P, scoof::FixedRep Raw, typename Tag>
+struct std::formatter<scoof::Fixed<P, Raw, Tag>>: std::formatter<std::string_view> {
+    template<typename FormatContext>
+    auto format(const scoof::Fixed<P, Raw, Tag> value, FormatContext& context) const {
+        char buffer[scoof::FIXED_CHARS_MAX];
+        const auto result = scoof::to_chars(buffer, buffer + std::size(buffer), value);
+        return std::formatter<std::string_view>::format(std::string_view(buffer, result.ptr), context);
+    }
+};

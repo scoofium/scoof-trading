@@ -1,10 +1,12 @@
 #include <gtest/gtest.h>
 
 #include <limits>
+#include <format>
 #include <optional>
 #include <random>
 #include <string>
 #include <string_view>
+#include <system_error>
 
 #include "decimal/Fixed.h"
 
@@ -394,3 +396,55 @@ TEST(Fixed, FromStringMatchesAReferenceOnRandomInput) {
     // About a quarter parse (most others overflow), so the comparison is not just of rejections.
     EXPECT_GT(parsed, 40'000);
 }
+
+namespace {
+    template<std::uint8_t P, scoof::FixedRep Raw, typename Tag>
+    std::string text(const scoof::Fixed<P, Raw, Tag> value) {
+        char buffer[scoof::FIXED_CHARS_MAX];
+        const auto result = scoof::to_chars(buffer, buffer + sizeof(buffer), value);
+        EXPECT_EQ(result.ec, std::errc{});
+        return std::string(buffer, result.ptr);
+    }
+}
+
+TEST(FixedText, WritesAllFractionDigits) {
+    EXPECT_EQ(text(scoof::Fixed<2>(12345)), "123.45");
+    EXPECT_EQ(text(scoof::Fixed<2>(150)), "1.50");
+    EXPECT_EQ(text(scoof::Fixed<2>(5)), "0.05");
+    EXPECT_EQ(text(scoof::Fixed<2>(12)), "0.12");
+    EXPECT_EQ(text(scoof::Fixed<2>(0)), "0.00");
+    EXPECT_EQ(text(scoof::Fixed<0>(7)), "7");
+    EXPECT_EQ(text(scoof::Fixed<0>(0)), "0");
+}
+
+TEST(FixedText, WritesSign) {
+    EXPECT_EQ(text(scoof::SignedFixed<2>(-12345)), "-123.45");
+    EXPECT_EQ(text(scoof::SignedFixed<2>(-5)), "-0.05");
+    EXPECT_EQ(text(scoof::SignedFixed<0>(std::numeric_limits<std::int64_t>::min())), "-9223372036854775808");
+}
+
+TEST(FixedText, WritesExtremes) {
+    EXPECT_EQ(text(scoof::Fixed<19>(std::numeric_limits<std::uint64_t>::max())), "1.8446744073709551615");
+    const std::string tiny = text(scoof::SignedFixed<>(-1, 254));
+    EXPECT_EQ(tiny.size(), scoof::FIXED_CHARS_MAX);
+    EXPECT_EQ(tiny, "-0." + std::string(253, '0') + "1");
+}
+
+TEST(FixedText, RejectsShortBuffer) {
+    char buffer[4];
+    const auto result = scoof::to_chars(buffer, buffer + sizeof(buffer), scoof::Fixed<2>(12345));
+    EXPECT_EQ(result.ec, std::errc::value_too_large);
+    EXPECT_EQ(result.ptr, buffer + sizeof(buffer));
+}
+
+TEST(FixedText, Formats) {
+    EXPECT_EQ(std::format("{}", scoof::Fixed<4>(15000)), "1.5000");
+    EXPECT_EQ(std::format("[{:<7}]", scoof::Fixed<>(995, 2)), "[9.95   ]");
+}
+
+// to_chars is usable in constant expressions.
+static_assert([] {
+    char buffer[8];
+    const auto result = scoof::to_chars(buffer, buffer + sizeof(buffer), scoof::Fixed<2>(995));
+    return std::string_view(buffer, result.ptr) == "9.95";
+}());

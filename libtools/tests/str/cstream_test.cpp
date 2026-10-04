@@ -7,11 +7,38 @@
 #include <memory_resource>
 #include <string>
 #include <string_view>
+#include <vector>
 
+#include "decimal/Fixed.h"
 #include "str/CStream.h"
 
 using scoof::CStream;
 using namespace std::string_view_literals;
+
+namespace geo {
+    struct Point {
+        int x;
+        int y;
+    };
+
+    // Found by argument-dependent lookup.
+    void write_to(CStream& out, const Point& point) {
+        out << '(' << point.x << ", " << point.y << ')';
+    }
+
+    struct Size {
+        int width;
+        int height;
+    };
+}
+
+template<>
+struct std::formatter<geo::Size>: std::formatter<std::string_view> {
+    template<typename FormatContext>
+    auto format(const geo::Size& size, FormatContext& context) const {
+        return std::format_to(context.out(), "{}x{}", size.width, size.height);
+    }
+};
 
 namespace {
     template<typename T>
@@ -24,6 +51,9 @@ namespace {
     static_assert(!Streamable<char16_t>);
     static_assert(!Streamable<wchar_t>);
     static_assert(Streamable<std::string>);
+    static_assert(Streamable<geo::Point>);
+    static_assert(Streamable<geo::Size>);
+    static_assert(!Streamable<std::vector<int>*>);
 
     TEST(CStream, StartsEmpty) {
         const CStream stream;
@@ -89,5 +119,36 @@ namespace {
         stream << "a text long enough to go past the small string buffer";
         EXPECT_GE(static_cast<const void*>(stream.c_str()), static_cast<const void*>(storage.data()));
         EXPECT_LT(static_cast<const void*>(stream.c_str()), static_cast<const void*>(storage.data() + storage.size()));
+    }
+
+    TEST(CStream, WritesCString) {
+        CStream stream;
+        stream << scoof::CString("fixed") << ' ' << scoof::CString<>("a dynamic string on the heap");
+        EXPECT_EQ(stream.view(), "fixed a dynamic string on the heap"sv);
+    }
+
+    TEST(CStream, WritesThroughWriteTo) {
+        CStream stream;
+        stream << "at " << geo::Point{1, -2};
+        EXPECT_EQ(stream.view(), "at (1, -2)"sv);
+    }
+
+    TEST(CStream, WritesThroughFormatter) {
+        CStream stream;
+        stream << "size " << geo::Size{640, 480} << ' ' << std::vector{1, 2, 3};
+        EXPECT_EQ(stream.view(), "size 640x480 [1, 2, 3]"sv);
+    }
+
+    TEST(CStream, WritesFixed) {
+        CStream stream;
+        stream << scoof::Fixed<2>(12345) << ' ' << scoof::SignedFixed<2>(-5) << ' ' << scoof::Fixed<>(150, 2);
+        EXPECT_EQ(stream.view(), "123.45 -0.05 1.50"sv);
+    }
+
+    TEST(CStream, Formats) {
+        CStream stream;
+        stream << "price=";
+        stream.format("{:>8}|{:04}|{:.2f}", scoof::Fixed<2>(995), 7, 0.125);
+        EXPECT_EQ(stream.view(), "price=    9.95|0007|0.12"sv);
     }
 }
