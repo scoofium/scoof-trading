@@ -31,9 +31,11 @@ list(FILTER BYBIT_HEADERS EXCLUDE REGEX "/details/")
 
 add_library(adapter_bybit STATIC
         lib/bybit/InstrumentLoader.cpp
+        lib/bybit/MarketFeed.cpp
         lib/bybit/Streams.cpp
         lib/bybit/Symbology.cpp
         lib/bybit/details/InstrumentConverter.cpp
+        lib/bybit/details/MarketConverter.cpp
 )
 target_sources(adapter_bybit PUBLIC
         FILE_SET HEADERS

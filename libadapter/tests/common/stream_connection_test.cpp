@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "WsTestServer.h"
+#include "common/adapter_test_utils.h"
 #include "common/StreamConnection.h"
 #include "ws/WSError.h"
 
@@ -17,6 +18,8 @@ namespace {
     using scoof::adapter::StreamConnection;
     using scoof::adapter::StreamOptions;
     using scoof::adapter::StreamProtocol;
+    using scoof::adapter::test::run_for;
+    using scoof::adapter::test::run_until;
     using scoof::io::IOContext;
     using scoof::test::WsTestServer;
     using scoof::ws::WSCloseInfo;
@@ -39,25 +42,6 @@ namespace {
             .ping = "ping",
             .ping_interval = 50ms,
         };
-    }
-
-    // Polls `context` until `done()` or `timeout`; whether `done()`.
-    bool run_until(const IOContext& context, const std::function<bool()>& done, const std::chrono::milliseconds timeout = 5s) {
-        const auto deadline = std::chrono::steady_clock::now() + timeout;
-        while (!done()) {
-            if (std::chrono::steady_clock::now() > deadline) {
-                return false;
-            }
-            static_cast<void>(context.poll());
-            std::this_thread::sleep_for(1ms);
-        }
-        return true;
-    }
-
-    // Runs `context` for `duration`, whatever happens.
-    void run_for(const IOContext& context, const std::chrono::milliseconds duration) {
-        const auto until = std::chrono::steady_clock::now() + duration;
-        run_until(context, [&] { return std::chrono::steady_clock::now() >= until; }, duration + 1s);
     }
 
     class StreamConnectionTest: public testing::Test {

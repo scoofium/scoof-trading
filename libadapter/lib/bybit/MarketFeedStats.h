@@ -1,0 +1,17 @@
+#pragma once
+
+#include <cstdint>
+
+namespace scoof::adapter::bybit {
+    // What MarketFeed has seen, for monitoring: data it could not use is counted, not reported.
+    struct MarketFeedStats final {
+        std::uint64_t messages = 0;      // frames received on every stream
+        std::uint64_t quotes = 0;
+        std::uint64_t trades = 0;
+        std::uint64_t bars = 0;
+        std::uint64_t unreadable = 0;    // frames the parser rejected
+        std::uint64_t unconvertible = 0; // data of an instrument not loaded, or that does not fit it
+        std::uint64_t rejected = 0;      // subscriptions Bybit refused
+        std::uint64_t disconnects = 0;
+    };
+}

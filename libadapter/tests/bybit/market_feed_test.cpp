@@ -1,0 +1,236 @@
+#include <gtest/gtest.h>
+
+#include <chrono>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "WsTestServer.h"
+#include "bybit/BybitDataClient.h"
+#include "bybit/Endpoints.h"
+#include "bybit/MarketFeed.h"
+#include "common/adapter_test_utils.h"
+#include "data/DataEngine.h"
+
+namespace {
+    namespace api = scoof::bybit;
+    using scoof::Bar;
+    using scoof::Price;
+    using scoof::Quantity;
+    using scoof::QuoteTick;
+    using scoof::TradeTick;
+    using scoof::adapter::FetchHandler;
+    using scoof::adapter::bybit::InstrumentLoadError;
+    using scoof::adapter::bybit::MarketFeed;
+    using scoof::adapter::bybit::MarketFeedConfig;
+    using scoof::adapter::test::run_for;
+    using scoof::adapter::test::run_until;
+    using scoof::https::HttpsResponse;
+    using scoof::https::HttpsResult;
+    using namespace std::chrono_literals;
+
+    constexpr auto NOW = 42ms; // the clock's every reading
+
+    // BTCUSDT-LINEAR: prices at 0.10, sizes at 0.001.
+    constexpr std::string_view INSTRUMENTS = R"({"retCode":0,"retMsg":"OK","result":{"category":"linear","list":[
+        {"symbol":"BTCUSDT","contractType":"LinearPerpetual","status":"Trading","baseCoin":"BTC","quoteCoin":"USDT",
+         "priceFilter":{"tickSize":"0.10"},"lotSizeFilter":{"maxOrderQty":"1190.000","minOrderQty":"0.001","qtyStep":"0.001"},
+         "settleCoin":"USDT"}],"nextPageCursor":""},"time":1})";
+
+    constexpr std::string_view BOOK = R"({"topic":"orderbook.1.BTCUSDT","type":"snapshot","ts":1672304484978,
+        "data":{"s":"BTCUSDT","b":[["16493.5","0.006"]],"a":[["16611.0","0.029"]],"u":18521288,"seq":7961638724},"cts":1672304484976})";
+
+    constexpr std::string_view TRADE = R"({"topic":"publicTrade.BTCUSDT","type":"snapshot","ts":1672304486868,
+        "data":[{"T":1672304486865,"s":"BTCUSDT","S":"Sell","v":"0.001","p":"16578.5","L":"PlusTick","i":"20f43950-d8dd-5b31-9112-a178eb6023af","BT":false}]})";
+
+    constexpr std::string_view KLINE = R"({"topic":"kline.1.BTCUSDT","type":"snapshot","ts":1672324988882,
+        "data":[{"start":1672324800000,"end":1672324859999,"interval":"1","open":"16649.5","close":"16677","high":"16677","low":"16608",
+                 "volume":"2.081","turnover":"34666.4005","confirm":true,"timestamp":1672324988882}]})";
+
+    class MarketFeedTest: public testing::Test {
+    protected:
+        static void SetUpTestSuite() {
+            certificate = scoof::test::make_localhost_certificate();
+        }
+
+        MarketFeedConfig config() {
+            MarketFeedConfig out;
+            out.categories = {api::Category::Linear};
+            out.endpoint = [this](const api::Category category) {
+                return scoof::ws::WSEndpoint{.host = "localhost", .port = server.port(), .target = api::public_stream_path(category)};
+            };
+            out.stream.ws.ca_certificates = certificate.cert_pem;
+            out.stream.backoff = {.initial = 20ms, .jitter = 0.0};
+            out.instrument_retry = {.initial = 20ms, .jitter = 0.0};
+            out.clock = [] { return NOW; };
+            return out;
+        }
+
+        // Answers instrument requests with INSTRUMENTS, or with HTTP 500 while `failing`.
+        scoof::adapter::RestFetch fetch() {
+            return [this](std::string, FetchHandler handler) {
+                ++fetches;
+                handler(failing ? HttpsResult(HttpsResponse{.status = 500, .body = "down"}) : HttpsResult(HttpsResponse{.status = 200, .body = std::string(INSTRUMENTS)}));
+            };
+        }
+
+        MarketFeed& make() {
+            feed.emplace(context, fetch(), instruments, currencies, config(), scoof::adapter::bybit::MarketFeedCallbacks{
+                .on_quote = [this](const QuoteTick& quote) { quotes.push_back(quote); },
+                .on_trade = [this](const TradeTick& trade) { trades.push_back(trade); },
+                .on_bar = [this](const Bar& bar) { bars.push_back(bar); },
+                .on_instrument_error = [this](const InstrumentLoadError& error) { load_errors.push_back(error); },
+            });
+            return *feed;
+        }
+
+        static inline scoof::test::Certificate certificate;
+        scoof::test::WsTestServer server{certificate};
+        scoof::io::IOContext context;
+        scoof::Instruments instruments;
+        scoof::Currencies currencies;
+        int fetches = 0;
+        bool failing = false;
+        std::vector<QuoteTick> quotes;
+        std::vector<TradeTick> trades;
+        std::vector<Bar> bars;
+        std::vector<InstrumentLoadError> load_errors;
+        std::optional<MarketFeed> feed; // last, so it goes first
+    };
+}
+
+TEST_F(MarketFeedTest, TurnsBybitsPushesIntoTheModelsData) {
+    auto& market = make();
+    ASSERT_TRUE(market.subscribe_quotes("BTCUSDT-LINEAR.BYBIT"));
+    ASSERT_TRUE(market.subscribe_trades("BTCUSDT-LINEAR.BYBIT"));
+    ASSERT_TRUE(market.subscribe_bars("BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL"));
+    market.start();
+
+    ASSERT_TRUE(run_until(context, [&] { return !server.received_on(0).empty(); }));
+    EXPECT_TRUE(market.ready());
+    EXPECT_EQ(server.received_on(0).front(), R"({"op":"subscribe","args":["kline.1.BTCUSDT","orderbook.1.BTCUSDT","publicTrade.BTCUSDT"]})");
+
+    server.send(std::string(BOOK));
+    server.send(std::string(TRADE));
+    server.send(std::string(KLINE));
+    ASSERT_TRUE(run_until(context, [&] { return !quotes.empty() && !trades.empty() && !bars.empty(); }));
+
+    const auto& quote = quotes.front();
+    EXPECT_EQ(quote.instrument_id().value(), "BTCUSDT-LINEAR.BYBIT");
+    EXPECT_EQ(quote.bid(), Price<>(1649350, 2));
+    EXPECT_EQ(quote.ask(), Price<>(1661100, 2));
+    EXPECT_EQ(quote.bid_size(), Quantity<>(6, 3));
+    EXPECT_EQ(quote.ts_event(), 1672304484976ms); // the matching engine's time
+    EXPECT_EQ(quote.ts_init(), NOW);
+
+    EXPECT_EQ(trades.front().aggressor(), scoof::AggressorSide::Seller);
+    EXPECT_EQ(trades.front().price(), Price<>(1657850, 2));
+
+    EXPECT_EQ(bars.front().bar_type().to_string(), "BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL");
+    EXPECT_EQ(bars.front().close(), Price<>(1667700, 2));
+
+    const auto& stats = market.stats();
+    EXPECT_EQ(stats.quotes, 1u);
+    EXPECT_EQ(stats.trades, 1u);
+    EXPECT_EQ(stats.bars, 1u);
+    EXPECT_EQ(stats.unconvertible, 0u);
+}
+
+TEST_F(MarketFeedTest, BarTypesOfOneKlineEachGetTheirBar) {
+    auto& market = make();
+    ASSERT_TRUE(market.subscribe_bars("BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL"));
+    ASSERT_TRUE(market.subscribe_bars("BTCUSDT-LINEAR.BYBIT-60-SECOND-LAST-EXTERNAL")); // the same kline
+    market.start();
+    ASSERT_TRUE(run_until(context, [&] { return !server.received_on(0).empty(); }));
+    EXPECT_EQ(server.received_on(0).front(), R"({"op":"subscribe","args":["kline.1.BTCUSDT"]})");
+
+    server.send(std::string(KLINE));
+    ASSERT_TRUE(run_until(context, [&] { return bars.size() == 2; }));
+    EXPECT_NE(bars[0].bar_type().to_string(), bars[1].bar_type().to_string());
+}
+
+TEST_F(MarketFeedTest, RejectsKeysItCannotServe) {
+    auto& market = make();
+    EXPECT_FALSE(market.subscribe_quotes("BTCUSDT-LINEAR.OKX"));
+    EXPECT_FALSE(market.subscribe_quotes("BTCUSDT.BYBIT"));
+    EXPECT_FALSE(market.subscribe_trades("BTC-29DEC23-80000-C-OPTION.BYBIT")); // options are not modelled
+    EXPECT_FALSE(market.subscribe_bars("BTCUSDT-LINEAR.BYBIT-1-MINUTE-BID-EXTERNAL"));
+    EXPECT_FALSE(market.subscribe_bars("BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-INTERNAL"));
+    EXPECT_FALSE(market.subscribe_bars("BTCUSDT-LINEAR.BYBIT-2-MINUTE-LAST-EXTERNAL"));
+    EXPECT_FALSE(market.subscribe_bars("not a bar type"));
+    EXPECT_FALSE(market.unsubscribe_bars("BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL")); // never subscribed
+}
+
+TEST_F(MarketFeedTest, StreamsWaitForTheInstrumentsWhichAreRetried) {
+    failing = true;
+    auto& market = make();
+    ASSERT_TRUE(market.subscribe_quotes("BTCUSDT-LINEAR.BYBIT"));
+    market.start();
+    ASSERT_TRUE(run_until(context, [&] { return load_errors.size() == 2; }));
+    EXPECT_FALSE(market.ready());
+    EXPECT_EQ(server.connections(), 0u);
+    EXPECT_EQ(load_errors.front().detail, "HTTP 500: down");
+
+    failing = false;
+    ASSERT_TRUE(run_until(context, [&] { return market.ready() && !server.received_on(0).empty(); }));
+    EXPECT_EQ(fetches, 3);
+}
+
+TEST_F(MarketFeedTest, CountsWhatItCannotUse) {
+    auto& market = make();
+    ASSERT_TRUE(market.subscribe_quotes("ETHUSDT-LINEAR.BYBIT")); // not among the instruments loaded
+    market.start();
+    ASSERT_TRUE(run_until(context, [&] { return !server.received_on(0).empty(); }));
+
+    std::string eth(BOOK);
+    eth.replace(eth.find("orderbook.1.BTCUSDT"), 19, "orderbook.1.ETHUSDT");
+    eth.replace(eth.find("\"s\":\"BTCUSDT\""), 13, "\"s\":\"ETHUSDT\"");
+    server.send(eth);
+    server.send("not json");
+    server.send(R"({"success":false,"ret_msg":"error:handler not found","conn_id":"x","req_id":"","op":"subscribe"})");
+    ASSERT_TRUE(run_until(context, [&] { return market.stats().messages == 3; }));
+    EXPECT_EQ(market.stats().unconvertible, 1u);
+    EXPECT_EQ(market.stats().unreadable, 1u);
+    EXPECT_EQ(market.stats().rejected, 1u);
+    EXPECT_TRUE(quotes.empty());
+}
+
+TEST_F(MarketFeedTest, UnsubscribeAndReconnect) {
+    auto& market = make();
+    ASSERT_TRUE(market.subscribe_quotes("BTCUSDT-LINEAR.BYBIT"));
+    ASSERT_TRUE(market.subscribe_trades("BTCUSDT-LINEAR.BYBIT"));
+    market.start();
+    ASSERT_TRUE(run_until(context, [&] { return !server.received_on(0).empty(); }));
+
+    ASSERT_TRUE(market.unsubscribe_trades("BTCUSDT-LINEAR.BYBIT"));
+    ASSERT_TRUE(run_until(context, [&] { return server.received_on(0).size() == 2; }));
+    EXPECT_EQ(server.received_on(0).back(), R"({"op":"unsubscribe","args":["publicTrade.BTCUSDT"]})");
+
+    server.drop();
+    ASSERT_TRUE(run_until(context, [&] { return !server.received_on(1).empty(); }));
+    EXPECT_EQ(server.received_on(1).front(), R"({"op":"subscribe","args":["orderbook.1.BTCUSDT"]})");
+    EXPECT_EQ(market.stats().disconnects, 1u);
+}
+
+// The engine's view: subscriptions go through it, and the data comes back into its cache.
+TEST_F(MarketFeedTest, BybitDataClientFeedsTheEngine) {
+    using Engine = scoof::DataEngine<QuoteTick, TradeTick, Bar>;
+    Engine::Bus bus;
+    Engine engine(bus);
+    ASSERT_TRUE(engine.register_client(std::make_unique<scoof::adapter::bybit::BybitDataClient<QuoteTick, TradeTick, Bar>>(
+        context, fetch(), instruments, currencies, config())));
+    ASSERT_TRUE(engine.start());
+    const scoof::CString<> key("BTCUSDT-LINEAR.BYBIT");
+    ASSERT_TRUE(engine.execute(Engine::Subscribe{.type = Engine::DataType::of<QuoteTick>(), .key = key, .venue = scoof::CString<>("BYBIT")}));
+
+    ASSERT_TRUE(run_until(context, [&] { return !server.received_on(0).empty(); }));
+    EXPECT_EQ(server.received_on(0).front(), R"({"op":"subscribe","args":["orderbook.1.BTCUSDT"]})");
+    server.send(std::string(BOOK));
+    ASSERT_TRUE(run_until(context, [&] { return engine.last<QuoteTick>(key.view()) != nullptr; }));
+    EXPECT_EQ(engine.last<QuoteTick>(key.view())->ask(), Price<>(1661100, 2));
+    ASSERT_TRUE(engine.stop());
+}
+
+// An engine of quotes only takes the client too.
+static_assert(std::is_base_of_v<scoof::DataClient<QuoteTick>, scoof::adapter::bybit::BybitDataClient<QuoteTick>>);
