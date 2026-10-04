@@ -5,9 +5,9 @@
 #include <string_view>
 
 namespace scoof::bybit {
-    enum class Side: std::uint8_t { 
-        Buy, 
-        Sell 
+    enum class Side: std::uint8_t {
+        Buy,
+        Sell
     };
 
     constexpr auto enum_names(Side) noexcept {

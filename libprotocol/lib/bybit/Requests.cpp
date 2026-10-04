@@ -1,6 +1,7 @@
 #include "Requests.h"
 
 #include <format>
+#include <iterator>
 
 #include "common/Hmac.h"
 #include "common/JsonText.h"
@@ -50,7 +51,7 @@ namespace scoof::bybit {
         begin_request(out, "auth", req_id);
         out += ",\"args\":[";
         protocol::append_json_string(out, api_key);
-        out += std::format(",{},", expires.count());
+        std::format_to(std::back_inserter(out), ",{},", expires.count());
         protocol::append_json_string(out, auth_signature(api_secret, expires));
         out += "]}";
         return out;

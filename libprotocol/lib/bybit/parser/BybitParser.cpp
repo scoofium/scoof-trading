@@ -1,4 +1,4 @@
-#include "Parser.h"
+#include "BybitParser.h"
 
 #include <utility>
 
@@ -100,19 +100,19 @@ namespace scoof::bybit {
         }
     }
 
-    struct BybitParser::Impl final {
+    struct WSParser::Impl final {
         dom::parser parser;
         std::string buffer; // the frame, followed by the padding simdjson reads past its end
     };
 
-    BybitParser::BybitParser():
+    WSParser::WSParser():
         _impl(std::make_unique<Impl>()) {}
 
-    BybitParser::~BybitParser() = default;
-    BybitParser::BybitParser(BybitParser&&) noexcept = default;
-    BybitParser& BybitParser::operator=(BybitParser&&) noexcept = default;
+    WSParser::~WSParser() = default;
+    WSParser::WSParser(WSParser&&) noexcept = default;
+    WSParser& WSParser::operator=(WSParser&&) noexcept = default;
 
-    std::expected<Message, ParseError> BybitParser::parse(const std::string_view json) {
+    std::expected<Message, ParseError> WSParser::parse(const std::string_view json) {
         // Copied, so that simdjson may read whole blocks past the end of the frame.
         std::string& buffer = _impl->buffer;
         buffer.assign(json);

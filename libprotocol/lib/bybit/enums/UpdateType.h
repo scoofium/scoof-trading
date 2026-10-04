@@ -6,9 +6,9 @@
 
 namespace scoof::bybit {
     // A snapshot replaces what was known of the topic; a delta changes it.
-    enum class UpdateType: std::uint8_t { 
-        Snapshot, 
-        Delta 
+    enum class UpdateType: std::uint8_t {
+        Snapshot,
+        Delta
     };
 
     constexpr auto enum_names(UpdateType) noexcept {

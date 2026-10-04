@@ -4,7 +4,7 @@
 #include <string_view>
 #include <variant>
 
-#include "bybit/parser/Parser.h"
+#include "bybit/parser/WSParser.h"
 
 namespace {
     namespace bybit = scoof::bybit;
@@ -15,7 +15,7 @@ namespace {
 
     // `json` parsed as a T, failing the test if it is not.
     template<typename T>
-    T parse_as(bybit::BybitParser& parser, const std::string_view json) {
+    T parse_as(bybit::WSParser& parser, const std::string_view json) {
         auto result = parser.parse(json);
         if (!result) {
             ADD_FAILURE() << to_string(result.error().errc) << " at '" << result.error().field << "'";
@@ -28,7 +28,7 @@ namespace {
         return std::get<T>(std::move(*result));
     }
 
-    ParseError parse_error(bybit::BybitParser& parser, const std::string_view json) {
+    ParseError parse_error(bybit::WSParser& parser, const std::string_view json) {
         const auto result = parser.parse(json);
         EXPECT_FALSE(result) << "parsed";
         return result ? ParseError{} : result.error();
@@ -47,7 +47,7 @@ namespace {
 
 class BybitParserTest: public testing::Test {
 protected:
-    bybit::BybitParser parser;
+    bybit::WSParser parser;
 };
 
 // Answers to requests
@@ -372,6 +372,57 @@ TEST_F(BybitParserTest, InvalidFieldIsNamed) {
     // A time that is not a number.
     EXPECT_EQ(parse_error(parser, R"({"topic":"order","creationTime":"soon","data":[]})"),
               (ParseError{ParseErrc::invalid_field, "creationTime"}));
+}
+
+TEST_F(BybitParserTest, DepthMustBeAWholeNumber) {
+    EXPECT_EQ(parse_error(parser, R"({"topic":"orderbook.50x.BTCUSDT","type":"snapshot","ts":1,"data":{"s":"BTCUSDT","b":[],"a":[]}})"),
+              (ParseError{ParseErrc::invalid_field, "topic"}));
+}
+
+TEST_F(BybitParserTest, LevelMustBeAPair) {
+    EXPECT_EQ(parse_error(parser, R"({"topic":"orderbook.50.BTCUSDT","type":"snapshot","ts":1,"data":{"s":"BTCUSDT","b":[["1","2","3"]],"a":[]}})"),
+              (ParseError{ParseErrc::invalid_field, "b"}));
+    EXPECT_EQ(parse_error(parser, R"({"topic":"orderbook.50.BTCUSDT","type":"snapshot","ts":1,"data":{"s":"BTCUSDT","b":[],"a":[["1",2]]}})"),
+              (ParseError{ParseErrc::invalid_field, "a"}));
+}
+
+TEST_F(BybitParserTest, CountsUseTheWholeUnsignedRange) {
+    const auto book = parse_as<bybit::OrderBookUpdate>(parser, R"({
+        "topic":"orderbook.1.BTCUSDT","type":"delta","ts":1,
+        "data":{"s":"BTCUSDT","b":[],"a":[],"u":18446744073709551615,"seq":"9223372036854775808"}})");
+    EXPECT_EQ(book.update_id, 18446744073709551615u);
+    EXPECT_EQ(book.seq, 9223372036854775808u);
+
+    EXPECT_EQ(parse_error(parser, R"({"topic":"orderbook.1.BTCUSDT","type":"delta","ts":1,"data":{"s":"BTCUSDT","b":[],"a":[],"u":-1}})"),
+              (ParseError{ParseErrc::invalid_field, "u"}));
+}
+
+TEST_F(BybitParserTest, FieldsAreFoundInAnyOrder) {
+    // The readers ask for fields in Bybit's order; any other order must read the same.
+    const auto trades = parse_as<bybit::PublicTrades>(parser, R"({
+        "data":[{"seq":7,"BT":true,"i":"t1","L":"MinusTick","p":"2.5","v":"3","S":"Sell","s":"ETHUSDT","T":5}],
+        "ts":9,"topic":"publicTrade.ETHUSDT"})");
+    EXPECT_EQ(trades.ts, 9ms);
+    ASSERT_EQ(trades.trades.size(), 1u);
+    const auto& trade = trades.trades[0];
+    EXPECT_EQ(trade.time, 5ms);
+    EXPECT_EQ(trade.symbol, "ETHUSDT");
+    EXPECT_EQ(trade.side, bybit::Side::Sell);
+    expect_decimal(trade.size, 3, 0);
+    expect_decimal(trade.price, 25, 1);
+    EXPECT_EQ(trade.tick_direction, bybit::TickDirection::MinusTick);
+    EXPECT_EQ(trade.trade_id, "t1");
+    EXPECT_TRUE(trade.block_trade);
+    EXPECT_EQ(trade.seq, 7u);
+}
+
+TEST_F(BybitParserTest, NullIsAbsent) {
+    EXPECT_EQ(parse_error(parser, R"({"topic":"publicTrade.BTCUSDT","ts":null,"data":[]})"),
+              (ParseError{ParseErrc::missing_field, "ts"}));
+    const auto ticker = parse_as<bybit::Ticker>(parser,
+        R"({"topic":"tickers.BTCUSDT","type":"delta","data":{"symbol":"BTCUSDT","lastPrice":null},"cs":null,"ts":1})");
+    EXPECT_FALSE(ticker.last_price);
+    EXPECT_EQ(ticker.cross_seq, 0u);
 }
 
 TEST_F(BybitParserTest, ParserIsReusedAcrossFramesOfAnySize) {

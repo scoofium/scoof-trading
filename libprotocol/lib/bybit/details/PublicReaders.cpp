@@ -6,6 +6,10 @@
 namespace scoof::bybit::details {
     namespace {
         // The levels of an array of [price, size] pairs.
+        //
+        // The parser's hottest loop, up to a thousand levels a side. Flattened, as with link-time
+        // optimization GCC kept parse_decimal() out of line here, which cost 5-10% on deep books.
+        [[gnu::flatten]]
         void read_levels(Fields& fields, const dom::array levels, const std::string_view key, std::vector<OrderBookLevel>& out) {
             out.reserve(levels.size());
             for (const dom::element level: levels) {
@@ -17,12 +21,17 @@ namespace scoof::bybit::details {
                     || pair.at(1).get_string().get(size) != simdjson::SUCCESS) {
                     return fields.fail(ParseErrc::invalid_field, key);
                 }
-                out.push_back({fields.decimal_of(price, key), fields.decimal_of(size, key)});
+                const auto parsed_price = protocol::parse_decimal(price);
+                const auto parsed_size = protocol::parse_decimal(size);
+                if (!parsed_price || !parsed_size) {
+                    return fields.fail(ParseErrc::invalid_field, key);
+                }
+                out.push_back({*parsed_price, *parsed_size});
             }
         }
 
-        // The part of `topic` after its first two dots: the symbol of "kline.5.BTCUSDT", and
-        // the part between them in `middle`. Nothing if the topic has fewer parts.
+        // Splits "kline.5.BTCUSDT" into the part between its first two dots, "5", and the rest,
+        // the symbol. False if the topic has fewer parts.
         bool split_topic(const std::string_view topic, std::string_view& middle, std::string_view& symbol) noexcept {
             const auto first = topic.find('.');
             const auto second = first == std::string_view::npos ? first : topic.find('.', first + 1);
@@ -33,40 +42,45 @@ namespace scoof::bybit::details {
             symbol = topic.substr(second + 1);
             return true;
         }
+
+        // The whole of `text` as a number.
+        bool parse_whole(const std::string_view text, unsigned& out) noexcept {
+            const char* const end = text.data() + text.size();
+            const auto [ptr, ec] = std::from_chars(text.data(), end, out);
+            return ec == std::errc{} && ptr == end;
+        }
     }
 
-    void read_order_book(Fields& fields, const dom::object message, const std::string_view topic, OrderBookUpdate& out) {
+    void read_order_book(Fields& fields, Object& message, const std::string_view topic, OrderBookUpdate& out) {
         std::string_view depth;
         std::string_view symbol;
-        if (!split_topic(topic, depth, symbol)
-            || std::from_chars(depth.data(), depth.data() + depth.size(), out.depth).ec != std::errc{}) {
+        if (!split_topic(topic, depth, symbol) || !parse_whole(depth, out.depth)) {
             return fields.fail(ParseErrc::invalid_field, "topic");
         }
 
         out.type = fields.enumeration<UpdateType>(message, "type");
         out.ts = fields.time(message, "ts");
+        if (const auto data = fields.require(message, "data")) {
+            const dom::object raw_book = fields.object(*data, "data");
+            if (fields.failed()) {
+                return;
+            }
+            Object book(raw_book);
+            out.symbol = fields.string(book, "s");
+            const dom::array bids = fields.array(book, "b");
+            const dom::array asks = fields.array(book, "a");
+            if (fields.failed()) {
+                return;
+            }
+            read_levels(fields, bids, "b", out.bids);
+            read_levels(fields, asks, "a", out.asks);
+            out.update_id = fields.optional_count(book, "u");
+            out.seq = fields.optional_count(book, "seq");
+        }
         out.cts = fields.optional_time(message, "cts").value_or(std::chrono::milliseconds{});
-        const auto data = fields.require(message, "data");
-        if (!data) {
-            return;
-        }
-        const dom::object book = fields.object(*data, "data");
-        if (fields.failed()) {
-            return;
-        }
-        out.symbol = fields.string(book, "s");
-        const dom::array bids = fields.array(book, "b");
-        const dom::array asks = fields.array(book, "a");
-        if (fields.failed()) {
-            return;
-        }
-        read_levels(fields, bids, "b", out.bids);
-        read_levels(fields, asks, "a", out.asks);
-        out.update_id = fields.optional_count(book, "u");
-        out.seq = fields.optional_count(book, "seq");
     }
 
-    void read_public_trades(Fields& fields, const dom::object message, PublicTrades& out) {
+    void read_public_trades(Fields& fields, Object& message, PublicTrades& out) {
         out.ts = fields.time(message, "ts");
         const dom::array data = fields.array(message, "data");
         if (fields.failed()) {
@@ -74,10 +88,11 @@ namespace scoof::bybit::details {
         }
         out.trades.reserve(data.size());
         for (const dom::element element: data) {
-            const dom::object item = fields.object(element, "data");
+            const dom::object raw_item = fields.object(element, "data");
             if (fields.failed()) {
                 return;
             }
+            Object item(raw_item);
             PublicTrade& trade = out.trades.emplace_back();
             trade.time = fields.time(item, "T");
             trade.symbol = fields.string(item, "s");
@@ -91,67 +106,70 @@ namespace scoof::bybit::details {
         }
     }
 
-    void read_ticker(Fields& fields, const dom::object message, Ticker& out) {
+    void read_ticker(Fields& fields, Object& message, Ticker& out) {
         out.type = fields.enumeration<UpdateType>(message, "type");
-        out.ts = fields.time(message, "ts");
-        out.cross_seq = fields.optional_count(message, "cs");
         const auto data = fields.require(message, "data");
+        out.cross_seq = fields.optional_count(message, "cs");
+        out.ts = fields.time(message, "ts");
         if (!data) {
             return;
         }
-        const dom::object ticker = fields.object(*data, "data");
+        const dom::object raw_ticker = fields.object(*data, "data");
         if (fields.failed()) {
             return;
         }
-
-        // Options name the best bid and ask differently.
-        const auto either = [&](const std::string_view key, const std::string_view option_key) {
-            auto value = fields.optional_decimal(ticker, key);
-            return value ? value : fields.optional_decimal(ticker, option_key);
-        };
+        Object ticker(raw_ticker);
 
         out.symbol = fields.string(ticker, "symbol");
         out.tick_direction = fields.optional_enum<TickDirection>(ticker, "tickDirection");
+        out.price_24h_pcnt = fields.optional_decimal(ticker, "price24hPcnt");
         out.last_price = fields.optional_decimal(ticker, "lastPrice");
+        out.prev_price_24h = fields.optional_decimal(ticker, "prevPrice24h");
+        out.high_price_24h = fields.optional_decimal(ticker, "highPrice24h");
+        out.low_price_24h = fields.optional_decimal(ticker, "lowPrice24h");
+        out.mark_price = fields.optional_decimal(ticker, "markPrice");
+        out.index_price = fields.optional_decimal(ticker, "indexPrice");
+        out.open_interest = fields.optional_decimal(ticker, "openInterest");
+        out.open_interest_value = fields.optional_decimal(ticker, "openInterestValue");
+        out.turnover_24h = fields.optional_decimal(ticker, "turnover24h");
+        out.volume_24h = fields.optional_decimal(ticker, "volume24h");
+        out.next_funding_time = fields.optional_time(ticker, "nextFundingTime");
+        out.funding_rate = fields.optional_decimal(ticker, "fundingRate");
+
+        // Options name the best bid and ask differently.
+        const auto either = [&](const std::string_view key, const std::string_view option_key) {
+            const auto value = fields.optional_decimal(ticker, key);
+            return value ? value : fields.optional_decimal(ticker, option_key);
+        };
         out.bid1_price = either("bid1Price", "bidPrice");
         out.bid1_size = either("bid1Size", "bidSize");
         out.ask1_price = either("ask1Price", "askPrice");
         out.ask1_size = either("ask1Size", "askSize");
-        out.prev_price_24h = fields.optional_decimal(ticker, "prevPrice24h");
-        out.price_24h_pcnt = fields.optional_decimal(ticker, "price24hPcnt");
-        out.high_price_24h = fields.optional_decimal(ticker, "highPrice24h");
-        out.low_price_24h = fields.optional_decimal(ticker, "lowPrice24h");
-        out.turnover_24h = fields.optional_decimal(ticker, "turnover24h");
-        out.volume_24h = fields.optional_decimal(ticker, "volume24h");
-        out.mark_price = fields.optional_decimal(ticker, "markPrice");
-        out.index_price = fields.optional_decimal(ticker, "indexPrice");
         out.usd_index_price = fields.optional_decimal(ticker, "usdIndexPrice");
-        out.open_interest = fields.optional_decimal(ticker, "openInterest");
-        out.open_interest_value = fields.optional_decimal(ticker, "openInterestValue");
-        out.funding_rate = fields.optional_decimal(ticker, "fundingRate");
-        out.next_funding_time = fields.optional_time(ticker, "nextFundingTime");
     }
 
-    void read_kline(Fields& fields, const dom::object message, const std::string_view topic, KlineUpdate& out) {
+    void read_kline(Fields& fields, Object& message, const std::string_view topic, KlineUpdate& out) {
         std::string_view interval;
         std::string_view symbol;
-        if (!split_topic(topic, interval, symbol) || !parse<KlineInterval>(interval)) {
+        const auto parsed = split_topic(topic, interval, symbol) ? parse<KlineInterval>(interval) : std::nullopt;
+        if (!parsed) {
             return fields.fail(ParseErrc::invalid_field, "topic");
         }
         out.symbol = symbol;
-        out.interval = *parse<KlineInterval>(interval);
+        out.interval = *parsed;
 
-        out.ts = fields.time(message, "ts");
         const dom::array data = fields.array(message, "data");
+        out.ts = fields.time(message, "ts");
         if (fields.failed()) {
             return;
         }
         out.klines.reserve(data.size());
         for (const dom::element element: data) {
-            const dom::object item = fields.object(element, "data");
+            const dom::object raw_item = fields.object(element, "data");
             if (fields.failed()) {
                 return;
             }
+            Object item(raw_item);
             Kline& kline = out.klines.emplace_back();
             kline.start = fields.time(item, "start");
             kline.end = fields.time(item, "end");

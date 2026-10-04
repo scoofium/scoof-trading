@@ -1,17 +1,18 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <string_view>
 
 namespace scoof::bybit {
     // The product line: which WebSocket endpoint a public topic is on, and what a private
     // update is about.
-    enum class Category: std::uint8_t { 
-        Spot, 
-        Linear, 
-        Inverse, 
-        Option 
+    enum class Category: std::uint8_t {
+        Spot,
+        Linear,
+        Inverse,
+        Option
     };
 
     constexpr auto enum_names(Category) noexcept {

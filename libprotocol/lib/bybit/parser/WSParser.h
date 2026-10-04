@@ -14,16 +14,16 @@ namespace scoof::bybit {
     //
     // A parser keeps its buffers between calls, so reuse one per connection rather than make
     // one per frame. Not thread-safe; give each thread its own.
-    class BybitParser final {
+    class WSParser final {
     public:
-        BybitParser();
-        ~BybitParser();
+        WSParser();
+        ~WSParser();
 
-        BybitParser(BybitParser&&) noexcept;
-        BybitParser& operator=(BybitParser&&) noexcept;
+        WSParser(WSParser&&) noexcept;
+        WSParser& operator=(WSParser&&) noexcept;
 
-        BybitParser(const BybitParser&) = delete;
-        BybitParser& operator=(const BybitParser&) = delete;
+        WSParser(const WSParser&) = delete;
+        WSParser& operator=(const WSParser&) = delete;
 
         // The message `json` holds. The result owns all its data; nothing refers to `json`.
         [[nodiscard]]

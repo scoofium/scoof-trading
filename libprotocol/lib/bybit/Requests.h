@@ -12,34 +12,38 @@ namespace scoof::bybit {
     // The text frames to send on Bybit's V5 WebSocket streams. `req_id`, if not empty, comes
     // back in the OpResponse that answers the request.
 
+    template<typename R>
+    concept TopicRange = std::ranges::input_range<R> && std::convertible_to<std::ranges::range_reference_t<R>, std::string_view>;
+
     namespace details {
         // {"req_id":...,"op":op,"args":[...]}, without "args" if there are none.
         std::string op_request(std::string_view op, std::span<const std::string_view> args, std::string_view req_id);
-    }
 
-    template<typename R>
-    concept TopicRange = std::ranges::input_range<R> && std::convertible_to<std::ranges::range_reference_t<R>, std::string_view>;
+        template<TopicRange R>
+        std::string op_request(const std::string_view op, const R& topics, const std::string_view req_id) {
+            std::vector<std::string_view> args;
+            if constexpr (std::ranges::sized_range<const R>) {
+                args.reserve(std::ranges::size(topics));
+            }
+            for (const auto& topic: topics) {
+                args.emplace_back(topic);
+            }
+            return op_request(op, std::span<const std::string_view>(args), req_id);
+        }
+    }
 
     // Subscribes to `topics`, e.g. from orderbook_topic(). Spot takes at most 10 topics per
     // request; send more in several.
     template<TopicRange R>
     [[nodiscard]]
     std::string subscribe(const R& topics, const std::string_view req_id = {}) {
-        std::vector<std::string_view> args;
-        for (const auto& topic: topics) {
-            args.emplace_back(topic);
-        }
-        return details::op_request("subscribe", args, req_id);
+        return details::op_request("subscribe", topics, req_id);
     }
 
     template<TopicRange R>
     [[nodiscard]]
     std::string unsubscribe(const R& topics, const std::string_view req_id = {}) {
-        std::vector<std::string_view> args;
-        for (const auto& topic: topics) {
-            args.emplace_back(topic);
-        }
-        return details::op_request("unsubscribe", args, req_id);
+        return details::op_request("unsubscribe", topics, req_id);
     }
 
     // Keeps the connection open: Bybit drops one that is quiet for 10 minutes, and advises a
