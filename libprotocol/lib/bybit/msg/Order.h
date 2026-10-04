@@ -9,7 +9,7 @@
 #include "bybit/enums/OrderType.h"
 #include "bybit/enums/Side.h"
 #include "bybit/enums/TimeInForce.h"
-#include "bybit/BybitPrivateUpdate.h"
+#include "bybit/PrivateUpdate.h"
 #include "common/DecimalText.h"
 
 namespace scoof::bybit {

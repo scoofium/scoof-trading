@@ -13,7 +13,7 @@
 #include <simdjson.h>
 
 #include "bybit/details/ParseEnum.h"
-#include "bybit/parser/BybitParseError.h"
+#include "bybit/parser/ParseError.h"
 #include "common/DecimalText.h"
 
 namespace scoof::bybit::details {

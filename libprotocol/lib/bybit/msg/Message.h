@@ -2,15 +2,15 @@
 
 #include <variant>
 
-#include "bybit/msg/BybitExecution.h"
-#include "bybit/msg/BybitKline.h"
-#include "bybit/BybitOpResponse.h"
-#include "bybit/msg/BybitOrder.h"
-#include "bybit/msg/BybitOrderBook.h"
-#include "bybit/msg/BybitPosition.h"
-#include "bybit/msg/BybitPublicTrade.h"
-#include "bybit/msg/BybitTicker.h"
-#include "bybit/msg/BybitWallet.h"
+#include "bybit/msg/Execution.h"
+#include "bybit/msg/Kline.h"
+#include "bybit/OpResponse.h"
+#include "bybit/msg/Order.h"
+#include "bybit/msg/OrderBook.h"
+#include "bybit/msg/Position.h"
+#include "bybit/msg/PublicTrade.h"
+#include "bybit/msg/Ticker.h"
+#include "bybit/msg/Wallet.h"
 
 namespace scoof::bybit {
     // Anything BybitParser reads from the public and private WebSocket streams.

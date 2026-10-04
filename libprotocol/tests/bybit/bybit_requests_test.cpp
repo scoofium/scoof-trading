@@ -6,9 +6,9 @@
 #include <string_view>
 #include <vector>
 
-#include "bybit/BybitEndpoints.h"
-#include "bybit/BybitRequests.h"
-#include "bybit/BybitTopics.h"
+#include "bybit/Endpoints.h"
+#include "bybit/Requests.h"
+#include "bybit/Topics.h"
 #include "common/Hmac.h"
 
 namespace bybit = scoof::bybit;

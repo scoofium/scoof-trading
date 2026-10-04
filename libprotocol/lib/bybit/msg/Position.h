@@ -7,7 +7,7 @@
 
 #include "bybit/enums/Category.h"
 #include "bybit/enums/Side.h"
-#include "bybit/BybitPrivateUpdate.h"
+#include "bybit/PrivateUpdate.h"
 #include "common/DecimalText.h"
 
 namespace scoof::bybit {

@@ -4,7 +4,7 @@
 
 #include <string_view>
 
-#include "bybit/msg/BybitMessage.h"
+#include "bybit/msg/Message.h"
 #include "bybit/details/JsonFields.h"
 
 namespace scoof::bybit::details {

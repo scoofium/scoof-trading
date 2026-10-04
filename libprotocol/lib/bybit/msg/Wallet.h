@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-#include "bybit/BybitPrivateUpdate.h"
+#include "bybit/PrivateUpdate.h"
 #include "common/DecimalText.h"
 
 namespace scoof::bybit {
