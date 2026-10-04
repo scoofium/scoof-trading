@@ -5,7 +5,7 @@
 #include <string>
 #include <string_view>
 
-#include "bybit/BybitMessage.h"
+#include "bybit/msg/BybitMessage.h"
 #include "bybit/BybitParseError.h"
 
 namespace scoof::bybit {
