@@ -350,3 +350,15 @@ TEST_F(ExecutionTrackerTest, BybitsPositionSeedsOursAndChecksIt) {
     EXPECT_FALSE(flat->entry_price);
     EXPECT_FALSE(tracker.on_position(parse(BybitPosition{.idx = 1}), NOW)) << "hedge mode";
 }
+
+TEST_F(ExecutionTrackerTest, OurOrderFilledBeforeItsFirstUpdate) {
+    // The execution stream is ahead of the order stream.
+    track_mine();
+    EXPECT_EQ(kinds(tracker.on_execution(parse(BybitExecution{}), NOW)), (Kinds{"submitted", "filled"}));
+    const auto* order = tracker.order(id("my-1"));
+    EXPECT_EQ(order->status(), OrderStatus::PartiallyFilled);
+    EXPECT_EQ(order->filled_quantity(), qty(4));
+    EXPECT_EQ(order->venue_order_id()->value(), "venue-1"); // from the fill
+    EXPECT_TRUE(tracker.on_order(parse(BybitOrder{.status = "PartiallyFilled", .cum_exec = "0.004"}), NOW).empty());
+    EXPECT_EQ(tracker.stats().refused, 0u);
+}

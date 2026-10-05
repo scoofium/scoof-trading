@@ -59,3 +59,14 @@ TEST(BackoffTest, NonsenseOptionsAreMadeSensible) {
         EXPECT_LE(delay, 1ms);
     }
 }
+
+TEST(BackoffTest, AHugeMaximumDoesNotOverflow) {
+    Backoff backoff({.initial = 1ms, .max = std::chrono::milliseconds::max(), .jitter = 0.0}, 1);
+    auto previous = 0ms;
+    for (int i = 0; i < 80; ++i) {
+        const auto delay = backoff.next();
+        ASSERT_GE(delay, previous) << "attempt " << i;
+        previous = delay;
+    }
+    EXPECT_EQ(previous, std::chrono::milliseconds::max());
+}

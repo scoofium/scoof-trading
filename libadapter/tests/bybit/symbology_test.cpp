@@ -75,3 +75,9 @@ TEST(BybitSymbologyTest, IntervalsMapBackInTheirOwnUnit) {
         EXPECT_EQ(kline_interval(*bar_specification(interval)), interval);
     }
 }
+
+TEST(BybitSymbologyTest, LongSymbolsFitUpToTheIdsLength) {
+    EXPECT_EQ(instrument_id(api::Category::Linear, "1000PEPEUSDT")->value(), "1000PEPEUSDT-LINEAR.BYBIT");
+    EXPECT_FALSE(instrument_id(api::Category::Linear, std::string(40, 'X'))); // with "-LINEAR.BYBIT", past InstrumentId::MAX_LEN
+    EXPECT_FALSE(instrument_id(api::Category::Linear, ""));
+}

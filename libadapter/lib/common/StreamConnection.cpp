@@ -201,6 +201,10 @@ namespace scoof::adapter {
     }
 
     void StreamConnection::send_batches(const std::function<std::string(std::span<const std::string>)>& frame, std::vector<std::string>& topics) const {
+        if (!frame) {
+            topics.clear(); // a protocol without such a frame
+            return;
+        }
         const std::size_t batch = std::max<std::size_t>(_protocol.max_topics_per_frame, 1);
         for (std::size_t first = 0; first < topics.size(); first += batch) {
             const std::span<const std::string> part(topics.data() + first, std::min(batch, topics.size() - first));

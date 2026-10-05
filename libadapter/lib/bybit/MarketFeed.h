@@ -14,6 +14,7 @@
 #include "bar/Bar.h"
 #include "bar/BarType.h"
 #include "bybit/HistoryError.h"
+#include "bybit/HistoryOutcome.h"
 #include "bybit/HistoryQuery.h"
 #include "bybit/InstrumentLoader.h"
 #include "bybit/MarketFeedCallbacks.h"

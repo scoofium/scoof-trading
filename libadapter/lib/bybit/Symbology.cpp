@@ -3,11 +3,11 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
-#include <string>
 #include <utility>
 
 #include "bar/BarAggregation.h"
 #include "bar/PriceType.h"
+#include "str/CString.h"
 
 namespace scoof::adapter::bybit {
     namespace {
@@ -37,13 +37,12 @@ namespace scoof::adapter::bybit {
     }
 
     std::optional<InstrumentId> instrument_id(const api::Category category, const std::string_view symbol) {
-        if (symbol.empty()) {
+        // Built inline, as it is for every quote and trade received: no allocation.
+        CString<InstrumentId::MAX_LEN> value;
+        if (symbol.empty() || !value.append(symbol) || !value.push_back('-') || !value.append(CATEGORY_SUFFIXES[static_cast<std::size_t>(category)])) {
             return std::nullopt;
         }
-        std::string value(symbol);
-        value += '-';
-        value += CATEGORY_SUFFIXES[static_cast<std::size_t>(category)];
-        return InstrumentId::from(value, VENUE);
+        return InstrumentId::from(value.view(), VENUE);
     }
 
     std::optional<BybitSymbol> bybit_symbol(const InstrumentId& id) noexcept {

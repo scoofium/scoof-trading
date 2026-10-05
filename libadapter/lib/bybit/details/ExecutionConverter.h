@@ -6,6 +6,7 @@
 #include <optional>
 #include <string_view>
 
+#include "bybit/details/ExecutionSkip.h"
 #include "bybit/msg/Execution.h"
 #include "bybit/msg/Order.h"
 #include "bybit/msg/Position.h"
@@ -16,14 +17,6 @@
 #include "position/PositionSnapshot.h"
 
 namespace scoof::adapter::bybit::details {
-    // Why a Bybit order, execution or position is not converted.
-    enum class ExecutionSkip: std::uint8_t {
-        not_a_trade, // an execution that pays funding, or settles or delivers a contract
-        unsupported, // what the model has no form for: options, hedge-mode positions, and spot
-                     // market buys, which Bybit sizes in the quote coin
-        invalid,     // values that do not fit the instrument, or ids that do not fit the model's
-    };
-
     // The client id a Bybit order goes by: its orderLinkId, or, for an order without one, placed
     // elsewhere or by Bybit itself when liquidating, its orderId.
     [[nodiscard]]

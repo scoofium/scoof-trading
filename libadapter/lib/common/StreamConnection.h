@@ -64,6 +64,12 @@ namespace scoof::adapter {
             return _topics.size();
         }
 
+        // Whether `topic` is subscribed to: as many subscribe() calls as unsubscribe() ones have not ended it.
+        [[nodiscard]]
+        bool subscribed(const std::string_view topic) const noexcept {
+            return _topics.contains(topic);
+        }
+
     private:
         enum class State: std::uint8_t {
             Stopped,

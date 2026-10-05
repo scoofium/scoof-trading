@@ -5,6 +5,7 @@
 #include <expected>
 #include <string_view>
 
+#include "bybit/details/SkipReason.h"
 #include "bybit/msg/InstrumentInfo.h"
 #include "decimal/FixedValue.h"
 #include "domain/Currencies.h"
@@ -12,13 +13,6 @@
 
 namespace scoof::adapter::bybit::details {
     namespace api = scoof::bybit;
-
-    // Why an instrument Bybit lists is not converted.
-    enum class SkipReason: std::uint8_t {
-        unsupported, // options, which the model has no type for yet
-        closed,      // no longer trading
-        invalid,     // limits or currencies the model rejects, e.g. a tick size of zero
-    };
 
     // The precision given to a currency first met in an instrument list, which does not say;
     // enough for every amount Bybit sends. Coin info, when loaded, replaces it.

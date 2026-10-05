@@ -4,6 +4,7 @@
 #include <string_view>
 
 #include "bar/BarSpecification.h"
+#include "bybit/BybitSymbol.h"
 #include "bybit/enums/Category.h"
 #include "bybit/enums/KlineInterval.h"
 #include "domain/InstrumentId.h"
@@ -20,12 +21,6 @@ namespace scoof::adapter::bybit {
     // BTCUSDT is both a spot pair and a linear perpetual. Nothing if it does not fit an id.
     [[nodiscard]]
     std::optional<InstrumentId> instrument_id(api::Category category, std::string_view symbol);
-
-    // A Bybit symbol and the category it is in.
-    struct BybitSymbol final {
-        api::Category category = api::Category::Linear;
-        std::string_view symbol; // a view into the InstrumentId it was read from
-    };
 
     // What instrument_id() made `id` from; nothing for an id of another venue, or without a
     // category. The symbol views `id`, which must outlive it.

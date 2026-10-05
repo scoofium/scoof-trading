@@ -21,7 +21,9 @@ namespace scoof::adapter {
 
     std::chrono::milliseconds Backoff::next() {
         const auto base = _base;
-        _base = std::min(_base * 2, _options.max);
+        // Doubled up to the maximum, without doubling past it: a maximum near the range's
+        // end would overflow.
+        _base = _base > _options.max / 2 ? _options.max : _base * 2;
         ++_attempts;
 
         if (_options.jitter == 0.0) {

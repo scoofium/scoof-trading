@@ -91,23 +91,27 @@ namespace scoof::adapter::bybit {
             return;
         }
         _loader.load(_config.categories, [this](const std::expected<InstrumentLoadSummary, InstrumentLoadError>& outcome) {
-            if (!_started) {
-                return;
-            }
             if (!outcome) {
+                if (!_started) {
+                    return; // tried again on the next start()
+                }
                 if (_callbacks.on_instrument_error) {
                     _callbacks.on_instrument_error(outcome.error());
                 }
                 _load_retry = _context.after(_load_backoff.next(), [this] { load_instruments(); });
                 return;
             }
+            // Ready even when stopped meanwhile: the registries have the instruments, so the
+            // next start() need not load them again, and history requests need not wait for it.
             _ready = true;
-            for (const auto& stream: _streams) {
-                if (stream) {
-                    stream->connection.start();
+            _history->ready();
+            if (_started) {
+                for (const auto& stream: _streams) {
+                    if (stream) {
+                        stream->connection.start();
+                    }
                 }
             }
-            _history->ready();
         });
     }
 
@@ -129,12 +133,19 @@ namespace scoof::adapter::bybit {
             return false;
         }
         const std::string topic = std::string(topic_prefix) + std::string(symbol->symbol);
-        Stream& target = stream(symbol->category);
         if (subscribe) {
-            target.connection.subscribe(topic);
-        } else {
-            target.connection.unsubscribe(topic);
-            target.books.erase(std::string(symbol->symbol));
+            stream(symbol->category).connection.subscribe(topic);
+            return true;
+        }
+        // A stream never made has nothing to unsubscribe from; making it would connect it.
+        const auto& target = _streams[static_cast<std::size_t>(symbol->category)];
+        if (target) {
+            target->connection.unsubscribe(topic);
+            // The book goes with the last of its quotes' subscriptions: not with the trades, nor
+            // while another subscription keeps the quotes.
+            if (topic_prefix == QUOTES && !target->connection.subscribed(topic)) {
+                target->books.erase(std::string(symbol->symbol));
+            }
         }
         return true;
     }
@@ -227,7 +238,8 @@ namespace scoof::adapter::bybit {
                 _bars_by_topic.erase(by_topic);
             }
         }
-        stream(symbol->category).connection.unsubscribe(topic);
+        // Subscribed, so its stream was made.
+        _streams[static_cast<std::size_t>(symbol->category)]->connection.unsubscribe(topic);
         return true;
     }
 
@@ -284,10 +296,10 @@ namespace scoof::adapter::bybit {
         } else if (const auto* klines = std::get_if<api::KlineUpdate>(&*message)) {
             const std::string topic = std::string(KLINES) + std::string(to_string(klines->interval)) + "." + klines->symbol;
             const auto subscribed = _bars_by_topic.find(topic);
-            const InstrumentSpec* instrument = spec(klines->symbol);
             if (subscribed == _bars_by_topic.end()) {
                 return;
             }
+            const InstrumentSpec* instrument = spec(klines->symbol);
             const auto ts_init = now();
             for (const auto& kline: klines->klines) {
                 if (!kline.confirm) {

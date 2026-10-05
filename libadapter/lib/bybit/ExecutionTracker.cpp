@@ -140,6 +140,10 @@ namespace scoof::adapter::bybit {
 
         const auto it = _orders.find(fill->client_order_id);
         if (it != _orders.end()) {
+            // Ours, filled before its first update came: Bybit has it, so it was sent.
+            if (it->second.order.status() == OrderStatus::Initialized) {
+                apply(it->second, OrderSubmitted{.client_order_id = fill->client_order_id, .ts_event = fill->ts_event, .ts_init = ts_init}, applied);
+            }
             // The order tells a repeat apart; the position would count it twice.
             if (const auto result = it->second.order.apply(*fill); !result) {
                 ++_stats.refused;

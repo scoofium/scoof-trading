@@ -67,12 +67,29 @@ namespace {
             return out;
         }
 
-        // Answers instrument requests with INSTRUMENTS, or with HTTP 500 while `failing`.
+        // Answers instrument requests with INSTRUMENTS, or with HTTP 500 while `failing`; while
+        // `holding`, only when release() is called.
         scoof::adapter::RestFetch fetch() {
             return [this](std::string, FetchHandler handler) {
                 ++fetches;
-                handler(failing ? HttpsResult(HttpsResponse{.status = 500, .body = "down"}) : HttpsResult(HttpsResponse{.status = 200, .body = std::string(INSTRUMENTS)}));
+                if (holding) {
+                    held.push_back(std::move(handler));
+                    return;
+                }
+                answer(handler);
             };
+        }
+
+        void answer(FetchHandler& handler) const {
+            handler(failing ? HttpsResult(HttpsResponse{.status = 500, .body = "down"}) : HttpsResult(HttpsResponse{.status = 200, .body = std::string(INSTRUMENTS)}));
+        }
+
+        void release() {
+            auto pending = std::move(held);
+            held.clear();
+            for (auto& handler: pending) {
+                answer(handler);
+            }
         }
 
         MarketFeed& make() {
@@ -92,6 +109,8 @@ namespace {
         scoof::Currencies currencies;
         int fetches = 0;
         bool failing = false;
+        bool holding = false;
+        std::vector<FetchHandler> held;
         std::vector<QuoteTick> quotes;
         std::vector<TradeTick> trades;
         std::vector<Bar> bars;
@@ -234,3 +253,52 @@ TEST_F(MarketFeedTest, BybitDataClientFeedsTheEngine) {
 
 // An engine of quotes only takes the client too.
 static_assert(std::is_base_of_v<scoof::DataClient<QuoteTick>, scoof::adapter::bybit::BybitDataClient<QuoteTick>>);
+
+// A delta of the depth-1 book: a new best bid, the ask as it was.
+constexpr std::string_view BID_DELTA = R"({"topic":"orderbook.1.BTCUSDT","type":"delta","ts":1672304485000,
+    "data":{"s":"BTCUSDT","b":[["16500.0","0.010"]],"a":[],"u":18521289,"seq":7961638725},"cts":1672304484999})";
+
+TEST_F(MarketFeedTest, TheBookOutlivesUnsubscribesThatDoNotEndItsQuotes) {
+    auto& market = make();
+    ASSERT_TRUE(market.subscribe_quotes("BTCUSDT-LINEAR.BYBIT"));
+    ASSERT_TRUE(market.subscribe_quotes("BTCUSDT-LINEAR.BYBIT")); // a second subscriber
+    ASSERT_TRUE(market.subscribe_trades("BTCUSDT-LINEAR.BYBIT"));
+    market.start();
+    ASSERT_TRUE(run_until(context, [&] { return !server.received_on(0).empty(); }));
+    server.send(std::string(BOOK));
+    ASSERT_TRUE(run_until(context, [&] { return quotes.size() == 1; }));
+
+    // Neither the trades going, nor one of two quote subscribers, takes the book with them.
+    ASSERT_TRUE(market.unsubscribe_trades("BTCUSDT-LINEAR.BYBIT"));
+    ASSERT_TRUE(market.unsubscribe_quotes("BTCUSDT-LINEAR.BYBIT"));
+    ASSERT_TRUE(run_until(context, [&] { return server.received_on(0).size() == 2; }));
+    server.send(std::string(BID_DELTA));
+    ASSERT_TRUE(run_until(context, [&] { return quotes.size() == 2; }));
+    EXPECT_EQ(quotes.back().bid(), Price<>(1650000, 2));
+    EXPECT_EQ(quotes.back().ask(), Price<>(1661100, 2)); // from the snapshot
+}
+
+TEST_F(MarketFeedTest, UnsubscribingWhatWasNeverSubscribedConnectsNothing) {
+    auto& market = make();
+    market.start();
+    ASSERT_TRUE(run_until(context, [&] { return market.ready(); }));
+    ASSERT_TRUE(market.unsubscribe_quotes("BTCUSDT-LINEAR.BYBIT"));
+    ASSERT_TRUE(market.unsubscribe_trades("BTCUSDT-SPOT.BYBIT"));
+    run_for(context, 100ms);
+    EXPECT_EQ(server.connections(), 0u);
+}
+
+TEST_F(MarketFeedTest, ALoadEndingAfterStopIsKept) {
+    holding = true;
+    auto& market = make();
+    ASSERT_TRUE(market.subscribe_quotes("BTCUSDT-LINEAR.BYBIT"));
+    market.start();
+    market.stop();
+    release(); // the load ends now, after the stop
+    EXPECT_TRUE(market.ready());
+    EXPECT_EQ(server.connections(), 0u) << "stopped: no stream";
+
+    market.start(); // the instruments are there: straight to the streams
+    ASSERT_TRUE(run_until(context, [&] { return !server.received_on(0).empty(); }));
+    EXPECT_EQ(fetches, 1);
+}
