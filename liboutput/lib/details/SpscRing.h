@@ -11,7 +11,7 @@
 #include <algorithm>
 #include <string_view>
 
-namespace scoof::output {
+namespace scoof::output::details {
     // Variable-length records passed from one producer thread to one consumer thread through a
     // byte buffer allocated once. Pushing copies the record in and is wait-free: no lock, no
     // system call, no allocation; when the buffer is full it fails rather than waits.

@@ -1,8 +1,8 @@
 #include <cstdio>
 
+#include "details/File.h"
 #include "output/FileSink.h"
 #include "output/StdoutSink.h"
-#include "output/details/File.h"
 
 namespace scoof::output {
     std::expected<std::unique_ptr<FileSink>, std::error_code> FileSink::open(const std::filesystem::path& path, const FileMode mode) {

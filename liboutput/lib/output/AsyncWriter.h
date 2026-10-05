@@ -13,9 +13,12 @@
 
 #include "output/AsyncWriterOptions.h"
 #include "output/Sink.h"
-#include "output/SpscRing.h"
 
 namespace scoof::output {
+    namespace details {
+        class SpscRing;
+    }
+
     // Writes records, text or binary, to a Sink from a thread of its own, so that the threads producing them
     // never wait for the sink: write() copies a record into the calling thread's ring buffer and
     // returns. When a thread's ring is full, the record is dropped and counted, never waited for.
@@ -64,7 +67,7 @@ namespace scoof::output {
         }
 
     private:
-        SpscRing& ring();
+        details::SpscRing& ring();
         void run(const std::stop_token& stop);
         std::size_t drain();
 
@@ -73,7 +76,7 @@ namespace scoof::output {
         std::unique_ptr<Sink> _sink;
 
         std::mutex _rings_mutex;
-        std::vector<std::unique_ptr<SpscRing>> _rings; // one per producing thread
+        std::vector<std::unique_ptr<details::SpscRing>> _rings; // one per producing thread
 
         std::atomic<std::uint64_t> _dropped{0};
         std::atomic<std::uint64_t> _written{0};

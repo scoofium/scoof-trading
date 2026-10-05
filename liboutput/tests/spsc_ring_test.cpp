@@ -6,9 +6,9 @@
 #include <thread>
 #include <vector>
 
-#include "output/SpscRing.h"
+#include "details/SpscRing.h"
 
-using scoof::output::SpscRing;
+using scoof::output::details::SpscRing;
 
 namespace {
     std::vector<std::string> drained(SpscRing& ring) {

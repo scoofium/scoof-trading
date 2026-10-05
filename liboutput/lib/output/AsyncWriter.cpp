@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <utility>
 
+#include "details/SpscRing.h"
+
 #ifdef _WIN32
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
@@ -10,6 +12,8 @@
 #endif
 
 namespace scoof::output {
+    using details::SpscRing;
+
     namespace {
         std::atomic<std::uint64_t> next_writer_id{1};
 

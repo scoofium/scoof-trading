@@ -9,7 +9,7 @@
 #include <thread>
 #include <vector>
 
-#include "output/RecordFormat.h"
+#include "details/RecordFormat.h"
 #include "output/RecordReader.h"
 #include "output/RecordWriter.h"
 
@@ -79,7 +79,7 @@ TEST_F(RecordFileTest, RecordsOfAnyBytesComeBackAsWritten) {
 
 TEST_F(RecordFileTest, AnEmptyFileHasOnlyItsHeader) {
     create().reset();
-    EXPECT_EQ(std::filesystem::file_size(path), scoof::output::record_format::HEADER_SIZE);
+    EXPECT_EQ(std::filesystem::file_size(path), scoof::output::details::record_format::HEADER_SIZE);
     const auto [records, status] = read_all();
     EXPECT_TRUE(records.empty());
     EXPECT_EQ(status, RecordReadStatus::Ended);
@@ -141,12 +141,12 @@ TEST_F(RecordFileTest, AFileCutShortKeepsItsWholeRecords) {
     EXPECT_EQ(status, RecordReadStatus::Truncated);
 
     // Cut inside a length too.
-    std::filesystem::resize_file(path, scoof::output::record_format::HEADER_SIZE + 2);
+    std::filesystem::resize_file(path, scoof::output::details::record_format::HEADER_SIZE + 2);
     EXPECT_EQ(read_all().second, RecordReadStatus::Truncated);
 }
 
 TEST_F(RecordFileTest, AnImpossibleLengthIsCorrupt) {
-    const auto header = scoof::output::record_format::header();
+    const auto header = scoof::output::details::record_format::header();
     write_raw(std::string(header.data(), header.size()) + std::string("\xff\xff\xff\x7f", 4) + "x");
     const auto [records, status] = read_all();
     EXPECT_TRUE(records.empty());
@@ -157,7 +157,7 @@ TEST_F(RecordFileTest, OtherFilesAreRefused) {
     write_raw("not a record file at all");
     EXPECT_EQ(RecordReader::open(path).error().errc, RecordReadErrc::not_a_record_file);
 
-    auto header = scoof::output::record_format::header();
+    auto header = scoof::output::details::record_format::header();
     header[8] = 2; // version 2
     write_raw(std::string(header.data(), header.size()));
     EXPECT_EQ(RecordReader::open(path).error().errc, RecordReadErrc::unsupported_version);

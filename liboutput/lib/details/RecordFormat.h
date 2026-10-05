@@ -13,7 +13,7 @@
 //
 // What a payload holds is up to whoever writes it, such as a strategy dumping what it saw
 // and did, for replay.
-namespace scoof::output::record_format {
+namespace scoof::output::details::record_format {
     inline constexpr std::string_view MAGIC = "SCOOFREC";
     inline constexpr std::uint32_t VERSION = 1;
     inline constexpr std::size_t HEADER_SIZE = 16;
