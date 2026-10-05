@@ -219,12 +219,8 @@ namespace scoof::adapter::bybit::details {
         const auto oldest = klines.empty() ? std::chrono::milliseconds{} : std::ranges::min(klines, {}, &api::HistoricalKline::start).start;
         const bool reached_start = run->query.start && oldest <= *run->query.start;
         if (full() || latest_only || short_page || reached_start) {
-            std::vector<Bar> bars;
-            bars.reserve(run->newest_first.size());
-            for (auto it = run->newest_first.rbegin(); it != run->newest_first.rend(); ++it) {
-                bars.push_back(*it); // Bar refers to its type, so it cannot be assigned, and sorted
-            }
-            return finish(run, std::move(bars));
+            std::ranges::reverse(run->newest_first);
+            return finish(run, std::move(run->newest_first));
         }
         run->page_end = oldest - std::chrono::milliseconds(1);
         fetch_klines(run);

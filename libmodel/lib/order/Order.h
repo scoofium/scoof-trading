@@ -18,37 +18,15 @@
 #include "domain/Price.h"
 #include "domain/Quantity.h"
 #include "instrument/InstrumentSpec.h"
-#include "order/OrderEvents.h"
+#include "order/OrderError.h"
+#include "order/OrderEvent.h"
+#include "order/OrderParams.h"
 #include "order/OrderSide.h"
 #include "order/OrderStatus.h"
 #include "order/OrderType.h"
 #include "order/TimeInForce.h"
 
 namespace scoof {
-    // Why an Order refused an event; it is left as it was.
-    enum class OrderError: std::uint8_t {
-        WrongOrder,        // the event is another order's: its client id, or a fill's instrument, side or venue id
-        InvalidTransition, // the event cannot happen to an order of its status, or type
-        InvalidUpdate,     // a quantity not above what has filled, or a price the order has no use for or at another precision
-        InvalidFill,       // a fill of nothing, or at other precisions than the order's
-        DuplicateFill,     // a trade already applied
-        Overfill,          // more than the order's quantity
-        Overflow,          // the value of the fills does not fit
-    };
-
-    // What an order is asked to be.
-    struct OrderParams final {
-        ClientOrderId client_order_id;
-        OrderSide side = OrderSide::Buy;
-        OrderType type = OrderType::Market;
-        Quantity<> quantity;
-        std::optional<Price<>> price{};         // limit and stop-limit orders
-        std::optional<Price<>> trigger_price{}; // stop orders
-        TimeInForce time_in_force = TimeInForce::GoodTillCancel;
-        bool post_only = false;   // a limit order rejected rather than taking liquidity
-        bool reduce_only = false; // only ever reduces a position
-    };
-
     // An order on an instrument, as of the events applied to it: its terms, its status, and
     // what has filled. Events move it through its life (see OrderStatus); one that does not fit
     // where it is is refused, leaving it unchanged. Not thread-safe.

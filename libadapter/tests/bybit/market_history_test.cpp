@@ -294,9 +294,7 @@ TEST_F(MarketHistoryTest, TheDataClientAnswersTheEnginesRequests) {
     ASSERT_TRUE(engine.request({.type = Engine::DataType::of<Bar>(), .key = scoof::CString<>(BARS), .venue = scoof::CString<>("BYBIT")},
                                [&](Engine::RequestId, const std::span<const Engine::Data> data) {
                                    answered = true;
-                                   for (const auto& item: data) {
-                                       bars.push_back(item); // Bar cannot be assigned, so neither can Data
-                                   }
+                                   bars.assign(data.begin(), data.end());
                                }));
     ASSERT_TRUE(answered);
     ASSERT_EQ(bars.size(), 2u);

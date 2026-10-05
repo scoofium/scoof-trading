@@ -32,7 +32,9 @@ namespace scoof {
             return BarSpecification(step, aggregation, price_type);
         }
 
-        // Parses "<step>-<aggregation>-<price type>"; nothing for anything else.
+        // Parses "<step>-<aggregation>-<price type>"; nothing for anything else, including a
+        // step with leading zeros, which to_string() would not write back: bar types are keyed
+        // by their written form, and "01-MINUTE-LAST" would be a second key for the same bars.
         [[nodiscard]]
         static constexpr std::optional<BarSpecification> from(const std::string_view text) noexcept {
             const auto first = text.find('-');
@@ -42,6 +44,9 @@ namespace scoof {
             }
 
             const std::string_view step_text = text.substr(0, first);
+            if (step_text.starts_with('0')) {
+                return std::nullopt;
+            }
             std::uint64_t step = 0;
             const auto [end, error] = std::from_chars(step_text.data(), step_text.data() + step_text.size(), step);
             if (error != std::errc{} || end != step_text.data() + step_text.size()) {

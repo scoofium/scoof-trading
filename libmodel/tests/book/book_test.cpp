@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <map>
 #include <optional>
 #include <random>
@@ -257,4 +258,15 @@ TEST(OrderBook, MatchesASimpleBookOverManyRandomUpdates) {
         ASSERT_EQ(made.depth(BookSide::Bid, 1000), expected_bids) << "round " << round;
         ASSERT_EQ(made.depth(BookSide::Ask, 1000), expected_asks) << "round " << round;
     }
+}
+
+TEST(OrderBook, ExtremePricesHaveNoSpreadOrMidpoint) {
+    // Prices this far apart are absurd, but their spread and midpoint must not wrap round.
+    constexpr std::int64_t MAX = std::numeric_limits<std::int64_t>::max();
+    OrderBook made(BTCUSDT, 1, 3);
+    ASSERT_TRUE(made.apply(deltas({OrderBookDelta::add(BookSide::Bid, px(-MAX), qty(1)), OrderBookDelta::add(BookSide::Ask, px(MAX), qty(1))})));
+    EXPECT_FALSE(made.spread());
+    EXPECT_EQ(made.midpoint(), Price<>(0, 2)); // -MAX + MAX is 0
+    ASSERT_TRUE(made.apply(deltas({OrderBookDelta::add(BookSide::Bid, px(MAX - 1), qty(1))})));
+    EXPECT_FALSE(made.midpoint()); // the sum overflows
 }

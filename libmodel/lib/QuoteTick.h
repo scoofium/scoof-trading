@@ -1,9 +1,11 @@
 #pragma once
 
 #include <chrono>
+#include <string_view>
 
-#include "Message.h"
 #include "DataTraits.h"
+#include "Message.h"
+#include "decimal/FixedValue.h"
 #include "domain/InstrumentId.h"
 #include "domain/Price.h"
 #include "domain/Quantity.h"
@@ -12,7 +14,9 @@ namespace scoof {
     // The best bid and ask of an instrument on a venue, with their sizes.
     class QuoteTick final: public Message {
     public:
-        explicit QuoteTick(const InstrumentId& instrument_id, FixedPrecision price_precision, FixedPrecision quantity_precision, SignedFixedValue bid_price, SignedFixedValue ask_price, FixedValue bid_size, FixedValue ask_size, std::chrono::milliseconds ts_event, std::chrono::milliseconds ts_init) noexcept:
+        explicit QuoteTick(const InstrumentId& instrument_id, const FixedPrecision price_precision, const FixedPrecision quantity_precision, const SignedFixedValue bid_price,
+                           const SignedFixedValue ask_price, const FixedValue bid_size, const FixedValue ask_size, const std::chrono::milliseconds ts_event,
+                           const std::chrono::milliseconds ts_init) noexcept:
             Message(ts_event, ts_init),
             _instrument_id(instrument_id),
             _price_precision(price_precision),
@@ -20,7 +24,7 @@ namespace scoof {
             _bid_price(bid_price),
             _ask_price(ask_price),
             _bid_size(bid_size),
-            _ask_size(ask_size){}
+            _ask_size(ask_size) {}
 
         [[nodiscard]]
         const InstrumentId& instrument_id() const noexcept {

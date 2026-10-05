@@ -11,23 +11,20 @@
 #include <vector>
 
 #include "QuoteTick.h"
+#include "book/BookAction.h"
+#include "book/BookError.h"
 #include "book/BookLevel.h"
 #include "book/BookSide.h"
 #include "book/OrderBookDeltas.h"
+#include "decimal/DynamicPrecision.h"
 #include "decimal/FixedValue.h"
+#include "decimal/details/MathUtils.h"
 #include "domain/InstrumentId.h"
 #include "domain/Price.h"
 #include "domain/Quantity.h"
 #include "instrument/InstrumentSpec.h"
 
 namespace scoof {
-    // Why an OrderBook refused an update; it is left as it was.
-    enum class BookError: std::uint8_t {
-        WrongInstrument, // the update is of another instrument
-        WrongPrecision,  // its prices or sizes are not at the book's precisions
-        Stale,           // its sequence is not past the last applied
-    };
-
     // An instrument's order book by price level (market by price), kept up to date by applying
     // OrderBookDeltas: the size resting at each price on each side, best first. Not thread-safe.
     //
@@ -195,22 +192,27 @@ namespace scoof {
         }
 
         // The best ask less the best bid; below zero when the book is crossed. Nothing unless
-        // both sides have a level.
+        // both sides have a level, or when it is out of range.
         [[nodiscard]]
         std::optional<Price<>> spread() const noexcept {
-            if (_bids.empty() || _asks.empty()) {
+            SignedFixedValue spread = 0;
+            if (_bids.empty() || _asks.empty() || !details::checked_sub(_asks.back().price, _bids.back().price, spread)) {
                 return std::nullopt;
             }
-            return Price<>(_asks.back().price - _bids.back().price, _price_precision);
+            return Price<>(spread, _price_precision);
         }
 
-        // Halfway between the best bid and ask, exactly: at one more digit than the book's prices.
+        // Halfway between the best bid and ask, exactly: at one more digit than the book's
+        // prices. Nothing unless both sides have a level, or when it is out of range.
         [[nodiscard]]
         std::optional<Price<>> midpoint() const noexcept {
-            if (_bids.empty() || _asks.empty()) {
+            SignedFixedValue sum = 0;
+            SignedFixedValue mid = 0;
+            if (_bids.empty() || _asks.empty() || _price_precision + 1 >= DYNAMIC_PRECISION
+                || !details::checked_add(_bids.back().price, _asks.back().price, sum) || !details::checked_mul<SignedFixedValue>(sum, 5, mid)) {
                 return std::nullopt;
             }
-            return Price<>((_bids.back().price + _asks.back().price) * 5, static_cast<FixedPrecision>(_price_precision + 1));
+            return Price<>(mid, static_cast<FixedPrecision>(_price_precision + 1));
         }
 
         // Whether the best bid reaches the best ask, which a venue's book never does for long:

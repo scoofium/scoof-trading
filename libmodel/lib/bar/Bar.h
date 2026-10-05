@@ -5,15 +5,19 @@
 #include <optional>
 #include <string>
 
-#include "BarType.h"
-#include "Message.h"
 #include "DataTraits.h"
+#include "Message.h"
+#include "bar/BarType.h"
 #include "decimal/FixedValue.h"
 #include "domain/Price.h"
 #include "domain/Quantity.h"
 
 namespace scoof {
     // The open, high, low and close prices of a span of updates, and the volume traded in it.
+    //
+    // It refers to its BarType, which must outlive it, rather than holding a copy of it: an
+    // InstrumentId and a specification would double its size. A pointer rather than a
+    // reference, so that bars, and the engine's variants of them, can be assigned and sorted.
     class Bar final: public Message {
     public:
         // Nothing unless the four prices share a precision, and the high and low bound the
@@ -32,7 +36,7 @@ namespace scoof {
 
         [[nodiscard]]
         const BarType& bar_type() const noexcept {
-            return _bar_type;
+            return *_bar_type;
         }
 
         [[nodiscard]]
@@ -63,7 +67,7 @@ namespace scoof {
     private:
         Bar(const BarType& bar_type, const Price<> open, const Price<> high, const Price<> low, const Price<> close, const Quantity<> volume, const std::chrono::milliseconds ts_event, const std::chrono::milliseconds ts_init) noexcept:
             Message(ts_event, ts_init),
-            _bar_type(bar_type),
+            _bar_type(&bar_type),
             _open(open.raw()),
             _high(high.raw()),
             _low(low.raw()),
@@ -72,7 +76,7 @@ namespace scoof {
             _price_precision(open.precision()),
             _volume_precision(volume.precision()) {}
 
-        const BarType& _bar_type; // not owned: must outlive the bar
+        const BarType* _bar_type; // not owned: must outlive the bar, never null
         SignedFixedValue _open;
         SignedFixedValue _high;
         SignedFixedValue _low;

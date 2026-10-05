@@ -10,6 +10,7 @@
 
 #include "DataTraits.h"
 #include "Message.h"
+#include "book/BookAction.h"
 #include "book/OrderBookDelta.h"
 #include "decimal/FixedValue.h"
 #include "domain/InstrumentId.h"

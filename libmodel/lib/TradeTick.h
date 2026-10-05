@@ -1,35 +1,29 @@
 #pragma once
 
 #include <chrono>
-#include <cstdint>
+#include <cstddef>
 #include <optional>
 #include <string_view>
 
-#include "Message.h"
+#include "AggressorSide.h"
 #include "DataTraits.h"
+#include "Message.h"
 #include "decimal/FixedValue.h"
+#include "domain/Identifier.h"
 #include "domain/InstrumentId.h"
 #include "domain/Price.h"
 #include "domain/Quantity.h"
-#include "str/CString.h"
 
 namespace scoof {
-    // Which side took liquidity in a trade: a buyer lifting an ask, or a seller hitting a bid.
-    enum class AggressorSide: std::uint8_t {
-        NoAggressor,
-        Buyer,
-        Seller,
-    };
-
     // One trade on a venue: its price and size, at the instrument's precisions.
     class TradeTick final: public Message {
     public:
-        static constexpr std::size_t MAX_TRADE_ID_LEN = 36; // fits a UUID
+        static constexpr std::size_t MAX_TRADE_ID_LEN = TradeId::MAX_LEN; // fits a UUID
 
-        // Nothing for a trade id longer than MAX_TRADE_ID_LEN.
+        // Nothing for a trade id that is empty, or longer than MAX_TRADE_ID_LEN.
         [[nodiscard]]
         static std::optional<TradeTick> from(const InstrumentId& instrument_id, const Price<> price, const Quantity<> size, const AggressorSide aggressor, const std::string_view trade_id, const std::chrono::milliseconds ts_event, const std::chrono::milliseconds ts_init) noexcept {
-            const auto id = CString<MAX_TRADE_ID_LEN>::from(trade_id);
+            const auto id = TradeId::from(trade_id);
             if (!id) {
                 return std::nullopt;
             }
@@ -58,11 +52,11 @@ namespace scoof {
 
         [[nodiscard]]
         std::string_view trade_id() const noexcept {
-            return _trade_id.view();
+            return _trade_id.value();
         }
 
     private:
-        TradeTick(const InstrumentId& instrument_id, const Price<> price, const Quantity<> size, const AggressorSide aggressor, const CString<MAX_TRADE_ID_LEN>& trade_id, const std::chrono::milliseconds ts_event, const std::chrono::milliseconds ts_init) noexcept:
+        TradeTick(const InstrumentId& instrument_id, const Price<> price, const Quantity<> size, const AggressorSide aggressor, const TradeId& trade_id, const std::chrono::milliseconds ts_event, const std::chrono::milliseconds ts_init) noexcept:
             Message(ts_event, ts_init),
             _instrument_id(instrument_id),
             _price(price.raw()),
@@ -78,7 +72,7 @@ namespace scoof {
         FixedPrecision _price_precision;
         FixedPrecision _size_precision;
         AggressorSide _aggressor;
-        CString<MAX_TRADE_ID_LEN> _trade_id;
+        TradeId _trade_id;
     };
 
     template<>

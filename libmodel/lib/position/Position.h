@@ -16,27 +16,14 @@
 #include "domain/Price.h"
 #include "domain/Quantity.h"
 #include "instrument/InstrumentSpec.h"
-#include "order/OrderEvents.h"
+#include "order/OrderFilled.h"
 #include "order/OrderSide.h"
+#include "position/Commission.h"
+#include "position/PositionError.h"
 #include "position/PositionSide.h"
 #include "position/PositionSnapshot.h"
 
 namespace scoof {
-    // Why a Position refused a fill; it is left as it was.
-    enum class PositionError: std::uint8_t {
-        WrongInstrument, // the fill is of another instrument
-        InvalidFill,     // a fill of nothing, or at other precisions than the position's
-        Overflow,        // the position, its cost or its profit does not fit
-    };
-
-    // What a position has paid a venue in one currency; below zero for net rebates.
-    struct Commission final {
-        Currency currency;
-        Money<> amount;
-
-        friend constexpr bool operator==(const Commission&, const Commission&) noexcept = default;
-    };
-
     // The net position in an instrument, as the fills applied to it make it: one side at a time,
     // as on a venue in one-way mode, where a sell reduces a long before it opens a short.
     // Apply each fill once; a Position does not tell repeats apart, as an Order does.
@@ -154,15 +141,20 @@ namespace scoof {
                 }
             }
 
-            auto commissions = _commissions;
-            if (!add_commission(commissions, fill)) {
+            const auto charged = std::ranges::find(_commissions, fill.commission_currency.symbol(), [](const Commission& kept) { return kept.currency.symbol(); });
+            const auto commission = charged == _commissions.end() ? std::optional(fill.commission) : add(charged->amount, fill.commission);
+            if (!commission) {
                 return std::unexpected(PositionError::Overflow);
             }
 
             _quantity = quantity;
             _cost = cost;
             _realized = realized;
-            _commissions = std::move(commissions);
+            if (charged == _commissions.end()) {
+                _commissions.push_back(Commission{.currency = fill.commission_currency, .amount = *commission});
+            } else {
+                charged->amount = *commission;
+            }
             _ts_opened = opened;
             _ts_last = fill.ts_event;
             ++_fills;
@@ -267,22 +259,14 @@ namespace scoof {
             return value ? std::optional(value->raw()) : std::nullopt;
         }
 
-        // Adds the fill's commission to its currency's, at the finer of the two precisions.
-        static bool add_commission(std::vector<Commission>& commissions, const OrderFilled& fill) {
-            const auto same = std::ranges::find_if(commissions, [&](const Commission& kept) { return kept.currency.symbol() == fill.commission_currency.symbol(); });
-            if (same == commissions.end()) {
-                commissions.push_back(Commission{.currency = fill.commission_currency, .amount = fill.commission});
-                return true;
-            }
-            const FixedPrecision precision = std::max(same->amount.precision(), fill.commission.precision());
-            const auto kept = rescale(same->amount, precision);
-            const auto added = rescale(fill.commission, precision);
-            const auto sum = kept && added ? checked_add(*kept, *added) : std::nullopt;
-            if (!sum) {
-                return false;
-            }
-            same->amount = *sum;
-            return true;
+        // `a` plus `b`, at the finer of their precisions, as venues send fees at varying ones;
+        // nothing when it does not fit.
+        [[nodiscard]]
+        static std::optional<Money<>> add(const Money<> a, const Money<> b) noexcept {
+            const FixedPrecision precision = std::max(a.precision(), b.precision());
+            const auto finer_a = rescale(a, precision);
+            const auto finer_b = rescale(b, precision);
+            return finer_a && finer_b ? checked_add(*finer_a, *finer_b) : std::nullopt;
         }
 
         InstrumentId _instrument_id;
