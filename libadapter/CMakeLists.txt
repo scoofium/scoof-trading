@@ -30,10 +30,12 @@ file(GLOB_RECURSE BYBIT_HEADERS CONFIGURE_DEPENDS lib/bybit/*.h)
 list(FILTER BYBIT_HEADERS EXCLUDE REGEX "/details/")
 
 add_library(adapter_bybit STATIC
+        lib/bybit/ExecutionTracker.cpp
         lib/bybit/InstrumentLoader.cpp
         lib/bybit/MarketFeed.cpp
         lib/bybit/Streams.cpp
         lib/bybit/Symbology.cpp
+        lib/bybit/details/ExecutionConverter.cpp
         lib/bybit/details/HistoryLoader.cpp
         lib/bybit/details/InstrumentConverter.cpp
         lib/bybit/details/MarketConverter.cpp

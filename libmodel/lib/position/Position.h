@@ -6,6 +6,7 @@
 #include <expected>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include "decimal/FixedValue.h"
@@ -17,15 +18,10 @@
 #include "instrument/InstrumentSpec.h"
 #include "order/OrderEvents.h"
 #include "order/OrderSide.h"
+#include "position/PositionSide.h"
+#include "position/PositionSnapshot.h"
 
 namespace scoof {
-    // Which way a position is open.
-    enum class PositionSide: std::uint8_t {
-        Flat,
-        Long,
-        Short,
-    };
-
     // Why a Position refused a fill; it is left as it was.
     enum class PositionError: std::uint8_t {
         WrongInstrument, // the fill is of another instrument
@@ -60,6 +56,47 @@ namespace scoof {
 
         explicit Position(const InstrumentSpec& spec) noexcept:
             Position(spec.id(), spec.price_precision(), spec.size_precision()) {}
+
+        // The position `snapshot` reports, as if one fill had opened it at the venue's entry
+        // price, which may be finer than the instrument's: its cost is rounded half away from
+        // zero. Profits start at zero. Nothing for a snapshot of another instrument, at another
+        // size precision, open without an entry price, or too large to hold.
+        [[nodiscard]]
+        static std::optional<Position> from(const InstrumentSpec& spec, const PositionSnapshot& snapshot) noexcept {
+            if (snapshot.instrument_id != spec.id() || snapshot.quantity.precision() != spec.size_precision()) {
+                return std::nullopt;
+            }
+            Position position(spec);
+            const bool open = snapshot.side != PositionSide::Flat && snapshot.quantity.raw() != 0;
+            if (!open) {
+                return position;
+            }
+            if (!snapshot.entry_price) {
+                return std::nullopt;
+            }
+            const auto value = checked_mul(*snapshot.entry_price, snapshot.quantity);
+            const auto cost = value ? rescale(*value, position.money_precision()) : std::nullopt;
+            const auto quantity = details::with_sign<SignedFixedValue>(snapshot.quantity.raw(), snapshot.side == PositionSide::Short);
+            if (!cost || !quantity) {
+                return std::nullopt;
+            }
+            position._quantity = *quantity;
+            position._cost = cost->raw();
+            position._ts_opened = snapshot.ts_event;
+            position._ts_last = snapshot.ts_event;
+            return position;
+        }
+
+        // Whether `snapshot` has this position's side and size: what a venue and a Position
+        // kept from its fills must agree on, whatever their prices and profits.
+        [[nodiscard]]
+        bool matches(const PositionSnapshot& snapshot) const noexcept {
+            const bool flat = snapshot.side == PositionSide::Flat || snapshot.quantity.raw() == 0;
+            if (flat || !is_open()) {
+                return flat && !is_open();
+            }
+            return snapshot.side == side() && snapshot.quantity == quantity();
+        }
 
         // Opens, adds to, reduces, closes or reverses the position by `fill`, or refuses it.
         std::expected<void, PositionError> apply(const OrderFilled& fill) {

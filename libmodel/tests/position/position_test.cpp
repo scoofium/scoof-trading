@@ -188,3 +188,40 @@ TEST(Position, EndingFlatRealizesExactlyWhatWasTraded) {
         ASSERT_EQ(position.realized_pnl(), usd(cash)) << "run " << run;
     }
 }
+
+TEST(Position, ASnapshotSeedsOne) {
+    const auto spec = *scoof::InstrumentSpec::from(BTCUSDT, px(1), qty(1), qty(1));
+    // Bybit's entry price is an average, finer than the tick: the cost rounds to 0.01.
+    const scoof::PositionSnapshot snapshot{.instrument_id = BTCUSDT, .side = PositionSide::Short, .quantity = qty(3),
+                                           .entry_price = Price<>(1000033, 4), .ts_event = 7ms};
+    const auto position = Position::from(spec, snapshot);
+    ASSERT_TRUE(position);
+    EXPECT_EQ(position->side(), PositionSide::Short);
+    EXPECT_EQ(position->quantity(), qty(3));
+    EXPECT_EQ(position->cost_basis(), usd(30001)); // 300.0099 rounded
+    EXPECT_EQ(position->realized_pnl(), usd(0));
+    EXPECT_EQ(position->ts_opened(), 7ms);
+    EXPECT_TRUE(position->matches(snapshot));
+
+    auto flat = snapshot;
+    flat.side = PositionSide::Flat;
+    flat.quantity = qty(0);
+    flat.entry_price.reset();
+    ASSERT_TRUE(Position::from(spec, flat));
+    EXPECT_FALSE(Position::from(spec, flat)->is_open());
+    EXPECT_FALSE(position->matches(flat));
+
+    auto bigger = snapshot;
+    bigger.quantity = qty(4);
+    EXPECT_FALSE(position->matches(bigger));
+    auto other_side = snapshot;
+    other_side.side = PositionSide::Long;
+    EXPECT_FALSE(position->matches(other_side));
+
+    auto no_entry = snapshot;
+    no_entry.entry_price.reset();
+    EXPECT_FALSE(Position::from(spec, no_entry)) << "open, but at what price?";
+    auto finer = snapshot;
+    finer.quantity = Quantity<>(30, 1);
+    EXPECT_FALSE(Position::from(spec, finer));
+}
