@@ -25,7 +25,6 @@ namespace {
 
     constexpr std::int64_t MAX_SIGNED = std::numeric_limits<std::int64_t>::max();
     constexpr std::int64_t MIN_SIGNED = std::numeric_limits<std::int64_t>::min();
-    constexpr std::uint64_t MAX_UNSIGNED = std::numeric_limits<std::uint64_t>::max();
 
     template<std::uint8_t P>
     constexpr Price<P> price(const std::int64_t raw) {

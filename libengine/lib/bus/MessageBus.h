@@ -717,7 +717,7 @@ namespace scoof {
             _retired_endpoints.clear();
             _retired_services.clear();
             for (const auto pointer: _retired_records) {
-                std::visit([this](auto* const record) { erase(record); }, pointer);
+                std::visit([this](auto* const record) { this->erase(record); }, pointer);
             }
             _retired_records.clear();
             _has_retired = false;

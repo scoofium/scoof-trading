@@ -5,6 +5,10 @@ include(CTest)
 add_library(connect_test_support INTERFACE)
 target_include_directories(connect_test_support INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/support)
 target_link_libraries(connect_test_support INTERFACE connect Boost::beast ssl crypto)
+if (WIN32)
+    # ScopedEnv uses std::getenv; users outside libconnect lack its directory-wide definition.
+    target_compile_definitions(connect_test_support INTERFACE _CRT_SECURE_NO_WARNINGS)
+endif ()
 
 # Tests that talk to real servers over the internet; `ctest -LE network` skips them.
 function(add_network_test target path)

@@ -80,7 +80,6 @@ namespace scoof::adapter::bybit {
 
         const io::IOContext& _context;
         Instruments& _instruments;
-        Currencies& _currencies;
         MarketFeedConfig _config;
         MarketFeedCallbacks _callbacks;
         MarketFeedStats _stats;

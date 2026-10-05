@@ -41,7 +41,6 @@ namespace scoof::adapter::bybit {
     MarketFeed::MarketFeed(const io::IOContext& context, RestFetch fetch, Instruments& instruments, Currencies& currencies, MarketFeedConfig config, MarketFeedCallbacks callbacks):
         _context(context),
         _instruments(instruments),
-        _currencies(currencies),
         _config(std::move(config)),
         _callbacks(std::move(callbacks)),
         _loader(std::move(fetch), instruments, currencies),
