@@ -211,6 +211,64 @@ namespace scoof::details {
         }
     }
 
+    // `value * multiplier / divisor`, rounded half up, with the product kept in 128 bits so that
+    // it cannot overflow: a share of an amount, such as the cost of part of a position. Returns
+    // false when the quotient does not fit, leaving `out` untouched. `divisor` must not be zero.
+    // Portable rather than fast: 64-bit halves and long division, as MSVC has no __int128.
+    [[nodiscard]]
+    constexpr bool mul_div_half_up(const FixedValue value, const FixedValue multiplier, const FixedValue divisor, FixedValue& out) noexcept {
+        // The product as hi:lo, from 32-bit halves.
+        constexpr FixedValue LOW = 0xFFFF'FFFF;
+        const FixedValue a_lo = value & LOW;
+        const FixedValue a_hi = value >> 32;
+        const FixedValue b_lo = multiplier & LOW;
+        const FixedValue b_hi = multiplier >> 32;
+        const FixedValue p0 = a_lo * b_lo;
+        const FixedValue p1 = a_lo * b_hi;
+        const FixedValue p2 = a_hi * b_lo;
+        const FixedValue p3 = a_hi * b_hi;
+        const FixedValue mid = (p0 >> 32) + (p1 & LOW) + (p2 & LOW);
+        const FixedValue lo = (p0 & LOW) | (mid << 32);
+        const FixedValue hi = p3 + (p1 >> 32) + (p2 >> 32) + (mid >> 32);
+        if (hi >= divisor) {
+            return false; // the quotient needs more than 64 bits
+        }
+
+        // Long division of hi:lo, one bit of lo at a time; the remainder stays below `divisor`,
+        // so it overflows a shift by at most the bit carried out, which the subtraction takes.
+        FixedValue quotient = 0;
+        FixedValue remainder = hi;
+        for (int bit = 63; bit >= 0; --bit) {
+            const bool carry = (remainder >> 63) != 0;
+            remainder = (remainder << 1) | ((lo >> bit) & 1);
+            if (carry || remainder >= divisor) {
+                remainder -= divisor;
+                quotient |= FixedValue{1} << bit;
+            }
+        }
+        // remainder >= divisor / 2, written so that it cannot overflow.
+        if (remainder >= divisor - remainder) {
+            if (quotient == std::numeric_limits<FixedValue>::max()) {
+                return false;
+            }
+            ++quotient;
+        }
+        out = quotient;
+        return true;
+    }
+
+    // `value * multiplier / divisor` rounded half away from zero, or nothing when it does not
+    // fit Raw. `divisor` must not be zero.
+    template<FixedRep Raw>
+    [[nodiscard]]
+    constexpr std::optional<Raw> mul_div_rounded(const Raw value, const FixedValue multiplier, const FixedValue divisor) noexcept {
+        FixedValue quotient = 0;
+        if (!mul_div_half_up(magnitude(value), multiplier, divisor, quotient)) {
+            return std::nullopt;
+        }
+        return with_sign<Raw>(quotient, value < 0);
+    }
+
     // Multiplies `raw` by 10^exp, or returns false when it does not fit. Zero fits at any scale,
     // however absurd the precision.
     [[nodiscard]]

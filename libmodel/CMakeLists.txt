@@ -1,7 +1,8 @@
 file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS lib/*.h)
 
 # The trading domain's values: currencies, prices and quantities, instruments, account balances,
-# ticks and bars. Nothing here runs; the engine moves these values around.
+# ticks, bars, order books with the deltas that update them, and orders, their fills and the
+# positions those make. Nothing here runs; the engine moves these values around.
 add_library(model INTERFACE)
 target_sources(model INTERFACE
         FILE_SET HEADERS

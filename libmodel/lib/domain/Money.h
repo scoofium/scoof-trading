@@ -1,12 +1,15 @@
 #pragma once
 
 #include <cassert>
+#include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <optional>
 
 #include "decimal/DynamicPrecision.h"
 #include "decimal/Fixed.h"
 #include "decimal/FixedValue.h"
+#include "decimal/details/MathUtils.h"
 #include "Price.h"
 #include "Quantity.h"
 
@@ -56,5 +59,30 @@ namespace scoof {
     [[nodiscard]]
     constexpr Notional<A, B> operator*(const Quantity<B> quantity, const Price<A> price) noexcept {
         return price * quantity;
+    }
+
+    // The price at which `quantity` makes `notional`, the inverse of the product above: the
+    // average price of fills, at `precision`, rounded half away from zero. Nothing for a zero
+    // quantity, a notional coarser than the quantity, or a result out of range.
+    [[nodiscard]]
+    constexpr std::optional<Price<>> average_price(const Money<> notional, const Quantity<> quantity, const FixedPrecision precision) noexcept {
+        if (quantity.raw() == 0 || notional.precision() < quantity.precision() || precision >= DYNAMIC_PRECISION) {
+            return std::nullopt;
+        }
+        // notional / quantity is at the difference of their precisions; more digits scale it up.
+        const auto base = static_cast<FixedPrecision>(notional.precision() - quantity.precision());
+        if (precision < base) {
+            const auto exact = average_price(notional, quantity, base);
+            return exact ? rescale(*exact, precision) : std::nullopt;
+        }
+        const std::size_t extra = precision - base;
+        if (extra >= std::size(details::POW10_U64)) {
+            return std::nullopt;
+        }
+        const auto raw = details::mul_div_rounded(notional.raw(), details::POW10_U64[extra], quantity.raw());
+        if (!raw) {
+            return std::nullopt;
+        }
+        return Price<>(*raw, precision);
     }
 }

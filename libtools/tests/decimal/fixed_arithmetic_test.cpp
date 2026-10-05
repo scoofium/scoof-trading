@@ -383,3 +383,67 @@ TEST(FixedArithmeticDeathTest, UncheckedOperatorsAssertTheirPreconditions) {
     EXPECT_DEATH((void)(signed_fixed<0>(1) * MAX_RAW), "count out of the raw range");
 }
 #endif
+
+// ---- mul_div: a share of an amount, through 128 bits ----------------------------------------
+
+static_assert(scoof::details::mul_div_rounded<std::int64_t>(10, 1, 3) == 3);
+static_assert(scoof::details::mul_div_rounded<std::int64_t>(10, 2, 3) == 7);   // 6.67
+static_assert(scoof::details::mul_div_rounded<std::int64_t>(-10, 2, 3) == -7); // half away from zero, mirrored
+static_assert(scoof::details::mul_div_rounded<std::int64_t>(15, 1, 10) == 2);  // 1.5 up
+static_assert(scoof::details::mul_div_rounded<std::int64_t>(-15, 1, 10) == -2);
+
+TEST(FixedMulDiv, TheProductMayExceed64Bits) {
+    constexpr std::uint64_t MAX = std::numeric_limits<std::uint64_t>::max();
+    std::uint64_t out = 0;
+    // MAX * MAX / MAX: the product needs 128 bits, the quotient does not.
+    ASSERT_TRUE(scoof::details::mul_div_half_up(MAX, MAX, MAX, out));
+    EXPECT_EQ(out, MAX);
+    // A cost of 9e18 at precision 10, three quarters of it: 9e18 * 3 overflows 64 bits.
+    ASSERT_TRUE(scoof::details::mul_div_half_up(9'000'000'000'000'000'000u, 3, 4, out));
+    EXPECT_EQ(out, 6'750'000'000'000'000'000u);
+    // A quotient past 64 bits does not fit, and leaves `out` as it was.
+    out = 7;
+    EXPECT_FALSE(scoof::details::mul_div_half_up(MAX, 2, 1, out));
+    EXPECT_EQ(out, 7u);
+    // Nor does rounding up past the maximum.
+    EXPECT_FALSE(scoof::details::mul_div_half_up(MAX, 3, 2, out));
+    // Signed: the result must fit the signed range, which reaches one further below zero.
+    EXPECT_EQ(scoof::details::mul_div_rounded<std::int64_t>(std::numeric_limits<std::int64_t>::min(), 1, 1), std::numeric_limits<std::int64_t>::min());
+    EXPECT_FALSE(scoof::details::mul_div_rounded<std::int64_t>(std::numeric_limits<std::int64_t>::max(), 2, 1));
+}
+
+#ifdef __SIZEOF_INT128__
+TEST(FixedMulDiv, MatchesNative128BitArithmetic) {
+    __extension__ using U128 = unsigned __int128;
+    std::uint64_t state = 0x9E37'79B9'7F4A'7C15;
+    const auto next = [&] {
+        // splitmix64, with magnitudes of every size, not only near the maximum.
+        state += 0x9E37'79B9'7F4A'7C15;
+        std::uint64_t z = state;
+        z = (z ^ (z >> 30)) * 0xBF58'476D'1CE4'E5B9;
+        z = (z ^ (z >> 27)) * 0x94D0'49BB'1331'11EB;
+        z ^= z >> 31;
+        return z >> (z % 64);
+    };
+    for (int i = 0; i < 200'000; ++i) {
+        const std::uint64_t value = next();
+        const std::uint64_t multiplier = next();
+        const std::uint64_t divisor = next() | 1;
+        // Checked by multiplying only, as 128-bit division needs a runtime helper not every
+        // toolchain links: the rounded quotient q is right when q * divisor is within half a
+        // divisor of the product, below it strictly, above it at most.
+        const U128 product = U128{value} * multiplier;
+        const U128 max = std::numeric_limits<std::uint64_t>::max();
+        const bool fits_expected = product < max * divisor + (U128{divisor} + 1) / 2;
+        std::uint64_t out = 0;
+        const bool fits = scoof::details::mul_div_half_up(value, multiplier, divisor, out);
+        ASSERT_EQ(fits, fits_expected) << value << " * " << multiplier << " / " << divisor;
+        if (fits) {
+            const U128 back = U128{out} * divisor;
+            const bool rounded_down = back <= product && 2 * (product - back) < divisor;
+            const bool rounded_up = back > product && 2 * (back - product) <= divisor;
+            ASSERT_TRUE(rounded_down || rounded_up) << value << " * " << multiplier << " / " << divisor << " gave " << out;
+        }
+    }
+}
+#endif

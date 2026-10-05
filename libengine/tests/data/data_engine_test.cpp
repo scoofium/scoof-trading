@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <cstdint>
 #include <format>
 #include <functional>
 #include <memory>
@@ -11,6 +12,9 @@
 #include <vector>
 
 #include "Message.h"
+#include "QuoteTick.h"
+#include "book/OrderBook.h"
+#include "book/OrderBookDeltas.h"
 #include "data/DataEngine.h"
 
 using namespace std::chrono_literals;
@@ -786,4 +790,36 @@ TEST(DataEngineTypes, TopicIsTheSameOnTheStackAndTheHeap) {
         const std::string composed = QUOTES.with_topic(key, [](const std::string_view topic) { return std::string(topic); });
         EXPECT_EQ(composed, expected) << size;
     }
+}
+
+TEST(DataEngineModel, OrderBookDeltasKeepABookUpToDate) {
+    // The model's own types: deltas own their changes, which the bus and the cache copy.
+    using BookEngine = scoof::DataEngine<scoof::QuoteTick, scoof::OrderBookDeltas>;
+    using scoof::BookSide;
+    using scoof::OrderBookDelta;
+    using scoof::Price;
+    using scoof::Quantity;
+    const auto id = *scoof::InstrumentId::from("BTCUSDT-LINEAR.BYBIT");
+    const auto deltas = [&](std::vector<OrderBookDelta> changes, const bool snapshot, const std::uint64_t sequence) {
+        return *scoof::OrderBookDeltas::from(id, 1, 3, std::move(changes), snapshot, sequence, milliseconds(sequence), milliseconds(sequence));
+    };
+
+    BookEngine::Bus bus;
+    BookEngine engine(bus);
+    scoof::OrderBook book(id, 1, 3);
+    auto subscription = bus.subscribe<scoof::OrderBookDeltas>("data.book_deltas.*", [&](const scoof::OrderBookDeltas& update) {
+        ASSERT_TRUE(book.apply(update));
+    });
+
+    ASSERT_TRUE(engine.process(deltas({OrderBookDelta::add(BookSide::Bid, Price<>(1000, 1), Quantity<>(5, 3)),
+                                       OrderBookDelta::add(BookSide::Ask, Price<>(1001, 1), Quantity<>(7, 3))}, true, 1)));
+    ASSERT_TRUE(engine.process(deltas({OrderBookDelta::update(BookSide::Bid, Price<>(1000, 1), Quantity<>(2, 3))}, false, 2)));
+
+    ASSERT_EQ(book.update_count(), 2u);
+    EXPECT_EQ(book.size_at(BookSide::Bid, Price<>(1000, 1)), Quantity<>(2, 3));
+    EXPECT_EQ(book.best_ask()->price, Price<>(1001, 1));
+    const auto* last = engine.last<scoof::OrderBookDeltas>(id.value());
+    ASSERT_NE(last, nullptr);
+    EXPECT_EQ(last->sequence(), 2u);
+    EXPECT_EQ(engine.history<scoof::OrderBookDeltas>(id.value()).front().deltas().size(), 2u);
 }
