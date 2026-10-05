@@ -21,7 +21,7 @@ using scoof::io::IOContext;
 
 TEST(HttpsClientTest, GetsAPublicPage) {
     const IOContext context;
-    auto created = HttpsClient::create(context, {.host = "example.com"});
+    auto created = HttpsClient::create(context, {.host = "www.example.com"});
     ASSERT_TRUE(created) << created.error().message();
     const auto& client = *created;
 

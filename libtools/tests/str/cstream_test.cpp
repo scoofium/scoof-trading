@@ -91,7 +91,11 @@ namespace {
         stream << 1.5 << ' ' << -0.1F << ' ' << 1e300 << ' '
                << std::numeric_limits<double>::infinity() << ' '
                << -std::numeric_limits<long double>::max();
-        EXPECT_TRUE(stream.view().starts_with("1.5 -0.1 1e+300 inf -1.189731495357231765e+4932"sv)) << stream.view();
+        // long double is x87 extended precision on most x86 targets, but plain double on Windows.
+        constexpr auto expected = std::numeric_limits<long double>::digits == std::numeric_limits<double>::digits
+                ? "1.5 -0.1 1e+300 inf -1.7976931348623157e+308"sv
+                : "1.5 -0.1 1e+300 inf -1.189731495357231765e+4932"sv;
+        EXPECT_TRUE(stream.view().starts_with(expected)) << stream.view();
     }
 
     TEST(CStream, ClearKeepsWorking) {

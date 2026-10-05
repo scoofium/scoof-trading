@@ -877,7 +877,9 @@ TEST_F(HttpsLocalTest, EveryQueuedRequestTriesToConnect) {
         const tcp::acceptor acceptor(io, {asio::ip::make_address("127.0.0.1"), 0});
         port = std::to_string(acceptor.local_endpoint().port());
     }
-    const auto results = request_all({.host = "localhost", .port = port}, {{.target = "/1"}, {.target = "/2"}});
+    // One address, not localhost's two: Windows takes ~2s per refused one, and the requests
+    // connect in turn, so with both they would not all fail within the deadline.
+    const auto results = request_all({.host = "127.0.0.1", .port = port}, {{.target = "/1"}, {.target = "/2"}});
 
     ASSERT_EQ(results.size(), 2u);
     for (const auto& result: results) {
