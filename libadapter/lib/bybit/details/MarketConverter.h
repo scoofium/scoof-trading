@@ -7,6 +7,7 @@
 #include "TradeTick.h"
 #include "bar/Bar.h"
 #include "bybit/msg/Kline.h"
+#include "bybit/msg/KlineHistory.h"
 #include "bybit/msg/OrderBook.h"
 #include "bybit/msg/PublicTrade.h"
 #include "instrument/InstrumentSpec.h"
@@ -28,4 +29,10 @@ namespace scoof::adapter::bybit::details {
     // nothing for one still open. Its time is when it closed: the millisecond after its end.
     [[nodiscard]]
     std::optional<Bar> to_bar(const InstrumentSpec& spec, const BarType& bar_type, const scoof::bybit::Kline& kline, std::chrono::milliseconds ts_init);
+
+    // A kline from the REST API, which lasts `interval`, as a bar of `bar_type`, timed as above.
+    // Whether it has closed is the caller's to check: the REST API does not say.
+    [[nodiscard]]
+    std::optional<Bar> to_bar(const InstrumentSpec& spec, const BarType& bar_type, const scoof::bybit::HistoricalKline& kline, std::chrono::milliseconds interval,
+                              std::chrono::milliseconds ts_init);
 }

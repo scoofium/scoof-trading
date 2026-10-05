@@ -2,11 +2,14 @@
 
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "QuoteTick.h"
 #include "TradeTick.h"
 #include "TypePack.h"
 #include "bar/Bar.h"
+#include "bybit/HistoryError.h"
+#include "bybit/HistoryQuery.h"
 #include "bybit/MarketFeed.h"
 #include "bybit/Symbology.h"
 #include "data/DataClient.h"
@@ -16,7 +19,7 @@ namespace scoof::adapter::bybit {
     // and Bar among its data types; MarketFeed does the work. Its id and venue are "BYBIT", so
     // that the engine routes commands for Bybit's instruments to it.
     //
-    // Historical requests are not served yet: each is answered at once, with nothing.
+    // Historical requests for trades and bars are served from Bybit's REST API; see request().
     template<scoof::MarketData... Ts>
     class BybitDataClient final: public DataClient<Ts...> {
         using Base = DataClient<Ts...>;
@@ -47,7 +50,22 @@ namespace scoof::adapter::bybit {
             change(type, key, false);
         }
 
-        void request(const DataRequestId id, const RequestData<Ts...>&) override {
+        // Trades and bars come from MarketFeed's history, later. Anything else is answered at
+        // once with nothing: quotes, which Bybit keeps no history of, or a key it does not know.
+        // A failed request is answered with nothing too, as the engine has no way to say why.
+        void request(const DataRequestId id, const RequestData<Ts...>& request) override {
+            const HistoryQuery query{.start = request.start, .end = request.end, .limit = request.limit};
+            if constexpr (one_of<TradeTick, Ts...>) {
+                if (request.type.template is<TradeTick>()
+                    && _feed.request_trades(request.key.view(), query, [this, id](HistoryOutcome<TradeTick> outcome) { respond(id, outcome); })) {
+                    return;
+                }
+            }
+            if constexpr (one_of<Bar, Ts...>) {
+                if (request.type.template is<Bar>() && _feed.request_bars(request.key.view(), query, [this, id](HistoryOutcome<Bar> outcome) { respond(id, outcome); })) {
+                    return;
+                }
+            }
             static_cast<void>(this->handle_response(id, {}));
         }
 
@@ -91,6 +109,18 @@ namespace scoof::adapter::bybit {
                     static_cast<void>(subscribe ? _feed.subscribe_bars(key) : _feed.unsubscribe_bars(key));
                 }
             }
+        }
+
+        template<typename T>
+        void respond(const DataRequestId id, const HistoryOutcome<T>& outcome) {
+            std::vector<typename Base::Data> data;
+            if (outcome) {
+                data.reserve(outcome->size());
+                for (const T& item: *outcome) {
+                    data.emplace_back(item);
+                }
+            }
+            static_cast<void>(this->handle_response(id, data));
         }
 
         MarketFeed _feed;

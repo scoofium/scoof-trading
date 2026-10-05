@@ -54,4 +54,17 @@ namespace scoof::adapter::bybit::details {
         }
         return Bar::from(bar_type, *open, *high, *low, *close, *volume, kline.end + std::chrono::milliseconds(1), ts_init);
     }
+
+    std::optional<Bar> to_bar(const InstrumentSpec& spec, const BarType& bar_type, const scoof::bybit::HistoricalKline& kline, const std::chrono::milliseconds interval,
+                              const std::chrono::milliseconds ts_init) {
+        const auto open = price(spec, kline.open);
+        const auto high = price(spec, kline.high);
+        const auto low = price(spec, kline.low);
+        const auto close = price(spec, kline.close);
+        const auto volume = quantity(spec, kline.volume);
+        if (!open || !high || !low || !close || !volume) {
+            return std::nullopt;
+        }
+        return Bar::from(bar_type, *open, *high, *low, *close, *volume, kline.start + interval, ts_init);
+    }
 }

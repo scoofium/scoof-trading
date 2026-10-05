@@ -22,6 +22,7 @@ add_adapter_test(bybit_level1_book_test bybit/level1_book_test.cpp adapter_bybit
 add_adapter_test(bybit_market_converter_test bybit/market_converter_test.cpp adapter_bybit)
 add_adapter_test(bybit_market_feed_test bybit/market_feed_test.cpp adapter_bybit)
 target_link_libraries(bybit_market_feed_test PRIVATE connect_test_support)
+add_adapter_test(bybit_market_history_test bybit/market_history_test.cpp adapter_bybit)
 
 # Against Bybit itself: `ctest -LE network` skips it.
 add_executable(bybit_instrument_loader_network_test bybit/instrument_loader_network_test.cpp)

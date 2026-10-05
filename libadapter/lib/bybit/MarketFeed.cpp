@@ -8,6 +8,7 @@
 
 #include "bybit/Streams.h"
 #include "bybit/Symbology.h"
+#include "bybit/details/HistoryLoader.h"
 #include "bybit/details/Level1Book.h"
 #include "bybit/details/MarketConverter.h"
 #include "bybit/parser/WSParser.h"
@@ -43,7 +44,8 @@ namespace scoof::adapter::bybit {
         _instruments(instruments),
         _config(std::move(config)),
         _callbacks(std::move(callbacks)),
-        _loader(std::move(fetch), instruments, currencies),
+        _loader(fetch, instruments, currencies),
+        _history(std::make_unique<details::HistoryLoader>(std::move(fetch), instruments, [this] { return now(); })),
         _load_backoff(_config.instrument_retry, _config.stream.seed.value_or(std::random_device{}())) {}
 
     MarketFeed::~MarketFeed() = default;
@@ -77,6 +79,7 @@ namespace scoof::adapter::bybit {
 
     void MarketFeed::reset() {
         stop();
+        _history->cancel();
         for (auto& stream: _streams) {
             stream.reset();
         }
@@ -104,6 +107,7 @@ namespace scoof::adapter::bybit {
                     stream->connection.start();
                 }
             }
+            _history->ready();
         });
     }
 
@@ -151,24 +155,52 @@ namespace scoof::adapter::bybit {
         return change(instrument_id, TRADES, false);
     }
 
-    bool MarketFeed::subscribe_bars(const std::string_view bar_type) {
+    std::optional<MarketFeed::KlineBars> MarketFeed::kline_bars(const std::string_view bar_type) {
+        if (const auto known = _bar_type_by_key.find(std::string(bar_type)); known != _bar_type_by_key.end()) {
+            const BarType& type = *known->second;
+            return KlineBars{.type = &type, .symbol = *bybit_symbol(type.instrument_id()), .interval = *kline_interval(type.spec())};
+        }
         const auto parsed = BarType::from(bar_type);
         if (!parsed || parsed->source() != AggregationSource::External) {
-            return false;
+            return std::nullopt;
         }
         const auto symbol = bybit_symbol(parsed->instrument_id());
         const auto interval = kline_interval(parsed->spec());
         if (!symbol || symbol->category == api::Category::Option || !interval) {
+            return std::nullopt;
+        }
+        const BarType& type = _bar_types.emplace_back(*parsed);
+        _bar_type_by_key.emplace(std::string(bar_type), &type);
+        return KlineBars{.type = &type, .symbol = *bybit_symbol(type.instrument_id()), .interval = *interval};
+    }
+
+    bool MarketFeed::subscribe_bars(const std::string_view bar_type) {
+        const auto bars = kline_bars(bar_type);
+        if (!bars) {
             return false;
         }
+        const std::string topic = std::string(KLINES) + std::string(to_string(bars->interval)) + "." + std::string(bars->symbol.symbol);
+        ++_bars_by_topic[topic][bars->type];
+        stream(bars->symbol.category).connection.subscribe(topic);
+        return true;
+    }
 
-        auto [it, added] = _bar_type_by_key.try_emplace(std::string(bar_type), nullptr);
-        if (added) {
-            it->second = &_bar_types.emplace_back(*parsed);
+    bool MarketFeed::request_bars(const std::string_view bar_type, const HistoryQuery query, HistoryDone<Bar> done) {
+        const auto bars = kline_bars(bar_type);
+        if (!bars) {
+            return false;
         }
-        const std::string topic = std::string(KLINES) + std::string(to_string(*interval)) + "." + std::string(symbol->symbol);
-        ++_bars_by_topic[topic][it->second];
-        stream(symbol->category).connection.subscribe(topic);
+        _history->bars(bars->symbol.category, std::string(bars->symbol.symbol), bars->interval, *bars->type, query, std::move(done));
+        return true;
+    }
+
+    bool MarketFeed::request_trades(const std::string_view instrument_id, const HistoryQuery query, HistoryDone<TradeTick> done) {
+        const auto id = InstrumentId::from(instrument_id);
+        const auto symbol = id ? bybit_symbol(*id) : std::nullopt;
+        if (!symbol || symbol->category == api::Category::Option) {
+            return false;
+        }
+        _history->trades(symbol->category, std::string(symbol->symbol), query, std::move(done));
         return true;
     }
 

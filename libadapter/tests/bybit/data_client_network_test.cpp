@@ -1,12 +1,15 @@
 // Runs BybitDataClient against Bybit itself: instruments over REST, quotes and trades over the
-// public stream, into a DataEngine. Needs internet access; `ctest -LE network` skips it. Bybit
-// blocks some regions; the test is skipped there.
+// public stream, and trades and bars of the past over REST, into a DataEngine. Needs internet
+// access; `ctest -LE network` skips it. Bybit blocks some regions; the test is skipped there.
 
 #include <gtest/gtest.h>
 
 #include <chrono>
 #include <memory>
+#include <span>
 #include <thread>
+#include <variant>
+#include <vector>
 
 #include "bybit/BybitDataClient.h"
 #include "bybit/Endpoints.h"
@@ -64,5 +67,55 @@ TEST(BybitDataClientNetworkTest, QuotesAndTradesReachTheEngine) {
     ASSERT_NE(trade, nullptr) << "no trade";
     EXPECT_EQ(trade->size().precision(), 3);
     EXPECT_EQ(feed.stats().unconvertible, 0u);
+    ASSERT_TRUE(engine.stop());
+}
+
+TEST(BybitDataClientNetworkTest, HistoryReachesTheEngine) {
+    const scoof::io::IOContext context;
+    auto http = scoof::https::HttpsClient::create(context, {.host = std::string(api::MAINNET_REST_HOST)});
+    ASSERT_TRUE(http) << http.error().message();
+    scoof::Instruments instruments;
+    scoof::Currencies currencies;
+
+    Engine::Bus bus;
+    Engine engine(bus);
+    auto client = std::make_unique<scoof::adapter::bybit::BybitDataClient<QuoteTick, TradeTick, Bar>>(
+        context, scoof::adapter::fetch_with(*http), instruments, currencies, scoof::adapter::bybit::MarketFeedConfig{.categories = {api::Category::Linear}});
+    const auto& feed = client->feed();
+    ASSERT_TRUE(engine.register_client(std::move(client)));
+    ASSERT_TRUE(engine.start());
+
+    // Asked before the instruments are loaded: answered once they are.
+    const scoof::CString<> venue("BYBIT");
+    std::vector<Bar> bars;
+    std::size_t trades = 0;
+    int answers = 0;
+    ASSERT_TRUE(engine.request({.type = Engine::DataType::of<Bar>(), .key = scoof::CString<>("BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL"), .limit = 1500, .venue = venue},
+                               [&](Engine::RequestId, const std::span<const Engine::Data> data) {
+                                   ++answers;
+                                   for (const auto& item: data) {
+                                       bars.push_back(std::get<Bar>(item));
+                                   }
+                               }));
+    ASSERT_TRUE(engine.request({.type = Engine::DataType::of<TradeTick>(), .key = scoof::CString<>("BTCUSDT-LINEAR.BYBIT"), .limit = 100, .venue = venue},
+                               [&](Engine::RequestId, const std::span<const Engine::Data> data) {
+                                   ++answers;
+                                   trades = data.size();
+                               }));
+
+    const auto deadline = std::chrono::steady_clock::now() + 45s;
+    while (std::chrono::steady_clock::now() < deadline && answers < 2) {
+        static_cast<void>(context.poll());
+        std::this_thread::sleep_for(1ms);
+    }
+    if (!feed.ready()) {
+        GTEST_SKIP() << "Bybit is not reachable from here";
+    }
+    ASSERT_EQ(answers, 2);
+    ASSERT_EQ(bars.size(), 1500u); // two pages
+    for (std::size_t i = 1; i < bars.size(); ++i) {
+        ASSERT_EQ(bars[i].ts_event() - bars[i - 1].ts_event(), 1min) << "at " << i;
+    }
+    EXPECT_EQ(trades, 100u);
     ASSERT_TRUE(engine.stop());
 }

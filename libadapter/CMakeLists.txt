@@ -34,6 +34,7 @@ add_library(adapter_bybit STATIC
         lib/bybit/MarketFeed.cpp
         lib/bybit/Streams.cpp
         lib/bybit/Symbology.cpp
+        lib/bybit/details/HistoryLoader.cpp
         lib/bybit/details/InstrumentConverter.cpp
         lib/bybit/details/MarketConverter.cpp
 )
