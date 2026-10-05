@@ -1,0 +1,166 @@
+// Subscribes to channels of OKX's public and business streams and prints what arrives, one line a
+// message, as OKX sends it: sizes of swaps and futures in contracts. Reconnects whenever a
+// connection drops. Stops on Ctrl+C or SIGTERM, or after --seconds.
+//
+// Usage: okx_stream [--seconds N] [--demo] [channel:inst_id ...]
+//   defaults: bbo-tbt:BTC-USDT-SWAP trades-all:BTC-USDT-SWAP candle1m:BTC-USDT-SWAP
+//   channels: bbo-tbt, books5, books, tickers and trades go to the public stream; trades-all and
+//             candle<bar> (candle1m, candle1H, candle1Dutc, ...) to the business stream
+
+#include <array>
+#include <chrono>
+#include <csignal>
+#include <format>
+#include <memory>
+#include <print>
+#include <string>
+#include <string_view>
+#include <variant>
+#include <vector>
+
+#include "common/StreamConnection.h"
+#include "io/IOContext.h"
+#include "io/Timer.h"
+#include "okx/StreamKind.h"
+#include "okx/Streams.h"
+#include "okx/parser/WSParser.h"
+
+namespace {
+    namespace api = scoof::okx;
+    using scoof::adapter::okx::StreamKind;
+
+    // One line for each kind of message; the private kinds do not come on these streams.
+    struct Printer final {
+        void operator()(const api::Event& event) const {
+            if (event.ok()) {
+                std::println("{} {}", to_string(event.event), event.arg ? std::format("{}:{}", event.arg->channel, event.arg->inst_id) : event.msg);
+            } else {
+                std::println("{} failed: {} {}", to_string(event.event), event.code, event.msg);
+            }
+        }
+
+        void operator()(const api::Pong&) const {}
+
+        void operator()(const api::BookUpdate& update) const {
+            const auto side = [](const std::vector<api::BookLevel>& levels) {
+                return levels.empty() ? std::string("-") : std::format("{} x {}", levels.front().price, levels.front().size);
+            };
+            for (const auto& book: update.data) {
+                std::println("book  {} {} {}  bid {}  ask {}", update.arg.inst_id, update.arg.channel,
+                             update.action == api::BookAction::Snapshot ? "snapshot" : "update  ", side(book.bids), side(book.asks));
+            }
+        }
+
+        void operator()(const api::TradeUpdate& trades) const {
+            for (const auto& trade: trades.data) {
+                std::println("trade {} {} {} at {}{}", trade.inst_id, trade.side == api::Side::Buy ? "buy " : "sell", trade.size, trade.price,
+                             trade.count > 1 ? std::format(" ({} merged)", trade.count) : std::string());
+            }
+        }
+
+        void operator()(const api::TickerUpdate& tickers) const {
+            for (const auto& ticker: tickers.data) {
+                std::println("ticker {} last {}", ticker.inst_id, ticker.last_price ? std::format("{}", *ticker.last_price) : std::string("-"));
+            }
+        }
+
+        void operator()(const api::CandleUpdate& update) const {
+            for (const auto& candle: update.data) {
+                std::println("candle {} {} o {} h {} l {} c {}{}", update.arg.inst_id, update.bar, candle.open, candle.high, candle.low, candle.close,
+                             candle.confirm ? " closed" : "");
+            }
+        }
+
+        template<typename Private>
+        void operator()(const Private&) const {}
+    };
+
+    // Which stream OKX serves `channel` on.
+    StreamKind kind_of(const std::string_view channel) {
+        return channel == "trades-all" || channel.starts_with("candle") ? StreamKind::Business : StreamKind::Public;
+    }
+
+    // A stream, with the parser of what it receives.
+    struct Stream final {
+        Stream(const scoof::io::IOContext& context, const StreamKind kind, const bool demo):
+            connection(context, kind == StreamKind::Public ? scoof::adapter::okx::public_stream_endpoint(demo) : scoof::adapter::okx::business_stream_endpoint(demo),
+                       scoof::adapter::okx::stream_protocol(), {
+                           .on_connected = [kind] { std::println("{} stream connected", kind == StreamKind::Public ? "public" : "business"); },
+                           .on_message = [this](const std::string_view frame) {
+                               auto message = parser.parse(frame);
+                               if (!message) {
+                                   std::println(stderr, "unreadable: {} at '{}': {}", to_string(message.error().errc), message.error().field, frame);
+                                   return;
+                               }
+                               std::visit(Printer{}, *message);
+                           },
+                           .on_disconnected = [](const scoof::ws::WSCloseInfo& info, const std::chrono::milliseconds retry_in) {
+                               std::println(stderr, "disconnected: {} ({}); retrying in {} ms", info.error ? info.error.message() : "closed",
+                                            info.cause.message(), retry_in.count());
+                           },
+                       }) {}
+
+        scoof::adapter::StreamConnection connection;
+        api::WSParser parser;
+    };
+}
+
+int main(const int argc, char** argv) {
+    std::chrono::seconds duration{0};
+    bool demo = false;
+    std::vector<std::string> channels;
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view arg = argv[i];
+        if (arg == "--seconds" && i + 1 < argc) {
+            duration = std::chrono::seconds(std::stol(argv[++i]));
+        } else if (arg == "--demo") {
+            demo = true;
+        } else if (arg.contains(':')) {
+            channels.emplace_back(arg);
+        } else {
+            std::println(stderr, "usage: okx_stream [--seconds N] [--demo] [channel:inst_id ...]");
+            return 2;
+        }
+    }
+    if (channels.empty()) {
+        channels = {"bbo-tbt:BTC-USDT-SWAP", "trades-all:BTC-USDT-SWAP", "candle1m:BTC-USDT-SWAP"};
+    }
+
+    // Each stream made only if one of its channels is asked for.
+    const scoof::io::IOContext context;
+    std::array<std::unique_ptr<Stream>, 2> streams;
+    for (const auto& named: channels) {
+        const std::string_view channel = std::string_view(named).substr(0, named.find(':'));
+        auto& stream = streams[static_cast<std::size_t>(kind_of(channel))];
+        if (!stream) {
+            stream = std::make_unique<Stream>(context, kind_of(channel), demo);
+        }
+        stream->connection.subscribe(named); // "<channel>:<inst_id>", as scoof::adapter::okx::topic() writes it
+    }
+    for (const auto& stream: streams) {
+        if (stream) {
+            stream->connection.start();
+        }
+    }
+
+    // Ctrl+C, or a termination request, closes the connections and ends the loop.
+    const auto shutdown = [&] {
+        for (const auto& stream: streams) {
+            if (stream) {
+                stream->connection.stop();
+            }
+        }
+        context.stop();
+    };
+    auto signals = context.on_signals({SIGINT, SIGTERM}, [&](int) { shutdown(); });
+    if (!signals) {
+        std::println(stderr, "error: {}", signals.error().message());
+        return 1;
+    }
+    scoof::io::Timer deadline;
+    if (duration.count() != 0) {
+        deadline = context.after(duration, shutdown);
+    }
+    context.run();
+    return 0;
+}

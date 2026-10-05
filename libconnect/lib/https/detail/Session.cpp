@@ -192,7 +192,8 @@ namespace scoof::https::detail {
         }
 
         _stage = HttpsStage::tls_handshake;
-        beast::get_lowest_layer(*_stream).expires_at(_connect_deadline); // what the connect left of the time
+        beast::get_lowest_layer(*_stream).expires_after(
+            net::detail::attempt_timeout(_connect_deadline - Clock::now(), _endpoints.size() - _attempt, net::detail::MAX_HANDSHAKE_WAIT));
         if (const auto prepare_ec = tls::prepare_client_stream(*_stream, _endpoint.host)) {
             return fail(prepare_ec);
         }
@@ -204,6 +205,22 @@ namespace scoof::https::detail {
     void Session::on_tls_handshake(const error_code ec) {
         if (_closed) {
             return;
+        }
+        // A handshake that timed out, as over a path that loses large packets, moves on to the
+        // next address; one the server refused, such as for its certificate, would fail on any.
+        if (ec == beast::error::timeout && ++_attempt < _endpoints.size() && Clock::now() < _connect_deadline) {
+            // On a stream of its own, as a TLS stream cannot be reused after a failed handshake;
+            // from the loop, not from inside the old stream's handler.
+            _stage = HttpsStage::connect;
+            return asio::post(_io, [self = shared_from_this()] {
+                if (self->_closed) {
+                    return;
+                }
+                error_code ignored;
+                beast::get_lowest_layer(*self->_stream).socket().close(ignored);
+                self->_stream = std::make_unique<Stream>(self->_io, *self->_tls);
+                self->connect_next();
+            });
         }
         if (ec) {
             return fail(ec);

@@ -14,7 +14,10 @@ namespace scoof::net::detail {
     //
     // Clients connect to them one at a time, each attempt given attempt_timeout(): an address
     // that drops packets, rather than refusing, would otherwise take the operating system's
-    // whole connect timeout, about 21 seconds on Windows, before the next is tried.
+    // whole connect timeout, about 21 seconds on Windows, before the next is tried. A TLS client
+    // moves on after a failed handshake too: a path that drops large packets, as an IPv6 one
+    // with a black hole for path MTU discovery does, lets TCP connect and then loses the
+    // server's certificate.
     [[nodiscard]]
     inline std::vector<boost::asio::ip::tcp::endpoint> interleave_families(const boost::asio::ip::tcp::resolver::results_type& results) {
         std::vector<boost::asio::ip::tcp::endpoint> first;
@@ -37,20 +40,24 @@ namespace scoof::net::detail {
         return endpoints;
     }
 
-    // The longest an attempt waits while other addresses are left to try: a TCP handshake takes
-    // a round trip, well under this even across the world, so one that has not answered by then
-    // most likely never will.
+    // The longest a TCP connect waits while other addresses are left to try: it takes a round
+    // trip, well under this even across the world, so one that has not answered by then most
+    // likely never will.
     inline constexpr std::chrono::seconds MAX_ATTEMPT_WAIT{2};
 
+    // The same for a TLS handshake, which takes two round trips and the certificate chain.
+    inline constexpr std::chrono::seconds MAX_HANDSHAKE_WAIT{5};
+
     // How long to wait for the next of `attempts_left` attempts, `time_left` being all the time
-    // left for connecting: a share of it, at most MAX_ATTEMPT_WAIT, except for the last attempt,
-    // which takes the rest, so that a slow network still connects.
+    // left for connecting: a share of it, at most `max_wait`, except for the last attempt, which
+    // takes the rest, so that a slow network still connects.
     [[nodiscard]]
-    inline std::chrono::steady_clock::duration attempt_timeout(const std::chrono::steady_clock::duration time_left, const std::size_t attempts_left) noexcept {
+    inline std::chrono::steady_clock::duration attempt_timeout(const std::chrono::steady_clock::duration time_left, const std::size_t attempts_left,
+                                                               const std::chrono::steady_clock::duration max_wait = MAX_ATTEMPT_WAIT) noexcept {
         const auto left = std::max(time_left, std::chrono::steady_clock::duration::zero());
         if (attempts_left <= 1) {
             return left;
         }
-        return std::min<std::chrono::steady_clock::duration>(left / static_cast<std::chrono::steady_clock::rep>(attempts_left), MAX_ATTEMPT_WAIT);
+        return std::min<std::chrono::steady_clock::duration>(left / static_cast<std::chrono::steady_clock::rep>(attempts_left), max_wait);
     }
 }
