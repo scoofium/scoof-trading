@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <optional>
 
-namespace scoof::adapter::bybit {
+namespace scoof::adapter {
     // Which history MarketFeed fetches: what falls from `start` to `end`, both included, in
     // milliseconds since the epoch, and of that the newest `limit`.
     struct HistoryQuery final {

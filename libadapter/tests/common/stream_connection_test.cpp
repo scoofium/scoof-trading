@@ -9,8 +9,8 @@
 #include <vector>
 
 #include "WsTestServer.h"
-#include "common/adapter_test_utils.h"
 #include "common/StreamConnection.h"
+#include "common/adapter_test_utils.h"
 #include "ws/WSError.h"
 
 namespace {

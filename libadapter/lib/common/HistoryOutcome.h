@@ -4,9 +4,9 @@
 #include <functional>
 #include <vector>
 
-#include "bybit/HistoryError.h"
+#include "common/HistoryError.h"
 
-namespace scoof::adapter::bybit {
+namespace scoof::adapter {
     // A history request's data, oldest first, or why there is none.
     template<typename T>
     using HistoryOutcome = std::expected<std::vector<T>, HistoryError>;

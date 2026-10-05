@@ -8,11 +8,11 @@
 #include "TradeTick.h"
 #include "TypePack.h"
 #include "bar/Bar.h"
-#include "bybit/HistoryError.h"
-#include "bybit/HistoryOutcome.h"
-#include "bybit/HistoryQuery.h"
 #include "bybit/MarketFeed.h"
 #include "bybit/Symbology.h"
+#include "common/HistoryError.h"
+#include "common/HistoryOutcome.h"
+#include "common/HistoryQuery.h"
 #include "data/DataClient.h"
 
 namespace scoof::adapter::bybit {

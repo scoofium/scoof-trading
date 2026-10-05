@@ -80,7 +80,7 @@ int main(const int argc, char** argv) {
     scoof::Currencies currencies;
     adapter::bybit::InstrumentLoader loader(adapter::fetch_with(*http), instruments, currencies);
     int exit_code = 0;
-    loader.load(categories, [&](const std::expected<adapter::bybit::InstrumentLoadSummary, adapter::bybit::InstrumentLoadError>& outcome) {
+    loader.load(categories, [&](const std::expected<adapter::InstrumentLoadSummary, adapter::bybit::InstrumentLoadError>& outcome) {
         context.stop();
         if (!outcome) {
             exit_code = 1;

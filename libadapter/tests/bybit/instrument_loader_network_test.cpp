@@ -14,9 +14,9 @@
 
 namespace {
     namespace api = scoof::bybit;
-    using scoof::adapter::bybit::InstrumentLoadErrc;
+    using scoof::adapter::InstrumentLoadErrc;
     using scoof::adapter::bybit::InstrumentLoadError;
-    using scoof::adapter::bybit::InstrumentLoadSummary;
+    using scoof::adapter::InstrumentLoadSummary;
     using namespace std::chrono_literals;
 }
 

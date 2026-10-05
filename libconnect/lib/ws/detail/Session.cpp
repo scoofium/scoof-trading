@@ -1,5 +1,6 @@
 #include "Session.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <utility>
@@ -7,6 +8,7 @@
 #include <boost/asio/connect.hpp>
 #include <boost/asio/post.hpp>
 
+#include "net/detail/Endpoints.h"
 #include "ws/WSError.h"
 
 namespace scoof::ws::detail {
@@ -87,18 +89,37 @@ namespace scoof::ws::detail {
         }
 
         _stage = WSStage::connect;
-        beast::get_lowest_layer(*_stream).expires_after(HANDSHAKE_TIMEOUT);
-        beast::get_lowest_layer(*_stream).async_connect(results, [self = shared_from_this()](const error_code ec, const tcp::endpoint&) {
+        _endpoints = net::detail::interleave_families(results);
+        _attempt = 0;
+        _connect_deadline = Clock::now() + HANDSHAKE_TIMEOUT;
+        if (_endpoints.empty()) {
+            return finish(asio::error::not_found);
+        }
+        connect_next();
+    }
+
+    void Session::connect_next() {
+        // Each address gets a share of the time left, so that one dropping packets does not take
+        // it all; see interleave_families().
+        auto& layer = beast::get_lowest_layer(*_stream);
+        layer.expires_after(net::detail::attempt_timeout(_connect_deadline - Clock::now(), _endpoints.size() - _attempt));
+        error_code ignored;
+        layer.socket().close(ignored); // a failed attempt may leave it open, maybe for the other family
+        layer.async_connect(_endpoints[_attempt], [self = shared_from_this()](const error_code ec) {
             self->on_connect(ec);
         });
     }
 
     void Session::on_connect(const error_code ec) {
+        if (!_finished && ec && ++_attempt < _endpoints.size() && Clock::now() < _connect_deadline) {
+            return connect_next();
+        }
         if (_finished || ec) {
             return finish(ec);
         }
 
         _stage = WSStage::tls_handshake;
+        beast::get_lowest_layer(*_stream).expires_at(_connect_deadline); // what the connect left of the time
         auto& tls_stream = _stream->next_layer();
         if (const auto prepare_ec = tls::prepare_client_stream(tls_stream, _endpoint.host)) {
             return finish(prepare_ec);

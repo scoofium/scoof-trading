@@ -4,6 +4,7 @@
 
 #include "details/JsonDocument.h"
 #include "details/JsonFields.h"
+#include "okx/details/Readers.h"
 
 namespace scoof::okx {
     namespace dom = simdjson::dom;
@@ -68,9 +69,37 @@ namespace scoof::okx {
         void read_instruments(Fields& fields, Object& message, std::vector<InstrumentInfo>& out) {
             fields.objects(message, "data", out, read_instrument);
         }
+
+        // Arrays, as on the candle channels.
+        void read_candles(Fields& fields, Object& message, std::vector<Candle>& out) {
+            const dom::array data = fields.array(message, "data");
+            if (fields.failed()) {
+                return;
+            }
+            out.reserve(data.size());
+            for (const dom::element element: data) {
+                details::read_candle(fields, element, out.emplace_back());
+                if (fields.failed()) {
+                    return;
+                }
+            }
+        }
+
+        // Objects, as on the trade channels, with their fields in another order.
+        void read_trades(Fields& fields, Object& message, std::vector<Trade>& out) {
+            fields.objects(message, "data", out, details::read_trade);
+        }
     }
 
     std::expected<RestResponse<std::vector<InstrumentInfo>>, ParseError> RestParser::instruments(const std::string_view json) {
         return read_response<std::vector<InstrumentInfo>>(_buffers.document(), json, read_instruments);
+    }
+
+    std::expected<RestResponse<std::vector<Candle>>, ParseError> RestParser::candles(const std::string_view json) {
+        return read_response<std::vector<Candle>>(_buffers.document(), json, read_candles);
+    }
+
+    std::expected<RestResponse<std::vector<Trade>>, ParseError> RestParser::trades(const std::string_view json) {
+        return read_response<std::vector<Trade>>(_buffers.document(), json, read_trades);
     }
 }

@@ -6,8 +6,8 @@
 #include <span>
 
 #include "bybit/InstrumentLoadError.h"
-#include "bybit/InstrumentLoadSummary.h"
 #include "bybit/enums/Category.h"
+#include "common/InstrumentLoadSummary.h"
 #include "common/RestFetch.h"
 #include "domain/Currencies.h"
 #include "instrument/Instruments.h"

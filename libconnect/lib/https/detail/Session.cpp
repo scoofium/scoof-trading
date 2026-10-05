@@ -9,6 +9,7 @@
 
 #include "https/HttpsConnection.h"
 #include "https/HttpsError.h"
+#include "net/detail/Endpoints.h"
 #include "tls/TlsContext.h"
 
 namespace scoof::https::detail {
@@ -28,30 +29,6 @@ namespace scoof::https::detail {
                 case HttpMethod::delete_: return http::verb::delete_;
             }
             std::unreachable();
-        }
-
-        // The addresses in the resolver's order, but alternating between IPv6 and IPv4 from the
-        // first one's family on, as RFC 8305 does, so that a family that does not work here is
-        // not tried address after address before the other.
-        std::vector<asio::ip::tcp::endpoint> interleave_families(const asio::ip::tcp::resolver::results_type& results) {
-            std::vector<asio::ip::tcp::endpoint> first;
-            std::vector<asio::ip::tcp::endpoint> other;
-            for (const auto& entry: results) {
-                const auto endpoint = entry.endpoint();
-                (first.empty() || endpoint.protocol() == first.front().protocol() ? first : other).push_back(endpoint);
-            }
-
-            std::vector<asio::ip::tcp::endpoint> endpoints;
-            endpoints.reserve(first.size() + other.size());
-            for (std::size_t i = 0; i < std::max(first.size(), other.size()); ++i) {
-                if (i < first.size()) {
-                    endpoints.push_back(first[i]);
-                }
-                if (i < other.size()) {
-                    endpoints.push_back(other[i]);
-                }
-            }
-            return endpoints;
         }
 
         // Maps the error that failed a request to errc.
@@ -179,7 +156,7 @@ namespace scoof::https::detail {
 
     void Session::connect_to(const tcp::resolver::results_type& endpoints) {
         _stage = HttpsStage::connect;
-        _endpoints = interleave_families(endpoints);
+        _endpoints = net::detail::interleave_families(endpoints);
         _attempt = 0;
         _connect_deadline = Clock::now() + _options.connect_timeout;
         if (_endpoints.empty()) {
@@ -190,8 +167,7 @@ namespace scoof::https::detail {
 
     void Session::connect_next() {
         auto& layer = beast::get_lowest_layer(*_stream);
-        const auto left = static_cast<Clock::rep>(_endpoints.size() - _attempt);
-        layer.expires_after(std::max(_connect_deadline - Clock::now(), Clock::duration::zero()) / left);
+        layer.expires_after(net::detail::attempt_timeout(_connect_deadline - Clock::now(), _endpoints.size() - _attempt));
         error_code ignored;
         layer.socket().close(ignored); // a failed attempt may leave it open, maybe for the other family
         layer.async_connect(_endpoints[_attempt], [self = shared_from_this()](const error_code ec) {

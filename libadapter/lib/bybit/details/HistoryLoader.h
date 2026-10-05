@@ -9,11 +9,11 @@
 
 #include "TradeTick.h"
 #include "bar/Bar.h"
-#include "bybit/HistoryError.h"
-#include "bybit/HistoryOutcome.h"
-#include "bybit/HistoryQuery.h"
 #include "bybit/enums/Category.h"
 #include "bybit/enums/KlineInterval.h"
+#include "common/HistoryError.h"
+#include "common/HistoryOutcome.h"
+#include "common/HistoryQuery.h"
 #include "common/RestFetch.h"
 #include "instrument/Instruments.h"
 

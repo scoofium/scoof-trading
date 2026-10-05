@@ -11,6 +11,7 @@
 #include "bybit/Symbology.h"
 #include "bybit/details/MarketConverter.h"
 #include "bybit/parser/RestParser.h"
+#include "common/details/HistoryResponse.h"
 
 namespace scoof::adapter::bybit::details {
     namespace {
@@ -18,20 +19,8 @@ namespace scoof::adapter::bybit::details {
         constexpr unsigned SPOT_TRADES = 60;
         constexpr unsigned OTHER_TRADES = 1000;
 
-        std::unexpected<HistoryError> error(const HistoryErrc errc, std::string detail) {
-            return std::unexpected(HistoryError{.errc = errc, .detail = std::move(detail)});
-        }
-
-        // The body of a 200 response, or why there is none.
-        std::expected<std::string_view, HistoryError> body_of(const https::HttpsResult& result) {
-            if (!result) {
-                return error(HistoryErrc::request_failed, std::format("{} ({})", result.error().error.message(), result.error().cause.message()));
-            }
-            if (result->status != 200) {
-                return error(HistoryErrc::http_error, std::format("HTTP {}: {}", result->status, std::string_view(result->body).substr(0, 200)));
-            }
-            return std::string_view(result->body);
-        }
+        constexpr auto error = adapter::details::history_error;
+        constexpr auto body_of = adapter::details::history_body;
 
         // What `parsed`, a parsed REST response, holds, or why it is not usable.
         template<typename Parsed>

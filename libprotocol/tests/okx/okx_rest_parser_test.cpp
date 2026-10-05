@@ -108,3 +108,41 @@ TEST_F(OkxRestParserTest, InvalidResponsesAreNamed) {
     EXPECT_EQ(error(R"({"code":"0","data":[{"instId":"X","instType":"SPOT","lotSz":"1","minSz":"1","state":"halted","tickSz":"1"}]})"),
               (ParseError{ParseErrc::invalid_field, "state"}));
 }
+
+TEST_F(OkxRestParserTest, CandlesAreNewestFirst) {
+    const auto response = parser.candles(R"({"code":"0","msg":"","data":[
+        ["1597026383085","3.721","3.743","3.677","3.708","8422410","22698348.04828491","12698348.04828491","1"],
+        ["1597026323085","3.731","3.799","3.494","3.72","24912403","67632347.24399722","37632347.24399722","1"]]})");
+    ASSERT_TRUE(response) << to_string(response.error().errc) << " at '" << response.error().field << "'";
+    ASSERT_TRUE(response->ok());
+    ASSERT_EQ(response->data.size(), 2u);
+    EXPECT_EQ(response->data[0].start, 1597026383085ms);
+    expect_decimal(response->data[0].close, 3708, 3);
+    EXPECT_TRUE(response->data[0].confirm);
+    EXPECT_EQ(response->data[1].start, 1597026323085ms);
+}
+
+TEST_F(OkxRestParserTest, TradesAreSingleTrades) {
+    // Fields in the REST API's order, which is not the channel's.
+    const auto response = parser.trades(R"({"code":"0","msg":"","data":[
+        {"instId":"BTC-USDT","side":"sell","sz":"0.00001","px":"29963.2","source":"0","tradeId":"242720720","ts":"1654161646974"},
+        {"instId":"BTC-USDT","side":"buy","sz":"0.5","px":"29963.1","source":"0","tradeId":"242720719","ts":"1654161641568"}]})");
+    ASSERT_TRUE(response) << to_string(response.error().errc) << " at '" << response.error().field << "'";
+    ASSERT_EQ(response->data.size(), 2u);
+    const auto& trade = response->data[0];
+    EXPECT_EQ(trade.inst_id, "BTC-USDT");
+    EXPECT_EQ(trade.trade_id, "242720720");
+    EXPECT_EQ(trade.side, okx::Side::Sell);
+    expect_decimal(trade.size, 1, 5);
+    expect_decimal(trade.price, 299632, 1);
+    EXPECT_EQ(trade.ts, 1654161646974ms);
+    EXPECT_EQ(trade.count, 1u);
+}
+
+TEST_F(OkxRestParserTest, ARejectedHistoryRequestHasNoData) {
+    const auto response = parser.candles(R"({"code":"51001","msg":"Instrument ID does not exist","data":[]})");
+    ASSERT_TRUE(response);
+    EXPECT_FALSE(response->ok());
+    EXPECT_EQ(response->msg, "Instrument ID does not exist");
+    EXPECT_TRUE(response->data.empty());
+}

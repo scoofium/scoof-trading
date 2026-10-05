@@ -22,9 +22,9 @@ namespace {
     using scoof::QuoteTick;
     using scoof::TradeTick;
     using scoof::adapter::FetchHandler;
-    using scoof::adapter::bybit::HistoryErrc;
-    using scoof::adapter::bybit::HistoryOutcome;
-    using scoof::adapter::bybit::HistoryQuery;
+    using scoof::adapter::HistoryErrc;
+    using scoof::adapter::HistoryOutcome;
+    using scoof::adapter::HistoryQuery;
     using scoof::adapter::bybit::MarketFeed;
     using scoof::adapter::bybit::MarketFeedConfig;
     using scoof::https::HttpsResponse;

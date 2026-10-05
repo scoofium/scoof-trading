@@ -7,7 +7,9 @@
 #include "common/ParseBuffers.h"
 #include "common/ParseError.h"
 #include "okx/RestResponse.h"
+#include "okx/msg/Candle.h"
 #include "okx/msg/InstrumentInfo.h"
+#include "okx/msg/Trade.h"
 
 namespace scoof::okx {
     using protocol::ParseErrc;
@@ -24,6 +26,14 @@ namespace scoof::okx {
         // data; nothing refers to `json`.
         [[nodiscard]]
         std::expected<RestResponse<std::vector<InstrumentInfo>>, ParseError> instruments(std::string_view json);
+
+        // GET /api/v5/market/candles and /history-candles, see candles_target(): newest first.
+        [[nodiscard]]
+        std::expected<RestResponse<std::vector<Candle>>, ParseError> candles(std::string_view json);
+
+        // GET /api/v5/market/trades, see trades_target(): newest first, each a single trade.
+        [[nodiscard]]
+        std::expected<RestResponse<std::vector<Trade>>, ParseError> trades(std::string_view json);
 
     private:
         protocol::ParseBuffers _buffers;

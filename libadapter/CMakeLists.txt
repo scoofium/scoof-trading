@@ -50,6 +50,31 @@ target_link_libraries(adapter_bybit PUBLIC adapter_common protocol)
 
 strict_build_mode(adapter_bybit)
 
+# OKX's V5 API.
+file(GLOB_RECURSE OKX_HEADERS CONFIGURE_DEPENDS lib/okx/*.h)
+list(FILTER OKX_HEADERS EXCLUDE REGEX "/details/")
+
+add_library(adapter_okx STATIC
+        lib/okx/ExecutionTracker.cpp
+        lib/okx/InstrumentLoader.cpp
+        lib/okx/MarketFeed.cpp
+        lib/okx/Streams.cpp
+        lib/okx/Symbology.cpp
+        lib/okx/details/ExecutionConverter.cpp
+        lib/okx/details/HistoryLoader.cpp
+        lib/okx/details/InstrumentConverter.cpp
+        lib/okx/details/MarketConverter.cpp
+)
+target_sources(adapter_okx PUBLIC
+        FILE_SET HEADERS
+        BASE_DIRS lib
+        FILES ${OKX_HEADERS}
+)
+target_compile_features(adapter_okx PUBLIC cxx_std_23)
+target_link_libraries(adapter_okx PUBLIC adapter_common protocol)
+
+strict_build_mode(adapter_okx)
+
 add_executable(bybit_instruments examples/bybit_instruments.cpp)
 strict_build_mode(bybit_instruments)
 target_link_libraries(bybit_instruments PRIVATE adapter_bybit)

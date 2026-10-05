@@ -1,8 +1,10 @@
 #pragma once
 
 #include <chrono>
+#include <cstddef>
 #include <memory>
 #include <string_view>
+#include <vector>
 
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/ip/tcp.hpp>
@@ -69,9 +71,11 @@ namespace scoof::ws::detail {
     private:
         using error_code = boost::system::error_code;
         using tcp = boost::asio::ip::tcp;
+        using Clock = std::chrono::steady_clock;
         using Stream = boost::beast::websocket::stream<boost::beast::ssl_stream<boost::beast::tcp_stream>>;
 
         void on_resolve(error_code ec, const tcp::resolver::results_type& results);
+        void connect_next();
         void on_connect(error_code ec);
         void on_tls_handshake(error_code ec);
         void on_handshake(const error_code &ec);
@@ -118,6 +122,10 @@ namespace scoof::ws::detail {
         io::detail::ContextImpl& _context;
         boost::asio::io_context& _io;
         tcp::resolver _resolver;
+        // Being connected to, the address families alternating; the attempt is the index.
+        std::vector<tcp::endpoint> _endpoints;
+        std::size_t _attempt = 0;
+        Clock::time_point _connect_deadline{};
         // Shared with the context's other clients of the same CA settings; null until connect().
         std::shared_ptr<boost::asio::ssl::context> _tls;
         std::unique_ptr<Stream> _stream;

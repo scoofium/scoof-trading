@@ -1,6 +1,9 @@
 #pragma once
 
+#include <chrono>
 #include <format>
+#include <iterator>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -29,5 +32,55 @@ namespace scoof::okx {
     [[nodiscard]]
     inline std::string instruments_target(const InstType inst_type) {
         return std::format("/api/v5/public/instruments?instType={}", to_string(inst_type));
+    }
+
+    namespace details {
+        inline std::string candles_target(const std::string_view path, const std::string_view inst_id, const std::string_view bar,
+                                          const std::optional<std::chrono::milliseconds> after, const std::optional<std::chrono::milliseconds> before,
+                                          const std::optional<unsigned> limit) {
+            std::string target = std::format("{}?instId={}&bar={}", path, inst_id, bar);
+            if (after) {
+                std::format_to(std::back_inserter(target), "&after={}", after->count());
+            }
+            if (before) {
+                std::format_to(std::back_inserter(target), "&before={}", before->count());
+            }
+            if (limit) {
+                std::format_to(std::back_inserter(target), "&limit={}", *limit);
+            }
+            return target;
+        }
+    }
+
+    // The target of GET /api/v5/market/candles: the candles of `inst_id` of `bar`, as for
+    // candle_channel(), newest first, read by RestParser::candles(). Only recent ones, about the
+    // latest 1440; older ones are history_candles_target()'s.
+    //
+    // OKX's names read backwards: `after` keeps the candles that started before it (older),
+    // `before` those that started after it (newer); both in milliseconds since the epoch.
+    // `limit` is at most 300, OKX's default 100.
+    [[nodiscard]]
+    inline std::string candles_target(const std::string_view inst_id, const std::string_view bar, const std::optional<std::chrono::milliseconds> after = std::nullopt,
+                                      const std::optional<std::chrono::milliseconds> before = std::nullopt, const std::optional<unsigned> limit = std::nullopt) {
+        return details::candles_target("/api/v5/market/candles", inst_id, bar, after, before, limit);
+    }
+
+    // The target of GET /api/v5/market/history-candles: as candles_target(), for candles of
+    // recent years. `limit` is at most 100.
+    [[nodiscard]]
+    inline std::string history_candles_target(const std::string_view inst_id, const std::string_view bar, const std::optional<std::chrono::milliseconds> after = std::nullopt,
+                                              const std::optional<std::chrono::milliseconds> before = std::nullopt, const std::optional<unsigned> limit = std::nullopt) {
+        return details::candles_target("/api/v5/market/history-candles", inst_id, bar, after, before, limit);
+    }
+
+    // The target of GET /api/v5/market/trades: the latest trades of `inst_id`, newest first,
+    // read by RestParser::trades(). `limit` is at most 500, OKX's default 100.
+    [[nodiscard]]
+    inline std::string trades_target(const std::string_view inst_id, const std::optional<unsigned> limit = std::nullopt) {
+        std::string target = std::format("/api/v5/market/trades?instId={}", inst_id);
+        if (limit) {
+            std::format_to(std::back_inserter(target), "&limit={}", *limit);
+        }
+        return target;
     }
 }

@@ -2,9 +2,9 @@
 
 #include <string>
 
-#include "bybit/HistoryErrc.h"
+#include "common/HistoryErrc.h"
 
-namespace scoof::adapter::bybit {
+namespace scoof::adapter {
     // Why a history request failed.
     struct HistoryError final {
         HistoryErrc errc = HistoryErrc::request_failed;

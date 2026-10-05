@@ -2,8 +2,8 @@
 
 #include <string>
 
-#include "bybit/InstrumentLoadErrc.h"
 #include "bybit/enums/Category.h"
+#include "common/InstrumentLoadErrc.h"
 
 namespace scoof::adapter::bybit {
     // Why a load stopped, at which category.

@@ -2,7 +2,7 @@
 
 #include <cstddef>
 
-namespace scoof::adapter::bybit {
+namespace scoof::adapter {
     // What a load added to the registries.
     struct InstrumentLoadSummary final {
         std::size_t loaded = 0;  // instruments added or updated

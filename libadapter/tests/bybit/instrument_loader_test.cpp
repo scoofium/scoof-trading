@@ -17,9 +17,9 @@ namespace {
     using scoof::CurrencyPair;
     using scoof::Instruments;
     using scoof::adapter::FetchHandler;
-    using scoof::adapter::bybit::InstrumentLoadErrc;
+    using scoof::adapter::InstrumentLoadErrc;
     using scoof::adapter::bybit::InstrumentLoadError;
-    using scoof::adapter::bybit::InstrumentLoadSummary;
+    using scoof::adapter::InstrumentLoadSummary;
     using scoof::adapter::bybit::InstrumentLoader;
     using scoof::https::HttpsFailure;
     using scoof::https::HttpsResponse;

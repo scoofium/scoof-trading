@@ -46,3 +46,12 @@ TEST(OkxEndpointsTest, InstrumentsTargetNamesTheType) {
     EXPECT_EQ(okx::instruments_target(okx::InstType::Swap), "/api/v5/public/instruments?instType=SWAP");
     EXPECT_EQ(okx::instruments_target(okx::InstType::Spot), "/api/v5/public/instruments?instType=SPOT");
 }
+
+TEST(OkxEndpointsTest, HistoryTargetsTakeWhatIsGiven) {
+    EXPECT_EQ(okx::candles_target("BTC-USDT", "1m"), "/api/v5/market/candles?instId=BTC-USDT&bar=1m");
+    EXPECT_EQ(okx::candles_target("BTC-USDT", "1H", 2000ms, 1000ms, 300), "/api/v5/market/candles?instId=BTC-USDT&bar=1H&after=2000&before=1000&limit=300");
+    EXPECT_EQ(okx::history_candles_target("BTC-USDT-SWAP", "1Dutc", 5ms, std::nullopt, 100),
+              "/api/v5/market/history-candles?instId=BTC-USDT-SWAP&bar=1Dutc&after=5&limit=100");
+    EXPECT_EQ(okx::trades_target("BTC-USDT"), "/api/v5/market/trades?instId=BTC-USDT");
+    EXPECT_EQ(okx::trades_target("BTC-USDT", 500), "/api/v5/market/trades?instId=BTC-USDT&limit=500");
+}
