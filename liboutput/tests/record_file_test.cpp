@@ -1,12 +1,13 @@
 #include <gtest/gtest.h>
 
 #include <filesystem>
+#include <format>
 #include <fstream>
+#include <random>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
-
-#include <unistd.h>
 
 #include "output/RecordFormat.h"
 #include "output/RecordReader.h"
@@ -17,6 +18,11 @@ namespace {
     using scoof::output::RecordReadStatus;
     using scoof::output::RecordReader;
     using scoof::output::RecordWriter;
+
+    // A file name in the temporary directory no other run of the test will use at once.
+    std::filesystem::path temp_path(const std::string_view stem, const std::string_view extension) {
+        return std::filesystem::temp_directory_path() / std::format("{}_{:08x}{}", stem, std::random_device{}(), extension);
+    }
 
     class RecordFileTest: public testing::Test {
     protected:
@@ -49,7 +55,7 @@ namespace {
             std::ofstream(path, std::ios::binary) << bytes;
         }
 
-        std::filesystem::path path = std::filesystem::temp_directory_path() / ("liboutput_records_" + std::to_string(::getpid()) + ".rec");
+        std::filesystem::path path = temp_path("liboutput_records", ".rec");
     };
 }
 

@@ -3,6 +3,12 @@
 #include <algorithm>
 #include <utility>
 
+#ifdef _WIN32
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+
 namespace scoof::output {
     namespace {
         std::atomic<std::uint64_t> next_writer_id{1};
@@ -14,6 +20,43 @@ namespace scoof::output {
             SpscRing* ring;
         };
         thread_local std::vector<ThreadRing> thread_rings;
+
+        // How the writer's thread sleeps while idle. On Windows sleep_for rounds up to the timer's
+        // ~15.6 ms tick, a ring's worth of records for a busy producer, so it waits on a
+        // high-resolution timer instead, where the system has one (Windows 10 1803 and later).
+        class IdleSleep final {
+        public:
+#ifdef _WIN32
+            IdleSleep() noexcept:
+                _timer(CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS)) {}
+
+            ~IdleSleep() {
+                if (_timer != nullptr) {
+                    CloseHandle(_timer);
+                }
+            }
+
+            void operator()(const std::chrono::microseconds duration) const {
+                LARGE_INTEGER due{};
+                due.QuadPart = -static_cast<LONGLONG>(duration.count()) * 10; // relative, in 100 ns units
+                if (_timer == nullptr || !SetWaitableTimer(_timer, &due, 0, nullptr, nullptr, FALSE)) {
+                    std::this_thread::sleep_for(duration);
+                    return;
+                }
+                WaitForSingleObject(_timer, INFINITE);
+            }
+
+            IdleSleep(const IdleSleep&) = delete;
+            IdleSleep& operator=(const IdleSleep&) = delete;
+
+        private:
+            HANDLE _timer;
+#else
+            void operator()(const std::chrono::microseconds duration) const {
+                std::this_thread::sleep_for(duration);
+            }
+#endif
+        };
     }
 
     AsyncWriter::AsyncWriter(std::unique_ptr<Sink> sink, const AsyncWriterOptions options):
@@ -95,6 +138,7 @@ namespace scoof::output {
     }
 
     void AsyncWriter::run(const std::stop_token& stop) {
+        const IdleSleep idle_sleep;
         auto last_flush = std::chrono::steady_clock::now();
         bool unflushed = false;
         while (true) {
@@ -127,7 +171,7 @@ namespace scoof::output {
                 return; // everything written before the stop was drained in this pass
             }
             if (idle) {
-                std::this_thread::sleep_for(_options.idle_sleep);
+                idle_sleep(_options.idle_sleep);
             }
         }
     }

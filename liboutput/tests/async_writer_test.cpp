@@ -3,15 +3,17 @@
 #include <array>
 #include <atomic>
 #include <filesystem>
+#include <format>
 #include <fstream>
+#include <iterator>
 #include <memory>
 #include <mutex>
+#include <random>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
-
-#include <unistd.h>
 
 #include "output/AsyncWriter.h"
 #include "output/FileSink.h"
@@ -20,6 +22,17 @@ namespace {
     using scoof::output::AsyncWriter;
     using scoof::output::AsyncWriterOptions;
     using namespace std::chrono_literals;
+
+    // A file name in the temporary directory no other run of the test will use at once.
+    std::filesystem::path temp_path(const std::string_view stem, const std::string_view extension) {
+        return std::filesystem::temp_directory_path() / std::format("{}_{:08x}{}", stem, std::random_device{}(), extension);
+    }
+
+    // All of the file at `path`, closed again so that it can be removed (Windows refuses to while it is open).
+    std::string read_file(const std::filesystem::path& path) {
+        std::ifstream in(path, std::ios::binary);
+        return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    }
 
     // What a CaptureSink saw; shared, so that it outlives the writer that owns the sink.
     struct Captured final {
@@ -182,7 +195,7 @@ TEST(AsyncWriterTest, TwoWritersOnOneThreadAreIndependent) {
 }
 
 TEST(FileSinkTest, AppendsToTheFile) {
-    const auto path = std::filesystem::temp_directory_path() / ("liboutput_file_sink_" + std::to_string(::getpid()) + ".log");
+    const auto path = temp_path("liboutput_file_sink", ".log");
     std::filesystem::remove(path);
     {
         auto file = scoof::output::FileSink::open(path);
@@ -194,21 +207,19 @@ TEST(FileSinkTest, AppendsToTheFile) {
         AsyncWriter writer(std::move(*scoof::output::FileSink::open(path)));
         writer.write("second\n");
     }
-    std::ifstream in(path);
-    const std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const std::string content = read_file(path);
     EXPECT_EQ(content, "first\nsecond\n");
     std::filesystem::remove(path);
 }
 
 TEST(FileSinkTest, TruncateStartsTheFileEmpty) {
-    const auto path = std::filesystem::temp_directory_path() / ("liboutput_truncate_" + std::to_string(::getpid()) + ".log");
+    const auto path = temp_path("liboutput_truncate", ".log");
     std::ofstream(path) << "old content\n";
     {
         AsyncWriter writer(std::move(*scoof::output::FileSink::open(path, scoof::output::FileMode::Truncate)));
         writer.write("new\n");
     }
-    std::ifstream in(path);
-    const std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const std::string content = read_file(path);
     EXPECT_EQ(content, "new\n");
     std::filesystem::remove(path);
 }
@@ -218,7 +229,8 @@ TEST(AsyncWriterTest, PartsOfARecordAreWrittenTogether) {
     AsyncWriter writer(sink(captured), {.ring_capacity = 1024});
     const std::array<std::string_view, 3> parts{"head:", "", "body\n"};
     ASSERT_TRUE(writer.write(parts));
-    const std::array<std::string_view, 2> too_long{std::string_view("x"), std::string_view(std::string(508, 'y'))};
+    const std::string long_part(508, 'y');
+    const std::array<std::string_view, 2> too_long{std::string_view("x"), std::string_view(long_part)};
     EXPECT_FALSE(writer.write(too_long)); // 509 bytes together, over the most
     writer.flush();
     EXPECT_EQ(captured->lines(), (std::vector<std::string>{"head:body"}));

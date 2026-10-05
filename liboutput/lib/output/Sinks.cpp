@@ -1,18 +1,18 @@
-#include <cerrno>
 #include <cstdio>
 
 #include "output/FileSink.h"
 #include "output/StdoutSink.h"
+#include "output/details/File.h"
 
 namespace scoof::output {
     std::expected<std::unique_ptr<FileSink>, std::error_code> FileSink::open(const std::filesystem::path& path, const FileMode mode) {
-        std::FILE* file = std::fopen(path.string().c_str(), mode == FileMode::Append ? "ab" : "wb");
-        if (file == nullptr) {
-            return std::unexpected(std::error_code(errno, std::generic_category()));
+        const auto file = details::open_file(path, mode == FileMode::Append ? "ab" : "wb");
+        if (!file) {
+            return std::unexpected(file.error());
         }
         // Batches are written whole; a larger buffer only saves system calls for small ones.
-        std::setvbuf(file, nullptr, _IOFBF, 1 << 16);
-        return std::unique_ptr<FileSink>(new FileSink(file));
+        std::setvbuf(*file, nullptr, _IOFBF, 1 << 16);
+        return std::unique_ptr<FileSink>(new FileSink(*file));
     }
 
     FileSink::~FileSink() {

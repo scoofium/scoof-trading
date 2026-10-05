@@ -1,17 +1,18 @@
 #include "RecordReader.h"
 
 #include <array>
-#include <cerrno>
 #include <cstring>
 
 #include "output/RecordFormat.h"
+#include "output/details/File.h"
 
 namespace scoof::output {
     std::expected<RecordReader, RecordReadError> RecordReader::open(const std::filesystem::path& path) {
-        std::FILE* file = std::fopen(path.string().c_str(), "rb");
-        if (file == nullptr) {
-            return std::unexpected(RecordReadError{.errc = RecordReadErrc::open_failed, .cause = std::error_code(errno, std::generic_category())});
+        const auto opened = details::open_file(path, "rb");
+        if (!opened) {
+            return std::unexpected(RecordReadError{.errc = RecordReadErrc::open_failed, .cause = opened.error()});
         }
+        std::FILE* file = *opened;
         RecordReader reader(file);
         // Replays are read straight through: a large buffer saves system calls.
         std::setvbuf(file, nullptr, _IOFBF, 1 << 20);

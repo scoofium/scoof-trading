@@ -2,6 +2,7 @@
 # file or the standard output from a thread of its own, so that no producer waits for the disk.
 # On it, record files: what strategies dump for replay. Depends on nothing but the standard library.
 file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS lib/*.h)
+list(FILTER HEADERS EXCLUDE REGEX "/details/")
 
 add_library(output STATIC
         lib/output/AsyncWriter.cpp

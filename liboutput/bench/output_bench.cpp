@@ -1,7 +1,7 @@
-// The cost a thread pays to log, which is what liblog exists to keep low and steady: per call,
-// at percentiles, whatever the sink does. Prints one line per case; has its own main().
+// The cost a thread pays to hand output on, which is what liboutput exists to keep low and steady:
+// per call, at percentiles, whatever the sink does. Prints one line per case; has its own main().
 //
-// Usage: log_bench [name-substring]
+// Usage: output_bench [name-substring]
 
 #include <algorithm>
 #include <chrono>
@@ -16,13 +16,13 @@
 
 #include "output/AsyncWriter.h"
 #include "output/FileSink.h"
-#include "output/Logger.h"
+#include "output/RecordWriter.h"
 
 namespace {
     using Clock = std::chrono::steady_clock;
     using namespace std::chrono_literals;
     using scoof::output::AsyncWriter;
-    using scoof::output::Logger;
+    using scoof::output::RecordWriter;
 
     class NullSink final: public scoof::output::Sink {
     public:
@@ -71,12 +71,12 @@ namespace {
         report(name, samples, writer.dropped());
     }
 
-    void bench_logger(const std::string_view name, std::unique_ptr<scoof::output::Sink> sink) {
-        AsyncWriter writer(std::move(sink));
-        writer.prepare();
-        Logger logger(writer);
-        auto samples = time_calls(500'000, [&](const int i) { static_cast<void>(logger.info("quote {} bid {} ask {} size {}", "BTCUSDT-LINEAR.BYBIT", 65000.5 + i, 65001.0 + i, 0.125)); });
-        report(name, samples, writer.dropped());
+    void bench_record(const std::string_view name, const std::filesystem::path& path) {
+        auto writer = std::move(*RecordWriter::create(path));
+        writer->prepare();
+        const std::string payload(64, 'x');
+        auto samples = time_calls(500'000, [&](int) { static_cast<void>(writer->write(payload)); });
+        report(name, samples, writer->dropped());
     }
 
     void bench_clock() {
@@ -88,7 +88,7 @@ namespace {
 int main(const int argc, char** argv) {
     const std::string_view filter = argc > 1 ? argv[1] : "";
     const auto selected = [filter](const std::string_view name) { return name.contains(filter); };
-    const auto path = std::filesystem::temp_directory_path() / "log_bench.log";
+    const auto path = std::filesystem::temp_directory_path() / "output_bench.out";
 
     if (selected("clock")) {
         bench_clock();
@@ -103,15 +103,8 @@ int main(const int argc, char** argv) {
     if (selected("write slow")) {
         bench_write("write 64B, sink stalling 20ms", std::make_unique<SlowSink>());
     }
-    if (selected("logger null")) {
-        bench_logger("logger 4 args, null sink", std::make_unique<NullSink>());
-    }
-    if (selected("logger file")) {
-        std::filesystem::remove(path);
-        bench_logger("logger 4 args, file sink", std::move(*scoof::output::FileSink::open(path)));
-    }
-    if (selected("logger slow")) {
-        bench_logger("logger 4 args, sink stalling 20ms", std::make_unique<SlowSink>());
+    if (selected("record file")) {
+        bench_record("record 64B, record file", path);
     }
     std::filesystem::remove(path);
 }
