@@ -75,7 +75,7 @@ int main(const int argc, char** argv) {
         }
     }
     if (topics.empty()) {
-        topics = {"orderbook.1.BTCUSDT", "publicTrade.BTCUSDT"};
+        topics = {"orderbook.50.BTCUSDT", "publicTrade.BTCUSDT"};
     }
 
     const scoof::io::IOContext context;
