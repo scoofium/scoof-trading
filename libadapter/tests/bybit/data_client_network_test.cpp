@@ -1,16 +1,19 @@
 // Runs BybitDataClient against Bybit itself: instruments over REST, quotes and trades over the
-// public stream, and trades and bars of the past over REST, into a DataEngine. Needs internet
-// access; `ctest -LE network` skips it. Bybit blocks some regions; the test is skipped there.
+// public stream, and trades and bars of the past over REST, into a DataEngine; and MarketFeed's
+// order books, kept in sync. Needs internet access; `ctest -LE network` skips it. Bybit blocks
+// some regions; the test is skipped there.
 
 #include <gtest/gtest.h>
 
 #include <chrono>
 #include <memory>
+#include <optional>
 #include <span>
 #include <thread>
 #include <variant>
 #include <vector>
 
+#include "book/OrderBook.h"
 #include "bybit/BybitDataClient.h"
 #include "bybit/Endpoints.h"
 #include "common/RestFetch.h"
@@ -118,4 +121,48 @@ TEST(BybitDataClientNetworkTest, HistoryReachesTheEngine) {
     }
     EXPECT_EQ(trades, 100u);
     ASSERT_TRUE(engine.stop());
+}
+
+TEST(BybitDataClientNetworkTest, OrderBooksStayInSync) {
+    const scoof::io::IOContext context;
+    auto http = scoof::https::HttpsClient::create(context, {.host = std::string(api::MAINNET_REST_HOST)});
+    ASSERT_TRUE(http) << http.error().message();
+    scoof::Instruments instruments;
+    scoof::Currencies currencies;
+
+    // A book kept from the deltas, as a subscriber keeps one: each applies.
+    std::optional<scoof::OrderBook> book;
+    std::size_t refused = 0;
+    scoof::adapter::bybit::MarketFeed feed(context, scoof::adapter::fetch_with(*http), instruments, currencies,
+                                           scoof::adapter::bybit::MarketFeedConfig{.categories = {api::Category::Linear}},
+                                           scoof::adapter::bybit::MarketFeedCallbacks{.on_book = [&](const scoof::OrderBookDeltas& deltas) {
+                                               if (!book) {
+                                                   book.emplace(deltas.instrument_id(), deltas.price_precision(), deltas.size_precision());
+                                               }
+                                               refused += book->apply(deltas) ? 0 : 1;
+                                           }});
+    ASSERT_TRUE(feed.subscribe_book("BTCUSDT-LINEAR.BYBIT"));
+    feed.start();
+
+    const auto deadline = std::chrono::steady_clock::now() + 45s;
+    while (std::chrono::steady_clock::now() < deadline && feed.stats().books < 200) {
+        static_cast<void>(context.poll());
+        std::this_thread::sleep_for(1ms);
+        if (feed.stats().disconnects > 0 && feed.stats().messages == 0) {
+            break; // never got through
+        }
+    }
+    if (!feed.ready() || feed.stats().messages == 0) {
+        GTEST_SKIP() << "Bybit is not reachable from here";
+    }
+    feed.stop();
+
+    EXPECT_GE(feed.stats().books, 200u);
+    EXPECT_EQ(feed.stats().book_resyncs, 0u);
+    EXPECT_EQ(feed.stats().unconvertible, 0u);
+    EXPECT_EQ(refused, 0u);
+    ASSERT_TRUE(book);
+    EXPECT_GT(book->levels(scoof::BookSide::Bid), 10u);
+    EXPECT_GT(book->levels(scoof::BookSide::Ask), 10u);
+    EXPECT_FALSE(book->crossed());
 }

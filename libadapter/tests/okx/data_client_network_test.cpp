@@ -1,6 +1,7 @@
 // Runs OkxDataClient against OKX itself: instruments over REST, quotes and trades over its
-// streams, and trades and bars of the past over REST, into a DataEngine. Needs internet access;
-// `ctest -LE network` skips it. OKX blocks some regions; the test is skipped there.
+// streams, and trades and bars of the past over REST, into a DataEngine; and MarketFeed's order
+// books, kept in sync. Needs internet access; `ctest -LE network` skips it. OKX blocks some
+// regions; the test is skipped there.
 
 #include <gtest/gtest.h>
 
@@ -12,6 +13,7 @@
 #include <variant>
 #include <vector>
 
+#include "book/OrderBook.h"
 #include "common/RestFetch.h"
 #include "data/DataEngine.h"
 #include "https/HttpsClient.h"
@@ -115,4 +117,49 @@ TEST_F(OkxDataClientNetworkTest, HistoryReachesTheEngine) {
         ASSERT_EQ(bars[i].ts_event() - bars[i - 1].ts_event(), 1min) << "at " << i;
     }
     EXPECT_EQ(trades, 100u);
+}
+
+TEST(OkxMarketFeedNetworkTest, OrderBooksStayInSync) {
+    const scoof::io::IOContext context;
+    auto http = scoof::https::HttpsClient::create(context, {.host = std::string(api::REST_HOST)});
+    ASSERT_TRUE(http) << http.error().message();
+    scoof::Instruments instruments;
+    scoof::Currencies currencies;
+    scoof::adapter::okx::ContractSizes sizes;
+
+    // A book kept from the deltas, as a subscriber keeps one: each applies.
+    std::optional<scoof::OrderBook> book;
+    std::size_t refused = 0;
+    scoof::adapter::okx::MarketFeed feed(context, scoof::adapter::fetch_with(*http), instruments, currencies, sizes,
+                                         scoof::adapter::okx::MarketFeedConfig{.inst_types = {api::InstType::Swap}},
+                                         scoof::adapter::okx::MarketFeedCallbacks{.on_book = [&](const scoof::OrderBookDeltas& deltas) {
+                                             if (!book) {
+                                                 book.emplace(deltas.instrument_id(), deltas.price_precision(), deltas.size_precision());
+                                             }
+                                             refused += book->apply(deltas) ? 0 : 1;
+                                         }});
+    ASSERT_TRUE(feed.subscribe_book("BTC-USDT-SWAP.OKX"));
+    feed.start();
+
+    const auto deadline = std::chrono::steady_clock::now() + 60s;
+    while (std::chrono::steady_clock::now() < deadline && feed.stats().books < 100) {
+        static_cast<void>(context.poll());
+        std::this_thread::sleep_for(1ms);
+        if (feed.stats().disconnects > 0 && feed.stats().messages == 0) {
+            break; // never got through
+        }
+    }
+    if (!feed.ready() || feed.stats().messages == 0) {
+        GTEST_SKIP() << "OKX is not reachable from here";
+    }
+    feed.stop();
+
+    EXPECT_GE(feed.stats().books, 100u);
+    EXPECT_EQ(feed.stats().book_resyncs, 0u);
+    EXPECT_EQ(feed.stats().unconvertible, 0u);
+    EXPECT_EQ(refused, 0u);
+    ASSERT_TRUE(book);
+    EXPECT_GT(book->levels(scoof::BookSide::Bid), 10u);
+    EXPECT_GT(book->levels(scoof::BookSide::Ask), 10u);
+    EXPECT_FALSE(book->crossed());
 }

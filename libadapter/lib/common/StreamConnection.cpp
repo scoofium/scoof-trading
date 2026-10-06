@@ -86,6 +86,18 @@ namespace scoof::adapter {
         }
     }
 
+    void StreamConnection::resubscribe(const std::string_view topic) {
+        if (_state != State::Ready || !_topics.contains(topic) || std::ranges::contains(_to_subscribe, topic)) {
+            return;
+        }
+        // Unsubscribes go out before subscribes.
+        if (!std::ranges::contains(_to_unsubscribe, topic)) {
+            _to_unsubscribe.emplace_back(topic);
+        }
+        _to_subscribe.emplace_back(topic);
+        flush_soon();
+    }
+
     void StreamConnection::logged_in() {
         if (_state == State::LoggingIn) {
             become_ready();

@@ -136,6 +136,34 @@ TEST_F(StreamConnectionTest, CountsSubscriptionsPerTopic) {
     EXPECT_EQ(requests(0).size(), 2u);
 }
 
+TEST_F(StreamConnectionTest, ResubscribeUnsubscribesThenSubscribesAgain) {
+    auto& stream = make();
+    stream.subscribe("a");
+    stream.subscribe("a");
+    stream.resubscribe("a"); // not connected: connecting subscribes anyway
+    stream.resubscribe("b"); // never subscribed
+    stream.start();
+    ASSERT_TRUE(run_until(context, [&] { return stream.connected(); }));
+
+    stream.resubscribe("a");
+    ASSERT_TRUE(run_until(context, [&] { return requests(0).size() == 3; }));
+    run_for(context, 50ms);
+    EXPECT_EQ(requests(0), (std::vector<std::string>{"sub:a", "unsub:a", "sub:a"}));
+    EXPECT_EQ(stream.subscriptions(), 1u);
+    stream.unsubscribe("a");
+    EXPECT_TRUE(stream.subscribed("a")); // its count kept
+
+    // An unsubscribe cancelled by a subscribe in one turn sends nothing; a resubscribe still does.
+    stream.unsubscribe("a");
+    stream.subscribe("a");
+    stream.resubscribe("a");
+    ASSERT_TRUE(run_until(context, [&] { return requests(0).size() == 5; }));
+    run_for(context, 50ms);
+    EXPECT_EQ(requests(0).size(), 5u);
+    EXPECT_EQ(requests(0)[3], "unsub:a");
+    EXPECT_EQ(requests(0)[4], "sub:a");
+}
+
 TEST_F(StreamConnectionTest, PingsWhileOpenAndPassesMessagesOn) {
     auto& stream = make();
     stream.start();

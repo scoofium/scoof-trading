@@ -46,6 +46,11 @@ namespace scoof::adapter {
         void subscribe(std::string_view topic);
         void unsubscribe(std::string_view topic);
 
+        // Unsubscribes from `topic`, subscribed to, and subscribes again, keeping its count: for
+        // a new snapshot of data kept from its pushes, found out of sync. Nothing while not
+        // connected, as connecting subscribes anew, or while its subscribe is yet to go out.
+        void resubscribe(std::string_view topic);
+
         // The login the protocol sent succeeded: the subscriptions go out now.
         void logged_in();
 

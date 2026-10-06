@@ -9,6 +9,7 @@
 #include "bar/Bar.h"
 #include "bar/BarType.h"
 #include "bybit/InstrumentLoadError.h"
+#include "bybit/msg/OrderBook.h"
 #include "bybit/InstrumentLoader.h"
 #include "bybit/MarketFeedConfig.h"
 #include "bybit/Symbology.h"
@@ -33,7 +34,7 @@ namespace scoof::adapter::bybit {
     using MarketFeedCallbacks = adapter::MarketFeedCallbacks<InstrumentLoadError>;
 
     // Bybit's public market data as the model's: quotes from each symbol's depth-1 book, trades,
-    // and bars from closed klines, live over its streams, and trades and bars of the past over
+    // bars from closed klines, and order books as their changes, live over its streams, and trades and bars of the past over
     // its REST API. Keys are the engine's, made by Symbology: instrument ids for quotes and
     // trades, written bar types for bars.
     //
@@ -70,6 +71,13 @@ namespace scoof::adapter::bybit {
         bool subscribe_bars(std::string_view bar_type);
         bool unsubscribe_bars(std::string_view bar_type);
 
+        // The order book of `instrument_id`, to MarketFeedConfig::book_depth levels, as
+        // OrderBookDeltas: a snapshot, then the changes. A book found out of sync, by an update
+        // out of order, is subscribed to again, for a new snapshot, as it is on reconnecting.
+        // False too for a depth Bybit does not serve.
+        bool subscribe_book(std::string_view instrument_id);
+        bool unsubscribe_book(std::string_view instrument_id);
+
         // History, given to `done` once, oldest first, on the loop's thread; not if the feed is
         // destroyed first. Each returns false, without calling `done`, for a key as above.
         //
@@ -104,8 +112,13 @@ namespace scoof::adapter::bybit {
         std::optional<KlineBars> kline_bars(const BarType* type) const;
 
         bool change(std::string_view instrument_id, std::string_view topic_prefix, bool subscribe);
+        bool change_book(std::string_view instrument_id, bool subscribe);
         Stream& stream(scoof::bybit::Category category);
         void on_message(Stream& stream, std::string_view frame);
+        void on_quote_book(Stream& stream, const scoof::bybit::OrderBookUpdate& update, std::chrono::milliseconds ts_init);
+        void on_depth_book(Stream& stream, const scoof::bybit::OrderBookUpdate& update, std::chrono::milliseconds ts_init);
+        // The spec of `symbol` in `category`; null if it is not loaded.
+        const InstrumentSpec* loaded(scoof::bybit::Category category, std::string_view symbol) const;
 
         const io::IOContext& _context;
         Instruments& _instruments;

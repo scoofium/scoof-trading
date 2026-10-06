@@ -5,7 +5,9 @@
 #include <variant>
 
 #include "common/StreamConnection.h"
+#include "common/details/BookUpdates.h"
 #include "common/details/FeedDelivery.h"
+#include "common/details/StringHash.h"
 #include "okx/Streams.h"
 #include "okx/Symbology.h"
 #include "okx/details/HistoryLoader.h"
@@ -27,18 +29,25 @@ namespace scoof::adapter::okx {
         }
     }
 
-    // One of OKX's streams.
+    // One of OKX's streams, with where its books stand.
     struct MarketFeed::Stream final {
         Stream(MarketFeed& owner, const StreamKind kind):
             connection(owner._context, owner._config.endpoint ? owner._config.endpoint(kind)
                                        : kind == StreamKind::Public ? public_stream_endpoint(owner._config.demo) : business_stream_endpoint(owner._config.demo),
                        stream_protocol(), {
+                           // A new connection's first pushes are snapshots: the old books are stale.
+                           .on_connected = [this] {
+                               for (auto& [inst_id, sync]: books) {
+                                   sync.lose();
+                               }
+                           },
                            .on_message = [this, &owner](const std::string_view frame) { owner.on_message(*this, frame); },
                            .on_disconnected = [&owner](const ws::WSCloseInfo&, std::chrono::milliseconds) { ++owner._stats.disconnects; },
                        }, owner._config.stream) {}
 
         StreamConnection connection;
         api::WSParser parser;
+        adapter::details::StringMap<adapter::details::BookSync> books; // subscribe_book()'s, by inst_id
     };
 
     MarketFeed::MarketFeed(const io::IOContext& context, RestFetch fetch, Instruments& instruments, Currencies& currencies, ContractSizes& contract_sizes,
@@ -107,6 +116,43 @@ namespace scoof::adapter::okx {
         return change(instrument_id, QUOTES, StreamKind::Public, false);
     }
 
+    bool MarketFeed::change_book(const std::string_view instrument_id, const bool subscribe) {
+        const auto id = InstrumentId::from(instrument_id);
+        const auto inst = id ? okx::inst_id(*id) : std::nullopt;
+        if (!inst || _config.book_depth == api::BookDepth::Bbo) {
+            return false;
+        }
+        const std::string named = topic(to_string(_config.book_depth), *inst);
+        if (subscribe) {
+            Stream& target = stream(StreamKind::Public);
+            // A book subscribed to anew starts from a snapshot, even when an unsubscribe from it
+            // has yet to go out, which the subscribe would only cancel.
+            const bool fresh = target.books.try_emplace(std::string(*inst)).second;
+            target.connection.subscribe(named);
+            if (fresh) {
+                target.connection.resubscribe(named);
+            }
+            return true;
+        }
+        if (Stream* target = _streams.find(static_cast<std::size_t>(StreamKind::Public))) {
+            target->connection.unsubscribe(named);
+            if (!target->connection.subscribed(named)) {
+                if (const auto book = target->books.find(*inst); book != target->books.end()) {
+                    target->books.erase(book);
+                }
+            }
+        }
+        return true;
+    }
+
+    bool MarketFeed::subscribe_book(const std::string_view instrument_id) {
+        return change_book(instrument_id, true);
+    }
+
+    bool MarketFeed::unsubscribe_book(const std::string_view instrument_id) {
+        return change_book(instrument_id, false);
+    }
+
     bool MarketFeed::subscribe_trades(const std::string_view instrument_id) {
         return change(instrument_id, TRADES, StreamKind::Business, true);
     }
@@ -171,12 +217,7 @@ namespace scoof::adapter::okx {
             return;
         }
 
-        // The spec of `inst_id`; null if it is not loaded.
-        const auto spec = [&](const std::string_view inst_id) -> const InstrumentSpec* {
-            const auto id = instrument_id(inst_id);
-            const Instrument* instrument = id ? _instruments.find(*id) : nullptr;
-            return instrument ? &spec_of(*instrument) : nullptr;
-        };
+        const auto spec = [&](const std::string_view inst_id) { return loaded(inst_id); };
         const auto ts_init = adapter::now(_config.clock);
 
         if (const auto* event = std::get_if<api::Event>(&*message)) {
@@ -184,6 +225,9 @@ namespace scoof::adapter::okx {
                 ++_stats.rejected;
             }
         } else if (const auto* book = std::get_if<api::BookUpdate>(&*message)) {
+            if (book->arg.channel == to_string(_config.book_depth)) {
+                on_book(stream, *book, ts_init);
+            }
             if (book->arg.channel != QUOTES) {
                 return;
             }
@@ -215,5 +259,49 @@ namespace scoof::adapter::okx {
                 }
             }
         }
+    }
+
+    void MarketFeed::on_book(Stream& stream, const api::BookUpdate& update, const std::chrono::milliseconds ts_init) {
+        const auto found = stream.books.find(update.arg.inst_id);
+        if (found == stream.books.end()) {
+            return; // unsubscribed from meanwhile
+        }
+        auto& sync = found->second;
+        const InstrumentSpec* instrument = loaded(update.arg.inst_id);
+        const auto size_of = [&](const InstrumentSpec& spec, const adapter::details::Decimal size) {
+            return _contract_sizes.quantity(spec, update.arg.inst_id, size);
+        };
+        // "books5" numbers nothing, and sends only snapshots.
+        const auto number = [](const std::optional<std::int64_t> id) { return id && *id >= 0 ? std::optional(static_cast<std::uint64_t>(*id)) : std::nullopt; };
+        const bool snapshot = update.action == api::BookAction::Snapshot;
+        for (const auto& book: update.data) {
+            const auto sequence = number(book.seq_id).value_or(0);
+            if (snapshot) {
+                sync.snapshot(sequence);
+            } else if (book.seq_id && book.seq_id == book.prev_seq_id) {
+                continue; // nothing changed: OKX says the stream is still alive
+            } else if (!sync.update(number(book.prev_seq_id), sequence)) {
+                // One went missing, or OKX started its numbering over: ask for a snapshot, once;
+                // until it comes, updates are dropped.
+                if (sync.synced()) {
+                    sync.lose();
+                    ++_stats.book_resyncs;
+                    stream.connection.resubscribe(topic(update.arg.channel, update.arg.inst_id));
+                }
+                return;
+            }
+            const auto deltas = instrument ? adapter::details::to_book_deltas(*instrument, book.bids, book.asks, snapshot, sequence, book.ts, ts_init, size_of)
+                                           : std::nullopt;
+            if (!deltas) {
+                sync.lose(); // the book misses this update, so waits for the next snapshot
+            }
+            adapter::details::deliver(deltas, _callbacks.on_book, _stats.books, _stats);
+        }
+    }
+
+    const InstrumentSpec* MarketFeed::loaded(const std::string_view inst_id) const {
+        const auto id = instrument_id(inst_id);
+        const Instrument* instrument = id ? _instruments.find(*id) : nullptr;
+        return instrument ? &spec_of(*instrument) : nullptr;
     }
 }

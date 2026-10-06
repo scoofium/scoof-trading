@@ -1,11 +1,13 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <format>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include "WsTestServer.h"
+#include "book/OrderBook.h"
 #include "common/adapter_test_utils.h"
 #include "okx/Endpoints.h"
 #include "okx/MarketFeed.h"
@@ -15,6 +17,8 @@ namespace {
     namespace api = scoof::okx;
     namespace data = scoof::adapter::okx::test;
     using scoof::Bar;
+    using scoof::BookSide;
+    using scoof::OrderBookDeltas;
     using scoof::Price;
     using scoof::Quantity;
     using scoof::QuoteTick;
@@ -72,6 +76,7 @@ namespace {
                              .on_quote = [this](const QuoteTick& quote) { quotes.push_back(quote); },
                              .on_trade = [this](const TradeTick& trade) { trades.push_back(trade); },
                              .on_bar = [this](const Bar& bar) { bars.push_back(bar); },
+                             .on_book = [this](const OrderBookDeltas& deltas) { books.push_back(deltas); },
                          });
             return *feed;
         }
@@ -97,6 +102,7 @@ namespace {
         std::vector<QuoteTick> quotes;
         std::vector<TradeTick> trades;
         std::vector<Bar> bars;
+        std::vector<OrderBookDeltas> books;
         std::optional<MarketFeed> feed; // last, so it goes first
     };
 }
@@ -202,4 +208,80 @@ TEST_F(OkxMarketFeedTest, UnsubscribesAndConnectsNothingNeedlessly) {
     ASSERT_TRUE(market.unsubscribe_trades("BTC-USDT-SWAP.OKX"));
     run_for(context, 100ms);
     EXPECT_EQ(server.connections(), 1u);
+}
+
+// "books": a snapshot, then updates numbered from it.
+constexpr std::string_view BOOK_SNAPSHOT = R"({"arg":{"channel":"books","instId":"BTC-USDT-SWAP"},"action":"snapshot",
+    "data":[{"asks":[["65000.5","3","0","2"]],"bids":[["65000.1","12","0","5"],["65000.0","4","0","1"]],"ts":"1700000000000",
+             "checksum":-855196043,"prevSeqId":-1,"seqId":123}]})";
+
+// Deletes the bid at 65000.0 and adds an ask at 65001.0; or, without levels, changes nothing.
+std::string book_update(const int previous, const int sequence, const bool levels = true) {
+    return std::format(R"({{"arg":{{"channel":"books","instId":"BTC-USDT-SWAP"}},"action":"update",
+        "data":[{{"asks":{},"bids":{},"ts":"1700000000100","checksum":1,"prevSeqId":{},"seqId":{}}}]}})",
+                       levels ? R"([["65001.0","2","0","1"]])" : "[]", levels ? R"([["65000.0","0","0","0"]])" : "[]", previous, sequence);
+}
+
+TEST_F(OkxMarketFeedTest, KeepsOrderBooksFromASnapshotAndItsUpdates) {
+    auto& market = make();
+    ASSERT_TRUE(market.subscribe_book("BTC-USDT-SWAP.OKX"));
+    market.start();
+    ASSERT_TRUE(run_until(context, [&] { return received().size() == 1; }));
+    EXPECT_EQ(received().front(), R"({"op":"subscribe","args":[{"channel":"books","instId":"BTC-USDT-SWAP"}]})");
+
+    server.send(std::string(BOOK_SNAPSHOT));
+    server.send(book_update(123, 123, false)); // still alive, nothing changed
+    server.send(book_update(123, 124));
+    ASSERT_TRUE(run_until(context, [&] { return books.size() == 2; }));
+    EXPECT_TRUE(books[0].is_snapshot());
+    EXPECT_EQ(books[0].sequence(), 123u);
+    EXPECT_EQ(books[0].ts_event(), 1700000000000ms);
+    EXPECT_EQ(books[0].ts_init(), NOW);
+    EXPECT_FALSE(books[1].is_snapshot());
+    EXPECT_EQ(books[1].sequence(), 124u);
+
+    // Contracts of 0.01 BTC, in BTC.
+    scoof::OrderBook book(*scoof::InstrumentId::from("BTC-USDT-SWAP.OKX"), 1, 3);
+    ASSERT_TRUE(book.apply(books[0]));
+    EXPECT_EQ(book.best_bid()->size, Quantity<>(120, 3));
+    ASSERT_TRUE(book.apply(books[1]));
+    EXPECT_EQ(book.levels(BookSide::Bid), 1u);
+    EXPECT_EQ(book.levels(BookSide::Ask), 2u);
+    EXPECT_EQ(book.size_at(BookSide::Ask, Price<>(650010, 1)), Quantity<>(20, 3));
+    EXPECT_EQ(market.stats().books, 2u);
+    EXPECT_EQ(market.stats().book_resyncs, 0u);
+}
+
+TEST_F(OkxMarketFeedTest, ABookOutOfSyncIsSubscribedToAgainForASnapshot) {
+    auto& market = make();
+    ASSERT_TRUE(market.subscribe_book("BTC-USDT-SWAP.OKX"));
+    market.start();
+    ASSERT_TRUE(run_until(context, [&] { return received().size() == 1; }));
+    server.send(std::string(BOOK_SNAPSHOT));
+    server.send(book_update(130, 131)); // 124 to 130 went missing
+    ASSERT_TRUE(run_until(context, [&] { return received().size() == 3; }));
+    EXPECT_EQ(received()[1], R"({"op":"unsubscribe","args":[{"channel":"books","instId":"BTC-USDT-SWAP"}]})");
+    EXPECT_EQ(received()[2], R"({"op":"subscribe","args":[{"channel":"books","instId":"BTC-USDT-SWAP"}]})");
+    EXPECT_EQ(market.stats().book_resyncs, 1u);
+
+    // Until the snapshot, updates are dropped, and ask for nothing more.
+    server.send(book_update(131, 132));
+    server.send(std::string(BOOK_SNAPSHOT));
+    ASSERT_TRUE(run_until(context, [&] { return books.size() == 2; }));
+    EXPECT_TRUE(books.back().is_snapshot());
+    EXPECT_EQ(market.stats().book_resyncs, 1u);
+    EXPECT_EQ(received().size(), 3u);
+}
+
+TEST_F(OkxMarketFeedTest, BooksOfTheQuotesChannelAreNotKept) {
+    auto& market = make();
+    EXPECT_FALSE(market.subscribe_book("BTCUSDT-LINEAR.BYBIT"));
+    ASSERT_TRUE(market.subscribe_book("BTC-USDT-SWAP.OKX"));
+    ASSERT_TRUE(market.unsubscribe_book("BTC-USDT-SWAP.OKX"));
+    feed.reset();
+
+    auto bbo = config();
+    bbo.book_depth = api::BookDepth::Bbo;
+    feed.emplace(context, [](std::string, FetchHandler) {}, instruments, currencies, sizes, bbo, scoof::adapter::okx::MarketFeedCallbacks{});
+    EXPECT_FALSE(feed->subscribe_book("BTC-USDT-SWAP.OKX"));
 }

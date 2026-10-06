@@ -24,6 +24,7 @@
 #include "okx/InstrumentLoader.h"
 #include "okx/MarketFeedConfig.h"
 #include "okx/StreamKind.h"
+#include "okx/msg/OrderBook.h"
 
 namespace scoof::adapter::okx {
     namespace details {
@@ -34,8 +35,8 @@ namespace scoof::adapter::okx {
     using MarketFeedCallbacks = adapter::MarketFeedCallbacks<InstrumentLoadError>;
 
     // OKX's public market data as the model's: quotes from each instrument's best bid and ask
-    // ("bbo-tbt"), every trade ("trades-all"), and bars from closed candles, live over its
-    // streams, and trades and bars of the past over its REST API. Keys are the engine's, made by
+    // ("bbo-tbt"), every trade ("trades-all"), bars from closed candles, and order books as
+    // their changes, live over its streams, and trades and bars of the past over its REST API. Keys are the engine's, made by
     // Symbology: instrument ids for quotes and trades, written bar types for bars. Sizes of
     // linear contracts are in the base currency, see ContractSizes.
     //
@@ -72,6 +73,13 @@ namespace scoof::adapter::okx {
         bool subscribe_bars(std::string_view bar_type);
         bool unsubscribe_bars(std::string_view bar_type);
 
+        // The order book of `instrument_id`, from MarketFeedConfig::book_depth's channel, as
+        // OrderBookDeltas: a snapshot, then the changes. A book found out of sync, by an update
+        // whose prevSeqId is not the last seqId, is subscribed to again, for a new snapshot, as
+        // it is on reconnecting. False too for "bbo-tbt", the quotes' channel.
+        bool subscribe_book(std::string_view instrument_id);
+        bool unsubscribe_book(std::string_view instrument_id);
+
         // History, given to `done` once, oldest first, on the loop's thread; not if the feed is
         // destroyed first. Each returns false, without calling `done`, for a key as above.
         //
@@ -106,8 +114,12 @@ namespace scoof::adapter::okx {
         std::optional<CandleBars> candle_bars(const BarType* type) const;
 
         bool change(std::string_view instrument_id, std::string_view channel, StreamKind kind, bool subscribe);
+        bool change_book(std::string_view instrument_id, bool subscribe);
         Stream& stream(StreamKind kind);
         void on_message(Stream& stream, std::string_view frame);
+        void on_book(Stream& stream, const scoof::okx::BookUpdate& update, std::chrono::milliseconds ts_init);
+        // The spec of `inst_id`; null if it is not loaded.
+        const InstrumentSpec* loaded(std::string_view inst_id) const;
 
         const io::IOContext& _context;
         Instruments& _instruments;

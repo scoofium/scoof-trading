@@ -11,6 +11,7 @@
 #include "bybit/details/MarketConverter.h"
 #include "bybit/parser/WSParser.h"
 #include "common/StreamConnection.h"
+#include "common/details/BookUpdates.h"
 #include "common/details/FeedDelivery.h"
 #include "common/details/StringHash.h"
 
@@ -29,6 +30,11 @@ namespace scoof::adapter::bybit {
         bool served(const BarType& type) noexcept {
             return served_symbol(type.instrument_id()) && kline_interval(type.spec());
         }
+
+        // The depths of book Bybit serves for every category but options, past the quotes' 1.
+        bool book_depth_served(const unsigned depth) noexcept {
+            return depth == 50 || depth == 200 || depth == 1000;
+        }
     }
 
     // One category's public stream, with what is kept of its books.
@@ -38,7 +44,12 @@ namespace scoof::adapter::bybit {
             connection(owner._context, owner._config.endpoint ? owner._config.endpoint(category) : public_stream_endpoint(category, owner._config.testnet),
                        public_stream_protocol(), {
                            // A new connection's first pushes are snapshots: the old books are stale.
-                           .on_connected = [this] { books.clear(); },
+                           .on_connected = [this] {
+                               books.clear();
+                               for (auto& [symbol, sync]: depth_books) {
+                                   sync.lose();
+                               }
+                           },
                            .on_message = [this, &owner](const std::string_view frame) { owner.on_message(*this, frame); },
                            .on_disconnected = [&owner](const ws::WSCloseInfo&, std::chrono::milliseconds) { ++owner._stats.disconnects; },
                        }, owner._config.stream) {}
@@ -46,7 +57,8 @@ namespace scoof::adapter::bybit {
         api::Category category;
         StreamConnection connection;
         api::WSParser parser;
-        adapter::details::StringMap<details::Level1Book> books; // by symbol
+        adapter::details::StringMap<details::Level1Book> books;                // the quotes', by symbol
+        adapter::details::StringMap<adapter::details::BookSync> depth_books; // subscribe_book()'s, by symbol
     };
 
     MarketFeed::MarketFeed(const io::IOContext& context, RestFetch fetch, Instruments& instruments, Currencies& currencies, MarketFeedConfig config, MarketFeedCallbacks callbacks):
@@ -122,6 +134,43 @@ namespace scoof::adapter::bybit {
         return change(instrument_id, QUOTES, false);
     }
 
+    bool MarketFeed::change_book(const std::string_view instrument_id, const bool subscribe) {
+        const auto id = InstrumentId::from(instrument_id);
+        const auto symbol = id ? served_symbol(*id) : std::nullopt;
+        if (!symbol || !book_depth_served(_config.book_depth)) {
+            return false;
+        }
+        const std::string topic = api::orderbook_topic(_config.book_depth, symbol->symbol);
+        if (subscribe) {
+            Stream& target = stream(symbol->category);
+            // A book subscribed to anew starts from a snapshot, even when an unsubscribe from it
+            // has yet to go out, which the subscribe would only cancel.
+            const bool fresh = target.depth_books.try_emplace(std::string(symbol->symbol)).second;
+            target.connection.subscribe(topic);
+            if (fresh) {
+                target.connection.resubscribe(topic);
+            }
+            return true;
+        }
+        if (Stream* target = _streams.find(static_cast<std::size_t>(symbol->category))) {
+            target->connection.unsubscribe(topic);
+            if (!target->connection.subscribed(topic)) {
+                if (const auto book = target->depth_books.find(symbol->symbol); book != target->depth_books.end()) {
+                    target->depth_books.erase(book);
+                }
+            }
+        }
+        return true;
+    }
+
+    bool MarketFeed::subscribe_book(const std::string_view instrument_id) {
+        return change_book(instrument_id, true);
+    }
+
+    bool MarketFeed::unsubscribe_book(const std::string_view instrument_id) {
+        return change_book(instrument_id, false);
+    }
+
     bool MarketFeed::subscribe_trades(const std::string_view instrument_id) {
         return change(instrument_id, TRADES, true);
     }
@@ -186,12 +235,7 @@ namespace scoof::adapter::bybit {
             return;
         }
 
-        // The spec of `symbol` in this stream's category; null if it is not loaded.
-        const auto spec = [&](const std::string_view symbol) -> const InstrumentSpec* {
-            const auto id = instrument_id(stream.category, symbol);
-            const Instrument* instrument = id ? _instruments.find(*id) : nullptr;
-            return instrument ? &spec_of(*instrument) : nullptr;
-        };
+        const auto spec = [&](const std::string_view symbol) { return loaded(stream.category, symbol); };
         const auto ts_init = adapter::now(_config.clock);
 
         if (const auto* response = std::get_if<api::OpResponse>(&*message)) {
@@ -199,15 +243,11 @@ namespace scoof::adapter::bybit {
                 ++_stats.rejected;
             }
         } else if (const auto* update = std::get_if<api::OrderBookUpdate>(&*message)) {
-            auto& book = stream.books[update->symbol];
-            if (!book.apply(*update) || !book.bid() || !book.ask()) {
-                return; // nothing new, or a side empty, which a quote cannot show
+            if (update->depth == 1) {
+                on_quote_book(stream, *update, ts_init);
+            } else if (update->depth == _config.book_depth) {
+                on_depth_book(stream, *update, ts_init);
             }
-            const InstrumentSpec* instrument = spec(update->symbol);
-            // The matching engine's time when Bybit sends it, else when the push was made.
-            const auto ts_event = update->cts.count() != 0 ? update->cts : update->ts;
-            const auto quote = instrument ? details::to_quote(*instrument, *book.bid(), *book.ask(), ts_event, ts_init) : std::nullopt;
-            adapter::details::deliver(quote, _callbacks.on_quote, _stats.quotes, _stats);
         } else if (const auto* trades = std::get_if<api::PublicTrades>(&*message)) {
             for (const auto& trade: trades->trades) {
                 const InstrumentSpec* instrument = spec(trade.symbol);
@@ -228,5 +268,54 @@ namespace scoof::adapter::bybit {
                 }
             }
         }
+    }
+
+    void MarketFeed::on_quote_book(Stream& stream, const api::OrderBookUpdate& update, const std::chrono::milliseconds ts_init) {
+        auto& book = stream.books[update.symbol];
+        if (!book.apply(update) || !book.bid() || !book.ask()) {
+            return; // nothing new, or a side empty, which a quote cannot show
+        }
+        const InstrumentSpec* instrument = loaded(stream.category, update.symbol);
+        // The matching engine's time when Bybit sends it, else when the push was made.
+        const auto ts_event = update.cts.count() != 0 ? update.cts : update.ts;
+        const auto quote = instrument ? details::to_quote(*instrument, *book.bid(), *book.ask(), ts_event, ts_init) : std::nullopt;
+        adapter::details::deliver(quote, _callbacks.on_quote, _stats.quotes, _stats);
+    }
+
+    void MarketFeed::on_depth_book(Stream& stream, const api::OrderBookUpdate& update, const std::chrono::milliseconds ts_init) {
+        const auto found = stream.depth_books.find(update.symbol);
+        if (found == stream.depth_books.end()) {
+            return; // unsubscribed from meanwhile
+        }
+        auto& sync = found->second;
+        // Bybit numbers each update of a book, from 1 again after a restart on its side, which
+        // sends a snapshot.
+        const bool snapshot = update.type == api::UpdateType::Snapshot;
+        if (snapshot) {
+            sync.snapshot(update.update_id);
+        } else if (!sync.update(std::nullopt, update.update_id)) {
+            // One went missing: ask for a snapshot, once; until it comes, updates are dropped.
+            if (sync.synced()) {
+                sync.lose();
+                ++_stats.book_resyncs;
+                stream.connection.resubscribe(api::orderbook_topic(update.depth, update.symbol));
+            }
+            return;
+        }
+        const InstrumentSpec* instrument = loaded(stream.category, update.symbol);
+        const auto ts_event = update.cts.count() != 0 ? update.cts : update.ts;
+        const auto deltas = instrument ? adapter::details::to_book_deltas(*instrument, update.bids, update.asks, snapshot, update.update_id, ts_event, ts_init,
+                                                                          adapter::details::quantity)
+                                       : std::nullopt;
+        if (!deltas) {
+            sync.lose(); // the book misses this update, so waits for the next snapshot
+        }
+        adapter::details::deliver(deltas, _callbacks.on_book, _stats.books, _stats);
+    }
+
+    const InstrumentSpec* MarketFeed::loaded(const api::Category category, const std::string_view symbol) const {
+        const auto id = instrument_id(category, symbol);
+        const Instrument* instrument = id ? _instruments.find(*id) : nullptr;
+        return instrument ? &spec_of(*instrument) : nullptr;
     }
 }

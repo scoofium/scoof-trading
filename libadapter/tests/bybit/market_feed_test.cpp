@@ -1,12 +1,14 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <format>
 #include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include "WsTestServer.h"
+#include "book/OrderBook.h"
 #include "bybit/BybitDataClient.h"
 #include "bybit/Endpoints.h"
 #include "bybit/MarketFeed.h"
@@ -16,6 +18,8 @@
 namespace {
     namespace api = scoof::bybit;
     using scoof::Bar;
+    using scoof::BookSide;
+    using scoof::OrderBookDeltas;
     using scoof::Price;
     using scoof::Quantity;
     using scoof::QuoteTick;
@@ -64,6 +68,7 @@ namespace {
             out.stream.backoff = {.initial = 20ms, .jitter = 0.0};
             out.instrument_retry = {.initial = 20ms, .jitter = 0.0};
             out.clock = [] { return NOW; };
+            out.book_depth = book_depth;
             return out;
         }
 
@@ -97,6 +102,7 @@ namespace {
                 .on_quote = [this](const QuoteTick& quote) { quotes.push_back(quote); },
                 .on_trade = [this](const TradeTick& trade) { trades.push_back(trade); },
                 .on_bar = [this](const Bar& bar) { bars.push_back(bar); },
+                .on_book = [this](const OrderBookDeltas& deltas) { books.push_back(deltas); },
                 .on_instrument_error = [this](const InstrumentLoadError& error) { load_errors.push_back(error); },
             });
             return *feed;
@@ -114,7 +120,9 @@ namespace {
         std::vector<QuoteTick> quotes;
         std::vector<TradeTick> trades;
         std::vector<Bar> bars;
+        std::vector<OrderBookDeltas> books;
         std::vector<InstrumentLoadError> load_errors;
+        unsigned book_depth = 50;
         std::optional<MarketFeed> feed; // last, so it goes first
     };
 }
@@ -301,4 +309,104 @@ TEST_F(MarketFeedTest, ALoadEndingAfterStopIsKept) {
     market.start(); // the instruments are there: straight to the streams
     ASSERT_TRUE(run_until(context, [&] { return !server.received_on(0).empty(); }));
     EXPECT_EQ(fetches, 1);
+}
+
+// The depth-50 book: a snapshot, then a delta deleting a bid and adding an ask.
+constexpr std::string_view DEPTH_SNAPSHOT = R"({"topic":"orderbook.50.BTCUSDT","type":"snapshot","ts":1672304484978,
+    "data":{"s":"BTCUSDT","b":[["16493.5","0.006"],["16493.0","0.100"]],"a":[["16611.0","0.029"]],"u":100,"seq":7961638724},"cts":1672304484976})";
+
+std::string depth_delta(const unsigned update_id) {
+    return std::format(R"({{"topic":"orderbook.50.BTCUSDT","type":"delta","ts":1672304485000,
+        "data":{{"s":"BTCUSDT","b":[["16493.0","0"]],"a":[["16612.0","0.500"]],"u":{},"seq":7961638725}},"cts":1672304484999}})", update_id);
+}
+
+TEST_F(MarketFeedTest, KeepsOrderBooksFromASnapshotAndItsDeltas) {
+    auto& market = make();
+    ASSERT_TRUE(market.subscribe_book("BTCUSDT-LINEAR.BYBIT"));
+    market.start();
+    ASSERT_TRUE(run_until(context, [&] { return !server.received_on(0).empty(); }));
+    EXPECT_EQ(server.received_on(0).front(), R"({"op":"subscribe","args":["orderbook.50.BTCUSDT"]})");
+
+    server.send(std::string(DEPTH_SNAPSHOT));
+    server.send(depth_delta(101));
+    ASSERT_TRUE(run_until(context, [&] { return books.size() == 2; }));
+    EXPECT_TRUE(books[0].is_snapshot());
+    EXPECT_EQ(books[0].sequence(), 100u);
+    EXPECT_EQ(books[0].ts_event(), 1672304484976ms); // the matching engine's time
+    EXPECT_EQ(books[0].ts_init(), NOW);
+    EXPECT_FALSE(books[1].is_snapshot());
+    EXPECT_EQ(books[1].sequence(), 101u);
+
+    scoof::OrderBook book(*scoof::InstrumentId::from("BTCUSDT-LINEAR.BYBIT"), 2, 3);
+    ASSERT_TRUE(book.apply(books[0]));
+    ASSERT_TRUE(book.apply(books[1]));
+    EXPECT_EQ(book.levels(BookSide::Bid), 1u);
+    EXPECT_EQ(book.best_bid()->price, Price<>(1649350, 2));
+    EXPECT_EQ(book.levels(BookSide::Ask), 2u);
+    EXPECT_EQ(book.size_at(BookSide::Ask, Price<>(1661200, 2)), Quantity<>(500, 3));
+    EXPECT_EQ(market.stats().books, 2u);
+}
+
+TEST_F(MarketFeedTest, ABookOutOfSyncIsSubscribedToAgainForASnapshot) {
+    auto& market = make();
+    ASSERT_TRUE(market.subscribe_book("BTCUSDT-LINEAR.BYBIT"));
+    market.start();
+    ASSERT_TRUE(run_until(context, [&] { return !server.received_on(0).empty(); }));
+    server.send(std::string(DEPTH_SNAPSHOT));
+    server.send(depth_delta(101));
+    server.send(depth_delta(101)); // out of order: one went missing, or came twice
+    ASSERT_TRUE(run_until(context, [&] { return server.received_on(0).size() == 3; }));
+    EXPECT_EQ(server.received_on(0)[1], R"({"op":"unsubscribe","args":["orderbook.50.BTCUSDT"]})");
+    EXPECT_EQ(server.received_on(0)[2], R"({"op":"subscribe","args":["orderbook.50.BTCUSDT"]})");
+    EXPECT_EQ(market.stats().book_resyncs, 1u);
+
+    // Until the snapshot, deltas are dropped, and ask for nothing more.
+    server.send(depth_delta(102));
+    server.send(std::string(DEPTH_SNAPSHOT));
+    ASSERT_TRUE(run_until(context, [&] { return books.size() == 3; }));
+    EXPECT_TRUE(books.back().is_snapshot());
+    EXPECT_EQ(market.stats().book_resyncs, 1u);
+    EXPECT_EQ(server.received_on(0).size(), 3u);
+}
+
+TEST_F(MarketFeedTest, ReconnectingStartsBooksOver) {
+    auto& market = make();
+    ASSERT_TRUE(market.subscribe_book("BTCUSDT-LINEAR.BYBIT"));
+    market.start();
+    ASSERT_TRUE(run_until(context, [&] { return !server.received_on(0).empty(); }));
+    server.send(std::string(DEPTH_SNAPSHOT));
+    ASSERT_TRUE(run_until(context, [&] { return books.size() == 1; }));
+
+    server.drop();
+    ASSERT_TRUE(run_until(context, [&] { return server.connections() == 2 && !server.received_on(1).empty(); }));
+    server.send(depth_delta(101)); // not of the new connection's book: dropped
+    server.send(std::string(DEPTH_SNAPSHOT));
+    ASSERT_TRUE(run_until(context, [&] { return books.size() == 2; }));
+    EXPECT_TRUE(books.back().is_snapshot());
+    EXPECT_EQ(market.stats().book_resyncs, 0u);
+}
+
+TEST_F(MarketFeedTest, BooksOnlyOfDepthsBybitServes) {
+    EXPECT_FALSE(make().subscribe_book("BTC-29DEC23-80000-C-OPTION.BYBIT")); // options are not modelled
+    EXPECT_TRUE(make().subscribe_book("BTCUSDT-SPOT.BYBIT"));
+    book_depth = 1; // the quotes' book
+    EXPECT_FALSE(make().subscribe_book("BTCUSDT-LINEAR.BYBIT"));
+}
+
+TEST_F(MarketFeedTest, BybitDataClientFeedsBooksToTheEngine) {
+    using Engine = scoof::DataEngine<QuoteTick, OrderBookDeltas>;
+    Engine::Bus bus;
+    Engine engine(bus);
+    ASSERT_TRUE(engine.register_client(std::make_unique<scoof::adapter::bybit::BybitDataClient<QuoteTick, OrderBookDeltas>>(
+        context, fetch(), instruments, currencies, config())));
+    ASSERT_TRUE(engine.start());
+    const scoof::CString<> key("BTCUSDT-LINEAR.BYBIT");
+    ASSERT_TRUE(engine.execute(Engine::Subscribe{.type = Engine::DataType::of<OrderBookDeltas>(), .key = key, .venue = scoof::CString<>("BYBIT")}));
+
+    ASSERT_TRUE(run_until(context, [&] { return !server.received_on(0).empty(); }));
+    EXPECT_EQ(server.received_on(0).front(), R"({"op":"subscribe","args":["orderbook.50.BTCUSDT"]})");
+    server.send(std::string(DEPTH_SNAPSHOT));
+    ASSERT_TRUE(run_until(context, [&] { return engine.last<OrderBookDeltas>(key.view()) != nullptr; }));
+    EXPECT_EQ(engine.last<OrderBookDeltas>(key.view())->deltas().size(), 3u);
+    ASSERT_TRUE(engine.stop());
 }
