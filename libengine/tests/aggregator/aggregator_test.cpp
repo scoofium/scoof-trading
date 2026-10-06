@@ -14,9 +14,9 @@
 
 #include "QuoteTick.h"
 #include "TradeTick.h"
+#include "aggregator/BarAggregatorFactory.h"
+#include "aggregator/BarBuilder.h"
 #include "bar/Bar.h"
-#include "bar/aggregator/BarAggregatorFactory.h"
-#include "bar/builder/BarBuilder.h"
 #include "bar/BarSpecification.h"
 #include "bar/BarType.h"
 #include "data/DataEngine.h"

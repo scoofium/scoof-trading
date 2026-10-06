@@ -7,9 +7,9 @@
 
 #include "QuoteTick.h"
 #include "TradeTick.h"
+#include "aggregator/BarBuilder.h"
 #include "bar/Bar.h"
 #include "bar/BarType.h"
-#include "bar/builder/BarBuilder.h"
 #include "decimal/FixedValue.h"
 #include "domain/Price.h"
 #include "domain/Quantity.h"

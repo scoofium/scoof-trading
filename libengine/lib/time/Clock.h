@@ -6,7 +6,8 @@
 
 namespace scoof {
     // A callback a Clock is to call: cancelled when cancel() is called or the timer is destroyed,
-    // unless it has run. Move-only; must not outlive its clock.
+    // unless it has run. Move-only. Whether it may outlive its clock is the clock's to say:
+    // ManualClock's may; a live clock's not, any more than the event loop it runs on.
     class ClockTimer final {
     public:
         ClockTimer() noexcept = default;

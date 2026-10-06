@@ -4,7 +4,7 @@
 #include <chrono>
 #include <utility>
 
-#include "bar/aggregator/BarAggregator.h"
+#include "aggregator/BarAggregator.h"
 #include "decimal/Fixed.h"
 #include "decimal/FixedValue.h"
 

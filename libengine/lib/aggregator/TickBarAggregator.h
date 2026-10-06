@@ -3,7 +3,7 @@
 #include <chrono>
 #include <utility>
 
-#include "bar/aggregator/BarAggregator.h"
+#include "aggregator/BarAggregator.h"
 
 namespace scoof {
     // Closes a bar every `step` updates, stamped with the last update's time.

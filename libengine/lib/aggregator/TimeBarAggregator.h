@@ -4,7 +4,7 @@
 #include <optional>
 #include <utility>
 
-#include "bar/aggregator/BarAggregator.h"
+#include "aggregator/BarAggregator.h"
 
 namespace scoof {
     struct TimeBarOptions {

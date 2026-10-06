@@ -59,6 +59,15 @@ TEST(ManualClock, TimersSetByCallbacksFireIfDue) {
     EXPECT_EQ(fired, (std::vector<std::chrono::milliseconds>{10ms, 20ms, 30ms}));
 }
 
+TEST(ManualClock, TimersMayOutliveTheirClock) {
+    ClockTimer timer;
+    {
+        ManualClock clock;
+        timer = clock.at(10ms, [] {});
+    }
+    timer.cancel(); // the clock is gone: nothing to cancel, and no harm
+}
+
 TEST(ManualClock, NeverGoesBackNorFiresFromInsideAt) {
     ManualClock clock(100ms);
     int fired = 0;

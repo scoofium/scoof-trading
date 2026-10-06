@@ -5,13 +5,13 @@
 #include <optional>
 #include <utility>
 
+#include "aggregator/BarAggregator.h"
+#include "aggregator/TickBarAggregator.h"
+#include "aggregator/TimeBarAggregator.h"
+#include "aggregator/ValueBarAggregator.h"
+#include "aggregator/VolumeBarAggregator.h"
 #include "bar/BarSpecification.h"
 #include "bar/BarType.h"
-#include "bar/aggregator/BarAggregator.h"
-#include "bar/aggregator/TickBarAggregator.h"
-#include "bar/aggregator/TimeBarAggregator.h"
-#include "bar/aggregator/ValueBarAggregator.h"
-#include "bar/aggregator/VolumeBarAggregator.h"
 #include "decimal/DynamicPrecision.h"
 #include "decimal/Fixed.h"
 #include "decimal/FixedValue.h"
