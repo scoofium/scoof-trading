@@ -3,7 +3,9 @@ file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS lib/*.h)
 # The machinery that moves the model's values: the message bus, the data engine with its cache
 # and clients, the bar aggregators that build bars from ticks and the client that serves those
 # bars (InternalBars), the clock they keep time by, live or in a backtest, and the indicators
-# computed over the data, which bind to the bus, and the base of the strategies that use them all.
+# computed over the data, which bind to the bus; the execution engine, which routes orders to
+# the venues' clients and keeps the orders and positions; and the base of the strategies that use
+# them all.
 add_library(engine INTERFACE)
 target_sources(engine INTERFACE
         FILE_SET HEADERS

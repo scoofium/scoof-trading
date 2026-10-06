@@ -1,0 +1,148 @@
+#pragma once
+
+// What the execution tests share: an instrument, a client whose venue the test plays, and
+// events to report through it.
+
+#include <chrono>
+#include <cstdint>
+#include <format>
+#include <functional>
+#include <string>
+#include <string_view>
+#include <type_traits>
+#include <variant>
+#include <vector>
+
+#include "domain/Currency.h"
+#include "domain/Identifier.h"
+#include "domain/InstrumentId.h"
+#include "domain/Money.h"
+#include "domain/Price.h"
+#include "domain/Quantity.h"
+#include "execution/ExecutionEngine.h"
+#include "instrument/CryptoPerpetual.h"
+#include "instrument/Instruments.h"
+#include "order/Order.h"
+#include "order/OrderEvent.h"
+#include "order/OrderParams.h"
+
+namespace scoof::test {
+    using namespace std::chrono_literals;
+
+    inline constexpr std::string_view BTC_PERPETUAL = "BTCUSDT-LINEAR.BYBIT"; // prices at 0.1, sizes at 0.001
+
+    inline const Currency& usdt() {
+        static const Currency currency = *Currency::from(8, "USDT");
+        return currency;
+    }
+
+    inline InstrumentId btc_perpetual() {
+        return *InstrumentId::from(BTC_PERPETUAL);
+    }
+
+    // Instruments holding BTC_PERPETUAL.
+    inline Instruments instruments() {
+        Instruments out;
+        const auto spec = *InstrumentSpec::from(btc_perpetual(), Price<>(1, 1), Quantity<>(1, 3), Quantity<>(1, 3));
+        out.add(Instrument(*CryptoPerpetual::from(spec, *Currency::from(8, "BTC"), usdt(), usdt(), false)));
+        return out;
+    }
+
+    // A limit buy of `quantity` thousandths at `price` tenths, of BTC_PERPETUAL.
+    inline Order limit_buy(const Instruments& registry, const std::string_view id, const std::uint64_t quantity, const std::int64_t price) {
+        const InstrumentSpec& spec = spec_of(*registry.find(BTC_PERPETUAL));
+        return *Order::from(spec,
+                            OrderParams{.client_order_id = *ClientOrderId::from(id), .side = OrderSide::Buy, .type = OrderType::Limit, .quantity = Quantity<>(quantity, 3),
+                                        .price = Price<>(price, 1)},
+                            0ms);
+    }
+
+    inline OrderEvent accepted(const std::string_view id) {
+        return OrderAccepted{.client_order_id = *ClientOrderId::from(id), .venue_order_id = *VenueOrderId::from(std::format("v-{}", id)), .ts_event = 1ms, .ts_init = 1ms};
+    }
+
+    inline OrderEvent canceled(const std::string_view id) {
+        return OrderCanceled{.client_order_id = *ClientOrderId::from(id), .ts_event = 2ms, .ts_init = 2ms};
+    }
+
+    // A buy fill of `quantity` thousandths at `price` tenths.
+    inline OrderEvent filled(const std::string_view id, const std::string_view trade, const std::uint64_t quantity, const std::int64_t price) {
+        return OrderFilled{.client_order_id = *ClientOrderId::from(id),
+                           .venue_order_id = *VenueOrderId::from(std::format("v-{}", id)),
+                           .instrument_id = btc_perpetual(),
+                           .trade_id = *TradeId::from(trade),
+                           .side = OrderSide::Buy,
+                           .last_quantity = Quantity<>(quantity, 3),
+                           .last_price = Price<>(price, 1),
+                           .commission = Money<>(0, 8),
+                           .commission_currency = usdt(),
+                           .ts_event = 3ms,
+                           .ts_init = 3ms};
+    }
+
+    // "submitted", "accepted", "filled", ...
+    inline std::string_view name(const OrderEvent& event) {
+        return std::visit([](const auto& concrete) -> std::string_view {
+            using T = std::decay_t<decltype(concrete)>;
+            if constexpr (std::is_same_v<T, OrderSubmitted>) {
+                return "submitted";
+            } else if constexpr (std::is_same_v<T, OrderAccepted>) {
+                return "accepted";
+            } else if constexpr (std::is_same_v<T, OrderRejected>) {
+                return "rejected";
+            } else if constexpr (std::is_same_v<T, OrderTriggered>) {
+                return "triggered";
+            } else if constexpr (std::is_same_v<T, OrderUpdated>) {
+                return "updated";
+            } else if constexpr (std::is_same_v<T, OrderCanceled>) {
+                return "canceled";
+            } else if constexpr (std::is_same_v<T, OrderExpired>) {
+                return "expired";
+            } else {
+                return "filled";
+            }
+        }, event);
+    }
+
+    // A venue the test plays: what it is asked goes to `log`, as "submit <id>"; the test reports
+    // what the venue does through report().
+    class ScriptedClient final: public ExecutionClient {
+    public:
+        ScriptedClient(const std::string_view id, const std::string_view venue, std::vector<std::string>& log):
+            ExecutionClient(id, venue),
+            _log(log) {}
+
+        void start() override {}
+        void stop() override {}
+        void reset() override {}
+
+        void submit(const Order& order) override {
+            _log.push_back(std::format("submit {}", order.client_order_id().value()));
+            if (on_submit) {
+                on_submit(order);
+            }
+        }
+
+        void modify(const Order& order, const ModifyOrder& /*command*/) override {
+            _log.push_back(std::format("modify {}", order.client_order_id().value()));
+        }
+
+        void cancel(const Order& order) override {
+            _log.push_back(std::format("cancel {}", order.client_order_id().value()));
+        }
+
+        bool report(const OrderEvent& event) {
+            return handle_event(event);
+        }
+
+        bool report(const PositionSnapshot& snapshot) {
+            return handle_snapshot(snapshot);
+        }
+
+        // Called with each order submitted, from inside submit(): to answer at once.
+        std::function<void(const Order&)> on_submit;
+
+    private:
+        std::vector<std::string>& _log;
+    };
+}

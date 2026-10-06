@@ -1,0 +1,17 @@
+#pragma once
+
+#include <cstdint>
+
+namespace scoof {
+    // Why the execution engine, or a strategy through it, did not take an order command.
+    enum class ExecutionEngineError: std::uint8_t {
+        NoClient,          // no client is routed for the order's venue, nor named, nor default
+        DuplicateOrder,    // an order with its client id is known already
+        UnknownOrder,      // no order has that client id
+        OrderClosed,       // the order is closed: nothing to modify or cancel
+        NothingToModify,   // a ModifyOrder that changes nothing
+        UnknownInstrument, // the instrument is not among those loaded
+        InvalidOrder,      // terms the instrument rejects: a size or price finer than it allows, say
+        InvalidState,      // not running
+    };
+}

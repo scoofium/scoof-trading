@@ -20,7 +20,9 @@
 #include "data/InternalBars.h"
 #include "indicator/Averages.h"
 #include "indicator/Inputs.h"
+#include "execution/ExecutionEngine.h"
 #include "strategy/Strategy.h"
+#include "support/execution_support.h"
 #include "time/ManualClock.h"
 
 namespace {
@@ -88,17 +90,26 @@ namespace {
     // Watches quotes, and a 1-minute SMA of internal bars warmed up with the venue's bars.
     class Watcher final: public Strategy {
     public:
-        explicit Watcher(Context context):
-            Strategy("watcher", context) {}
+        explicit Watcher(Context context, const std::string_view id = "watcher"):
+            Strategy(id, context) {}
 
         std::vector<std::string> seen;
         std::function<void()> on_start_extra;
 
+        using Strategy::at;
+        using Strategy::cancel;
+        using Strategy::cancel_all;
         using Strategy::cancel_timer;
         using Strategy::every;
-        using Strategy::at;
+        using Strategy::limit;
+        using Strategy::market;
+        using Strategy::next_order_id;
+        using Strategy::open_orders;
+        using Strategy::order;
         using Strategy::subscribe;
         using Strategy::unsubscribe;
+
+        bool cancel_on_stop = false;
 
     protected:
         void on_start() override {
@@ -119,7 +130,22 @@ namespace {
 
         void on_stop() override {
             seen.push_back("stop");
+            if (cancel_on_stop) {
+                cancel_all();
+            }
         }
+
+        void on_order_event(const scoof::Order& order, const scoof::OrderEvent& event) override {
+            seen.push_back(std::format("order {}", scoof::test::name(event)));
+            last_order = order.client_order_id();
+        }
+
+        void on_position(const scoof::Position& position) override {
+            seen.push_back(std::format("position {}", position.quantity().raw()));
+        }
+
+    public:
+        std::optional<scoof::ClientOrderId> last_order;
 
         void on_quote(const QuoteTick& quote) override {
             seen.push_back(std::format("quote {}", quote.bid().raw()));
@@ -141,6 +167,10 @@ namespace {
             ASSERT_TRUE(engine.register_client(std::move(made)));
             ASSERT_TRUE(engine.register_client(std::make_unique<scoof::InternalBars<QuoteTick, TradeTick, Bar>>(engine, bus, clock)));
             ASSERT_TRUE(engine.start());
+            auto client = std::make_unique<scoof::test::ScriptedClient>("BYBIT", "BYBIT", orders_log);
+            orders = client.get();
+            ASSERT_TRUE(execution.register_client(std::move(client)));
+            ASSERT_TRUE(execution.start());
         }
 
         bool quote(const std::chrono::milliseconds at, const std::int64_t bid) {
@@ -159,7 +189,11 @@ namespace {
         Engine engine{bus};
         std::vector<std::string> venue_log;
         VenueClient* venue = nullptr;
-        Strategy::Context context{.data = engine, .bus = bus, .clock = clock};
+        scoof::Instruments instruments = scoof::test::instruments();
+        scoof::ExecutionEngine execution{instruments, clock};
+        std::vector<std::string> orders_log;
+        scoof::test::ScriptedClient* orders = nullptr;
+        Strategy::Context context{.data = engine, .bus = bus, .execution = execution, .instruments = instruments, .clock = clock};
     };
 }
 
@@ -282,4 +316,79 @@ TEST_F(StrategyTest, AStrategyGoneEndsWhatItHeld) {
     EXPECT_EQ(clock.pending(), 0u);
     ASSERT_TRUE(venue->answer({bar_at(60s, 1000)})); // to no one: no harm
     ASSERT_TRUE(quote(130s, 1015));
+}
+
+TEST_F(StrategyTest, OrdersGoThroughTheExecutionEngineAndWhatBecomesOfThemComesBack) {
+    clock.advance_to(1700000000000ms);
+    Watcher watcher(context);
+    watcher.start();
+    const auto id = watcher.market(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity<>(5, 3));
+    ASSERT_TRUE(id);
+    EXPECT_EQ(id->value(), "watcher17000000000001"); // its id's letters, when it started, a count
+    EXPECT_EQ(orders_log, (std::vector<std::string>{"submit watcher17000000000001"}));
+    EXPECT_EQ(watcher.open_orders().size(), 1u);
+
+    ASSERT_TRUE(orders->report(scoof::test::accepted(id->value())));
+    ASSERT_TRUE(orders->report(scoof::test::filled(id->value(), "t1", 5, 650000)));
+    EXPECT_EQ(watcher.seen, (std::vector<std::string>{"start", "order submitted", "order accepted", "order filled", "position 5"}));
+    EXPECT_EQ(watcher.order(*id)->status(), scoof::OrderStatus::Filled);
+    EXPECT_TRUE(watcher.open_orders().empty());
+}
+
+TEST_F(StrategyTest, OrdersTheInstrumentCannotTakeAreRefused) {
+    Watcher watcher(context);
+    EXPECT_EQ(watcher.market(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity<>(5, 3)).error(), scoof::ExecutionEngineError::InvalidState);
+    watcher.start();
+    EXPECT_EQ(watcher.market(*scoof::InstrumentId::from("ETHUSDT-LINEAR.BYBIT"), scoof::OrderSide::Buy, Quantity<>(5, 3)).error(),
+              scoof::ExecutionEngineError::UnknownInstrument);
+    // A price finer than the 0.1 tick; a size finer than 0.001.
+    EXPECT_EQ(watcher.limit(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity<>(5, 3), Price<>(6500005, 2)).error(),
+              scoof::ExecutionEngineError::InvalidOrder);
+    EXPECT_EQ(watcher.market(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity<>(5, 4)).error(), scoof::ExecutionEngineError::InvalidOrder);
+    // At a coarser precision, which fits: taken at the instrument's.
+    const auto coarse = watcher.limit(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity<>(1, 2), Price<>(65000, 0));
+    ASSERT_TRUE(coarse);
+    EXPECT_EQ(watcher.order(*coarse)->price(), Price<>(650000, 1));
+    EXPECT_EQ(watcher.order(*coarse)->quantity(), Quantity<>(10, 3));
+}
+
+TEST_F(StrategyTest, AStrategyTouchesOnlyItsOwnOrders) {
+    Watcher first(context, "first");
+    Watcher second(context, "second");
+    first.start();
+    second.start();
+    const auto mine = first.market(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity<>(5, 3));
+    ASSERT_TRUE(mine);
+    EXPECT_EQ(second.cancel(*mine).error(), scoof::ExecutionEngineError::UnknownOrder);
+    EXPECT_EQ(second.order(*mine), nullptr);
+    EXPECT_TRUE(second.open_orders().empty());
+    EXPECT_EQ(std::ranges::count(second.seen, std::string("order submitted")), 0);
+}
+
+TEST_F(StrategyTest, OnStopItMayCancelItsOrdersThenHearsNoMore) {
+    Watcher watcher(context);
+    watcher.cancel_on_stop = true;
+    watcher.start();
+    const auto id = watcher.limit(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity<>(5, 3), Price<>(600000, 1));
+    ASSERT_TRUE(id);
+    ASSERT_TRUE(orders->report(scoof::test::accepted(id->value())));
+    watcher.stop();
+    EXPECT_EQ(orders_log.back(), std::format("cancel {}", id->value()));
+
+    const auto heard = watcher.seen.size();
+    ASSERT_TRUE(orders->report(scoof::test::canceled(id->value()))); // the engine has it, the strategy no longer listens
+    EXPECT_EQ(watcher.seen.size(), heard);
+    EXPECT_EQ(execution.order(*id)->status(), scoof::OrderStatus::Canceled);
+}
+
+TEST_F(StrategyTest, OrderIdsStayUniqueAcrossStarts) {
+    Watcher watcher(context);
+    watcher.start();
+    const auto first = watcher.next_order_id();
+    watcher.stop();
+    clock.advance_to(1s);
+    watcher.start();
+    const auto second = watcher.next_order_id();
+    EXPECT_NE(first, second);
+    EXPECT_EQ(second.value(), "watcher00000000010001");
 }

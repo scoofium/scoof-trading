@@ -3,6 +3,8 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
+#include <format>
 #include <functional>
 #include <map>
 #include <memory>
@@ -23,8 +25,17 @@
 #include "bar/BarType.h"
 #include "book/OrderBookDeltas.h"
 #include "data/ComponentState.h"
+#include "domain/Identifier.h"
 #include "domain/InstrumentId.h"
+#include "execution/ExecutionEngine.h"
+#include "execution/ExecutionEngineError.h"
+#include "execution/ModifyOrder.h"
 #include "indicator/IndicatorBinding.h"
+#include "order/Order.h"
+#include "order/OrderParams.h"
+#include "order/OrderSide.h"
+#include "order/TimeInForce.h"
+#include "position/Position.h"
 #include "str/CString.h"
 #include "strategy/StrategyContext.h"
 #include "time/Clock.h"
@@ -42,16 +53,19 @@ namespace scoof {
     // through the protected calls. Everything happens on the engine's thread, one call at a time.
     //
     // start() runs on_start(), where a strategy subscribes, binds its indicators, asks for the
-    // history to warm them up, and sets its timers; stop() runs on_stop(), then ends all of
-    // those, which the next start() makes again. The data a strategy subscribes to comes to
-    // on_quote(), on_trade(), on_bar() and on_book(), after the engine's aggregations and the
-    // indicators have taken it (see INDICATOR_PRIORITY): an indicator a strategy reads in
-    // on_bar() has that bar already.
+    // history to warm them up, and sets its timers; stop() runs on_stop(), where it may cancel
+    // its orders, then ends all of those, which the next start() makes again. The data a
+    // strategy subscribes to comes to on_quote(), on_trade(), on_bar() and on_book(), after the
+    // engine's aggregations and the indicators have taken it (see INDICATOR_PRIORITY): an
+    // indicator a strategy reads in on_bar() has that bar already.
+    //
+    // Its orders go through the execution engine, with client ids of its own (see
+    // next_order_id()); what becomes of them comes to on_order_event(), and the positions their
+    // fills move to on_position(), while it runs. Positions are the account's, net per
+    // instrument. Its id names it as their owner, so each strategy needs one of its own.
     //
     // Time is the context's Clock's, never the system's, so that a strategy behaves the same
     // live and in a backtest.
-    //
-    // A skeleton for now: orders come with the execution engine.
     template<MarketData... Ts>
     class Strategy {
     public:
@@ -88,6 +102,12 @@ namespace scoof {
                 return;
             }
             _state = ComponentState::Running;
+            _orders_started = now();
+            _orders_made = 0;
+            _listening = _context.execution.listen(_id, OrderListener{
+                .on_event = [this](const Order& order, const OrderEvent& event) { on_order_event(order, event); },
+                .on_position = [this](const Position& position) { on_position(position); },
+            });
             on_start();
         }
 
@@ -112,6 +132,11 @@ namespace scoof {
         virtual void on_trade(const TradeTick& /*trade*/) {}
         virtual void on_bar(const Bar& /*bar*/) {}
         virtual void on_book(const OrderBookDeltas& /*deltas*/) {}
+
+        // An event of one of its orders, with the order as it is after it.
+        virtual void on_order_event(const Order& /*order*/, const OrderEvent& /*event*/) {}
+        // A position a fill of one of its orders moved.
+        virtual void on_position(const Position& /*position*/) {}
 
         // ---- Data ---------------------------------------------------------------------------
 
@@ -196,6 +221,112 @@ namespace scoof {
             I* bound = &binding->indicator();
             _bindings.push_back(std::move(binding));
             return bound;
+        }
+
+        // ---- Orders -------------------------------------------------------------------------
+
+        using OrderResult = std::expected<ClientOrderId, ExecutionEngineError>;
+
+        // A client order id of the strategy's own: up to 10 letters and digits of its id, the
+        // time it started, and a count, so that ids stay unique across its starts. Only letters
+        // and digits, which every venue takes, OKX's 32 at most among them.
+        [[nodiscard]]
+        ClientOrderId next_order_id() {
+            std::string prefix;
+            for (const char c: _id) {
+                if (prefix.size() < 10 && ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'))) {
+                    prefix += c;
+                }
+            }
+            return *ClientOrderId::from(std::format("{}{:013}{}", prefix, _orders_started.count(), ++_orders_made));
+        }
+
+        // Submits an order on `instrument` of `params`, given a client id of its own; its sizes
+        // and prices are taken at the instrument's precisions, which they must fit exactly.
+        OrderResult submit(const InstrumentId& instrument, OrderParams params) {
+            if (_state != ComponentState::Running) {
+                return std::unexpected(ExecutionEngineError::InvalidState);
+            }
+            const Instrument* found = _context.instruments.find(instrument);
+            if (found == nullptr) {
+                return std::unexpected(ExecutionEngineError::UnknownInstrument);
+            }
+            const InstrumentSpec& spec = spec_of(*found);
+            const auto quantity = spec.make_quantity(params.quantity);
+            const auto price = params.price ? spec.make_price(*params.price) : std::nullopt;
+            const auto trigger = params.trigger_price ? spec.make_price(*params.trigger_price) : std::nullopt;
+            if (!quantity || price.has_value() != params.price.has_value() || trigger.has_value() != params.trigger_price.has_value()) {
+                return std::unexpected(ExecutionEngineError::InvalidOrder);
+            }
+            params.client_order_id = next_order_id();
+            params.quantity = *quantity;
+            params.price = price;
+            params.trigger_price = trigger;
+            auto order = Order::from(spec, params, now());
+            if (!order) {
+                return std::unexpected(ExecutionEngineError::InvalidOrder);
+            }
+            const auto submitted = _context.execution.submit(std::move(*order), _id);
+            if (!submitted) {
+                return std::unexpected(submitted.error());
+            }
+            return params.client_order_id;
+        }
+
+        OrderResult market(const InstrumentId& instrument, const OrderSide side, const Quantity<> quantity, const bool reduce_only = false) {
+            return submit(instrument, OrderParams{.client_order_id = placeholder_id(), .side = side, .type = OrderType::Market, .quantity = quantity,
+                                                  .time_in_force = TimeInForce::ImmediateOrCancel, .reduce_only = reduce_only});
+        }
+
+        OrderResult limit(const InstrumentId& instrument, const OrderSide side, const Quantity<> quantity, const Price<> price,
+                          const TimeInForce time_in_force = TimeInForce::GoodTillCancel, const bool post_only = false, const bool reduce_only = false) {
+            return submit(instrument, OrderParams{.client_order_id = placeholder_id(), .side = side, .type = OrderType::Limit, .quantity = quantity, .price = price,
+                                                  .time_in_force = time_in_force, .post_only = post_only, .reduce_only = reduce_only});
+        }
+
+        // Asks for new terms of one of its open orders.
+        std::expected<void, ExecutionEngineError> modify(const ModifyOrder& command) {
+            if (const auto mine = own(command.client_order_id); !mine) {
+                return std::unexpected(mine.error());
+            }
+            return _context.execution.modify(command);
+        }
+
+        // Asks to cancel one of its open orders.
+        std::expected<void, ExecutionEngineError> cancel(const ClientOrderId& id) {
+            if (const auto mine = own(id); !mine) {
+                return std::unexpected(mine.error());
+            }
+            return _context.execution.cancel(id);
+        }
+
+        // Asks to cancel its open orders, of `instrument` if given; how many it asked to.
+        std::size_t cancel_all(const std::optional<InstrumentId>& instrument = std::nullopt) {
+            std::size_t asked = 0;
+            for (const Order* order: open_orders()) {
+                if ((!instrument || order->instrument_id() == *instrument) && _context.execution.cancel(order->client_order_id())) {
+                    ++asked;
+                }
+            }
+            return asked;
+        }
+
+        // One of its orders; null for another's, or none.
+        [[nodiscard]]
+        const Order* order(const ClientOrderId& id) const {
+            return _context.execution.owner(id) == std::optional<std::string_view>(_id) ? _context.execution.order(id) : nullptr;
+        }
+
+        // Its open orders, by client id.
+        [[nodiscard]]
+        std::vector<const Order*> open_orders() const {
+            return _context.execution.open_orders(_id);
+        }
+
+        // The account's position in `instrument`; null if nothing has moved it.
+        [[nodiscard]]
+        const Position* position(const InstrumentId& instrument) const {
+            return _context.execution.position(instrument);
         }
 
         // ---- Time ---------------------------------------------------------------------------
@@ -353,8 +484,28 @@ namespace scoof {
             }
         }
 
-        // Ends the subscriptions, bindings, timers and pending answers.
+        // Whether `id` is one of its orders, and it is running.
+        [[nodiscard]]
+        std::expected<void, ExecutionEngineError> own(const ClientOrderId& id) const {
+            if (_state != ComponentState::Running) {
+                return std::unexpected(ExecutionEngineError::InvalidState);
+            }
+            if (_context.execution.owner(id) != std::optional<std::string_view>(_id)) {
+                return std::unexpected(ExecutionEngineError::UnknownOrder);
+            }
+            return {};
+        }
+
+        // Stands for the id submit() gives an order made by market() or limit().
+        [[nodiscard]]
+        static ClientOrderId placeholder_id() {
+            return *ClientOrderId::from("pending");
+        }
+
+        // Ends the subscriptions, bindings, timers, pending answers, and what it hears of its
+        // orders.
         void end_all() {
+            _listening.end();
             _token = std::make_shared<int>(0); // answers to earlier requests are dropped
             _timers.clear();
             _bindings.clear();
@@ -376,5 +527,9 @@ namespace scoof {
         std::unordered_map<TimerId, Timer> _timers;
         TimerId _next_timer = 1;
         std::shared_ptr<int> _token = std::make_shared<int>(0); // held weakly by pending answers
+
+        ExecutionEngine::Listening _listening;
+        std::chrono::milliseconds _orders_started{}; // when it started: part of its order ids
+        std::uint64_t _orders_made = 0;
     };
 }

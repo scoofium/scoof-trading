@@ -6,6 +6,7 @@ function(add_test_executable target path)
 
     target_compile_features(${target} PUBLIC cxx_std_23)
     target_link_libraries(${target} PRIVATE engine GTest::gtest GTest::gtest_main)
+    target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
     gtest_discover_tests(${target})
 endfunction()
@@ -17,3 +18,4 @@ add_test_executable(aggregator_test    aggregator/aggregator_test.cpp)
 add_test_executable(indicator_test     indicator/indicator_test.cpp)
 add_test_executable(manual_clock_test  time/manual_clock_test.cpp)
 add_test_executable(strategy_test      strategy/strategy_test.cpp)
+add_test_executable(execution_engine_test execution/execution_engine_test.cpp)
