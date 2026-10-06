@@ -1,30 +1,20 @@
 #include "ExecutionConverter.h"
 
-#include <string>
 #include <string_view>
 #include <type_traits>
 #include <variant>
 
-#include "decimal/FixedValue.h"
-#include "okx/details/InstrumentConverter.h"
+#include "common/details/Decimals.h"
 
 namespace scoof::adapter::okx::details {
     namespace {
         namespace api = scoof::okx;
-        using protocol::Decimal;
-
-        std::optional<Price<>> price(const InstrumentSpec& spec, const Decimal value) noexcept {
-            return spec.make_price(Price<>(value.raw(), value.precision()));
-        }
-
-        // As OKX sends it, finer than the tick if it is: an average, or OKX's estimate. Nothing
-        // for zero, which OKX sends for what does not apply.
-        std::optional<Price<>> exact_price(const std::optional<Decimal> value) noexcept {
-            if (!value || value->raw() == 0) {
-                return std::nullopt;
-            }
-            return Price<>(value->raw(), value->precision());
-        }
+        using adapter::details::Decimal;
+        using adapter::details::DEFAULT_CURRENCY_PRECISION;
+        using adapter::details::exact_price;
+        using adapter::details::money;
+        using adapter::details::price;
+        using adapter::details::to_money;
 
         OrderSide side(const api::Side value) noexcept {
             return value == api::Side::Buy ? OrderSide::Buy : OrderSide::Sell;
@@ -140,7 +130,7 @@ namespace scoof::adapter::okx::details {
         if (!fee_currency) {
             fee_currency = default_fee_currency(instrument);
         }
-        const auto fee = order.fill_fee ? Money<>(-order.fill_fee->raw(), order.fill_fee->precision()) : Money<>(0, fee_currency->precision());
+        const auto fee = order.fill_fee ? to_money(Decimal(-order.fill_fee->raw(), order.fill_fee->precision())) : Money<>(0, fee_currency->precision());
 
         return OrderFilled{
             .client_order_id = *id,
@@ -181,7 +171,7 @@ namespace scoof::adapter::okx::details {
             .entry_price = flat ? std::nullopt : entry,
             .mark_price = exact_price(position.mark_price),
             .liquidation_price = exact_price(position.liq_price),
-            .unrealized_pnl = position.upl ? std::optional(Money<>(position.upl->raw(), position.upl->precision())) : std::nullopt,
+            .unrealized_pnl = money(position.upl),
             .ts_event = position.updated_time,
             .ts_init = ts_init,
         };

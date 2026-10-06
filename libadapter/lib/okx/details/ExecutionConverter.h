@@ -4,11 +4,11 @@
 #include <expected>
 #include <optional>
 
+#include "common/details/InstrumentConversion.h"
 #include "domain/Currencies.h"
 #include "domain/Identifier.h"
 #include "instrument/Instrument.h"
 #include "okx/ContractSizes.h"
-#include "okx/details/ExecutionSkip.h"
 #include "okx/msg/Order.h"
 #include "okx/msg/Position.h"
 #include "order/OrderFilled.h"
@@ -16,6 +16,8 @@
 #include "position/PositionSnapshot.h"
 
 namespace scoof::adapter::okx::details {
+    using adapter::details::ExecutionSkip;
+
     // The client id an OKX order goes by: its clOrdId, or, for an order without one, placed
     // elsewhere, its ordId.
     [[nodiscard]]

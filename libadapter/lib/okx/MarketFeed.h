@@ -1,30 +1,27 @@
 #pragma once
 
-#include <array>
-#include <chrono>
-#include <cstddef>
-#include <deque>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 
 #include "TradeTick.h"
 #include "bar/Bar.h"
 #include "bar/BarType.h"
-#include "common/Backoff.h"
 #include "common/HistoryOutcome.h"
 #include "common/HistoryQuery.h"
+#include "common/MarketFeedCallbacks.h"
 #include "common/MarketFeedStats.h"
 #include "common/RestFetch.h"
+#include "common/details/BarSubscriptions.h"
+#include "common/details/FeedStartup.h"
+#include "common/details/FeedStreams.h"
 #include "domain/Currencies.h"
 #include "instrument/Instruments.h"
 #include "io/IOContext.h"
-#include "io/Timer.h"
 #include "okx/ContractSizes.h"
+#include "okx/InstrumentLoadError.h"
 #include "okx/InstrumentLoader.h"
-#include "okx/MarketFeedCallbacks.h"
 #include "okx/MarketFeedConfig.h"
 #include "okx/StreamKind.h"
 
@@ -32,6 +29,9 @@ namespace scoof::adapter::okx {
     namespace details {
         class HistoryLoader;
     }
+
+    // What MarketFeed hands on, on the loop's thread.
+    using MarketFeedCallbacks = adapter::MarketFeedCallbacks<InstrumentLoadError>;
 
     // OKX's public market data as the model's: quotes from each instrument's best bid and ask
     // ("bbo-tbt"), every trade ("trades-all"), and bars from closed candles, live over its
@@ -46,6 +46,8 @@ namespace scoof::adapter::okx {
     // Not thread-safe: use it on the loop's thread, or while no thread runs the loop.
     class MarketFeed final {
     public:
+        using Callbacks = MarketFeedCallbacks;
+
         // The registries, which the loaded lists go into, must outlive it.
         MarketFeed(const io::IOContext& context, RestFetch fetch, Instruments& instruments, Currencies& currencies, ContractSizes& contract_sizes,
                    MarketFeedConfig config, MarketFeedCallbacks callbacks);
@@ -83,7 +85,7 @@ namespace scoof::adapter::okx {
         // The instrument lists are loaded and the streams may connect.
         [[nodiscard]]
         bool ready() const noexcept {
-            return _ready;
+            return _startup.ready();
         }
 
         [[nodiscard]]
@@ -99,15 +101,13 @@ namespace scoof::adapter::okx {
             const BarType* type;
             std::string_view inst_id; // views `type`
             std::string_view bar;
+            std::string topic;
         };
-        std::optional<CandleBars> candle_bars(std::string_view bar_type);
+        std::optional<CandleBars> candle_bars(const BarType* type) const;
 
         bool change(std::string_view instrument_id, std::string_view channel, StreamKind kind, bool subscribe);
         Stream& stream(StreamKind kind);
-        void load_instruments();
         void on_message(Stream& stream, std::string_view frame);
-        [[nodiscard]]
-        std::chrono::milliseconds now() const;
 
         const io::IOContext& _context;
         Instruments& _instruments;
@@ -118,17 +118,8 @@ namespace scoof::adapter::okx {
 
         InstrumentLoader _loader;
         std::unique_ptr<details::HistoryLoader> _history;
-        Backoff _load_backoff;
-        io::Timer _load_retry;
-        bool _started = false;
-        bool _ready = false;
-
-        std::array<std::unique_ptr<Stream>, 2> _streams; // by kind, made on first use
-
-        // Each bar type subscribed to, kept for good, as the bars made of it refer to it.
-        std::deque<BarType> _bar_types;
-        std::unordered_map<std::string, const BarType*> _bar_type_by_key;
-        // The bar types subscribed to per candle topic, with their counts.
-        std::unordered_map<std::string, std::unordered_map<const BarType*, std::size_t>> _bars_by_topic;
+        adapter::details::FeedStartup<InstrumentLoadError> _startup;
+        adapter::details::FeedStreams<Stream, 2> _streams; // by kind
+        adapter::details::BarSubscriptions _bars;
     };
 }

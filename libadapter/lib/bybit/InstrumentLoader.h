@@ -2,13 +2,17 @@
 
 #include <expected>
 #include <functional>
-#include <memory>
 #include <span>
+#include <string>
+#include <string_view>
+#include <vector>
 
 #include "bybit/InstrumentLoadError.h"
 #include "bybit/enums/Category.h"
+#include "bybit/parser/RestParser.h"
 #include "common/InstrumentLoadSummary.h"
 #include "common/RestFetch.h"
+#include "common/details/ListLoader.h"
 #include "domain/Currencies.h"
 #include "instrument/Instruments.h"
 
@@ -21,14 +25,9 @@ namespace scoof::adapter::bybit {
     public:
         using Done = std::move_only_function<void(std::expected<InstrumentLoadSummary, InstrumentLoadError>)>;
 
-        // `instruments` and `currencies` must outlive the loader.
+        // `instruments` and `currencies` must outlive the loader. Destroying it stops a load in
+        // progress, without calling its `done`.
         InstrumentLoader(RestFetch fetch, Instruments& instruments, Currencies& currencies);
-
-        // Stops a load in progress, without calling its `done`.
-        ~InstrumentLoader();
-
-        InstrumentLoader(const InstrumentLoader&) = delete;
-        InstrumentLoader& operator=(const InstrumentLoader&) = delete;
 
         // Loads `categories` one after another, calling `done` once: after the last page, or at
         // the first failure, keeping what was loaded until then. Options are skipped, as the
@@ -37,19 +36,16 @@ namespace scoof::adapter::bybit {
 
         [[nodiscard]]
         bool loading() const noexcept {
-            return _run != nullptr;
+            return _lists.loading();
         }
 
     private:
-        struct Run;
+        adapter::details::ListLoader::PageOutcome read(scoof::bybit::Category category, std::string_view body, InstrumentLoadSummary& summary);
 
-        static void request(const std::shared_ptr<Run>& run);
-        static void on_page(const std::shared_ptr<Run>& run, https::HttpsResult result);
-        static void finish(const std::shared_ptr<Run>& run, std::expected<InstrumentLoadSummary, InstrumentLoadError> outcome);
-
-        RestFetch _fetch;
         Instruments& _instruments;
         Currencies& _currencies;
-        std::shared_ptr<Run> _run; // the load in progress; its fetches hold it weakly
+        scoof::bybit::RestParser _parser;
+        std::vector<scoof::bybit::Category> _categories; // of the load in progress
+        adapter::details::ListLoader _lists;
     };
 }

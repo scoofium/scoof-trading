@@ -1,15 +1,13 @@
 #pragma once
 
 #include <chrono>
-#include <cstdint>
 #include <expected>
 #include <optional>
-#include <string_view>
 
-#include "bybit/details/ExecutionSkip.h"
 #include "bybit/msg/Execution.h"
 #include "bybit/msg/Order.h"
 #include "bybit/msg/Position.h"
+#include "common/details/InstrumentConversion.h"
 #include "domain/Identifier.h"
 #include "instrument/Instrument.h"
 #include "order/Order.h"
@@ -17,6 +15,8 @@
 #include "position/PositionSnapshot.h"
 
 namespace scoof::adapter::bybit::details {
+    using adapter::details::ExecutionSkip;
+
     // The client id a Bybit order goes by: its orderLinkId, or, for an order without one, placed
     // elsewhere or by Bybit itself when liquidating, its orderId.
     [[nodiscard]]

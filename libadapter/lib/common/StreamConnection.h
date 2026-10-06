@@ -6,13 +6,13 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <vector>
 
 #include "common/Backoff.h"
 #include "common/StreamCallbacks.h"
 #include "common/StreamOptions.h"
 #include "common/StreamProtocol.h"
+#include "common/details/StringHash.h"
 #include "io/IOContext.h"
 #include "io/Timer.h"
 #include "ws/WSClient.h"
@@ -100,17 +100,8 @@ namespace scoof::adapter {
         std::optional<ws::WSClient> _client;
         std::chrono::steady_clock::time_point _opened_at{};
 
-        // Hashes topics by their text, so that a lookup by view builds no string.
-        struct TopicHash final {
-            using is_transparent = void;
-
-            std::size_t operator()(const std::string_view topic) const noexcept {
-                return std::hash<std::string_view>{}(topic);
-            }
-        };
-
         // Subscriptions per topic, and what changed while Ready that is yet to go out.
-        std::unordered_map<std::string, std::size_t, TopicHash, std::equal_to<>> _topics;
+        details::StringMap<std::size_t> _topics;
         std::vector<std::string> _to_subscribe;
         std::vector<std::string> _to_unsubscribe;
 

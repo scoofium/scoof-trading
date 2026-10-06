@@ -2,17 +2,21 @@
 # (libconnect, libprotocol) into the engine's data and commands (libengine, libmodel).
 #
 # One target per venue, so that an application links only the venues it trades, and one for
-# what they share. details/ directories hold what a target's own sources share, so they are not
-# among the headers it exports.
+# what they share. A venue's details/ directory holds what its own sources share, so it is not
+# among the headers it exports; common/details/ holds the parts every venue's adapter is built
+# of, which the venues' headers use, so it is.
 
-# What every venue's adapter shares: reconnecting, keeping a connection's subscriptions, books.
+# What every venue's adapter shares: reconnecting streams and keeping their subscriptions,
+# loading instrument lists, fetching history, tracking orders, and the engine's DataClient.
 file(GLOB_RECURSE COMMON_HEADERS CONFIGURE_DEPENDS lib/common/*.h)
-list(FILTER COMMON_HEADERS EXCLUDE REGEX "/details/")
 
 add_library(adapter_common STATIC
         lib/common/Backoff.cpp
+        lib/common/ExecutionTrackerBase.cpp
         lib/common/RestFetch.cpp
         lib/common/StreamConnection.cpp
+        lib/common/details/BarSubscriptions.cpp
+        lib/common/details/ListLoader.cpp
 )
 target_sources(adapter_common PUBLIC
         FILE_SET HEADERS
@@ -21,7 +25,7 @@ target_sources(adapter_common PUBLIC
 )
 target_compile_features(adapter_common PUBLIC cxx_std_23)
 target_include_directories(adapter_common PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib)
-target_link_libraries(adapter_common PUBLIC connect engine model)
+target_link_libraries(adapter_common PUBLIC connect engine model protocol)
 
 strict_build_mode(adapter_common)
 
@@ -46,7 +50,7 @@ target_sources(adapter_bybit PUBLIC
         FILES ${BYBIT_HEADERS}
 )
 target_compile_features(adapter_bybit PUBLIC cxx_std_23)
-target_link_libraries(adapter_bybit PUBLIC adapter_common protocol)
+target_link_libraries(adapter_bybit PUBLIC adapter_common)
 
 strict_build_mode(adapter_bybit)
 
@@ -71,7 +75,7 @@ target_sources(adapter_okx PUBLIC
         FILES ${OKX_HEADERS}
 )
 target_compile_features(adapter_okx PUBLIC cxx_std_23)
-target_link_libraries(adapter_okx PUBLIC adapter_common protocol)
+target_link_libraries(adapter_okx PUBLIC adapter_common)
 
 strict_build_mode(adapter_okx)
 

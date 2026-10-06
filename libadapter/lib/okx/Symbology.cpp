@@ -1,21 +1,13 @@
 #include "Symbology.h"
 
 #include <array>
-#include <cstdint>
 
-#include "bar/BarAggregation.h"
-#include "bar/PriceType.h"
+#include "common/details/TimeBars.h"
 
 namespace scoof::adapter::okx {
     namespace {
-        struct CandleBars final {
-            std::string_view bar;
-            std::uint64_t step;
-            BarAggregation aggregation;
-        };
-
         // Every bar a BarSpecification can express, in its own unit.
-        constexpr std::array<CandleBars, 14> BARS{{
+        constexpr std::array<adapter::details::TimeBars<std::string_view>, 14> BARS{{
             {"1s", 1, BarAggregation::Second},
             {"1m", 1, BarAggregation::Minute},
             {"3m", 3, BarAggregation::Minute},
@@ -45,25 +37,10 @@ namespace scoof::adapter::okx {
     }
 
     std::optional<std::string_view> candle_bar(const BarSpecification& spec) noexcept {
-        // Candles are of traded prices.
-        if (spec.price_type() != PriceType::Last || !spec.is_time_aggregated()) {
-            return std::nullopt;
-        }
-        for (const auto& bars: BARS) {
-            const auto canonical = BarSpecification::from(bars.step, bars.aggregation, PriceType::Last);
-            if (canonical && canonical->interval() == spec.interval()) {
-                return bars.bar;
-            }
-        }
-        return std::nullopt;
+        return adapter::details::time_bars_code<std::string_view>(BARS, spec);
     }
 
     std::optional<BarSpecification> bar_specification(const std::string_view bar) noexcept {
-        for (const auto& bars: BARS) {
-            if (bars.bar == bar) {
-                return BarSpecification::from(bars.step, bars.aggregation, PriceType::Last);
-            }
-        }
-        return std::nullopt;
+        return adapter::details::time_bars_spec<std::string_view>(BARS, bar);
     }
 }

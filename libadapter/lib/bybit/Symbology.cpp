@@ -1,12 +1,8 @@
 #include "Symbology.h"
 
 #include <array>
-#include <chrono>
-#include <cstdint>
-#include <utility>
 
-#include "bar/BarAggregation.h"
-#include "bar/PriceType.h"
+#include "common/details/TimeBars.h"
 #include "str/CString.h"
 
 namespace scoof::adapter::bybit {
@@ -14,14 +10,8 @@ namespace scoof::adapter::bybit {
         // The suffix of each category, in the order of the enumerators.
         constexpr std::array<std::string_view, 4> CATEGORY_SUFFIXES{"SPOT", "LINEAR", "INVERSE", "OPTION"};
 
-        struct IntervalBars final {
-            api::KlineInterval interval;
-            std::uint64_t step;
-            BarAggregation aggregation;
-        };
-
         // Every interval a BarSpecification can express, in its own unit.
-        constexpr std::array<IntervalBars, 11> INTERVALS{{
+        constexpr std::array<adapter::details::TimeBars<api::KlineInterval>, 11> INTERVALS{{
             {api::KlineInterval::Minute1, 1, BarAggregation::Minute},
             {api::KlineInterval::Minute3, 3, BarAggregation::Minute},
             {api::KlineInterval::Minute5, 5, BarAggregation::Minute},
@@ -65,25 +55,10 @@ namespace scoof::adapter::bybit {
     }
 
     std::optional<api::KlineInterval> kline_interval(const BarSpecification& spec) noexcept {
-        // Klines are of traded prices.
-        if (spec.price_type() != PriceType::Last || !spec.is_time_aggregated()) {
-            return std::nullopt;
-        }
-        for (const auto& bars: INTERVALS) {
-            const auto canonical = BarSpecification::from(bars.step, bars.aggregation, PriceType::Last);
-            if (canonical && canonical->interval() == spec.interval()) {
-                return bars.interval;
-            }
-        }
-        return std::nullopt;
+        return adapter::details::time_bars_code<api::KlineInterval>(INTERVALS, spec);
     }
 
     std::optional<BarSpecification> bar_specification(const api::KlineInterval interval) noexcept {
-        for (const auto& bars: INTERVALS) {
-            if (bars.interval == interval) {
-                return BarSpecification::from(bars.step, bars.aggregation, PriceType::Last);
-            }
-        }
-        return std::nullopt;
+        return adapter::details::time_bars_spec<api::KlineInterval>(INTERVALS, interval);
     }
 }

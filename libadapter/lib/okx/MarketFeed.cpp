@@ -5,6 +5,7 @@
 #include <variant>
 
 #include "common/StreamConnection.h"
+#include "common/details/FeedDelivery.h"
 #include "okx/Streams.h"
 #include "okx/Symbology.h"
 #include "okx/details/HistoryLoader.h"
@@ -19,6 +20,10 @@ namespace scoof::adapter::okx {
 
         std::string candle_channel(const std::string_view bar) {
             return std::string(CANDLES) + std::string(bar);
+        }
+
+        bool served(const BarType& type) noexcept {
+            return inst_id(type.instrument_id()) && candle_bar(type.spec());
         }
     }
 
@@ -44,84 +49,38 @@ namespace scoof::adapter::okx {
         _config(std::move(config)),
         _callbacks(std::move(callbacks)),
         _loader(fetch, instruments, currencies, contract_sizes),
-        _history(std::make_unique<details::HistoryLoader>(std::move(fetch), instruments, contract_sizes, [this] { return now(); })),
-        _load_backoff(_config.instrument_retry, _config.stream.seed.value_or(std::random_device{}())) {}
+        _history(std::make_unique<details::HistoryLoader>(std::move(fetch), instruments, contract_sizes, _config.clock)),
+        _startup(context, _config.instrument_retry, _config.stream.seed.value_or(std::random_device{}()), {
+            .load = [this](auto done) { _loader.load(_config.inst_types, std::move(done)); },
+            .on_error = [this](const InstrumentLoadError& error) {
+                if (_callbacks.on_instrument_error) {
+                    _callbacks.on_instrument_error(error);
+                }
+            },
+            .on_ready = [this] { _history->ready(); },
+            .connect = [this] { _streams.start(); },
+        }) {}
 
     MarketFeed::~MarketFeed() = default;
 
     void MarketFeed::start() {
-        if (_started) {
-            return;
-        }
-        _started = true;
-        if (_ready) {
-            for (const auto& stream: _streams) {
-                if (stream) {
-                    stream->connection.start();
-                }
-            }
-            return;
-        }
-        _load_backoff.reset();
-        load_instruments();
+        _startup.start();
     }
 
     void MarketFeed::stop() {
-        _started = false;
-        _load_retry.cancel();
-        for (const auto& stream: _streams) {
-            if (stream) {
-                stream->connection.stop();
-            }
-        }
+        _startup.stop();
+        _streams.stop();
     }
 
     void MarketFeed::reset() {
         stop();
         _history->cancel();
-        for (auto& stream: _streams) {
-            stream.reset();
-        }
-        _bars_by_topic.clear(); // the bar types themselves stay: bars made of them may still live
-    }
-
-    void MarketFeed::load_instruments() {
-        if (_loader.loading()) {
-            return;
-        }
-        _loader.load(_config.inst_types, [this](const std::expected<InstrumentLoadSummary, InstrumentLoadError>& outcome) {
-            if (!outcome) {
-                if (!_started) {
-                    return; // tried again on the next start()
-                }
-                if (_callbacks.on_instrument_error) {
-                    _callbacks.on_instrument_error(outcome.error());
-                }
-                _load_retry = _context.after(_load_backoff.next(), [this] { load_instruments(); });
-                return;
-            }
-            // Ready even when stopped meanwhile: the registries have the instruments.
-            _ready = true;
-            _history->ready();
-            if (_started) {
-                for (const auto& stream: _streams) {
-                    if (stream) {
-                        stream->connection.start();
-                    }
-                }
-            }
-        });
+        _streams.clear();
+        _bars.clear();
     }
 
     MarketFeed::Stream& MarketFeed::stream(const StreamKind kind) {
-        auto& slot = _streams[static_cast<std::size_t>(kind)];
-        if (!slot) {
-            slot = std::make_unique<Stream>(*this, kind);
-            if (_started && _ready) {
-                slot->connection.start();
-            }
-        }
-        return *slot;
+        return _streams.get(static_cast<std::size_t>(kind), _startup.live(), [&] { return std::make_unique<Stream>(*this, kind); });
     }
 
     bool MarketFeed::change(const std::string_view instrument_id, const std::string_view channel, const StreamKind kind, const bool subscribe) {
@@ -133,7 +92,7 @@ namespace scoof::adapter::okx {
         const std::string named = topic(channel, *inst);
         if (subscribe) {
             stream(kind).connection.subscribe(named);
-        } else if (const auto& target = _streams[static_cast<std::size_t>(kind)]) {
+        } else if (Stream* target = _streams.find(static_cast<std::size_t>(kind))) {
             // A stream never made has nothing to unsubscribe from; making it would connect it.
             target->connection.unsubscribe(named);
         }
@@ -156,60 +115,37 @@ namespace scoof::adapter::okx {
         return change(instrument_id, TRADES, StreamKind::Business, false);
     }
 
-    std::optional<MarketFeed::CandleBars> MarketFeed::candle_bars(const std::string_view bar_type) {
-        const BarType* type = nullptr;
-        if (const auto known = _bar_type_by_key.find(std::string(bar_type)); known != _bar_type_by_key.end()) {
-            type = known->second;
-        } else {
-            const auto parsed = BarType::from(bar_type);
-            if (!parsed || parsed->source() != AggregationSource::External || !okx::inst_id(parsed->instrument_id()) || !candle_bar(parsed->spec())) {
-                return std::nullopt;
-            }
-            type = &_bar_types.emplace_back(*parsed);
-            _bar_type_by_key.emplace(std::string(bar_type), type);
+    std::optional<MarketFeed::CandleBars> MarketFeed::candle_bars(const BarType* type) const {
+        const auto inst = type ? okx::inst_id(type->instrument_id()) : std::nullopt;
+        const auto bar = type ? candle_bar(type->spec()) : std::nullopt;
+        if (!inst || !bar) {
+            return std::nullopt;
         }
-        return CandleBars{.type = type, .inst_id = *okx::inst_id(type->instrument_id()), .bar = *candle_bar(type->spec())};
+        return CandleBars{.type = type, .inst_id = *inst, .bar = *bar, .topic = topic(candle_channel(*bar), *inst)};
     }
 
     bool MarketFeed::subscribe_bars(const std::string_view bar_type) {
-        const auto bars = candle_bars(bar_type);
+        const auto bars = candle_bars(_bars.intern(bar_type, served));
         if (!bars) {
             return false;
         }
-        const std::string named = topic(candle_channel(bars->bar), bars->inst_id);
-        ++_bars_by_topic[named][bars->type];
-        stream(StreamKind::Business).connection.subscribe(named);
+        _bars.subscribe(bars->topic, *bars->type);
+        stream(StreamKind::Business).connection.subscribe(bars->topic);
         return true;
     }
 
     bool MarketFeed::unsubscribe_bars(const std::string_view bar_type) {
-        const auto known = _bar_type_by_key.find(std::string(bar_type));
-        if (known == _bar_type_by_key.end()) {
+        const auto bars = candle_bars(_bars.find(bar_type));
+        if (!bars || !_bars.unsubscribe(bars->topic, *bars->type)) {
             return false;
-        }
-        const BarType& type = *known->second;
-        const std::string named = topic(candle_channel(*candle_bar(type.spec())), *okx::inst_id(type.instrument_id()));
-        const auto by_topic = _bars_by_topic.find(named);
-        if (by_topic == _bars_by_topic.end()) {
-            return false;
-        }
-        const auto count = by_topic->second.find(&type);
-        if (count == by_topic->second.end()) {
-            return false;
-        }
-        if (--count->second == 0) {
-            by_topic->second.erase(count);
-            if (by_topic->second.empty()) {
-                _bars_by_topic.erase(by_topic);
-            }
         }
         // Subscribed, so its stream was made.
-        _streams[static_cast<std::size_t>(StreamKind::Business)]->connection.unsubscribe(named);
+        _streams.find(static_cast<std::size_t>(StreamKind::Business))->connection.unsubscribe(bars->topic);
         return true;
     }
 
     bool MarketFeed::request_bars(const std::string_view bar_type, const HistoryQuery query, HistoryDone<Bar> done) {
-        const auto bars = candle_bars(bar_type);
+        const auto bars = candle_bars(_bars.intern(bar_type, served));
         if (!bars) {
             return false;
         }
@@ -241,6 +177,7 @@ namespace scoof::adapter::okx {
             const Instrument* instrument = id ? _instruments.find(*id) : nullptr;
             return instrument ? &spec_of(*instrument) : nullptr;
         };
+        const auto ts_init = adapter::now(_config.clock);
 
         if (const auto* event = std::get_if<api::Event>(&*message)) {
             if (!event->ok()) {
@@ -252,61 +189,31 @@ namespace scoof::adapter::okx {
             }
             const InstrumentSpec* instrument = spec(book->arg.inst_id);
             for (const auto& top: book->data) {
-                const auto quote = instrument ? details::to_quote(*instrument, _contract_sizes, book->arg.inst_id, top, now()) : std::nullopt;
-                if (!quote) {
-                    ++_stats.unconvertible;
-                    continue;
-                }
-                ++_stats.quotes;
-                if (_callbacks.on_quote) {
-                    _callbacks.on_quote(*quote);
-                }
+                const auto quote = instrument ? details::to_quote(*instrument, _contract_sizes, book->arg.inst_id, top, ts_init) : std::nullopt;
+                adapter::details::deliver(quote, _callbacks.on_quote, _stats.quotes, _stats);
             }
         } else if (const auto* trades = std::get_if<api::TradeUpdate>(&*message)) {
-            const auto ts_init = now();
             for (const auto& trade: trades->data) {
                 const InstrumentSpec* instrument = spec(trade.inst_id);
-                const auto tick = instrument ? details::to_trade(*instrument, _contract_sizes, trade, ts_init) : std::nullopt;
-                if (!tick) {
-                    ++_stats.unconvertible;
-                    continue;
-                }
-                ++_stats.trades;
-                if (_callbacks.on_trade) {
-                    _callbacks.on_trade(*tick);
-                }
+                adapter::details::deliver(instrument ? details::to_trade(*instrument, _contract_sizes, trade, ts_init) : std::nullopt, _callbacks.on_trade,
+                                          _stats.trades, _stats);
             }
         } else if (const auto* candles = std::get_if<api::CandleUpdate>(&*message)) {
-            const auto subscribed = _bars_by_topic.find(topic(candle_channel(candles->bar), candles->arg.inst_id));
-            if (subscribed == _bars_by_topic.end()) {
+            const auto* subscribed = _bars.subscribed(topic(candle_channel(candles->bar), candles->arg.inst_id));
+            if (subscribed == nullptr) {
                 return;
             }
             const InstrumentSpec* instrument = spec(candles->arg.inst_id);
-            const auto ts_init = now();
             for (const auto& candle: candles->data) {
                 if (!candle.confirm) {
                     continue; // still open: the bar is made when it closes
                 }
-                for (const auto& [type, count]: subscribed->second) {
+                for (const auto& [type, count]: *subscribed) {
                     const auto bar = instrument ? details::to_bar(*instrument, _contract_sizes, candles->arg.inst_id, *type, candle, type->spec().interval(), ts_init)
                                                 : std::nullopt;
-                    if (!bar) {
-                        ++_stats.unconvertible;
-                        continue;
-                    }
-                    ++_stats.bars;
-                    if (_callbacks.on_bar) {
-                        _callbacks.on_bar(*bar);
-                    }
+                    adapter::details::deliver(bar, _callbacks.on_bar, _stats.bars, _stats);
                 }
             }
         }
-    }
-
-    std::chrono::milliseconds MarketFeed::now() const {
-        if (_config.clock) {
-            return _config.clock();
-        }
-        return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch());
     }
 }

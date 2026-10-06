@@ -6,15 +6,13 @@
 #include <string_view>
 
 #include "common/DecimalText.h"
-#include "decimal/FixedValue.h"
+#include "common/details/InstrumentConversion.h"
 #include "domain/Currencies.h"
 #include "instrument/Instrument.h"
-#include "okx/details/SkipReason.h"
 #include "okx/msg/InstrumentInfo.h"
 
 namespace scoof::adapter::okx::details {
-    // The precision given to a currency first met in an instrument list, which does not say.
-    inline constexpr FixedPrecision DEFAULT_CURRENCY_PRECISION = 8;
+    using adapter::details::SkipReason;
 
     // The currencies `info` refers to: base and quote, of the pair for spot and of the
     // underlying ("BTC-USDT") for derivatives, and settlement, empty for spot. Views into `info`.
@@ -27,7 +25,8 @@ namespace scoof::adapter::okx::details {
     std::optional<protocol::Decimal> base_per_contract(const scoof::okx::InstrumentInfo& info) noexcept;
 
     // `info` as the model's instrument: a CurrencyPair for spot, a CryptoPerpetual for a swap, a
-    // CryptoFuture for a future. Sizes of linear contracts are in the base currency, see
+    // CryptoFuture for a future; margin, the spot instrument again, options and OKX's test
+    // instruments are unsupported. Sizes of linear contracts are in the base currency, see
     // ContractSizes. Its currencies come from `currencies`, which must hold every one of
     // currency_symbols(info).
     [[nodiscard]]

@@ -1,24 +1,34 @@
 #include "MarketFeed.h"
 
 #include <random>
-#include <span>
-#include <string>
 #include <utility>
 #include <variant>
 
 #include "bybit/Streams.h"
-#include "bybit/Symbology.h"
+#include "bybit/Topics.h"
 #include "bybit/details/HistoryLoader.h"
 #include "bybit/details/Level1Book.h"
 #include "bybit/details/MarketConverter.h"
 #include "bybit/parser/WSParser.h"
 #include "common/StreamConnection.h"
+#include "common/details/FeedDelivery.h"
+#include "common/details/StringHash.h"
 
 namespace scoof::adapter::bybit {
     namespace {
         constexpr std::string_view QUOTES = "orderbook.1.";
         constexpr std::string_view TRADES = "publicTrade.";
-        constexpr std::string_view KLINES = "kline.";
+
+        // The symbol of `id`, of a category the feed serves; nothing for an id of another venue,
+        // or an option. It views `id`.
+        std::optional<BybitSymbol> served_symbol(const InstrumentId& id) noexcept {
+            const auto symbol = bybit_symbol(id);
+            return symbol && symbol->category != api::Category::Option ? symbol : std::nullopt;
+        }
+
+        bool served(const BarType& type) noexcept {
+            return served_symbol(type.instrument_id()) && kline_interval(type.spec());
+        }
     }
 
     // One category's public stream, with what is kept of its books.
@@ -36,7 +46,7 @@ namespace scoof::adapter::bybit {
         api::Category category;
         StreamConnection connection;
         api::WSParser parser;
-        std::unordered_map<std::string, details::Level1Book> books; // by symbol
+        adapter::details::StringMap<details::Level1Book> books; // by symbol
     };
 
     MarketFeed::MarketFeed(const io::IOContext& context, RestFetch fetch, Instruments& instruments, Currencies& currencies, MarketFeedConfig config, MarketFeedCallbacks callbacks):
@@ -45,91 +55,44 @@ namespace scoof::adapter::bybit {
         _config(std::move(config)),
         _callbacks(std::move(callbacks)),
         _loader(fetch, instruments, currencies),
-        _history(std::make_unique<details::HistoryLoader>(std::move(fetch), instruments, [this] { return now(); })),
-        _load_backoff(_config.instrument_retry, _config.stream.seed.value_or(std::random_device{}())) {}
+        _history(std::make_unique<details::HistoryLoader>(std::move(fetch), instruments, _config.clock)),
+        _startup(context, _config.instrument_retry, _config.stream.seed.value_or(std::random_device{}()), {
+            .load = [this](auto done) { _loader.load(_config.categories, std::move(done)); },
+            .on_error = [this](const InstrumentLoadError& error) {
+                if (_callbacks.on_instrument_error) {
+                    _callbacks.on_instrument_error(error);
+                }
+            },
+            .on_ready = [this] { _history->ready(); },
+            .connect = [this] { _streams.start(); },
+        }) {}
 
     MarketFeed::~MarketFeed() = default;
 
     void MarketFeed::start() {
-        if (_started) {
-            return;
-        }
-        _started = true;
-        if (_ready) {
-            for (const auto& stream: _streams) {
-                if (stream) {
-                    stream->connection.start();
-                }
-            }
-            return;
-        }
-        _load_backoff.reset();
-        load_instruments();
+        _startup.start();
     }
 
     void MarketFeed::stop() {
-        _started = false;
-        _load_retry.cancel();
-        for (const auto& stream: _streams) {
-            if (stream) {
-                stream->connection.stop();
-            }
-        }
+        _startup.stop();
+        _streams.stop();
     }
 
     void MarketFeed::reset() {
         stop();
         _history->cancel();
-        for (auto& stream: _streams) {
-            stream.reset();
-        }
-        _bars_by_topic.clear(); // the bar types themselves stay: bars made of them may still live
-    }
-
-    void MarketFeed::load_instruments() {
-        if (_loader.loading()) {
-            return;
-        }
-        _loader.load(_config.categories, [this](const std::expected<InstrumentLoadSummary, InstrumentLoadError>& outcome) {
-            if (!outcome) {
-                if (!_started) {
-                    return; // tried again on the next start()
-                }
-                if (_callbacks.on_instrument_error) {
-                    _callbacks.on_instrument_error(outcome.error());
-                }
-                _load_retry = _context.after(_load_backoff.next(), [this] { load_instruments(); });
-                return;
-            }
-            // Ready even when stopped meanwhile: the registries have the instruments, so the
-            // next start() need not load them again, and history requests need not wait for it.
-            _ready = true;
-            _history->ready();
-            if (_started) {
-                for (const auto& stream: _streams) {
-                    if (stream) {
-                        stream->connection.start();
-                    }
-                }
-            }
-        });
+        _streams.clear();
+        _bars.clear();
     }
 
     MarketFeed::Stream& MarketFeed::stream(const api::Category category) {
-        auto& slot = _streams[static_cast<std::size_t>(category)];
-        if (!slot) {
-            slot = std::make_unique<Stream>(*this, category);
-            if (_started && _ready) {
-                slot->connection.start();
-            }
-        }
-        return *slot;
+        return _streams.get(static_cast<std::size_t>(category), _startup.live(), [&] { return std::make_unique<Stream>(*this, category); });
     }
 
     bool MarketFeed::change(const std::string_view instrument_id, const std::string_view topic_prefix, const bool subscribe) {
         const auto id = InstrumentId::from(instrument_id);
-        const auto symbol = id ? bybit_symbol(*id) : std::nullopt;
-        if (!symbol || symbol->category == api::Category::Option) {
+        const auto symbol = id ? served_symbol(*id) : std::nullopt;
+        if (!symbol) {
             return false;
         }
         const std::string topic = std::string(topic_prefix) + std::string(symbol->symbol);
@@ -138,13 +101,14 @@ namespace scoof::adapter::bybit {
             return true;
         }
         // A stream never made has nothing to unsubscribe from; making it would connect it.
-        const auto& target = _streams[static_cast<std::size_t>(symbol->category)];
-        if (target) {
+        if (Stream* target = _streams.find(static_cast<std::size_t>(symbol->category))) {
             target->connection.unsubscribe(topic);
             // The book goes with the last of its quotes' subscriptions: not with the trades, nor
             // while another subscription keeps the quotes.
             if (topic_prefix == QUOTES && !target->connection.subscribed(topic)) {
-                target->books.erase(std::string(symbol->symbol));
+                if (const auto book = target->books.find(symbol->symbol); book != target->books.end()) {
+                    target->books.erase(book);
+                }
             }
         }
         return true;
@@ -166,38 +130,37 @@ namespace scoof::adapter::bybit {
         return change(instrument_id, TRADES, false);
     }
 
-    std::optional<MarketFeed::KlineBars> MarketFeed::kline_bars(const std::string_view bar_type) {
-        if (const auto known = _bar_type_by_key.find(std::string(bar_type)); known != _bar_type_by_key.end()) {
-            const BarType& type = *known->second;
-            return KlineBars{.type = &type, .symbol = *bybit_symbol(type.instrument_id()), .interval = *kline_interval(type.spec())};
-        }
-        const auto parsed = BarType::from(bar_type);
-        if (!parsed || parsed->source() != AggregationSource::External) {
+    std::optional<MarketFeed::KlineBars> MarketFeed::kline_bars(const BarType* type) const {
+        const auto symbol = type ? served_symbol(type->instrument_id()) : std::nullopt;
+        const auto interval = type ? kline_interval(type->spec()) : std::nullopt;
+        if (!symbol || !interval) {
             return std::nullopt;
         }
-        const auto symbol = bybit_symbol(parsed->instrument_id());
-        const auto interval = kline_interval(parsed->spec());
-        if (!symbol || symbol->category == api::Category::Option || !interval) {
-            return std::nullopt;
-        }
-        const BarType& type = _bar_types.emplace_back(*parsed);
-        _bar_type_by_key.emplace(std::string(bar_type), &type);
-        return KlineBars{.type = &type, .symbol = *bybit_symbol(type.instrument_id()), .interval = *interval};
+        return KlineBars{.type = type, .symbol = *symbol, .interval = *interval, .topic = api::kline_topic(*interval, symbol->symbol)};
     }
 
     bool MarketFeed::subscribe_bars(const std::string_view bar_type) {
-        const auto bars = kline_bars(bar_type);
+        const auto bars = kline_bars(_bars.intern(bar_type, served));
         if (!bars) {
             return false;
         }
-        const std::string topic = std::string(KLINES) + std::string(to_string(bars->interval)) + "." + std::string(bars->symbol.symbol);
-        ++_bars_by_topic[topic][bars->type];
-        stream(bars->symbol.category).connection.subscribe(topic);
+        _bars.subscribe(bars->topic, *bars->type);
+        stream(bars->symbol.category).connection.subscribe(bars->topic);
+        return true;
+    }
+
+    bool MarketFeed::unsubscribe_bars(const std::string_view bar_type) {
+        const auto bars = kline_bars(_bars.find(bar_type));
+        if (!bars || !_bars.unsubscribe(bars->topic, *bars->type)) {
+            return false;
+        }
+        // Subscribed, so its stream was made.
+        _streams.find(static_cast<std::size_t>(bars->symbol.category))->connection.unsubscribe(bars->topic);
         return true;
     }
 
     bool MarketFeed::request_bars(const std::string_view bar_type, const HistoryQuery query, HistoryDone<Bar> done) {
-        const auto bars = kline_bars(bar_type);
+        const auto bars = kline_bars(_bars.intern(bar_type, served));
         if (!bars) {
             return false;
         }
@@ -207,39 +170,11 @@ namespace scoof::adapter::bybit {
 
     bool MarketFeed::request_trades(const std::string_view instrument_id, const HistoryQuery query, HistoryDone<TradeTick> done) {
         const auto id = InstrumentId::from(instrument_id);
-        const auto symbol = id ? bybit_symbol(*id) : std::nullopt;
-        if (!symbol || symbol->category == api::Category::Option) {
+        const auto symbol = id ? served_symbol(*id) : std::nullopt;
+        if (!symbol) {
             return false;
         }
         _history->trades(symbol->category, std::string(symbol->symbol), query, std::move(done));
-        return true;
-    }
-
-    bool MarketFeed::unsubscribe_bars(const std::string_view bar_type) {
-        const auto known = _bar_type_by_key.find(std::string(bar_type));
-        if (known == _bar_type_by_key.end()) {
-            return false;
-        }
-        const BarType& type = *known->second;
-        const auto symbol = bybit_symbol(type.instrument_id());
-        const auto interval = kline_interval(type.spec());
-        const std::string topic = std::string(KLINES) + std::string(to_string(*interval)) + "." + std::string(symbol->symbol);
-        const auto by_topic = _bars_by_topic.find(topic);
-        if (by_topic == _bars_by_topic.end()) {
-            return false;
-        }
-        const auto count = by_topic->second.find(&type);
-        if (count == by_topic->second.end()) {
-            return false;
-        }
-        if (--count->second == 0) {
-            by_topic->second.erase(count);
-            if (by_topic->second.empty()) {
-                _bars_by_topic.erase(by_topic);
-            }
-        }
-        // Subscribed, so its stream was made.
-        _streams[static_cast<std::size_t>(symbol->category)]->connection.unsubscribe(topic);
         return true;
     }
 
@@ -257,6 +192,7 @@ namespace scoof::adapter::bybit {
             const Instrument* instrument = id ? _instruments.find(*id) : nullptr;
             return instrument ? &spec_of(*instrument) : nullptr;
         };
+        const auto ts_init = adapter::now(_config.clock);
 
         if (const auto* response = std::get_if<api::OpResponse>(&*message)) {
             if (!response->success) {
@@ -270,60 +206,27 @@ namespace scoof::adapter::bybit {
             const InstrumentSpec* instrument = spec(update->symbol);
             // The matching engine's time when Bybit sends it, else when the push was made.
             const auto ts_event = update->cts.count() != 0 ? update->cts : update->ts;
-            const auto quote = instrument ? details::to_quote(*instrument, *book.bid(), *book.ask(), ts_event, now()) : std::nullopt;
-            if (!quote) {
-                ++_stats.unconvertible;
-                return;
-            }
-            ++_stats.quotes;
-            if (_callbacks.on_quote) {
-                _callbacks.on_quote(*quote);
-            }
+            const auto quote = instrument ? details::to_quote(*instrument, *book.bid(), *book.ask(), ts_event, ts_init) : std::nullopt;
+            adapter::details::deliver(quote, _callbacks.on_quote, _stats.quotes, _stats);
         } else if (const auto* trades = std::get_if<api::PublicTrades>(&*message)) {
-            const auto ts_init = now();
             for (const auto& trade: trades->trades) {
                 const InstrumentSpec* instrument = spec(trade.symbol);
-                const auto tick = instrument ? details::to_trade(*instrument, trade, ts_init) : std::nullopt;
-                if (!tick) {
-                    ++_stats.unconvertible;
-                    continue;
-                }
-                ++_stats.trades;
-                if (_callbacks.on_trade) {
-                    _callbacks.on_trade(*tick);
-                }
+                adapter::details::deliver(instrument ? details::to_trade(*instrument, trade, ts_init) : std::nullopt, _callbacks.on_trade, _stats.trades, _stats);
             }
         } else if (const auto* klines = std::get_if<api::KlineUpdate>(&*message)) {
-            const std::string topic = std::string(KLINES) + std::string(to_string(klines->interval)) + "." + klines->symbol;
-            const auto subscribed = _bars_by_topic.find(topic);
-            if (subscribed == _bars_by_topic.end()) {
+            const auto* subscribed = _bars.subscribed(api::kline_topic(klines->interval, klines->symbol));
+            if (subscribed == nullptr) {
                 return;
             }
             const InstrumentSpec* instrument = spec(klines->symbol);
-            const auto ts_init = now();
             for (const auto& kline: klines->klines) {
                 if (!kline.confirm) {
                     continue; // still open: the bar is made when it closes
                 }
-                for (const auto& [type, count]: subscribed->second) {
-                    const auto bar = instrument ? details::to_bar(*instrument, *type, kline, ts_init) : std::nullopt;
-                    if (!bar) {
-                        ++_stats.unconvertible;
-                        continue;
-                    }
-                    ++_stats.bars;
-                    if (_callbacks.on_bar) {
-                        _callbacks.on_bar(*bar);
-                    }
+                for (const auto& [type, count]: *subscribed) {
+                    adapter::details::deliver(instrument ? details::to_bar(*instrument, *type, kline, ts_init) : std::nullopt, _callbacks.on_bar, _stats.bars, _stats);
                 }
             }
         }
-    }
-
-    std::chrono::milliseconds MarketFeed::now() const {
-        if (_config.clock) {
-            return _config.clock();
-        }
-        return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch());
     }
 }

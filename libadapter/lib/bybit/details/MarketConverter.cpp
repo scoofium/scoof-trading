@@ -1,20 +1,25 @@
 #include "MarketConverter.h"
 
-#include "decimal/FixedValue.h"
+#include "common/details/Decimals.h"
 
 namespace scoof::adapter::bybit::details {
     namespace {
-        using protocol::Decimal;
+        using adapter::details::price;
+        using adapter::details::quantity;
 
-        std::optional<Price<>> price(const InstrumentSpec& spec, const Decimal value) noexcept {
-            return spec.make_price(Price<>(value.raw(), value.precision()));
-        }
-
-        std::optional<Quantity<>> quantity(const InstrumentSpec& spec, const Decimal value) noexcept {
-            if (value.raw() < 0) {
+        // A kline, pushed or from the REST API, as a bar closed at `ts_event`.
+        template<typename Kline>
+        std::optional<Bar> bar_of(const InstrumentSpec& spec, const BarType& bar_type, const Kline& kline, const std::chrono::milliseconds ts_event,
+                                  const std::chrono::milliseconds ts_init) {
+            const auto open = price(spec, kline.open);
+            const auto high = price(spec, kline.high);
+            const auto low = price(spec, kline.low);
+            const auto close = price(spec, kline.close);
+            const auto volume = quantity(spec, kline.volume);
+            if (!open || !high || !low || !close || !volume) {
                 return std::nullopt;
             }
-            return spec.make_quantity(Quantity<>(static_cast<FixedValue>(value.raw()), value.precision()));
+            return Bar::from(bar_type, *open, *high, *low, *close, *volume, ts_event, ts_init);
         }
     }
 
@@ -44,27 +49,11 @@ namespace scoof::adapter::bybit::details {
         if (!kline.confirm) {
             return std::nullopt;
         }
-        const auto open = price(spec, kline.open);
-        const auto high = price(spec, kline.high);
-        const auto low = price(spec, kline.low);
-        const auto close = price(spec, kline.close);
-        const auto volume = quantity(spec, kline.volume);
-        if (!open || !high || !low || !close || !volume) {
-            return std::nullopt;
-        }
-        return Bar::from(bar_type, *open, *high, *low, *close, *volume, kline.end + std::chrono::milliseconds(1), ts_init);
+        return bar_of(spec, bar_type, kline, kline.end + std::chrono::milliseconds(1), ts_init);
     }
 
     std::optional<Bar> to_bar(const InstrumentSpec& spec, const BarType& bar_type, const scoof::bybit::HistoricalKline& kline, const std::chrono::milliseconds interval,
                               const std::chrono::milliseconds ts_init) {
-        const auto open = price(spec, kline.open);
-        const auto high = price(spec, kline.high);
-        const auto low = price(spec, kline.low);
-        const auto close = price(spec, kline.close);
-        const auto volume = quantity(spec, kline.volume);
-        if (!open || !high || !low || !close || !volume) {
-            return std::nullopt;
-        }
-        return Bar::from(bar_type, *open, *high, *low, *close, *volume, kline.start + interval, ts_init);
+        return bar_of(spec, bar_type, kline, kline.start + interval, ts_init);
     }
 }

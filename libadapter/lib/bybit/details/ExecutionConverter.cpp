@@ -5,43 +5,19 @@
 #include <type_traits>
 #include <variant>
 
-#include "decimal/FixedValue.h"
+#include "common/details/Decimals.h"
 
 namespace scoof::adapter::bybit::details {
     namespace {
         namespace api = scoof::bybit;
-        using protocol::Decimal;
+        using adapter::details::exact_price;
+        using adapter::details::money;
+        using adapter::details::price;
+        using adapter::details::quantity;
 
         // The executions that are trades, which move a position; absent on "execution.fast",
         // which sends trades only.
         constexpr std::string_view TRADES[] = {"Trade", "AdlTrade", "BustTrade", "BlockTrade"};
-
-        std::optional<Price<>> price(const InstrumentSpec& spec, const Decimal value) noexcept {
-            return spec.make_price(Price<>(value.raw(), value.precision()));
-        }
-
-        std::optional<Quantity<>> quantity(const InstrumentSpec& spec, const Decimal value) noexcept {
-            if (value.raw() < 0) {
-                return std::nullopt;
-            }
-            return spec.make_quantity(Quantity<>(static_cast<FixedValue>(value.raw()), value.precision()));
-        }
-
-        // As Bybit sends it, finer than the tick if it is: an average, or a venue's estimate.
-        // Nothing for zero, which Bybit sends for what does not apply.
-        std::optional<Price<>> exact_price(const std::optional<Decimal> value) noexcept {
-            if (!value || value->raw() == 0) {
-                return std::nullopt;
-            }
-            return Price<>(value->raw(), value->precision());
-        }
-
-        std::optional<Money<>> money(const std::optional<Decimal> value) noexcept {
-            if (!value) {
-                return std::nullopt;
-            }
-            return Money<>(value->raw(), value->precision());
-        }
 
         OrderSide side(const api::Side value) noexcept {
             return value == api::Side::Buy ? OrderSide::Buy : OrderSide::Sell;

@@ -1,14 +1,12 @@
 #include "MarketConverter.h"
 
-#include "decimal/FixedValue.h"
+#include "common/details/Decimals.h"
 
 namespace scoof::adapter::okx::details {
     namespace {
-        using protocol::Decimal;
-
-        std::optional<Price<>> price(const InstrumentSpec& spec, const Decimal value) noexcept {
-            return spec.make_price(Price<>(value.raw(), value.precision()));
-        }
+        using adapter::details::Decimal;
+        using adapter::details::price;
+        using adapter::details::to_quantity;
     }
 
     std::optional<QuoteTick> to_quote(const InstrumentSpec& spec, const ContractSizes& sizes, const std::string_view inst_id, const scoof::okx::Book& book,
@@ -47,10 +45,11 @@ namespace scoof::adapter::okx::details {
         const auto close = price(spec, candle.close);
         // A linear contract's volume in contracts is volume_ccy's in its base currency.
         const Decimal traded = sizes.find(inst_id) ? candle.volume_ccy : candle.volume;
-        if (!open || !high || !low || !close || traded.raw() < 0) {
+        const auto exact = to_quantity(traded);
+        if (!open || !high || !low || !close || !exact) {
             return std::nullopt;
         }
-        const auto volume = rescale(Quantity<>(static_cast<FixedValue>(traded.raw()), traded.precision()), spec.size_precision());
+        const auto volume = rescale(*exact, spec.size_precision());
         if (!volume) {
             return std::nullopt;
         }

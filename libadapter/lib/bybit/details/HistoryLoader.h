@@ -1,20 +1,18 @@
 #pragma once
 
-#include <chrono>
-#include <cstdint>
-#include <functional>
+#include <cstddef>
 #include <memory>
 #include <string>
-#include <unordered_map>
 
 #include "TradeTick.h"
 #include "bar/Bar.h"
 #include "bybit/enums/Category.h"
 #include "bybit/enums/KlineInterval.h"
-#include "common/HistoryError.h"
+#include "common/Clock.h"
 #include "common/HistoryOutcome.h"
 #include "common/HistoryQuery.h"
 #include "common/RestFetch.h"
+#include "common/details/HistoryRuns.h"
 #include "instrument/Instruments.h"
 
 namespace scoof::adapter::bybit::details {
@@ -26,12 +24,9 @@ namespace scoof::adapter::bybit::details {
         // The most klines Bybit sends at once.
         static constexpr std::size_t KLINE_PAGE = 1000;
 
-        using Clock = std::function<std::chrono::milliseconds()>;
-
-        // `instruments` must outlive the loader; `clock` stamps the data as received.
+        // `instruments` must outlive the loader; `clock` stamps the data as received. Destroying
+        // it forgets every request, without calling its `done`.
         HistoryLoader(RestFetch fetch, const Instruments& instruments, Clock clock);
-
-        // Forgets every request, without calling its `done`.
         ~HistoryLoader();
 
         HistoryLoader(const HistoryLoader&) = delete;
@@ -63,21 +58,21 @@ namespace scoof::adapter::bybit::details {
         struct BarsRun;
         struct TradesRun;
 
+        // The instrument of `run`, one of `runs`; null, ending it, if it is not loaded.
+        template<typename Run>
+        const Instrument* instrument(adapter::details::HistoryRuns<Run>& runs, const std::shared_ptr<Run>& run);
+
         void start(const std::shared_ptr<BarsRun>& run);
         void start(const std::shared_ptr<TradesRun>& run);
         void fetch_klines(const std::shared_ptr<BarsRun>& run);
-        void on_klines(const std::shared_ptr<BarsRun>& run, https::HttpsResult result);
-        void on_trades(const std::shared_ptr<TradesRun>& run, https::HttpsResult result);
-        void finish(const std::shared_ptr<BarsRun>& run, HistoryOutcome<Bar> outcome);
-        void finish(const std::shared_ptr<TradesRun>& run, HistoryOutcome<TradeTick> outcome);
+        void on_klines(const std::shared_ptr<BarsRun>& run, const https::HttpsResult& result);
+        void on_trades(const std::shared_ptr<TradesRun>& run, const https::HttpsResult& result);
 
         RestFetch _fetch;
         const Instruments& _instruments;
         Clock _clock;
         bool _ready = false;
-        std::uint64_t _next_id = 0;
-        // The requests waiting or fetching, by id; their fetches hold them weakly.
-        std::unordered_map<std::uint64_t, std::shared_ptr<BarsRun>> _bars;
-        std::unordered_map<std::uint64_t, std::shared_ptr<TradesRun>> _trades;
+        adapter::details::HistoryRuns<BarsRun> _bars;
+        adapter::details::HistoryRuns<TradesRun> _trades;
     };
 }

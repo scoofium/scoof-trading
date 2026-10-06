@@ -1,42 +1,20 @@
 #include "InstrumentConverter.h"
 
-#include "decimal/DynamicPrecision.h"
-#include "decimal/details/MathUtils.h"
+#include "common/details/Decimals.h"
 #include "instrument/InstrumentSpec.h"
 #include "okx/Symbology.h"
 
 namespace scoof::adapter::okx::details {
     namespace {
+        using adapter::details::made;
+        using adapter::details::product;
+        using adapter::details::to_price;
+        using adapter::details::to_quantity;
         using protocol::Decimal;
-
-        Price<> to_price(const Decimal value) noexcept {
-            return Price<>(value.raw(), value.precision());
-        }
-
-        // Nothing for a negative value, which a quantity cannot be.
-        std::optional<Quantity<>> to_quantity(const Decimal value) noexcept {
-            if (value.raw() < 0) {
-                return std::nullopt;
-            }
-            return Quantity<>(static_cast<FixedValue>(value.raw()), value.precision());
-        }
-
-        // `a` times `b`, exactly; nothing when it does not fit.
-        std::optional<Decimal> product(const Decimal a, const Decimal b) noexcept {
-            SignedFixedValue raw = 0;
-            const unsigned precision = a.precision() + b.precision();
-            if (precision >= DYNAMIC_PRECISION || !scoof::details::checked_mul(a.raw(), b.raw(), raw)) {
-                return std::nullopt;
-            }
-            return Decimal(raw, static_cast<FixedPrecision>(precision));
-        }
 
         // A size in the model's terms: times `per_contract` for a linear contract.
         std::optional<Quantity<>> size(const Decimal value, const std::optional<Decimal> per_contract) noexcept {
-            if (!per_contract) {
-                return to_quantity(value);
-            }
-            const auto base = product(value, *per_contract);
+            const auto base = per_contract ? product(value, *per_contract) : std::optional(value);
             return base ? to_quantity(*base) : std::nullopt;
         }
 
@@ -63,15 +41,6 @@ namespace scoof::adapter::okx::details {
                 return std::nullopt;
             }
             return InstrumentSpec::from(*id, to_price(info.tick_size), *size_increment, *min_quantity, max_quantity);
-        }
-
-        // As expected<Instrument>, the result of a kind's from(), which is optional.
-        template<typename Kind>
-        std::expected<Instrument, SkipReason> made(const std::optional<Kind>& kind) {
-            if (!kind) {
-                return std::unexpected(SkipReason::invalid);
-            }
-            return Instrument(*kind);
         }
     }
 

@@ -11,31 +11,21 @@
 #include "bybit/Symbology.h"
 #include "bybit/details/MarketConverter.h"
 #include "bybit/parser/RestParser.h"
-#include "common/details/HistoryResponse.h"
 
 namespace scoof::adapter::bybit::details {
     namespace {
+        using adapter::details::history_error;
+
         // The most recent trades Bybit sends: fewer for spot.
         constexpr unsigned SPOT_TRADES = 60;
         constexpr unsigned OTHER_TRADES = 1000;
 
-        constexpr auto error = adapter::details::history_error;
-        constexpr auto body_of = adapter::details::history_body;
-
         // What `parsed`, a parsed REST response, holds, or why it is not usable.
-        template<typename Parsed>
-        std::expected<const decltype(Parsed::value_type::result)*, HistoryError> result_of(const Parsed& parsed) {
-            if (!parsed) {
-                return error(HistoryErrc::invalid_response, std::format("{} at '{}'", to_string(parsed.error().errc), parsed.error().field));
-            }
-            if (!parsed->ok()) {
-                return error(HistoryErrc::rejected, std::format("retCode {}: {}", parsed->ret_code, parsed->ret_msg));
-            }
-            return &parsed->result;
-        }
-
-        bool in_range(const HistoryQuery& query, const std::chrono::milliseconds time) noexcept {
-            return (!query.start || time >= *query.start) && (!query.end || time <= *query.end);
+        template<typename Response>
+        auto response_of(const std::expected<Response, protocol::ParseError>& parsed) {
+            return adapter::details::response_of<HistoryErrc>(parsed, [](const Response& response) {
+                return std::format("retCode {}: {}", response.ret_code, response.ret_msg);
+            });
         }
     }
 
@@ -73,28 +63,26 @@ namespace scoof::adapter::bybit::details {
 
     void HistoryLoader::bars(const api::Category category, std::string symbol, const api::KlineInterval interval, const BarType& bar_type, const HistoryQuery query,
                              HistoryDone<Bar> done) {
-        auto run = std::make_shared<BarsRun>();
-        run->id = _next_id++;
+        const auto run = std::make_shared<BarsRun>();
         run->category = category;
         run->symbol = std::move(symbol);
         run->interval = interval;
         run->bar_type = &bar_type;
         run->query = query;
         run->done = std::move(done);
-        _bars.emplace(run->id, run);
+        _bars.add(run);
         if (_ready) {
             start(run);
         }
     }
 
     void HistoryLoader::trades(const api::Category category, std::string symbol, const HistoryQuery query, HistoryDone<TradeTick> done) {
-        auto run = std::make_shared<TradesRun>();
-        run->id = _next_id++;
+        const auto run = std::make_shared<TradesRun>();
         run->category = category;
         run->symbol = std::move(symbol);
         run->query = query;
         run->done = std::move(done);
-        _trades.emplace(run->id, run);
+        _trades.add(run);
         if (_ready) {
             start(run);
         }
@@ -102,19 +90,9 @@ namespace scoof::adapter::bybit::details {
 
     void HistoryLoader::ready() {
         _ready = true;
-        // Each may end at once, changing the maps, and its `done` may ask for more.
-        std::vector<std::shared_ptr<BarsRun>> bars;
-        for (const auto& [id, run]: _bars) {
-            if (!run->started) {
-                bars.push_back(run);
-            }
-        }
-        std::vector<std::shared_ptr<TradesRun>> trades;
-        for (const auto& [id, run]: _trades) {
-            if (!run->started) {
-                trades.push_back(run);
-            }
-        }
+        // Each may end at once, changing the registries, and its `done` may ask for more.
+        const auto bars = _bars.waiting();
+        const auto trades = _trades.waiting();
         for (const auto& run: bars) {
             start(run);
         }
@@ -124,33 +102,30 @@ namespace scoof::adapter::bybit::details {
     }
 
     void HistoryLoader::cancel() {
-        // Taken first, so that requests a `done` makes are kept.
-        auto bars = std::move(_bars);
-        auto trades = std::move(_trades);
-        _bars.clear();
-        _trades.clear();
-        for (auto& [id, run]: bars) {
-            std::move(run->done)(error(HistoryErrc::cancelled, "reset"));
+        const HistoryError cancelled{.errc = HistoryErrc::cancelled, .detail = "reset"};
+        _bars.cancel(cancelled);
+        _trades.cancel(cancelled);
+    }
+
+    template<typename Run>
+    const Instrument* HistoryLoader::instrument(adapter::details::HistoryRuns<Run>& runs, const std::shared_ptr<Run>& run) {
+        const auto id = instrument_id(run->category, run->symbol);
+        const Instrument* found = id ? _instruments.find(*id) : nullptr;
+        if (found == nullptr) {
+            runs.finish(run, history_error(HistoryErrc::unknown_instrument, run->symbol));
         }
-        for (auto& [id, run]: trades) {
-            std::move(run->done)(error(HistoryErrc::cancelled, "reset"));
-        }
+        return found;
     }
 
     void HistoryLoader::start(const std::shared_ptr<BarsRun>& run) {
-        if (run->started) {
+        if (std::exchange(run->started, true) || instrument(_bars, run) == nullptr) {
             return;
         }
-        run->started = true;
-        const auto id = instrument_id(run->category, run->symbol);
-        if (!id || _instruments.find(*id) == nullptr) {
-            return finish(run, error(HistoryErrc::unknown_instrument, run->symbol));
-        }
         if (run->query.limit == 0u) {
-            return finish(run, std::vector<Bar>{});
+            return _bars.finish(run, std::vector<Bar>{});
         }
         // Paging goes backwards from the end, so a start alone needs one: now.
-        run->page_end = run->query.end ? run->query.end : run->query.start ? std::optional(_clock()) : std::nullopt;
+        run->page_end = run->query.end ? run->query.end : run->query.start ? std::optional(adapter::now(_clock)) : std::nullopt;
         fetch_klines(run);
     }
 
@@ -159,36 +134,35 @@ namespace scoof::adapter::bybit::details {
         run->page_size = std::min(wanted, KLINE_PAGE);
         const std::weak_ptr<BarsRun> weak = run;
         _fetch(api::kline_target(run->category, run->symbol, run->interval, run->query.start, run->page_end, static_cast<unsigned>(run->page_size)),
-               [this, weak](https::HttpsResult result) {
+               [this, weak](const https::HttpsResult& result) {
                    // Gone when the request ended, or the loader was destroyed, meanwhile.
                    if (const auto alive = weak.lock()) {
-                       on_klines(alive, std::move(result));
+                       on_klines(alive, result);
                    }
                });
     }
 
-    void HistoryLoader::on_klines(const std::shared_ptr<BarsRun>& run, https::HttpsResult result) {
-        const auto body = body_of(result);
+    void HistoryLoader::on_klines(const std::shared_ptr<BarsRun>& run, const https::HttpsResult& result) {
+        const auto body = adapter::details::body_of<HistoryErrc>(result);
         if (!body) {
-            return finish(run, std::unexpected(body.error()));
+            return _bars.finish(run, history_error(body.error()));
         }
         const auto parsed = run->parser.kline_history(*body);
-        const auto history = result_of(parsed);
+        const auto history = response_of(parsed);
         if (!history) {
-            return finish(run, std::unexpected(history.error()));
+            return _bars.finish(run, history_error(history.error()));
         }
-        const auto id = instrument_id(run->category, run->symbol);
-        const Instrument* instrument = id ? _instruments.find(*id) : nullptr;
-        if (instrument == nullptr) {
-            return finish(run, error(HistoryErrc::unknown_instrument, run->symbol));
+        const Instrument* found = instrument(_bars, run);
+        if (found == nullptr) {
+            return;
         }
 
         // Newest first, as Bybit lists them. The newest may still be open: by the server's
         // clock it ends after now.
-        const auto& klines = (*history)->klines;
+        const auto& klines = (*history)->result.klines;
         const auto length = run->bar_type->spec().interval();
-        const auto server_now = parsed->time.count() != 0 ? parsed->time : _clock();
-        const auto ts_init = _clock();
+        const auto ts_init = adapter::now(_clock);
+        const auto server_now = parsed->time.count() != 0 ? parsed->time : ts_init;
         const auto full = [&] { return run->query.limit && run->newest_first.size() >= *run->query.limit; };
         for (const auto& kline: klines) {
             if (full()) {
@@ -197,7 +171,7 @@ namespace scoof::adapter::bybit::details {
             if (kline.start + length > server_now) {
                 continue;
             }
-            if (auto bar = to_bar(spec_of(*instrument), *run->bar_type, kline, length, ts_init)) {
+            if (auto bar = to_bar(spec_of(*found), *run->bar_type, kline, length, ts_init)) {
                 run->newest_first.push_back(*bar);
             }
         }
@@ -209,82 +183,52 @@ namespace scoof::adapter::bybit::details {
         const bool reached_start = run->query.start && oldest <= *run->query.start;
         if (full() || latest_only || short_page || reached_start) {
             std::ranges::reverse(run->newest_first);
-            return finish(run, std::move(run->newest_first));
+            return _bars.finish(run, std::move(run->newest_first));
         }
         run->page_end = oldest - std::chrono::milliseconds(1);
         fetch_klines(run);
     }
 
     void HistoryLoader::start(const std::shared_ptr<TradesRun>& run) {
-        if (run->started) {
+        if (std::exchange(run->started, true) || instrument(_trades, run) == nullptr) {
             return;
         }
-        run->started = true;
-        const auto id = instrument_id(run->category, run->symbol);
-        if (!id || _instruments.find(*id) == nullptr) {
-            return finish(run, error(HistoryErrc::unknown_instrument, run->symbol));
-        }
         if (run->query.limit == 0u) {
-            return finish(run, std::vector<TradeTick>{});
+            return _trades.finish(run, std::vector<TradeTick>{});
         }
         // Bybit has no range for trades: ask for all it keeps, then pick.
         const unsigned most = run->category == api::Category::Spot ? SPOT_TRADES : OTHER_TRADES;
         const std::weak_ptr<TradesRun> weak = run;
-        _fetch(api::recent_trade_target(run->category, run->symbol, most), [this, weak](https::HttpsResult result) {
+        _fetch(api::recent_trade_target(run->category, run->symbol, most), [this, weak](const https::HttpsResult& result) {
             if (const auto alive = weak.lock()) {
-                on_trades(alive, std::move(result));
+                on_trades(alive, result);
             }
         });
     }
 
-    void HistoryLoader::on_trades(const std::shared_ptr<TradesRun>& run, https::HttpsResult result) {
-        const auto body = body_of(result);
+    void HistoryLoader::on_trades(const std::shared_ptr<TradesRun>& run, const https::HttpsResult& result) {
+        const auto body = adapter::details::body_of<HistoryErrc>(result);
         if (!body) {
-            return finish(run, std::unexpected(body.error()));
+            return _trades.finish(run, history_error(body.error()));
         }
         const auto parsed = run->parser.recent_trades(*body);
-        const auto recent = result_of(parsed);
+        const auto recent = response_of(parsed);
         if (!recent) {
-            return finish(run, std::unexpected(recent.error()));
+            return _trades.finish(run, history_error(recent.error()));
         }
-        const auto id = instrument_id(run->category, run->symbol);
-        const Instrument* instrument = id ? _instruments.find(*id) : nullptr;
-        if (instrument == nullptr) {
-            return finish(run, error(HistoryErrc::unknown_instrument, run->symbol));
+        const Instrument* found = instrument(_trades, run);
+        if (found == nullptr) {
+            return;
         }
 
-        const auto ts_init = _clock();
+        const auto ts_init = adapter::now(_clock);
         std::vector<TradeTick> ticks;
-        ticks.reserve((*recent)->trades.size());
-        for (const auto& trade: (*recent)->trades) {
-            if (!in_range(run->query, trade.time)) {
-                continue;
-            }
-            if (auto tick = to_trade(spec_of(*instrument), trade, ts_init)) {
+        ticks.reserve((*recent)->result.trades.size());
+        for (const auto& trade: (*recent)->result.trades) {
+            if (auto tick = to_trade(spec_of(*found), trade, ts_init)) {
                 ticks.push_back(*tick);
             }
         }
-        std::ranges::stable_sort(ticks, {}, &TradeTick::ts_event);
-        if (run->query.limit && ticks.size() > *run->query.limit) {
-            ticks.erase(ticks.begin(), ticks.end() - static_cast<std::ptrdiff_t>(*run->query.limit));
-        }
-        finish(run, std::move(ticks));
-    }
-
-    void HistoryLoader::finish(const std::shared_ptr<BarsRun>& run, HistoryOutcome<Bar> outcome) {
-        // Held here, as erasing may drop the map's, which `run` may be.
-        const auto held = run;
-        if (_bars.erase(held->id) == 0) {
-            return; // already ended
-        }
-        std::move(held->done)(std::move(outcome));
-    }
-
-    void HistoryLoader::finish(const std::shared_ptr<TradesRun>& run, HistoryOutcome<TradeTick> outcome) {
-        const auto held = run;
-        if (_trades.erase(held->id) == 0) {
-            return;
-        }
-        std::move(held->done)(std::move(outcome));
+        _trades.finish(run, adapter::details::select_trades(std::move(ticks), run->query));
     }
 }

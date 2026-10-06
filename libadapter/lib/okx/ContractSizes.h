@@ -6,10 +6,7 @@
 #include <string_view>
 #include <unordered_map>
 
-#include "common/DecimalText.h"
-#include "decimal/DynamicPrecision.h"
-#include "decimal/FixedValue.h"
-#include "decimal/details/MathUtils.h"
+#include "common/details/Decimals.h"
 #include "domain/InstrumentId.h"
 #include "domain/Quantity.h"
 #include "instrument/InstrumentSpec.h"
@@ -45,19 +42,9 @@ namespace scoof::adapter::okx {
         // or one that does not fit the precision exactly, or overflows.
         [[nodiscard]]
         std::optional<Quantity<>> quantity(const InstrumentSpec& spec, const std::string_view inst_id, const protocol::Decimal size) const noexcept {
-            protocol::Decimal base = size;
-            if (const auto per_contract = find(inst_id)) {
-                SignedFixedValue raw = 0;
-                const unsigned precision = size.precision() + per_contract->precision();
-                if (precision >= DYNAMIC_PRECISION || !details::checked_mul(size.raw(), per_contract->raw(), raw)) {
-                    return std::nullopt;
-                }
-                base = protocol::Decimal(raw, static_cast<FixedPrecision>(precision));
-            }
-            if (base.raw() < 0) {
-                return std::nullopt;
-            }
-            return spec.make_quantity(Quantity<>(static_cast<FixedValue>(base.raw()), base.precision()));
+            const auto per_contract = find(inst_id);
+            const auto base = per_contract ? adapter::details::product(size, *per_contract) : std::optional(size);
+            return base ? adapter::details::quantity(spec, *base) : std::nullopt;
         }
 
         [[nodiscard]]

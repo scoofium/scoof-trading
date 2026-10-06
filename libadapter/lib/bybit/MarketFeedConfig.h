@@ -6,6 +6,7 @@
 
 #include "bybit/enums/Category.h"
 #include "common/BackoffOptions.h"
+#include "common/Clock.h"
 #include "common/StreamOptions.h"
 #include "ws/WSEndpoint.h"
 
@@ -23,6 +24,6 @@ namespace scoof::adapter::bybit {
         // The delays between attempts to load the instrument lists, when one fails.
         BackoffOptions instrument_retry{.initial = std::chrono::seconds(1), .max = std::chrono::minutes(1)};
         // The time data is stamped as received with (ts_init); the system clock if empty.
-        std::function<std::chrono::milliseconds()> clock{};
+        Clock clock{};
     };
 }

@@ -1,37 +1,36 @@
 #pragma once
 
-#include <array>
-#include <cstddef>
-#include <deque>
-#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 
 #include "TradeTick.h"
 #include "bar/Bar.h"
 #include "bar/BarType.h"
+#include "bybit/InstrumentLoadError.h"
 #include "bybit/InstrumentLoader.h"
-#include "bybit/MarketFeedCallbacks.h"
 #include "bybit/MarketFeedConfig.h"
 #include "bybit/Symbology.h"
-#include "common/Backoff.h"
-#include "common/HistoryError.h"
 #include "common/HistoryOutcome.h"
 #include "common/HistoryQuery.h"
+#include "common/MarketFeedCallbacks.h"
 #include "common/MarketFeedStats.h"
 #include "common/RestFetch.h"
+#include "common/details/BarSubscriptions.h"
+#include "common/details/FeedStartup.h"
+#include "common/details/FeedStreams.h"
 #include "domain/Currencies.h"
 #include "instrument/Instruments.h"
 #include "io/IOContext.h"
-#include "io/Timer.h"
 
 namespace scoof::adapter::bybit {
     namespace details {
         class HistoryLoader;
     }
+
+    // What MarketFeed hands on, on the loop's thread.
+    using MarketFeedCallbacks = adapter::MarketFeedCallbacks<InstrumentLoadError>;
 
     // Bybit's public market data as the model's: quotes from each symbol's depth-1 book, trades,
     // and bars from closed klines, live over its streams, and trades and bars of the past over
@@ -46,6 +45,8 @@ namespace scoof::adapter::bybit {
     // Not thread-safe: use it on the loop's thread, or while no thread runs the loop.
     class MarketFeed final {
     public:
+        using Callbacks = MarketFeedCallbacks;
+
         // `instruments` and `currencies`, which the loaded lists go into, must outlive it.
         MarketFeed(const io::IOContext& context, RestFetch fetch, Instruments& instruments, Currencies& currencies, MarketFeedConfig config, MarketFeedCallbacks callbacks);
         ~MarketFeed();
@@ -82,7 +83,7 @@ namespace scoof::adapter::bybit {
         // The instrument lists are loaded and the streams may connect.
         [[nodiscard]]
         bool ready() const noexcept {
-            return _ready;
+            return _startup.ready();
         }
 
         [[nodiscard]]
@@ -98,16 +99,13 @@ namespace scoof::adapter::bybit {
             const BarType* type;
             BybitSymbol symbol; // views `type`
             scoof::bybit::KlineInterval interval;
+            std::string topic;
         };
-        std::optional<KlineBars> kline_bars(std::string_view bar_type);
+        std::optional<KlineBars> kline_bars(const BarType* type) const;
 
-        // The topic of the quotes or trades of `instrument_id`, and the category it is in.
         bool change(std::string_view instrument_id, std::string_view topic_prefix, bool subscribe);
         Stream& stream(scoof::bybit::Category category);
-        void load_instruments();
         void on_message(Stream& stream, std::string_view frame);
-        [[nodiscard]]
-        std::chrono::milliseconds now() const;
 
         const io::IOContext& _context;
         Instruments& _instruments;
@@ -117,17 +115,8 @@ namespace scoof::adapter::bybit {
 
         InstrumentLoader _loader;
         std::unique_ptr<details::HistoryLoader> _history;
-        Backoff _load_backoff;
-        io::Timer _load_retry;
-        bool _started = false;
-        bool _ready = false;
-
-        std::array<std::unique_ptr<Stream>, 4> _streams; // by category, made on first use
-
-        // Each bar type subscribed to, kept for good, as the bars made of it refer to it.
-        std::deque<BarType> _bar_types;
-        std::unordered_map<std::string, const BarType*> _bar_type_by_key;
-        // The bar types subscribed to per kline topic, with their counts.
-        std::unordered_map<std::string, std::unordered_map<const BarType*, std::size_t>> _bars_by_topic;
+        adapter::details::FeedStartup<InstrumentLoadError> _startup;
+        adapter::details::FeedStreams<Stream, 4> _streams; // by category
+        adapter::details::BarSubscriptions _bars;
     };
 }
