@@ -35,6 +35,14 @@ namespace scoof::adapter::bybit {
         bool book_depth_served(const unsigned depth) noexcept {
             return depth == 50 || depth == 200 || depth == 1000;
         }
+
+        // Whether `response` refuses a subscribe for a topic Bybit has not: "error:handler not
+        // found,topic:..." on contract streams, "Invalid symbol :[...]" on spot. Bybit refuses
+        // the whole request, and names only one such topic.
+        bool unknown_topic(const api::OpResponse& response) noexcept {
+            return !response.success && response.op == "subscribe"
+                && (response.ret_msg.contains("handler not found") || response.ret_msg.contains("Invalid symbol"));
+        }
     }
 
     // One category's public stream, with what is kept of its books.
@@ -52,6 +60,12 @@ namespace scoof::adapter::bybit {
                            },
                            .on_message = [this, &owner](const std::string_view frame) { owner.on_message(*this, frame); },
                            .on_disconnected = [&owner](const ws::WSCloseInfo&, std::chrono::milliseconds) { ++owner._stats.disconnects; },
+                           .on_refused = [&owner](const std::string_view topic) {
+                               ++owner._stats.refused_topics;
+                               if (owner._callbacks.on_refused) {
+                                   owner._callbacks.on_refused(topic);
+                               }
+                           },
                        }, owner._config.stream) {}
 
         api::Category category;
@@ -241,6 +255,9 @@ namespace scoof::adapter::bybit {
         if (const auto* response = std::get_if<api::OpResponse>(&*message)) {
             if (!response->success) {
                 ++_stats.rejected;
+            }
+            if (unknown_topic(*response)) {
+                stream.connection.refused(response->req_id);
             }
         } else if (const auto* update = std::get_if<api::OrderBookUpdate>(&*message)) {
             if (update->depth == 1) {

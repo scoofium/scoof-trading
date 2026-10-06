@@ -17,5 +17,7 @@ namespace scoof::adapter {
         // The connection ended, or could not be made; the next attempt follows after `retry_in`,
         // unless the connection was stopped.
         std::function<void(const ws::WSCloseInfo& info, std::chrono::milliseconds retry_in)> on_disconnected{};
+        // The venue has no `topic`, as found by refused(): it is subscribed to no more.
+        std::function<void(std::string_view topic)> on_refused{};
     };
 }

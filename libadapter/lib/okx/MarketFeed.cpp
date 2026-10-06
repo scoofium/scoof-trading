@@ -24,6 +24,10 @@ namespace scoof::adapter::okx {
             return std::string(CANDLES) + std::string(bar);
         }
 
+        // OKX's code for a subscribe to a channel it has not, or of an instrument it does not
+        // list: "wrong URL or channel:...,instId:... doesn't exist". It refuses only that one.
+        constexpr int UNKNOWN_CHANNEL = 60018;
+
         bool served(const BarType& type) noexcept {
             return inst_id(type.instrument_id()) && candle_bar(type.spec());
         }
@@ -43,6 +47,12 @@ namespace scoof::adapter::okx {
                            },
                            .on_message = [this, &owner](const std::string_view frame) { owner.on_message(*this, frame); },
                            .on_disconnected = [&owner](const ws::WSCloseInfo&, std::chrono::milliseconds) { ++owner._stats.disconnects; },
+                           .on_refused = [&owner](const std::string_view topic) {
+                               ++owner._stats.refused_topics;
+                               if (owner._callbacks.on_refused) {
+                                   owner._callbacks.on_refused(topic);
+                               }
+                           },
                        }, owner._config.stream) {}
 
         StreamConnection connection;
@@ -223,6 +233,9 @@ namespace scoof::adapter::okx {
         if (const auto* event = std::get_if<api::Event>(&*message)) {
             if (!event->ok()) {
                 ++_stats.rejected;
+            }
+            if (event->code == UNKNOWN_CHANNEL) {
+                stream.connection.refused(event->id);
             }
         } else if (const auto* book = std::get_if<api::BookUpdate>(&*message)) {
             if (book->arg.channel == to_string(_config.book_depth)) {

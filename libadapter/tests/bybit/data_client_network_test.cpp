@@ -9,6 +9,8 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
+#include <string_view>
 #include <thread>
 #include <variant>
 #include <vector>
@@ -165,4 +167,41 @@ TEST(BybitDataClientNetworkTest, OrderBooksStayInSync) {
     EXPECT_GT(book->levels(scoof::BookSide::Bid), 10u);
     EXPECT_GT(book->levels(scoof::BookSide::Ask), 10u);
     EXPECT_FALSE(book->crossed());
+}
+
+// A key of no instrument Bybit lists, among good ones in one request, which Bybit refuses whole:
+// the good ones are served, the other dropped.
+TEST(BybitDataClientNetworkTest, ATopicBybitHasNotIsDropped) {
+    const scoof::io::IOContext context;
+    auto http = scoof::https::HttpsClient::create(context, {.host = std::string(api::MAINNET_REST_HOST)});
+    ASSERT_TRUE(http) << http.error().message();
+    scoof::Instruments instruments;
+    scoof::Currencies currencies;
+
+    std::size_t quotes = 0;
+    std::vector<std::string> refused;
+    scoof::adapter::bybit::MarketFeed feed(context, scoof::adapter::fetch_with(*http), instruments, currencies,
+                                           scoof::adapter::bybit::MarketFeedConfig{.categories = {api::Category::Linear}},
+                                           scoof::adapter::bybit::MarketFeedCallbacks{
+                                               .on_quote = [&](const QuoteTick&) { ++quotes; },
+                                               .on_refused = [&](const std::string_view topic) { refused.emplace_back(topic); },
+                                           });
+    ASSERT_TRUE(feed.subscribe_quotes("BTCUSDT-LINEAR.BYBIT"));
+    ASSERT_TRUE(feed.subscribe_quotes("NOSUCHUSDT-LINEAR.BYBIT"));
+    feed.start();
+
+    const auto deadline = std::chrono::steady_clock::now() + 45s;
+    while (std::chrono::steady_clock::now() < deadline && (quotes < 5 || refused.empty())) {
+        static_cast<void>(context.poll());
+        std::this_thread::sleep_for(1ms);
+        if (feed.stats().disconnects > 0 && feed.stats().messages == 0) {
+            break; // never got through
+        }
+    }
+    if (!feed.ready() || feed.stats().messages == 0) {
+        GTEST_SKIP() << "Bybit is not reachable from here";
+    }
+    feed.stop();
+    EXPECT_GE(quotes, 5u);
+    EXPECT_EQ(refused, (std::vector<std::string>{"orderbook.1.NOSUCHUSDT"}));
 }

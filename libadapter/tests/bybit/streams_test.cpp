@@ -20,8 +20,8 @@ TEST(BybitStreamsTest, PublicEndpointsFollowTheCategory) {
 TEST(BybitStreamsTest, PublicProtocolWritesBybitsFrames) {
     const auto protocol = public_stream_protocol();
     const std::vector<std::string> topics{"orderbook.1.BTCUSDT", "publicTrade.BTCUSDT"};
-    EXPECT_EQ(protocol.subscribe(topics), R"({"op":"subscribe","args":["orderbook.1.BTCUSDT","publicTrade.BTCUSDT"]})");
-    EXPECT_EQ(protocol.unsubscribe(topics), R"({"op":"unsubscribe","args":["orderbook.1.BTCUSDT","publicTrade.BTCUSDT"]})");
+    EXPECT_EQ(protocol.subscribe(topics, "7"), R"({"req_id":"7","op":"subscribe","args":["orderbook.1.BTCUSDT","publicTrade.BTCUSDT"]})");
+    EXPECT_EQ(protocol.unsubscribe(topics, {}), R"({"op":"unsubscribe","args":["orderbook.1.BTCUSDT","publicTrade.BTCUSDT"]})");
     EXPECT_EQ(protocol.ping, R"({"op":"ping"})");
     EXPECT_EQ(protocol.max_topics_per_frame, 10u);
     EXPECT_FALSE(protocol.login);

@@ -33,11 +33,14 @@ namespace {
         return frame;
     }
 
-    // Readable frames, two topics to a frame, and a ping every 50 ms.
-    StreamProtocol test_protocol() {
+    // Readable frames, two topics to a frame, and a ping every 50 ms; with `ids`, a subscribe
+    // shows its request id: "sub#1:a,b".
+    StreamProtocol test_protocol(const bool ids = false) {
         return {
-            .subscribe = [](const std::span<const std::string> topics) { return joined("sub:", topics); },
-            .unsubscribe = [](const std::span<const std::string> topics) { return joined("unsub:", topics); },
+            .subscribe = [ids](const std::span<const std::string> topics, const std::string_view id) {
+                return joined(ids ? "sub#" + std::string(id) + ":" : "sub:", topics);
+            },
+            .unsubscribe = [](const std::span<const std::string> topics, std::string_view) { return joined("unsub:", topics); },
             .max_topics_per_frame = 2,
             .ping = "ping",
             .ping_interval = 50ms,
@@ -60,6 +63,7 @@ namespace {
                     disconnects.push_back(info);
                     retries.push_back(retry_in);
                 },
+                .on_refused = [this](const std::string_view topic) { refused.emplace_back(topic); },
             }, options);
             return *connection;
         }
@@ -82,6 +86,7 @@ namespace {
         std::vector<std::string> messages;
         std::vector<WSCloseInfo> disconnects;
         std::vector<std::chrono::milliseconds> retries;
+        std::vector<std::string> refused;
         std::optional<StreamConnection> connection; // last, so it goes before what its callbacks use
     };
 }
@@ -162,6 +167,63 @@ TEST_F(StreamConnectionTest, ResubscribeUnsubscribesThenSubscribesAgain) {
     EXPECT_EQ(requests(0).size(), 5u);
     EXPECT_EQ(requests(0)[3], "unsub:a");
     EXPECT_EQ(requests(0)[4], "sub:a");
+}
+
+TEST_F(StreamConnectionTest, ATopicTheVenueHasNotIsFoundAndDropped) {
+    auto& stream = make(test_protocol(true));
+    stream.subscribe("a");
+    stream.subscribe("bad");
+    stream.subscribe("bad"); // twice: dropped all the same
+    stream.subscribe("c");
+    stream.start();
+    ASSERT_TRUE(run_until(context, [&] { return requests(0).size() == 2; }));
+    EXPECT_EQ(requests(0), (std::vector<std::string>{"sub#1:a,bad", "sub#2:c"}));
+
+    // The venue refuses the request with "bad": its topics are asked for again, one a request,
+    // and then "bad" alone.
+    stream.refused("1");
+    ASSERT_TRUE(run_until(context, [&] { return requests(0).size() == 4; }));
+    EXPECT_EQ(requests(0)[2], "sub#3:a");
+    EXPECT_EQ(requests(0)[3], "sub#4:bad");
+    EXPECT_TRUE(refused.empty());
+    stream.refused("4");
+    EXPECT_EQ(refused, (std::vector<std::string>{"bad"}));
+    EXPECT_FALSE(stream.subscribed("bad"));
+    EXPECT_EQ(stream.subscriptions(), 2u);
+
+    // Ids unknown, or answered already, change nothing; nor does unsubscribing what was dropped.
+    stream.refused("4");
+    stream.refused("99");
+    stream.unsubscribe("bad");
+    run_for(context, 50ms);
+    EXPECT_EQ(requests(0).size(), 4u);
+    EXPECT_EQ(refused.size(), 1u);
+
+    // Nor is it asked for on reconnecting.
+    server.drop();
+    ASSERT_TRUE(run_until(context, [&] { return !requests(1).empty(); }));
+    run_for(context, 50ms);
+    EXPECT_EQ(requests(1), (std::vector<std::string>{"sub#5:a,c"}));
+    stream.refused("3"); // of the connection before
+    EXPECT_EQ(stream.subscriptions(), 2u);
+}
+
+TEST_F(StreamConnectionTest, ARefusedTopicUnsubscribedFromMeanwhileIsLeftAlone) {
+    auto& stream = make(test_protocol(true));
+    stream.subscribe("a");
+    stream.subscribe("b");
+    stream.start();
+    ASSERT_TRUE(run_until(context, [&] { return requests(0).size() == 1; }));
+    stream.unsubscribe("b");
+    ASSERT_TRUE(run_until(context, [&] { return requests(0).size() == 2; }));
+
+    stream.refused("1"); // only "a" is asked for again
+    ASSERT_TRUE(run_until(context, [&] { return requests(0).size() == 3; }));
+    run_for(context, 50ms);
+    EXPECT_EQ(requests(0), (std::vector<std::string>{"sub#1:a,b", "unsub:b", "sub#2:a"}));
+    stream.refused("2");
+    EXPECT_EQ(refused, (std::vector<std::string>{"a"}));
+    EXPECT_EQ(stream.subscriptions(), 0u);
 }
 
 TEST_F(StreamConnectionTest, PingsWhileOpenAndPassesMessagesOn) {

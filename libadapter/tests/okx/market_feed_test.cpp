@@ -77,6 +77,7 @@ namespace {
                              .on_trade = [this](const TradeTick& trade) { trades.push_back(trade); },
                              .on_bar = [this](const Bar& bar) { bars.push_back(bar); },
                              .on_book = [this](const OrderBookDeltas& deltas) { books.push_back(deltas); },
+                             .on_refused = [this](const std::string_view topic) { refused.emplace_back(topic); },
                          });
             return *feed;
         }
@@ -103,6 +104,7 @@ namespace {
         std::vector<TradeTick> trades;
         std::vector<Bar> bars;
         std::vector<OrderBookDeltas> books;
+        std::vector<std::string> refused;
         std::optional<MarketFeed> feed; // last, so it goes first
     };
 }
@@ -118,8 +120,8 @@ TEST_F(OkxMarketFeedTest, TurnsOkxsPushesIntoTheModelsData) {
     ASSERT_TRUE(run_until(context, [&] { return received().size() == 2; }));
     std::vector<std::string> frames = received();
     std::ranges::sort(frames);
-    EXPECT_EQ(frames[0], R"({"op":"subscribe","args":[{"channel":"bbo-tbt","instId":"BTC-USDT-SWAP"}]})");
-    EXPECT_EQ(frames[1], R"({"op":"subscribe","args":[{"channel":"candle1m","instId":"BTC-USDT-SWAP"},{"channel":"trades-all","instId":"BTC-USDT-SWAP"}]})");
+    EXPECT_EQ(frames[0], R"({"id":"1","op":"subscribe","args":[{"channel":"bbo-tbt","instId":"BTC-USDT-SWAP"}]})");
+    EXPECT_EQ(frames[1], R"({"id":"1","op":"subscribe","args":[{"channel":"candle1m","instId":"BTC-USDT-SWAP"},{"channel":"trades-all","instId":"BTC-USDT-SWAP"}]})");
 
     server.send(std::string(BBO));
     server.send(std::string(TRADE));
@@ -227,7 +229,7 @@ TEST_F(OkxMarketFeedTest, KeepsOrderBooksFromASnapshotAndItsUpdates) {
     ASSERT_TRUE(market.subscribe_book("BTC-USDT-SWAP.OKX"));
     market.start();
     ASSERT_TRUE(run_until(context, [&] { return received().size() == 1; }));
-    EXPECT_EQ(received().front(), R"({"op":"subscribe","args":[{"channel":"books","instId":"BTC-USDT-SWAP"}]})");
+    EXPECT_EQ(received().front(), R"({"id":"1","op":"subscribe","args":[{"channel":"books","instId":"BTC-USDT-SWAP"}]})");
 
     server.send(std::string(BOOK_SNAPSHOT));
     server.send(book_update(123, 123, false)); // still alive, nothing changed
@@ -261,7 +263,7 @@ TEST_F(OkxMarketFeedTest, ABookOutOfSyncIsSubscribedToAgainForASnapshot) {
     server.send(book_update(130, 131)); // 124 to 130 went missing
     ASSERT_TRUE(run_until(context, [&] { return received().size() == 3; }));
     EXPECT_EQ(received()[1], R"({"op":"unsubscribe","args":[{"channel":"books","instId":"BTC-USDT-SWAP"}]})");
-    EXPECT_EQ(received()[2], R"({"op":"subscribe","args":[{"channel":"books","instId":"BTC-USDT-SWAP"}]})");
+    EXPECT_EQ(received()[2], R"({"id":"2","op":"subscribe","args":[{"channel":"books","instId":"BTC-USDT-SWAP"}]})");
     EXPECT_EQ(market.stats().book_resyncs, 1u);
 
     // Until the snapshot, updates are dropped, and ask for nothing more.
@@ -284,4 +286,29 @@ TEST_F(OkxMarketFeedTest, BooksOfTheQuotesChannelAreNotKept) {
     bbo.book_depth = api::BookDepth::Bbo;
     feed.emplace(context, [](std::string, FetchHandler) {}, instruments, currencies, sizes, bbo, scoof::adapter::okx::MarketFeedCallbacks{});
     EXPECT_FALSE(feed->subscribe_book("BTC-USDT-SWAP.OKX"));
+}
+
+// OKX refuses only the channel it has not, by the request's id.
+std::string refusal(const std::string_view id, const std::string_view inst_id) {
+    return std::format(R"({{"event":"error","id":"{}","code":"60018","msg":"Subscribe failed, wrong URL or channel:bbo-tbt,instId:{} doesn't exist.","connId":"a"}})",
+                       id, inst_id);
+}
+
+TEST_F(OkxMarketFeedTest, AChannelOkxHasNotIsDroppedAndTheRestServed) {
+    auto& market = make();
+    ASSERT_TRUE(market.subscribe_quotes("BTC-USDT-SWAP.OKX"));
+    ASSERT_TRUE(market.subscribe_quotes("NOSUCH-USDT-SWAP.OKX"));
+    market.start();
+    ASSERT_TRUE(run_until(context, [&] { return received().size() == 1; }));
+    EXPECT_EQ(received().front(),
+              R"({"id":"1","op":"subscribe","args":[{"channel":"bbo-tbt","instId":"BTC-USDT-SWAP"},{"channel":"bbo-tbt","instId":"NOSUCH-USDT-SWAP"}]})");
+
+    server.send(refusal("1", "NOSUCH-USDT-SWAP"));
+    ASSERT_TRUE(run_until(context, [&] { return received().size() == 3; }));
+    EXPECT_EQ(received()[2], R"({"id":"3","op":"subscribe","args":[{"channel":"bbo-tbt","instId":"NOSUCH-USDT-SWAP"}]})");
+    server.send(refusal("3", "NOSUCH-USDT-SWAP"));
+    server.send(std::string(BBO));
+    ASSERT_TRUE(run_until(context, [&] { return !quotes.empty(); }));
+    EXPECT_EQ(refused, (std::vector<std::string>{"bbo-tbt:NOSUCH-USDT-SWAP"}));
+    EXPECT_EQ(market.stats().refused_topics, 1u);
 }

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <random>
+#include <string>
 #include <utility>
 
 #include "ws/WSConnection.h"
@@ -16,6 +17,15 @@ namespace scoof::adapter {
             }
             topics.erase(it);
             return true;
+        }
+
+        // Calls `send` with each part of `topics` of at most `batch`.
+        template<typename Send>
+        void for_batches(const std::vector<std::string>& topics, const std::size_t batch, Send&& send) {
+            const std::size_t size = std::max<std::size_t>(batch, 1);
+            for (std::size_t first = 0; first < topics.size(); first += size) {
+                send(std::span<const std::string>(topics.data() + first, std::min(size, topics.size() - first)));
+            }
         }
     }
 
@@ -47,6 +57,7 @@ namespace scoof::adapter {
         _flush.cancel();
         _to_subscribe.clear();
         _to_unsubscribe.clear();
+        _requests.clear();
         if (_client) {
             _client->close(); // its on_close finds the connection stopped, and only lets it go
         }
@@ -96,6 +107,35 @@ namespace scoof::adapter {
         }
         _to_subscribe.emplace_back(topic);
         flush_soon();
+    }
+
+    void StreamConnection::refused(const std::string_view request_id) {
+        const auto request = std::ranges::find(_requests, request_id, &Request::id);
+        if (_state != State::Ready || request == _requests.end()) {
+            return;
+        }
+        std::vector<std::string> topics = std::move(request->topics);
+        _requests.erase(request);
+        if (topics.size() > 1) {
+            // Which of them the venue has not is yet to be found.
+            for (const std::string& topic: topics) {
+                if (_topics.contains(topic)) {
+                    send_subscribe(std::span<const std::string>(&topic, 1));
+                }
+            }
+            return;
+        }
+        const std::string& topic = topics.front();
+        const auto subscribed = _topics.find(topic);
+        if (subscribed == _topics.end()) {
+            return; // unsubscribed from meanwhile
+        }
+        _topics.erase(subscribed);
+        remove(_to_subscribe, topic);
+        remove(_to_unsubscribe, topic);
+        if (_callbacks.on_refused) {
+            _callbacks.on_refused(topic);
+        }
     }
 
     void StreamConnection::logged_in() {
@@ -166,6 +206,7 @@ namespace scoof::adapter {
         _flush.cancel();
         _to_subscribe.clear();
         _to_unsubscribe.clear();
+        _requests.clear();
         if (_state == State::Stopped) {
             return; // closed by stop()
         }
@@ -208,20 +249,26 @@ namespace scoof::adapter {
         if (_state != State::Ready || !_client) {
             return;
         }
-        send_batches(_protocol.unsubscribe, _to_unsubscribe);
-        send_batches(_protocol.subscribe, _to_subscribe);
+        // Nothing, for a protocol without such a frame.
+        if (_protocol.unsubscribe) {
+            for_batches(_to_unsubscribe, _protocol.max_topics_per_frame, [&](const std::span<const std::string> part) { _client->send(_protocol.unsubscribe(part, {})); });
+        }
+        if (_protocol.subscribe) {
+            for_batches(_to_subscribe, _protocol.max_topics_per_frame, [&](const std::span<const std::string> part) { send_subscribe(part); });
+        }
+        _to_unsubscribe.clear();
+        _to_subscribe.clear();
     }
 
-    void StreamConnection::send_batches(const std::function<std::string(std::span<const std::string>)>& frame, std::vector<std::string>& topics) const {
-        if (!frame) {
-            topics.clear(); // a protocol without such a frame
+    void StreamConnection::send_subscribe(const std::span<const std::string> topics) {
+        if (!_protocol.subscribe || !_client) {
             return;
         }
-        const std::size_t batch = std::max<std::size_t>(_protocol.max_topics_per_frame, 1);
-        for (std::size_t first = 0; first < topics.size(); first += batch) {
-            const std::span<const std::string> part(topics.data() + first, std::min(batch, topics.size() - first));
-            _client->send(frame(part));
+        std::string id = std::to_string(_next_request++);
+        _client->send(_protocol.subscribe(topics, id));
+        _requests.push_back(Request{.id = std::move(id), .topics = {topics.begin(), topics.end()}});
+        if (_requests.size() > MAX_REQUESTS) {
+            _requests.pop_front();
         }
-        topics.clear();
     }
 }

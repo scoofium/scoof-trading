@@ -14,7 +14,8 @@ namespace scoof::adapter {
         std::uint64_t book_resyncs = 0;  // books found out of sync, and subscribed to again
         std::uint64_t unreadable = 0;    // frames the parser rejected
         std::uint64_t unconvertible = 0; // data of an instrument not loaded, or that does not fit it
-        std::uint64_t rejected = 0;      // subscriptions the venue refused
+        std::uint64_t rejected = 0;      // requests the venue refused
+        std::uint64_t refused_topics = 0; // topics the venue does not have, no longer subscribed to
         std::uint64_t disconnects = 0;
     };
 }

@@ -51,8 +51,8 @@ namespace scoof::adapter::okx {
 
     StreamProtocol stream_protocol() {
         return {
-            .subscribe = [](const std::span<const std::string> topics) { return api::subscribe(channels(topics)); },
-            .unsubscribe = [](const std::span<const std::string> topics) { return api::unsubscribe(channels(topics)); },
+            .subscribe = [](const std::span<const std::string> topics, const std::string_view id) { return api::subscribe(channels(topics), id); },
+            .unsubscribe = [](const std::span<const std::string> topics, const std::string_view id) { return api::unsubscribe(channels(topics), id); },
             .max_topics_per_frame = 50,
             .ping = std::string(api::PING),
             .ping_interval = std::chrono::seconds(20),

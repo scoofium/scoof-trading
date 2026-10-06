@@ -103,6 +103,7 @@ namespace {
                 .on_trade = [this](const TradeTick& trade) { trades.push_back(trade); },
                 .on_bar = [this](const Bar& bar) { bars.push_back(bar); },
                 .on_book = [this](const OrderBookDeltas& deltas) { books.push_back(deltas); },
+                .on_refused = [this](const std::string_view topic) { refused.emplace_back(topic); },
                 .on_instrument_error = [this](const InstrumentLoadError& error) { load_errors.push_back(error); },
             });
             return *feed;
@@ -121,6 +122,7 @@ namespace {
         std::vector<TradeTick> trades;
         std::vector<Bar> bars;
         std::vector<OrderBookDeltas> books;
+        std::vector<std::string> refused;
         std::vector<InstrumentLoadError> load_errors;
         unsigned book_depth = 50;
         std::optional<MarketFeed> feed; // last, so it goes first
@@ -136,7 +138,7 @@ TEST_F(MarketFeedTest, TurnsBybitsPushesIntoTheModelsData) {
 
     ASSERT_TRUE(run_until(context, [&] { return !server.received_on(0).empty(); }));
     EXPECT_TRUE(market.ready());
-    EXPECT_EQ(server.received_on(0).front(), R"({"op":"subscribe","args":["kline.1.BTCUSDT","orderbook.1.BTCUSDT","publicTrade.BTCUSDT"]})");
+    EXPECT_EQ(server.received_on(0).front(), R"({"req_id":"1","op":"subscribe","args":["kline.1.BTCUSDT","orderbook.1.BTCUSDT","publicTrade.BTCUSDT"]})");
 
     server.send(std::string(BOOK));
     server.send(std::string(TRADE));
@@ -170,7 +172,7 @@ TEST_F(MarketFeedTest, BarTypesOfOneKlineEachGetTheirBar) {
     ASSERT_TRUE(market.subscribe_bars("BTCUSDT-LINEAR.BYBIT-60-SECOND-LAST-EXTERNAL")); // the same kline
     market.start();
     ASSERT_TRUE(run_until(context, [&] { return !server.received_on(0).empty(); }));
-    EXPECT_EQ(server.received_on(0).front(), R"({"op":"subscribe","args":["kline.1.BTCUSDT"]})");
+    EXPECT_EQ(server.received_on(0).front(), R"({"req_id":"1","op":"subscribe","args":["kline.1.BTCUSDT"]})");
 
     server.send(std::string(KLINE));
     ASSERT_TRUE(run_until(context, [&] { return bars.size() == 2; }));
@@ -236,7 +238,7 @@ TEST_F(MarketFeedTest, UnsubscribeAndReconnect) {
 
     server.drop();
     ASSERT_TRUE(run_until(context, [&] { return !server.received_on(1).empty(); }));
-    EXPECT_EQ(server.received_on(1).front(), R"({"op":"subscribe","args":["orderbook.1.BTCUSDT"]})");
+    EXPECT_EQ(server.received_on(1).front(), R"({"req_id":"2","op":"subscribe","args":["orderbook.1.BTCUSDT"]})");
     EXPECT_EQ(market.stats().disconnects, 1u);
 }
 
@@ -252,7 +254,7 @@ TEST_F(MarketFeedTest, BybitDataClientFeedsTheEngine) {
     ASSERT_TRUE(engine.execute(Engine::Subscribe{.type = Engine::DataType::of<QuoteTick>(), .key = key, .venue = scoof::CString<>("BYBIT")}));
 
     ASSERT_TRUE(run_until(context, [&] { return !server.received_on(0).empty(); }));
-    EXPECT_EQ(server.received_on(0).front(), R"({"op":"subscribe","args":["orderbook.1.BTCUSDT"]})");
+    EXPECT_EQ(server.received_on(0).front(), R"({"req_id":"1","op":"subscribe","args":["orderbook.1.BTCUSDT"]})");
     server.send(std::string(BOOK));
     ASSERT_TRUE(run_until(context, [&] { return engine.last<QuoteTick>(key.view()) != nullptr; }));
     EXPECT_EQ(engine.last<QuoteTick>(key.view())->ask(), Price<>(1661100, 2));
@@ -325,7 +327,7 @@ TEST_F(MarketFeedTest, KeepsOrderBooksFromASnapshotAndItsDeltas) {
     ASSERT_TRUE(market.subscribe_book("BTCUSDT-LINEAR.BYBIT"));
     market.start();
     ASSERT_TRUE(run_until(context, [&] { return !server.received_on(0).empty(); }));
-    EXPECT_EQ(server.received_on(0).front(), R"({"op":"subscribe","args":["orderbook.50.BTCUSDT"]})");
+    EXPECT_EQ(server.received_on(0).front(), R"({"req_id":"1","op":"subscribe","args":["orderbook.50.BTCUSDT"]})");
 
     server.send(std::string(DEPTH_SNAPSHOT));
     server.send(depth_delta(101));
@@ -357,7 +359,7 @@ TEST_F(MarketFeedTest, ABookOutOfSyncIsSubscribedToAgainForASnapshot) {
     server.send(depth_delta(101)); // out of order: one went missing, or came twice
     ASSERT_TRUE(run_until(context, [&] { return server.received_on(0).size() == 3; }));
     EXPECT_EQ(server.received_on(0)[1], R"({"op":"unsubscribe","args":["orderbook.50.BTCUSDT"]})");
-    EXPECT_EQ(server.received_on(0)[2], R"({"op":"subscribe","args":["orderbook.50.BTCUSDT"]})");
+    EXPECT_EQ(server.received_on(0)[2], R"({"req_id":"2","op":"subscribe","args":["orderbook.50.BTCUSDT"]})");
     EXPECT_EQ(market.stats().book_resyncs, 1u);
 
     // Until the snapshot, deltas are dropped, and ask for nothing more.
@@ -404,9 +406,52 @@ TEST_F(MarketFeedTest, BybitDataClientFeedsBooksToTheEngine) {
     ASSERT_TRUE(engine.execute(Engine::Subscribe{.type = Engine::DataType::of<OrderBookDeltas>(), .key = key, .venue = scoof::CString<>("BYBIT")}));
 
     ASSERT_TRUE(run_until(context, [&] { return !server.received_on(0).empty(); }));
-    EXPECT_EQ(server.received_on(0).front(), R"({"op":"subscribe","args":["orderbook.50.BTCUSDT"]})");
+    EXPECT_EQ(server.received_on(0).front(), R"({"req_id":"1","op":"subscribe","args":["orderbook.50.BTCUSDT"]})");
     server.send(std::string(DEPTH_SNAPSHOT));
     ASSERT_TRUE(run_until(context, [&] { return engine.last<OrderBookDeltas>(key.view()) != nullptr; }));
     EXPECT_EQ(engine.last<OrderBookDeltas>(key.view())->deltas().size(), 3u);
     ASSERT_TRUE(engine.stop());
+}
+
+// Bybit refuses a whole request for one topic it has not, naming it; spot says it otherwise.
+std::string refusal(const std::string_view request_id, const std::string_view topic) {
+    return std::format(R"({{"success":false,"ret_msg":"error:handler not found,topic:{}","conn_id":"x","req_id":"{}","op":"subscribe"}})", topic, request_id);
+}
+
+TEST_F(MarketFeedTest, ATopicBybitHasNotIsDroppedAndTheRestServed) {
+    auto& market = make();
+    ASSERT_TRUE(market.subscribe_quotes("BTCUSDT-LINEAR.BYBIT"));
+    ASSERT_TRUE(market.subscribe_quotes("NOSUCHUSDT-LINEAR.BYBIT")); // an id Bybit has no instrument of
+    market.start();
+    ASSERT_TRUE(run_until(context, [&] { return !server.received_on(0).empty(); }));
+    EXPECT_EQ(server.received_on(0).front(), R"({"req_id":"1","op":"subscribe","args":["orderbook.1.BTCUSDT","orderbook.1.NOSUCHUSDT"]})");
+
+    // Each topic of the refused request asked for alone, then the one at fault dropped.
+    server.send(refusal("1", "orderbook.1.NOSUCHUSDT"));
+    ASSERT_TRUE(run_until(context, [&] { return server.received_on(0).size() == 3; }));
+    EXPECT_EQ(server.received_on(0)[1], R"({"req_id":"2","op":"subscribe","args":["orderbook.1.BTCUSDT"]})");
+    EXPECT_EQ(server.received_on(0)[2], R"({"req_id":"3","op":"subscribe","args":["orderbook.1.NOSUCHUSDT"]})");
+    server.send(R"({"success":false,"ret_msg":"Invalid symbol :[orderbook.1.NOSUCHUSDT]","conn_id":"x","req_id":"3","op":"subscribe"})");
+    server.send(std::string(BOOK));
+    ASSERT_TRUE(run_until(context, [&] { return !quotes.empty(); }));
+    EXPECT_EQ(refused, (std::vector<std::string>{"orderbook.1.NOSUCHUSDT"}));
+    EXPECT_EQ(market.stats().refused_topics, 1u);
+    EXPECT_EQ(market.stats().rejected, 2u);
+
+    // Not asked for again on reconnecting.
+    server.drop();
+    ASSERT_TRUE(run_until(context, [&] { return !server.received_on(1).empty(); }));
+    EXPECT_EQ(server.received_on(1).front(), R"({"req_id":"4","op":"subscribe","args":["orderbook.1.BTCUSDT"]})");
+}
+
+TEST_F(MarketFeedTest, OtherRefusalsDropNothing) {
+    auto& market = make();
+    ASSERT_TRUE(market.subscribe_quotes("BTCUSDT-LINEAR.BYBIT"));
+    market.start();
+    ASSERT_TRUE(run_until(context, [&] { return !server.received_on(0).empty(); }));
+    server.send(R"({"success":false,"ret_msg":"error:too many requests","conn_id":"x","req_id":"1","op":"subscribe"})");
+    ASSERT_TRUE(run_until(context, [&] { return market.stats().rejected == 1; }));
+    run_for(context, 50ms);
+    EXPECT_EQ(server.received_on(0).size(), 1u);
+    EXPECT_EQ(market.stats().refused_topics, 0u);
 }

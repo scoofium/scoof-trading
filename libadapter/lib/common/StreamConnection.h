@@ -2,6 +2,8 @@
 
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
+#include <deque>
 #include <functional>
 #include <optional>
 #include <string>
@@ -27,6 +29,10 @@ namespace scoof::adapter {
     // its last unsubscribe() unsubscribes. Changes made in one turn of the loop go out together,
     // in as few frames as the protocol allows.
     //
+    // A topic the venue does not have is dropped, once the owner, reading the venue's answer,
+    // says so with refused(): some venues refuse a whole frame for one such topic, so the
+    // others of its frame are subscribed to again, a frame each.
+    //
     // Use it on the loop's thread, or while no thread runs the loop. Destroying it ends the
     // connection without calling back.
     class StreamConnection final {
@@ -50,6 +56,13 @@ namespace scoof::adapter {
         // a new snapshot of data kept from its pushes, found out of sync. Nothing while not
         // connected, as connecting subscribes anew, or while its subscribe is yet to go out.
         void resubscribe(std::string_view topic);
+
+        // The venue refused the subscribe request `request_id`, as it has not one of its topics.
+        // Of a request of several topics, each still subscribed to is asked for again, in a
+        // request of its own, which tells which one the venue does not have; a topic refused on
+        // its own is dropped, as if unsubscribed from as often as subscribed to, and
+        // on_refused named. Ids of an earlier connection, or of long ago, are ignored.
+        void refused(std::string_view request_id);
 
         // The login the protocol sent succeeded: the subscriptions go out now.
         void logged_in();
@@ -92,7 +105,15 @@ namespace scoof::adapter {
         void ping_later();
         void flush_soon();
         void flush();
-        void send_batches(const std::function<std::string(std::span<const std::string>)>& frame, std::vector<std::string>& topics) const;
+        void send_subscribe(std::span<const std::string> topics);
+
+        // A subscribe request sent on this connection, kept for refused().
+        struct Request final {
+            std::string id;
+            std::vector<std::string> topics;
+        };
+        // The most requests kept: a venue answers a request at once.
+        static constexpr std::size_t MAX_REQUESTS = 256;
 
         const io::IOContext& _context;
         ws::WSEndpoint _endpoint;
@@ -109,6 +130,9 @@ namespace scoof::adapter {
         details::StringMap<std::size_t> _topics;
         std::vector<std::string> _to_subscribe;
         std::vector<std::string> _to_unsubscribe;
+        // The latest subscribe requests, oldest first, and the id of the next.
+        std::deque<Request> _requests;
+        std::uint64_t _next_request = 1;
 
         io::Timer _ping;
         io::Timer _reconnect;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include <string_view>
 
 #include "QuoteTick.h"
 #include "TradeTick.h"
@@ -18,6 +19,9 @@ namespace scoof::adapter {
         std::function<void(const Bar&)> on_bar{};
         // Changes to an order book, from a snapshot on; see the feed's subscribe_book().
         std::function<void(const OrderBookDeltas&)> on_book{};
+        // The venue has no `topic`, e.g. "orderbook.1.NOSUCHUSDT": of an instrument it does not
+        // list, or not in that category. The subscription is dropped, and not asked for again.
+        std::function<void(std::string_view topic)> on_refused{};
         // A load of the instrument lists failed; it is tried again after a delay.
         std::function<void(const LoadError&)> on_instrument_error{};
     };

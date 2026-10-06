@@ -9,6 +9,8 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
+#include <string_view>
 #include <thread>
 #include <variant>
 #include <vector>
@@ -162,4 +164,43 @@ TEST(OkxMarketFeedNetworkTest, OrderBooksStayInSync) {
     EXPECT_GT(book->levels(scoof::BookSide::Bid), 10u);
     EXPECT_GT(book->levels(scoof::BookSide::Ask), 10u);
     EXPECT_FALSE(book->crossed());
+}
+
+// A key of no instrument OKX lists, among good ones in one request: the good ones are served,
+// the other dropped.
+TEST(OkxMarketFeedNetworkTest, AChannelOkxHasNotIsDropped) {
+    const scoof::io::IOContext context;
+    auto http = scoof::https::HttpsClient::create(context, {.host = std::string(api::REST_HOST)});
+    ASSERT_TRUE(http) << http.error().message();
+    scoof::Instruments instruments;
+    scoof::Currencies currencies;
+    scoof::adapter::okx::ContractSizes sizes;
+
+    std::size_t quotes = 0;
+    std::vector<std::string> refused;
+    scoof::adapter::okx::MarketFeed feed(context, scoof::adapter::fetch_with(*http), instruments, currencies, sizes,
+                                         scoof::adapter::okx::MarketFeedConfig{.inst_types = {api::InstType::Swap}},
+                                         scoof::adapter::okx::MarketFeedCallbacks{
+                                             .on_quote = [&](const QuoteTick&) { ++quotes; },
+                                             .on_refused = [&](const std::string_view topic) { refused.emplace_back(topic); },
+                                         });
+    ASSERT_TRUE(feed.subscribe_quotes("BTC-USDT-SWAP.OKX"));
+    ASSERT_TRUE(feed.subscribe_quotes("NOSUCH-USDT-SWAP.OKX"));
+    feed.start();
+
+    const auto deadline = std::chrono::steady_clock::now() + 60s;
+    while (std::chrono::steady_clock::now() < deadline && (quotes < 5 || refused.empty())) {
+        static_cast<void>(context.poll());
+        std::this_thread::sleep_for(1ms);
+        if (feed.stats().disconnects > 0 && feed.stats().messages == 0) {
+            break; // never got through
+        }
+    }
+    if (!feed.ready() || feed.stats().messages == 0) {
+        GTEST_SKIP() << "OKX is not reachable from here";
+    }
+    feed.stop();
+    EXPECT_GE(quotes, 5u);
+    EXPECT_EQ(refused, (std::vector<std::string>{"bbo-tbt:NOSUCH-USDT-SWAP"}));
+    EXPECT_EQ(feed.stats().refused_topics, 1u);
 }
