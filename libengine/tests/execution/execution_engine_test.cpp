@@ -1,12 +1,15 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <format>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "execution/ExecutionEngine.h"
+#include "execution/PreTradeCheck.h"
 #include "support/execution_support.h"
 #include "time/ManualClock.h"
 
@@ -25,6 +28,23 @@ namespace {
     using scoof::test::limit_buy;
     using scoof::test::ScriptedClient;
     using namespace std::chrono_literals;
+
+    // Allows what `allow` says, and tells what it was asked as "submit <id> for <owner>".
+    class ScriptedCheck final: public scoof::PreTradeCheck {
+    public:
+        bool allow_submit(const Order& order, const std::string_view owner) override {
+            asked.push_back(std::format("submit {} for {}", order.client_order_id().value(), owner));
+            return allow;
+        }
+
+        bool allow_modify(const Order& order, const scoof::ModifyOrder& /*command*/) override {
+            asked.push_back(std::format("modify {}", order.client_order_id().value()));
+            return allow;
+        }
+
+        bool allow = true;
+        std::vector<std::string> asked;
+    };
 
     class ExecutionEngineTest: public testing::Test {
     protected:
@@ -171,4 +191,29 @@ TEST_F(ExecutionEngineTest, ClosedOrdersMayBeForgotten) {
     EXPECT_EQ(engine.order(*scoof::ClientOrderId::from("o1")), nullptr);
     ASSERT_EQ(engine.open_orders("alpha").size(), 1u);
     EXPECT_EQ(engine.open_orders("alpha").front()->client_order_id().value(), "o2");
+}
+
+TEST_F(ExecutionEngineTest, APreTradeCheckVetsSubmitsAndModifiesButNeverCancels) {
+    std::vector<std::string> heard;
+    auto listening = record("alpha", heard);
+    ScriptedCheck check;
+    engine.set_pre_trade_check(&check);
+    ASSERT_TRUE(engine.submit(limit_buy(instruments, "o1", 1000, 650000), "alpha"));
+    ASSERT_TRUE(bybit->report(accepted("o1")));
+
+    check.allow = false;
+    EXPECT_EQ(engine.submit(limit_buy(instruments, "o2", 1000, 650000), "alpha").error(), ExecutionEngineError::RiskDenied);
+    EXPECT_EQ(engine.order(*scoof::ClientOrderId::from("o2")), nullptr); // not kept, and nobody told
+    EXPECT_EQ(engine.modify({.client_order_id = *scoof::ClientOrderId::from("o1"), .price = scoof::Price<>(649000, 1)}).error(), ExecutionEngineError::RiskDenied);
+    ASSERT_TRUE(engine.cancel(*scoof::ClientOrderId::from("o1")));
+    // Asked only of what it could take: not of a duplicate.
+    EXPECT_EQ(engine.submit(limit_buy(instruments, "o1", 1000, 650000), "alpha").error(), ExecutionEngineError::DuplicateOrder);
+
+    EXPECT_EQ(check.asked, (std::vector<std::string>{"submit o1 for alpha", "submit o2 for alpha", "modify o1"}));
+    EXPECT_EQ(log, (std::vector<std::string>{"submit o1", "cancel o1"}));
+    EXPECT_EQ(heard, (std::vector<std::string>{"o1 submitted", "o1 accepted"}));
+    EXPECT_EQ(engine.stats().orders, 1u);
+
+    engine.set_pre_trade_check(nullptr);
+    ASSERT_TRUE(engine.submit(limit_buy(instruments, "o2", 1000, 650000), "alpha"));
 }

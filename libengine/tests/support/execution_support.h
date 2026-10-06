@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <format>
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -57,6 +58,18 @@ namespace scoof::test {
                             0ms);
     }
 
+    // An order of BTC_PERPETUAL: of `quantity` thousandths, a limit at `price` tenths if given,
+    // else a market order.
+    inline Order order(const Instruments& registry, const std::string_view id, const OrderSide side, const std::uint64_t quantity,
+                       const std::optional<std::int64_t> price = std::nullopt) {
+        const InstrumentSpec& spec = spec_of(*registry.find(BTC_PERPETUAL));
+        return *Order::from(spec,
+                            OrderParams{.client_order_id = *ClientOrderId::from(id), .side = side, .type = price ? OrderType::Limit : OrderType::Market,
+                                        .quantity = Quantity<>(quantity, 3), .price = price ? std::optional(Price<>(*price, 1)) : std::nullopt,
+                                        .time_in_force = price ? TimeInForce::GoodTillCancel : TimeInForce::ImmediateOrCancel},
+                            0ms);
+    }
+
     inline OrderEvent accepted(const std::string_view id) {
         return OrderAccepted{.client_order_id = *ClientOrderId::from(id), .venue_order_id = *VenueOrderId::from(std::format("v-{}", id)), .ts_event = 1ms, .ts_init = 1ms};
     }
@@ -78,6 +91,15 @@ namespace scoof::test {
                            .commission_currency = usdt(),
                            .ts_event = 3ms,
                            .ts_init = 3ms};
+    }
+
+    // A fill on `side` of `quantity` thousandths at `price` tenths, charged `commission` hundred-millionths of USDT.
+    inline OrderEvent fill(const std::string_view id, const std::string_view trade, const OrderSide side, const std::uint64_t quantity, const std::int64_t price,
+                           const std::int64_t commission = 0) {
+        auto event = std::get<OrderFilled>(filled(id, trade, quantity, price));
+        event.side = side;
+        event.commission = Money<>(commission, 8);
+        return event;
     }
 
     // "submitted", "accepted", "filled", ...

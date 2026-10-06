@@ -19,6 +19,7 @@
 #include "domain/InstrumentId.h"
 #include "execution/ExecutionEngineError.h"
 #include "execution/ModifyOrder.h"
+#include "execution/PreTradeCheck.h"
 #include "instrument/Instruments.h"
 #include "order/Order.h"
 #include "order/OrderEvent.h"
@@ -114,6 +115,8 @@ namespace scoof {
     //   positions its fills moved; listeners of all orders are told of every event.
     // - Positions are the account's, net per instrument, as the venues keep them in one-way
     //   mode: moved by every fill, and checked against the venue's snapshots.
+    // - A pre-trade check, if set, vets each submit and modify before anything else is done
+    //   with it; one it denies is RiskDenied, and the order is not kept. Cancels always pass.
     //
     // Single-threaded, like the DataEngine. `instruments` and `clock` must outlive it.
     class ExecutionEngine final {
@@ -264,6 +267,19 @@ namespace scoof {
             return it == _clients.end() ? nullptr : it->second.get();
         }
 
+        // ---- Pre-trade check ----------------------------------------------------------------
+
+        // Has `check` vet the submits and modifies from now on, or none for null. It must
+        // outlive the engine, or be unset first.
+        void set_pre_trade_check(PreTradeCheck* check) noexcept {
+            _check = check;
+        }
+
+        [[nodiscard]]
+        PreTradeCheck* pre_trade_check() const noexcept {
+            return _check;
+        }
+
         // ---- Commands -----------------------------------------------------------------------
 
         // Submits `order`, made but not yet sent, for `owner`, to the client `client_id` if
@@ -281,6 +297,9 @@ namespace scoof {
             if (client == nullptr) {
                 return std::unexpected(ExecutionEngineError::NoClient);
             }
+            if (_check != nullptr && !_check->allow_submit(order, owner)) {
+                return std::unexpected(ExecutionEngineError::RiskDenied);
+            }
             Entry& entry = _orders.emplace(id, Entry{.order = std::move(order), .owner = std::string(owner), .client_id = std::string(client->id())}).first->second;
             ++_stats.orders;
             const auto now = _clock.now();
@@ -294,12 +313,21 @@ namespace scoof {
             if (!command.quantity && !command.price && !command.trigger_price) {
                 return std::unexpected(ExecutionEngineError::NothingToModify);
             }
-            return with_open_order(command.client_order_id, [&](ExecutionClient& client, const Order& order) { client.modify(order, command); });
+            return with_open_order(command.client_order_id, [&](ExecutionClient& client, const Order& order) -> std::expected<void, ExecutionEngineError> {
+                if (_check != nullptr && !_check->allow_modify(order, command)) {
+                    return std::unexpected(ExecutionEngineError::RiskDenied);
+                }
+                client.modify(order, command);
+                return {};
+            });
         }
 
         // Asks the client that has the order to cancel it.
         std::expected<void, ExecutionEngineError> cancel(const ClientOrderId& id) {
-            return with_open_order(id, [](ExecutionClient& client, const Order& order) { client.cancel(order); });
+            return with_open_order(id, [](ExecutionClient& client, const Order& order) -> std::expected<void, ExecutionEngineError> {
+                client.cancel(order);
+                return {};
+            });
         }
 
         // ---- What clients report ------------------------------------------------------------
@@ -449,8 +477,7 @@ namespace scoof {
             if (owner == nullptr) {
                 return std::unexpected(ExecutionEngineError::NoClient); // deregistered since
             }
-            ask(*owner, it->second.order);
-            return {};
+            return ask(*owner, it->second.order);
         }
 
         // Applies `event` to the order of `entry`, and a fill to its position. A fill the order
@@ -533,6 +560,7 @@ namespace scoof {
         const Instruments& _instruments;
         Clock& _clock;
         ComponentState _state = ComponentState::Ready;
+        PreTradeCheck* _check = nullptr;
 
         std::unordered_map<std::string, std::unique_ptr<ExecutionClient>> _clients;
         std::unordered_map<std::string, std::string> _venue_routing; // venue -> client id

@@ -21,6 +21,7 @@
 #include "indicator/Averages.h"
 #include "indicator/Inputs.h"
 #include "execution/ExecutionEngine.h"
+#include "risk/RiskEngine.h"
 #include "strategy/Strategy.h"
 #include "support/execution_support.h"
 #include "time/ManualClock.h"
@@ -391,4 +392,15 @@ TEST_F(StrategyTest, OrderIdsStayUniqueAcrossStarts) {
     const auto second = watcher.next_order_id();
     EXPECT_NE(first, second);
     EXPECT_EQ(second.value(), "watcher00000000010001");
+}
+
+TEST_F(StrategyTest, OrdersTheRiskEngineDeniesNeverReachTheVenue) {
+    scoof::RiskEngine risk(execution, instruments, clock, {.limits = {.max_order_quantity = Quantity<>(1, 2)}});
+    Watcher watcher(context);
+    watcher.start();
+    EXPECT_EQ(watcher.market(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity<>(11, 3)).error(), scoof::ExecutionEngineError::RiskDenied);
+    EXPECT_EQ(risk.last_denial(), scoof::RiskDenial::OrderQuantityLimit);
+    ASSERT_TRUE(watcher.market(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity<>(10, 3)));
+    EXPECT_EQ(orders_log.size(), 1u);
+    EXPECT_EQ(watcher.open_orders().size(), 1u);
 }

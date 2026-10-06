@@ -13,5 +13,6 @@ namespace scoof {
         UnknownInstrument, // the instrument is not among those loaded
         InvalidOrder,      // terms the instrument rejects: a size or price finer than it allows, say
         InvalidState,      // not running
+        RiskDenied,        // the pre-trade check denied it; it says why
     };
 }

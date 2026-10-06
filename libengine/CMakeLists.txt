@@ -4,8 +4,9 @@ file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS lib/*.h)
 # and clients, the bar aggregators that build bars from ticks and the client that serves those
 # bars (InternalBars), the clock they keep time by, live or in a backtest, and the indicators
 # computed over the data, which bind to the bus; the execution engine, which routes orders to
-# the venues' clients and keeps the orders and positions; and the base of the strategies that use
-# them all.
+# the venues' clients and keeps the orders and positions; the risk engine, which vets each order
+# before it goes and stops trading from growing positions past a loss; and the base of the
+# strategies that use them all.
 add_library(engine INTERFACE)
 target_sources(engine INTERFACE
         FILE_SET HEADERS
