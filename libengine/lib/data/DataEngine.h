@@ -36,7 +36,8 @@ namespace scoof {
      *
      * - Live data for type T with key K is published on topic "data.<DataTraits<T>::name>.<K>".
      * - Commands and requests are routed to the explicit client id if given (no fallback), else
-     *   to the client registered for the venue, else to the default client.
+     *   to a client that claims their type and key (DataClient::claims), else to the client
+     *   registered for the venue, else to the default client.
      * - Subscriptions are reference counted per client: the client is told to subscribe on the
      *   first Subscribe for a (type, key) and to unsubscribe on the matching last Unsubscribe.
      * - Historical requests are answered through the handler given to request(), not the bus.
@@ -316,7 +317,7 @@ namespace scoof {
         [[nodiscard]]
         std::expected<RequestId, DataEngineError> request(const DataRequest& request, ResponseHandler handler) {
             ++_counters.requests;
-            auto* entry = route(request.client_id, request.venue);
+            auto* entry = route(request.client_id, request.venue, request.type, request.key.view());
             if (entry == nullptr) {
                 return std::unexpected(DataEngineError::NoClient);
             }
@@ -456,7 +457,7 @@ namespace scoof {
 
         [[nodiscard]]
         std::expected<void, DataEngineError> handle(const Subscribe& cmd) {
-            auto* entry = route(cmd.client_id, cmd.venue);
+            auto* entry = route(cmd.client_id, cmd.venue, cmd.type, cmd.key.view());
             if (entry == nullptr) {
                 return std::unexpected(DataEngineError::NoClient);
             }
@@ -470,14 +471,14 @@ namespace scoof {
                 return subscriptions.try_emplace(Name(topic), cmd.type, cmd.key).first->second;
             });
             if (++sub.count == 1) {
-                entry->client->subscribe(cmd.type, cmd.key);
+                entry->client->subscribe(cmd.type, cmd.key.view());
             }
             return {};
         }
 
         [[nodiscard]]
         std::expected<void, DataEngineError> handle(const Unsubscribe& cmd) {
-            auto* entry = route(cmd.client_id, cmd.venue);
+            auto* entry = route(cmd.client_id, cmd.venue, cmd.type, cmd.key.view());
             if (entry == nullptr) {
                 return std::unexpected(DataEngineError::NoClient);
             }
@@ -489,7 +490,7 @@ namespace scoof {
 
             if (--it->second.count == 0) {
                 entry->subscriptions.erase(it);
-                entry->client->unsubscribe(cmd.type, cmd.key);
+                entry->client->unsubscribe(cmd.type, cmd.key.view());
             }
             return {};
         }
@@ -501,9 +502,14 @@ namespace scoof {
         }
 
         [[nodiscard]]
-        ClientEntry* route(const std::optional<Name>& client_id, const std::optional<Name>& venue) noexcept {
+        ClientEntry* route(const std::optional<Name>& client_id, const std::optional<Name>& venue, const DataType type, const std::string_view key) {
             if (client_id) {
                 return find_client(*client_id);
+            }
+            for (auto& [id, entry]: _clients) {
+                if (entry.client->claims(type, key)) {
+                    return &entry;
+                }
             }
             if (venue) {
                 if (const auto it = _venue_routing.find(*venue); it != _venue_routing.end()) {

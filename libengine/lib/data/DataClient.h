@@ -57,6 +57,13 @@ namespace scoof {
         virtual void stop() = 0;
         virtual void reset() = 0;
 
+        /// Whether this client serves (`type`, `key`) whatever venue a command names, such as bars
+        /// it builds itself; commands and requests without a client id go to it then. None by default.
+        [[nodiscard]]
+        virtual bool claims(DataType<Ts...> /*type*/, std::string_view /*key*/) const {
+            return false;
+        }
+
         virtual void subscribe(DataType<Ts...> type, std::string_view key) = 0;
         virtual void unsubscribe(DataType<Ts...> type, std::string_view key) = 0;
         /// Answer, now or later, with handle_response(id, ...).

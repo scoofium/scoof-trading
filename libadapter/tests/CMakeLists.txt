@@ -12,6 +12,7 @@ function(add_adapter_test target path library)
 endfunction()
 
 add_adapter_test(adapter_backoff_test common/backoff_test.cpp adapter_common)
+add_adapter_test(adapter_loop_clock_test common/loop_clock_test.cpp adapter_common)
 add_adapter_test(adapter_stream_connection_test common/stream_connection_test.cpp adapter_common)
 target_link_libraries(adapter_stream_connection_test PRIVATE connect_test_support)
 add_adapter_test(bybit_symbology_test bybit/symbology_test.cpp adapter_bybit)
