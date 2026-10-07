@@ -37,6 +37,34 @@ jobs:
           apt-get install -y --no-install-recommends \
             build-essential cmake ninja-build git ca-certificates
 
+      # What the job has to work with, for when a build is slow or runs out of memory or disk.
+      # The container's cgroup limits, if any, can be below what the host reports.
+      - name: Runner information
+        run: |
+          echo "::group::System"
+          cat /etc/os-release | grep PRETTY_NAME
+          uname -srm
+          echo "::endgroup::"
+          echo "::group::CPU"
+          echo "CPUs available: $(nproc)"
+          lscpu | grep -E '^(Model name|CPU\(s\)|Thread|Core|Socket)'
+          # simdjson picks its kernel by these.
+          echo "SIMD: $(grep -m1 -ohE '\b(sse4_2|avx2|avx512[a-z_]*|bmi2|pclmulqdq)\b' /proc/cpuinfo | sort -u | tr '\n' ' ')"
+          echo "cgroup cpu.max: $(cat /sys/fs/cgroup/cpu.max 2>/dev/null || echo n/a)"
+          echo "::endgroup::"
+          echo "::group::Memory"
+          grep -E '^(MemTotal|MemAvailable|SwapTotal)' /proc/meminfo
+          echo "cgroup memory.max: $(cat /sys/fs/cgroup/memory.max 2>/dev/null || echo n/a)"
+          echo "::endgroup::"
+          echo "::group::Disk"
+          df -h / "$GITHUB_WORKSPACE"
+          echo "::endgroup::"
+          echo "::group::Toolchain"
+          g++ --version | head -1
+          cmake --version | head -1
+          echo "ninja $(ninja --version)"
+          echo "::endgroup::"
+
       - uses: actions/checkout@v4
 
       - name: Configure

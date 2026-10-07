@@ -1,0 +1,83 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Scoofium: C++23 trading infrastructure (market data, execution, risk, backtesting) for crypto
+venues, currently Bybit and OKX (V5 APIs). Developed with GCC 15 / Clang 21 and CMake 4 on
+Ubuntu 26.04; `.devcontainer/` has the toolchain.
+
+## Build and test
+
+Everything goes through `CMakePresets.json` (Ninja, build tree in `build/<preset>/`). The plain
+presets use the system's default compiler; `gcc-*` / `clang-*` pin one.
+
+```sh
+cmake --workflow --preset release       # configure + build + test in one go (also debug, gcc-*, clang-*)
+
+cmake --preset asan                     # build types: debug, release, relwithdebinfo, asan, usan, coverage
+cmake --build --preset asan
+ctest --preset asan                     # offline tests only
+
+ctest --preset release -R bybit_symbology            # tests whose name matches
+build/release/libadapter/tests/bybit_symbology_test --gtest_filter='BybitSymbologyTest.*'   # one gtest binary directly
+ctest --preset network                  # only the tests against the real exchanges (release build)
+```
+
+- Test labels: `network` hits Bybit/OKX live servers and is excluded from every preset but
+  `network`; `bench` is a one-iteration smoke run of each benchmark, excluded from the
+  unoptimized presets (debug, asan, usan, coverage).
+- `Asan` / `Usan` / `Coverage` are custom build types (`cmake/BuildType.cmake`): Debug flags plus
+  the sanitizer. UBSan is `-fno-sanitize-recover`, so UB fails the test.
+- Release/RelWithDebInfo use LTO (`SCOOF_LTO`). Warnings are errors for the project's own targets
+  (`SCOOF_WARNINGS_AS_ERRORS`, via `strict_build_mode()`); fetched dependencies are `SYSTEM`.
+- Other options: `SCOOF_BUILD_BENCHMARKS`, `SCOOF_BUILD_EXAMPLES`, `SCOOF_EMBED_CA_BUNDLE`.
+- Dependencies are fetched by FetchContent with pinned URL + SHA256 (`cmake/Boost.cmake`,
+  `BoringSSL.cmake`, `SimdJson.cmake`, `Testing.cmake` for GoogleTest, `Benchmarks.cmake`). Their
+  archives need a UTF-8 locale to extract (`LANG=C.UTF-8`).
+- CI (`.github/workflows/ci.yml`) builds and tests `release`, `asan`, `usan` in an `ubuntu:26.04`
+  container.
+
+## Architecture
+
+Each `libX/` is one CMake library (some split per venue) with `lib/` (sources and headers, the
+include root), `tests/`, and optionally `bench/` and `examples/`. Dependencies, bottom up:
+
+- **libtools** (`tools`, header-only): shared utilities, e.g. `str/CString.h`.
+- **libmodel** (`model`, header-only): the domain's values: prices, quantities, instruments,
+  ticks, bars, order books and deltas, orders, fills, positions. Nothing runs here.
+- **libengine** (`engine`, header-only, templated over the market-data types): message bus,
+  `DataEngine` with its cache and `DataClient`s, bar aggregators, clocks (live and
+  `ManualClock`), indicators bound to the bus, `ExecutionEngine`, `RiskEngine` (pre-trade
+  checks, trading state), and the `Strategy` base.
+- **libio** (`io`): the event loop and timers over Asio's `io_context`, kept private
+  (`detail/`) so Asio does not leak into users' headers.
+- **libconnect** (`connect`): TLS, WebSocket and HTTPS clients over Boost.Beast and BoringSSL, on
+  libio. `connect_test_support` provides a loopback WebSocket server and localhost certificate
+  for tests of this and higher libraries.
+- **libprotocol** (`protocol`): per-venue parsers (simdjson) and request builders (HMAC
+  signing), with no IO: bytes in, messages out.
+- **libadapter** (`adapter_common`, `adapter_bybit`, `adapter_okx`): connects a venue to the
+  engine by turning libconnect streams and libprotocol messages into engine data and commands.
+  It handles reconnecting streams, instrument loading, history, execution tracking, and the
+  engine's `DataClient`. One target per venue so an application links only what it trades.
+- **libsim** (`sim`): backtesting with `OrderMatcher`, `SimulatedExchange`, and `Backtest`
+  replaying data through the engines on a `ManualClock`. Kept separate so live builds never
+  link it.
+- **liboutput** (`output`, standard library only): asynchronous writers on their own thread, and
+  record files that strategies dump for replay.
+
+Conventions visible across the code:
+
+- Namespace `scoof`, with `scoof::<venue>`, `scoof::adapter::<venue>`, `scoof::ws`, etc.
+- Errors are returned as `std::expected`; exceptions only for a few low-level invariant failures.
+- `details/` (or `detail/`) directories are private to their library and filtered out of its
+  exported header set. `libadapter/lib/common/details/` is the exception: venue headers use it.
+- Headers are exported through `FILE_SET HEADERS` globbed with `CONFIGURE_DEPENDS`, but `.cpp`
+  files are listed explicitly in each `CMakeLists.txt`. Tests are added with
+  `add_test_executable(target path LIBS ... [LABEL network] [TIMEOUT s])`, benchmarks with
+  `add_bench_executable`.
+- Comments are full prose sentences explaining why; match that in CMake and C++ alike.
+- Files are UTF-8 with LF line endings (`.editorconfig`, `.gitattributes`).
+
+## Coding rule
+- Don't discard returing values from functions.
