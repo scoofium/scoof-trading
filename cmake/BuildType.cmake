@@ -47,17 +47,18 @@ else ()
     endif ()
 endif ()
 
-function(strict_build_mode target)
-    get_target_property(target_type ${target} TYPE)
-    if(target_type STREQUAL "INTERFACE_LIBRARY")
-        set(scope INTERFACE)
-    else()
-        set(scope PRIVATE)
-    endif()
+option(SCOOF_WARNINGS_AS_ERRORS "Fail the build on a compiler warning in the project's own code" ON)
 
+# Turns the compiler's warnings on for `target`, a library or program of the project's own, and
+# makes them errors unless SCOOF_WARNINGS_AS_ERRORS is off (`cmake --compile-no-warning-as-error`
+# turns them off for one configure, too). Only for a target that compiles something: a
+# header-only library's headers are held to it by the targets that include them, which have it,
+# and not passed on to whatever else does.
+function(strict_build_mode target)
     if (MSVC)
-        target_compile_options(${target} ${scope} /W4 /WX)
-    else()
-        target_compile_options(${target} ${scope} -Wall -Wextra -Wpedantic -Werror)
-    endif()
+        target_compile_options(${target} PRIVATE /W4)
+    else ()
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+    endif ()
+    set_target_properties(${target} PROPERTIES COMPILE_WARNING_AS_ERROR ${SCOOF_WARNINGS_AS_ERRORS})
 endfunction()

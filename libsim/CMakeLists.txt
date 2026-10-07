@@ -16,7 +16,7 @@ target_sources(sim PUBLIC
 )
 target_compile_features(sim PUBLIC cxx_std_23)
 target_include_directories(sim PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib)
-target_link_libraries(sim PUBLIC engine model)
+target_link_libraries(sim PUBLIC engine)
 
 strict_build_mode(sim)
 

@@ -1,6 +1,3 @@
-include(cmake/SimdJson)
-include(cmake/BoringSSL)
-
 file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS lib/*.h)
 # details/ directories hold what the library's own sources share, such as the simdjson readers:
 # not part of its interface, so not among the headers it exports.
@@ -38,4 +35,6 @@ strict_build_mode(protocol)
 if (BUILD_TESTING)
     add_subdirectory(tests)
 endif ()
-add_subdirectory(bench)
+if (SCOOF_BUILD_BENCHMARKS)
+    add_subdirectory(bench)
+endif ()

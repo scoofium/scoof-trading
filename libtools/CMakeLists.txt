@@ -10,9 +10,9 @@ target_sources(tools INTERFACE
 target_compile_features(tools INTERFACE cxx_std_23)
 target_include_directories(tools INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/lib)
 
-strict_build_mode(tools)
-
 if (BUILD_TESTING)
     add_subdirectory(tests)
 endif ()
-add_subdirectory(bench)
+if (SCOOF_BUILD_BENCHMARKS)
+    add_subdirectory(bench)
+endif ()

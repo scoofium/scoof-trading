@@ -6,6 +6,8 @@ set(CMAKE_CXX_STANDARD 17)
 FetchContent_Declare(
         googlebench
         URL https://github.com/google/benchmark/archive/refs/tags/v1.9.5.zip
+        URL_HASH SHA256=68c9c65cee4864db42c3af9ff5b5cfa32ce1b01d9653136c5f4ff96e18a9b8f2
+        SYSTEM
         EXCLUDE_FROM_ALL
 )
 

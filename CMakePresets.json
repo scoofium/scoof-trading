@@ -1,0 +1,119 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 28,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}"
+    },
+    {
+      "name": "debug",
+      "displayName": "Debug",
+      "inherits": "base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "release",
+      "displayName": "Release",
+      "description": "Optimized, with link-time optimization",
+      "inherits": "base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "relwithdebinfo",
+      "displayName": "Release with debug info",
+      "description": "Optimized, with link-time optimization and debug information, for profiling",
+      "inherits": "base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo" }
+    },
+    {
+      "name": "asan",
+      "displayName": "AddressSanitizer",
+      "inherits": "base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Asan" }
+    },
+    {
+      "name": "usan",
+      "displayName": "UndefinedBehaviorSanitizer",
+      "inherits": "base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Usan" }
+    },
+    {
+      "name": "coverage",
+      "displayName": "Coverage",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Coverage",
+        "SCOOF_BUILD_BENCHMARKS": "OFF",
+        "SCOOF_BUILD_EXAMPLES": "OFF"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "debug", "configurePreset": "debug" },
+    { "name": "release", "configurePreset": "release" },
+    { "name": "relwithdebinfo", "configurePreset": "relwithdebinfo" },
+    { "name": "asan", "configurePreset": "asan" },
+    { "name": "usan", "configurePreset": "usan" },
+    { "name": "coverage", "configurePreset": "coverage" }
+  ],
+  "testPresets": [
+    {
+      "name": "offline",
+      "hidden": true,
+      "description": "Every test but those against the exchanges' servers",
+      "output": { "outputOnFailure": true },
+      "filter": { "exclude": { "label": "network" } }
+    },
+    {
+      "name": "offline-unoptimized",
+      "hidden": true,
+      "inherits": "offline",
+      "description": "Every test but those against the exchanges' servers, and the benchmarks' runs, which take minutes unoptimized",
+      "filter": { "exclude": { "label": "network|bench" } }
+    },
+    { "name": "debug", "inherits": "offline-unoptimized", "configurePreset": "debug" },
+    { "name": "release", "inherits": "offline", "configurePreset": "release" },
+    { "name": "relwithdebinfo", "inherits": "offline", "configurePreset": "relwithdebinfo" },
+    { "name": "asan", "inherits": "offline-unoptimized", "configurePreset": "asan" },
+    { "name": "usan", "inherits": "offline-unoptimized", "configurePreset": "usan" },
+    {
+      "name": "coverage",
+      "inherits": "offline-unoptimized",
+      "configurePreset": "coverage",
+      "environment": { "LLVM_PROFILE_FILE": "${sourceDir}/build/coverage/profiles/%m-%p.profraw" }
+    },
+    {
+      "name": "network",
+      "displayName": "Network",
+      "description": "Only the tests against the exchanges' servers, on the release build",
+      "configurePreset": "release",
+      "output": { "outputOnFailure": true },
+      "filter": { "include": { "label": "network" } }
+    }
+  ],
+  "workflowPresets": [
+    {
+      "name": "debug",
+      "steps": [
+        { "type": "configure", "name": "debug" },
+        { "type": "build", "name": "debug" },
+        { "type": "test", "name": "debug" }
+      ]
+    },
+    {
+      "name": "release",
+      "steps": [
+        { "type": "configure", "name": "release" },
+        { "type": "build", "name": "release" },
+        { "type": "test", "name": "release" }
+      ]
+    }
+  ]
+}

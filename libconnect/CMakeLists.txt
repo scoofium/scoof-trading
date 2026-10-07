@@ -1,6 +1,4 @@
-include(cmake/Boost)
-include(cmake/BoringSSL)
-include(cmake/CaBundle)
+include(CaBundle)
 
 file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS lib/*.h)
 ca_bundle_source(CA_BUNDLE_SOURCE lib/tls/NoCaBundle.cpp)
@@ -39,16 +37,23 @@ endif ()
 
 strict_build_mode(connect)
 
-add_executable(ws_echo examples/ws_echo.cpp)
-strict_build_mode(ws_echo)
-target_link_libraries(ws_echo PRIVATE connect)
+# What tests and benchmarks of libconnect and of the libraries built on it share: a localhost
+# certificate, TLS helpers, and a WebSocket server on the loopback addresses.
+add_library(connect_test_support INTERFACE)
+target_include_directories(connect_test_support INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/tests/support)
+target_link_libraries(connect_test_support INTERFACE connect Boost::beast ssl crypto)
+if (WIN32)
+    # ScopedEnv uses std::getenv, which the CRT deprecates.
+    target_compile_definitions(connect_test_support INTERFACE _CRT_SECURE_NO_WARNINGS)
+endif ()
 
-add_executable(https_get examples/https_get.cpp)
-strict_build_mode(https_get)
-target_link_libraries(https_get PRIVATE connect)
-
+if (SCOOF_BUILD_EXAMPLES)
+    add_subdirectory(examples)
+endif ()
 if (BUILD_TESTING)
     add_subdirectory(tests)
 endif ()
 
-add_subdirectory(bench)
+if (SCOOF_BUILD_BENCHMARKS)
+    add_subdirectory(bench)
+endif ()

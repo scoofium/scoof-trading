@@ -1,5 +1,3 @@
-include(cmake/Boost)
-
 # The event loop and its timers (Asio's io_context), which libconnect's clients and anything
 # else asynchronous run on. detail/ holds what the libraries built on it reach into, such as the
 # io_context itself, so it is not among the headers it exports.

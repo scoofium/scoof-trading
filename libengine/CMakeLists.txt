@@ -17,9 +17,9 @@ target_compile_features(engine INTERFACE cxx_std_23)
 target_include_directories(engine INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/lib)
 target_link_libraries(engine INTERFACE model)
 
-strict_build_mode(engine)
-
 if (BUILD_TESTING)
     add_subdirectory(tests)
 endif ()
-add_subdirectory(bench)
+if (SCOOF_BUILD_BENCHMARKS)
+    add_subdirectory(bench)
+endif ()
