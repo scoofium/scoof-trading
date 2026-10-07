@@ -3,7 +3,6 @@ include(FetchContent)
 if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -Wno-maybe-uninitialized")
 endif ()
-set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
 
 FetchContent_Declare(
         boostorg

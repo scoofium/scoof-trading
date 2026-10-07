@@ -1,7 +1,5 @@
 include(FetchContent)
 
-set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
-
 FetchContent_Declare(
         boringssl
         URL https://github.com/google/boringssl/releases/download/0.20260813.0/boringssl-0.20260813.0.tar.gz

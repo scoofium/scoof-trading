@@ -8,11 +8,15 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR})
 
-include(cmake/BuildType)
-include(cmake/GoogleTest)
-include(cmake/GoogleBench)
+# Turns testing on (BUILD_TESTING, ON by default); each library adds its tests only with it.
+include(CTest)
 
-enable_testing()
+include(cmake/BuildType)
+include(cmake/Lto)
+if (BUILD_TESTING)
+    include(cmake/GoogleTest)
+endif ()
+include(cmake/GoogleBench)
 
 add_subdirectory(libtools)
 add_subdirectory(libmodel)

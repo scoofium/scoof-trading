@@ -20,5 +20,7 @@ target_include_directories(output PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib)
 
 strict_build_mode(output)
 
-add_subdirectory(tests)
+if (BUILD_TESTING)
+    add_subdirectory(tests)
+endif ()
 add_subdirectory(bench)

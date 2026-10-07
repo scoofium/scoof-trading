@@ -19,5 +19,7 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     target_link_libraries(model INTERFACE stdc++exp)
 endif()
 
-add_subdirectory(tests)
+if (BUILD_TESTING)
+    add_subdirectory(tests)
+endif ()
 add_subdirectory(bench)

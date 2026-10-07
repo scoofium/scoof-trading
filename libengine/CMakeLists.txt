@@ -19,5 +19,7 @@ target_link_libraries(engine INTERFACE model)
 
 strict_build_mode(engine)
 
-add_subdirectory(tests)
+if (BUILD_TESTING)
+    add_subdirectory(tests)
+endif ()
 add_subdirectory(bench)

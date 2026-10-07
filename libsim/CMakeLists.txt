@@ -20,4 +20,6 @@ target_link_libraries(sim PUBLIC engine model)
 
 strict_build_mode(sim)
 
-add_subdirectory(tests)
+if (BUILD_TESTING)
+    add_subdirectory(tests)
+endif ()

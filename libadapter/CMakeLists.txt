@@ -79,5 +79,7 @@ target_link_libraries(adapter_okx PUBLIC adapter_common)
 
 strict_build_mode(adapter_okx)
 
-add_subdirectory(tests)
+if (BUILD_TESTING)
+    add_subdirectory(tests)
+endif ()
 add_subdirectory(examples)

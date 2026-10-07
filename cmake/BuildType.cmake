@@ -1,24 +1,51 @@
 
-# Register new build types for sanitizers and coverage
+# Registers the build type `name`, for sanitizers or coverage: Debug's compile and link flags
+# plus `flags`, and, for a multi-config generator, one more of the configurations it offers.
 function(register_build_type name flags)
     string(TOUPPER ${name} PREFIX)
     message(STATUS "Registering build type: ${PREFIX} with flags: ${flags}")
-    # Add the sanitizer configuration type
-    list(APPEND CMAKE_CONFIGURATION_TYPES "${name}")
 
-    # Set the flags for the sanitizer
-    set(CMAKE_C_FLAGS_${PREFIX} "${CMAKE_C_FLAGS_DEBUG} ${flags}" PARENT_SCOPE)
-    set(CMAKE_CXX_FLAGS_${PREFIX} "${CMAKE_CXX_FLAGS_DEBUG} ${flags}" PARENT_SCOPE)
+    get_property(multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+    if (multi_config AND NOT name IN_LIST CMAKE_CONFIGURATION_TYPES)
+        list(APPEND CMAKE_CONFIGURATION_TYPES ${name})
+        set(CMAKE_CONFIGURATION_TYPES "${CMAKE_CONFIGURATION_TYPES}" PARENT_SCOPE)
+    endif ()
+
+    set(c_flags "${CMAKE_C_FLAGS_DEBUG}")
+    set(cxx_flags "${CMAKE_CXX_FLAGS_DEBUG}")
+    if (MSVC AND flags MATCHES "/fsanitize=")
+        # MSVC's sanitizers refuse the runtime checks (/RTC1) that Debug turns on.
+        string(REGEX REPLACE "/RTC[1csu]*" "" c_flags "${c_flags}")
+        string(REGEX REPLACE "/RTC[1csu]*" "" cxx_flags "${cxx_flags}")
+    endif ()
+
+    set(CMAKE_C_FLAGS_${PREFIX} "${c_flags} ${flags}" PARENT_SCOPE)
+    set(CMAKE_CXX_FLAGS_${PREFIX} "${cxx_flags} ${flags}" PARENT_SCOPE)
+    # The compile flags reach the link too, through the compiler driver, except with MSVC's
+    # link.exe, which needs none of them.
+    set(CMAKE_EXE_LINKER_FLAGS_${PREFIX} "${CMAKE_EXE_LINKER_FLAGS_DEBUG}" PARENT_SCOPE)
+    set(CMAKE_SHARED_LINKER_FLAGS_${PREFIX} "${CMAKE_SHARED_LINKER_FLAGS_DEBUG}" PARENT_SCOPE)
+    set(CMAKE_MODULE_LINKER_FLAGS_${PREFIX} "${CMAKE_MODULE_LINKER_FLAGS_DEBUG}" PARENT_SCOPE)
 endfunction()
+
+# With the MSVC ABI, CMake gives debug information only to Debug and RelWithDebInfo by
+# default; the sanitizers' reports need it too.
+if (NOT DEFINED CMAKE_MSVC_DEBUG_INFORMATION_FORMAT)
+    set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "$<$<CONFIG:Debug,RelWithDebInfo,Asan,Usan,Coverage>:Embedded>")
+endif ()
 
 if (MSVC)
     register_build_type(Asan "/fsanitize=address /DUSE_ASAN")
-    set(EXTRA_BUILD_TYPES Usan)
-else()
-    register_build_type(Asan "-fsanitize=address -DUSE_ASAN")
-    register_build_type(Usan "-fsanitize=undefined -DUSE_USAN")
-    set(EXTRA_BUILD_TYPES Usan Asan)
-endif()
+else ()
+    register_build_type(Asan "-fsanitize=address -fno-omit-frame-pointer -DUSE_ASAN")
+    # Undefined behaviour fails the test it happens in, rather than only printing a report.
+    register_build_type(Usan "-fsanitize=undefined -fno-sanitize-recover=undefined -DUSE_USAN")
+    if (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        register_build_type(Coverage "-fprofile-instr-generate -fcoverage-mapping")
+    else ()
+        register_build_type(Coverage "--coverage")
+    endif ()
+endif ()
 
 function(strict_build_mode target)
     get_target_property(target_type ${target} TYPE)

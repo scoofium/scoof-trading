@@ -35,5 +35,7 @@ target_link_libraries(protocol PUBLIC tools PRIVATE simdjson crypto)
 
 strict_build_mode(protocol)
 
-add_subdirectory(tests)
+if (BUILD_TESTING)
+    add_subdirectory(tests)
+endif ()
 add_subdirectory(bench)
