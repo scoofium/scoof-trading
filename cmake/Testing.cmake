@@ -18,9 +18,14 @@ FetchContent_MakeAvailable(googletest)
 set(CMAKE_CXX_STANDARD ${SAVED_CMAKE_CXX_STANDARD})
 
 # Adds a GoogleTest executable of `path`, linked to the LIBS given, whose tests CTest runs,
-# listed when CTest runs them. LABEL and TIMEOUT, in seconds, apply to each of its tests: label
-# those that need the internet "network", which `ctest -LE network` skips. Its directory is on its
-# include path, for the helpers the tests of a library share.
+# listed by running it once it is built. LABEL and TIMEOUT, in seconds, apply to each of its
+# tests: label those that need the internet "network", which `ctest -LE network` skips. Its
+# directory is on its include path, for the helpers the tests of a library share.
+#
+# Listing after the build keeps each run of CTest cheap: listed when CTest runs instead
+# (CMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE=PRE_TEST), every run of it lists every executable
+# again, and starts each test through a CMake script, some 2 seconds a run here, which an IDE
+# that runs its tests one CTest run each pays for every test.
 #
 #   add_test_executable(target path LIBS lib... [LABEL label] [TIMEOUT seconds])
 function(add_test_executable target path)
@@ -35,8 +40,7 @@ function(add_test_executable target path)
     target_link_libraries(${target} PRIVATE ${TEST_LIBS} GTest::gtest GTest::gtest_main)
     target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
-    # PRE_TEST: listed when CTest runs, not by running each executable as it is built.
-    set(discovery DISCOVERY_MODE PRE_TEST)
+    set(discovery "")
     if (TEST_LABEL OR TEST_TIMEOUT)
         list(APPEND discovery PROPERTIES)
     endif ()
