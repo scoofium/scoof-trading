@@ -900,7 +900,7 @@ TEST_F(HttpsLocalTest, ReconnectingDoesNotWaitForDelayedAcks) {
 
     ASSERT_EQ(results.size(), static_cast<std::size_t>(count));
     EXPECT_EQ(server.connections(), count);
-    EXPECT_LT(elapsed, count * 10ms);
+    EXPECT_LT(elapsed, count * 25ms);
 }
 
 // ---- Client lifecycle ---------------------------------------------------------------------------

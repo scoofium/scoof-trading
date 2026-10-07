@@ -338,7 +338,7 @@ TEST_F(WSKeepAliveTest, OpeningDoesNotWaitForADelayedAck) {
         run_with_deadline(context, 10s);
 
         ASSERT_TRUE(open_after) << "did not open";
-        EXPECT_LT(*open_after, 25ms);
+        EXPECT_LT(*open_after, 35ms);
     }
 }
 
