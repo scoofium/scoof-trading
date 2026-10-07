@@ -1,0 +1,23 @@
+#pragma once
+
+#include <chrono>
+#include <utility>
+
+#include "aggregator/BarAggregator.h"
+
+namespace scoof {
+    // Closes a bar every `step` updates, stamped with the last update's time.
+    class TickBarAggregator final: public BarAggregator {
+    public:
+        TickBarAggregator(const BarType& bar_type, const FixedPrecision price_precision, const FixedPrecision size_precision, BarHandler handler) noexcept:
+            BarAggregator(bar_type, price_precision, size_precision, std::move(handler)) {}
+
+    protected:
+        void apply(const Price<> price, const Quantity<> size, const std::chrono::milliseconds ts_event, const std::chrono::milliseconds ts_init) noexcept override {
+            _builder.update(price, size);
+            if (_builder.count() == bar_type().spec().step()) {
+                close_bar(ts_event, ts_init);
+            }
+        }
+    };
+}

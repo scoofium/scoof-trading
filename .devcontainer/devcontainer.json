@@ -8,7 +8,7 @@
         "vscode": {
             "settings": {
                 "C_Cpp.intelliSenseEngine": "disabled",
-                "clangd.arguments": ["--compile-commands-dir=./build"]
+                "clangd.arguments": ["--compile-commands-dir=./build/debug"]
             },
             "extensions": [
                 "ms-vscode.cpptools",

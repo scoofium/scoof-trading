@@ -1,0 +1,98 @@
+#pragma once
+
+#include <algorithm>
+#include <chrono>
+#include <optional>
+#include <string>
+
+#include "DataTraits.h"
+#include "Message.h"
+#include "bar/BarType.h"
+#include "decimal/FixedValue.h"
+#include "domain/Price.h"
+#include "domain/Quantity.h"
+
+namespace scoof {
+    // The open, high, low and close prices of a span of updates, and the volume traded in it.
+    //
+    // It refers to its BarType, which must outlive it, rather than holding a copy of it: an
+    // InstrumentId and a specification would double its size. A pointer rather than a
+    // reference, so that bars, and the engine's variants of them, can be assigned and sorted.
+    class Bar final: public Message {
+    public:
+        // Nothing unless the four prices share a precision, and the high and low bound the
+        // others, as they would for prices from a real span.
+        [[nodiscard]]
+        static std::optional<Bar> from(const BarType& bar_type, const Price<> open, const Price<> high, const Price<> low, const Price<> close, const Quantity<> volume, const std::chrono::milliseconds ts_event, const std::chrono::milliseconds ts_init) noexcept {
+            const auto precision = open.precision();
+            if (high.precision() != precision || low.precision() != precision || close.precision() != precision) {
+                return std::nullopt;
+            }
+            if (high < std::max({open, low, close}) || low > std::min({open, high, close})) {
+                return std::nullopt;
+            }
+            return Bar(bar_type, open, high, low, close, volume, ts_event, ts_init);
+        }
+
+        [[nodiscard]]
+        const BarType& bar_type() const noexcept {
+            return *_bar_type;
+        }
+
+        [[nodiscard]]
+        Price<> open() const noexcept {
+            return Price<>(_open, _price_precision);
+        }
+
+        [[nodiscard]]
+        Price<> high() const noexcept {
+            return Price<>(_high, _price_precision);
+        }
+
+        [[nodiscard]]
+        Price<> low() const noexcept {
+            return Price<>(_low, _price_precision);
+        }
+
+        [[nodiscard]]
+        Price<> close() const noexcept {
+            return Price<>(_close, _price_precision);
+        }
+
+        [[nodiscard]]
+        Quantity<> volume() const noexcept {
+            return Quantity<>(_volume, _volume_precision);
+        }
+
+    private:
+        Bar(const BarType& bar_type, const Price<> open, const Price<> high, const Price<> low, const Price<> close, const Quantity<> volume, const std::chrono::milliseconds ts_event, const std::chrono::milliseconds ts_init) noexcept:
+            Message(ts_event, ts_init),
+            _bar_type(&bar_type),
+            _open(open.raw()),
+            _high(high.raw()),
+            _low(low.raw()),
+            _close(close.raw()),
+            _volume(volume.raw()),
+            _price_precision(open.precision()),
+            _volume_precision(volume.precision()) {}
+
+        const BarType* _bar_type; // not owned: must outlive the bar, never null
+        SignedFixedValue _open;
+        SignedFixedValue _high;
+        SignedFixedValue _low;
+        SignedFixedValue _close;
+        FixedValue _volume;
+        FixedPrecision _price_precision;
+        FixedPrecision _volume_precision;
+    };
+
+    template<>
+    struct DataTraits<Bar> {
+        static constexpr std::string_view name = "bars"; // topic "data.bars.<bar type>"
+
+        // Built on the fly, but bars are rare next to the quotes and trades they are made from.
+        static std::string key(const Bar& bar) {
+            return bar.bar_type().to_string();
+        }
+    };
+}

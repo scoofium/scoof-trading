@@ -1,0 +1,200 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 28,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}"
+    },
+    {
+      "name": "debug",
+      "displayName": "Debug",
+      "inherits": "base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "release",
+      "displayName": "Release",
+      "description": "Optimized, with link-time optimization",
+      "inherits": "base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "relwithdebinfo",
+      "displayName": "Release with debug info",
+      "description": "Optimized, with link-time optimization and debug information, for profiling",
+      "inherits": "base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo" }
+    },
+    {
+      "name": "asan",
+      "displayName": "AddressSanitizer",
+      "inherits": "base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Asan" }
+    },
+    {
+      "name": "usan",
+      "displayName": "UndefinedBehaviorSanitizer",
+      "inherits": "base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Usan" }
+    },
+    {
+      "name": "coverage",
+      "displayName": "Coverage",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Coverage",
+        "SCOOF_BUILD_BENCHMARKS": "OFF",
+        "SCOOF_BUILD_EXAMPLES": "OFF"
+      }
+    },
+    {
+      "name": "gcc",
+      "hidden": true,
+      "description": "GCC and its C++ driver; not on Windows, where the project builds with the MSVC ABI",
+      "condition": { "type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows" },
+      "cacheVariables": { "CMAKE_C_COMPILER": "gcc", "CMAKE_CXX_COMPILER": "g++" }
+    },
+    {
+      "name": "clang",
+      "hidden": true,
+      "description": "Clang with its GCC-style driver",
+      "cacheVariables": { "CMAKE_C_COMPILER": "clang", "CMAKE_CXX_COMPILER": "clang++" }
+    },
+    { "name": "gcc-debug", "displayName": "GCC Debug", "inherits": ["debug", "gcc"] },
+    { "name": "gcc-release", "displayName": "GCC Release", "inherits": ["release", "gcc"] },
+    { "name": "gcc-relwithdebinfo", "displayName": "GCC Release with debug info", "inherits": ["relwithdebinfo", "gcc"] },
+    { "name": "gcc-asan", "displayName": "GCC AddressSanitizer", "inherits": ["asan", "gcc"] },
+    { "name": "gcc-usan", "displayName": "GCC UndefinedBehaviorSanitizer", "inherits": ["usan", "gcc"] },
+    { "name": "gcc-coverage", "displayName": "GCC Coverage", "inherits": ["coverage", "gcc"] },
+    { "name": "clang-debug", "displayName": "Clang Debug", "inherits": ["debug", "clang"] },
+    { "name": "clang-release", "displayName": "Clang Release", "inherits": ["release", "clang"] },
+    { "name": "clang-relwithdebinfo", "displayName": "Clang Release with debug info", "inherits": ["relwithdebinfo", "clang"] },
+    { "name": "clang-asan", "displayName": "Clang AddressSanitizer", "inherits": ["asan", "clang"] },
+    { "name": "clang-usan", "displayName": "Clang UndefinedBehaviorSanitizer", "inherits": ["usan", "clang"] },
+    { "name": "clang-coverage", "displayName": "Clang Coverage", "inherits": ["coverage", "clang"] }
+  ],
+  "buildPresets": [
+    { "name": "debug", "configurePreset": "debug" },
+    { "name": "release", "configurePreset": "release" },
+    { "name": "relwithdebinfo", "configurePreset": "relwithdebinfo" },
+    { "name": "asan", "configurePreset": "asan" },
+    { "name": "usan", "configurePreset": "usan" },
+    { "name": "coverage", "configurePreset": "coverage" },
+    { "name": "gcc-debug", "configurePreset": "gcc-debug", "condition": { "type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows" } },
+    { "name": "gcc-release", "configurePreset": "gcc-release", "condition": { "type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows" } },
+    { "name": "gcc-relwithdebinfo", "configurePreset": "gcc-relwithdebinfo", "condition": { "type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows" } },
+    { "name": "gcc-asan", "configurePreset": "gcc-asan", "condition": { "type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows" } },
+    { "name": "gcc-usan", "configurePreset": "gcc-usan", "condition": { "type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows" } },
+    { "name": "gcc-coverage", "configurePreset": "gcc-coverage", "condition": { "type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows" } },
+    { "name": "clang-debug", "configurePreset": "clang-debug" },
+    { "name": "clang-release", "configurePreset": "clang-release" },
+    { "name": "clang-relwithdebinfo", "configurePreset": "clang-relwithdebinfo" },
+    { "name": "clang-asan", "configurePreset": "clang-asan" },
+    { "name": "clang-usan", "configurePreset": "clang-usan" },
+    { "name": "clang-coverage", "configurePreset": "clang-coverage" }
+  ],
+  "testPresets": [
+    {
+      "name": "offline",
+      "hidden": true,
+      "description": "Every test but those against the exchanges' servers",
+      "output": { "outputOnFailure": true },
+      "filter": { "exclude": { "label": "network" } }
+    },
+    {
+      "name": "offline-unoptimized",
+      "hidden": true,
+      "inherits": "offline",
+      "description": "Every test but those against the exchanges' servers, and the benchmarks' runs, which take minutes unoptimized",
+      "filter": { "exclude": { "label": "network|bench" } }
+    },
+    { "name": "debug", "inherits": "offline-unoptimized", "configurePreset": "debug" },
+    { "name": "release", "inherits": "offline", "configurePreset": "release" },
+    { "name": "relwithdebinfo", "inherits": "offline", "configurePreset": "relwithdebinfo" },
+    { "name": "asan", "inherits": "offline-unoptimized", "configurePreset": "asan" },
+    { "name": "usan", "inherits": "offline-unoptimized", "configurePreset": "usan" },
+    {
+      "name": "coverage",
+      "inherits": "offline-unoptimized",
+      "configurePreset": "coverage",
+      "environment": { "LLVM_PROFILE_FILE": "${sourceDir}/build/${presetName}/profiles/%m-%p.profraw" }
+    },
+    {
+      "name": "network",
+      "displayName": "Network",
+      "description": "Only the tests against the exchanges' servers, on the release build",
+      "configurePreset": "release",
+      "output": { "outputOnFailure": true },
+      "filter": { "include": { "label": "network" } }
+    },
+    { "name": "gcc-debug", "inherits": "debug", "configurePreset": "gcc-debug", "condition": { "type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows" } },
+    { "name": "gcc-release", "inherits": "release", "configurePreset": "gcc-release", "condition": { "type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows" } },
+    { "name": "gcc-relwithdebinfo", "inherits": "relwithdebinfo", "configurePreset": "gcc-relwithdebinfo", "condition": { "type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows" } },
+    { "name": "gcc-asan", "inherits": "asan", "configurePreset": "gcc-asan", "condition": { "type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows" } },
+    { "name": "gcc-usan", "inherits": "usan", "configurePreset": "gcc-usan", "condition": { "type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows" } },
+    { "name": "gcc-coverage", "inherits": "coverage", "configurePreset": "gcc-coverage", "condition": { "type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows" } },
+    { "name": "clang-debug", "inherits": "debug", "configurePreset": "clang-debug" },
+    { "name": "clang-release", "inherits": "release", "configurePreset": "clang-release" },
+    { "name": "clang-relwithdebinfo", "inherits": "relwithdebinfo", "configurePreset": "clang-relwithdebinfo" },
+    { "name": "clang-asan", "inherits": "asan", "configurePreset": "clang-asan" },
+    { "name": "clang-usan", "inherits": "usan", "configurePreset": "clang-usan" },
+    { "name": "clang-coverage", "inherits": "coverage", "configurePreset": "clang-coverage" }
+  ],
+  "workflowPresets": [
+    {
+      "name": "debug",
+      "steps": [
+        { "type": "configure", "name": "debug" },
+        { "type": "build", "name": "debug" },
+        { "type": "test", "name": "debug" }
+      ]
+    },
+    {
+      "name": "release",
+      "steps": [
+        { "type": "configure", "name": "release" },
+        { "type": "build", "name": "release" },
+        { "type": "test", "name": "release" }
+      ]
+    },
+    {
+      "name": "gcc-debug",
+      "steps": [
+        { "type": "configure", "name": "gcc-debug" },
+        { "type": "build", "name": "gcc-debug" },
+        { "type": "test", "name": "gcc-debug" }
+      ]
+    },
+    {
+      "name": "gcc-release",
+      "steps": [
+        { "type": "configure", "name": "gcc-release" },
+        { "type": "build", "name": "gcc-release" },
+        { "type": "test", "name": "gcc-release" }
+      ]
+    },
+    {
+      "name": "clang-debug",
+      "steps": [
+        { "type": "configure", "name": "clang-debug" },
+        { "type": "build", "name": "clang-debug" },
+        { "type": "test", "name": "clang-debug" }
+      ]
+    },
+    {
+      "name": "clang-release",
+      "steps": [
+        { "type": "configure", "name": "clang-release" },
+        { "type": "build", "name": "clang-release" },
+        { "type": "test", "name": "clang-release" }
+      ]
+    }
+  ]
+}

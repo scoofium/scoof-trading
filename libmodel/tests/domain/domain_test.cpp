@@ -1,0 +1,165 @@
+// Tests for Price, Quantity and Money, and for the types built on them. They are Fixed types,
+// whose arithmetic libtools tests; these test what the domain adds: which kinds mix, and how.
+
+#include <gtest/gtest.h>
+
+#include <chrono>
+#include <compare>
+#include <cstdint>
+#include <limits>
+#include <optional>
+#include <type_traits>
+
+#include "QuoteTick.h"
+#include "bar/Bar.h"
+#include "domain/Money.h"
+#include "domain/Price.h"
+#include "domain/Quantity.h"
+
+namespace {
+    using scoof::DYNAMIC_PRECISION;
+    using scoof::Money;
+    using scoof::Price;
+    using scoof::Quantity;
+    using namespace std::chrono_literals;
+
+    constexpr std::int64_t MAX_SIGNED = std::numeric_limits<std::int64_t>::max();
+    constexpr std::int64_t MIN_SIGNED = std::numeric_limits<std::int64_t>::min();
+
+    template<std::uint8_t P>
+    constexpr Price<P> price(const std::int64_t raw) {
+        return Price<P>(raw, P);
+    }
+
+    template<std::uint8_t P>
+    constexpr Quantity<P> quantity(const std::uint64_t raw) {
+        return Quantity<P>(raw, P);
+    }
+
+    template<std::uint8_t P>
+    constexpr Money<P> money(const std::int64_t raw) {
+        return Money<P>(raw, P);
+    }
+}
+
+// Static precisions take no space; dynamic ones a byte, padded, as for Fixed.
+static_assert(sizeof(Price<2>) == 8);
+static_assert(sizeof(Quantity<8>) == 8);
+static_assert(sizeof(Money<2>) == 8);
+static_assert(sizeof(Price<>) == sizeof(scoof::Fixed<>));
+static_assert(std::is_trivially_copyable_v<Price<>> && std::is_trivially_copyable_v<Quantity<>>);
+// Each kind is a distinct type, even where the representation is the same.
+static_assert(!std::is_same_v<Price<2>, Money<2>>);
+static_assert(!std::is_same_v<Price<2>, scoof::SignedFixed<2>>);
+
+// Usable in constant expressions.
+static_assert(price<2>(150) + price<2>(-200) == price<2>(-50));
+static_assert(price<2>(6500000) * quantity<8>(150000) == money<10>(975000000000));
+static_assert(Price<2>::from(-1.25)->raw() == -125);
+static_assert(Price<>::from("-1.25", 2)->raw() == -125);
+
+// The kinds never mix: the only bridge is Price * Quantity = Money.
+template<typename A, typename B>
+concept Addable = requires(A a, B b) { a + b; };
+template<typename A, typename B>
+concept Multipliable = requires(A a, B b) { a * b; };
+template<typename A, typename B>
+concept Orderable = requires(A a, B b) { a < b; };
+
+static_assert(Addable<Price<2>, Price<2>>);
+static_assert(!Addable<Price<2>, Money<2>>);
+static_assert(!Addable<Price<2>, Quantity<2>>);
+static_assert(!Addable<Quantity<2>, scoof::Fixed<2>>);
+static_assert(!Addable<Price<2>, Price<4>>);
+static_assert(!Addable<Price<2>, Price<>>);
+static_assert(!Orderable<Price<2>, Money<2>>);
+static_assert(Multipliable<Price<2>, Quantity<8>>);
+static_assert(Multipliable<Quantity<8>, Price<2>>);
+static_assert(Multipliable<Price<>, Quantity<>>);
+static_assert(!Multipliable<Price<2>, Price<2>>);
+static_assert(!Multipliable<Quantity<2>, Quantity<2>>);
+static_assert(!Multipliable<Price<2>, Money<2>>);
+static_assert(!Multipliable<Price<2>, Quantity<>>);
+static_assert(!Multipliable<Price<2>, scoof::Fixed<8>>);
+static_assert(!Multipliable<Money<2>, Quantity<8>>);
+static_assert(std::is_same_v<decltype(price<2>(1) * quantity<8>(1)), Money<10>>);
+static_assert(std::is_same_v<decltype(Price<>(1, 2) * Quantity<>(1, 8)), Money<>>);
+// Negation is for signed kinds only.
+template<typename T>
+concept Negatable = requires(T t) { -t; };
+static_assert(Negatable<Price<2>> && Negatable<Money<2>> && !Negatable<Quantity<2>>);
+
+
+TEST(Quantity, IsAnUnsignedFixed) {
+    EXPECT_EQ(quantity<8>(150) + quantity<8>(50), quantity<8>(200));
+    EXPECT_EQ(quantity<8>(150) - quantity<8>(50), quantity<8>(100));
+    EXPECT_EQ(quantity<8>(1000) * 3u, quantity<8>(3000));
+    EXPECT_EQ(3u * quantity<8>(1000), quantity<8>(3000));
+    EXPECT_EQ(quantity<0>(5) / 2, quantity<0>(3));
+    EXPECT_LT(quantity<8>(1), quantity<8>(2));
+    auto q = quantity<8>(10);
+    q += quantity<8>(5);
+    q -= quantity<8>(3);
+    EXPECT_EQ(q, quantity<8>(12));
+    EXPECT_EQ(Quantity<>::from("0.0015", 8), Quantity<>(150000, 8));
+}
+
+
+
+TEST(Money, PriceTimesQuantityIsExact) {
+    // 65000.00 * 0.00150000 = 97.5000000000
+    const auto notional = price<2>(6500000) * quantity<8>(150000);
+    EXPECT_EQ(notional, money<10>(975000000000));
+    EXPECT_EQ(quantity<8>(150000) * price<2>(6500000), notional);
+    // A negative price makes negative money.
+    EXPECT_EQ(price<2>(-150) * quantity<0>(3), money<2>(-450));
+    // Back at the currency's precision.
+    EXPECT_EQ(scoof::rescale<2>(notional), money<2>(9750));
+}
+
+TEST(Money, DynamicPrecisionsAdd) {
+    const auto notional = Price<>(6500000, 2) * Quantity<>(150000, 8);
+    EXPECT_EQ(notional, Money<>(975000000000, 10));
+    EXPECT_EQ(scoof::rescale(notional, 2), Money<>(9750, 2));
+}
+
+TEST(Money, CheckedNotionalReportsOverflow) {
+    EXPECT_EQ(scoof::checked_mul(price<2>(-150), quantity<0>(3)), money<2>(-450));
+    // Fits a std::uint64_t, but not a std::int64_t.
+    EXPECT_FALSE(scoof::checked_mul(price<0>(1), quantity<0>(static_cast<std::uint64_t>(MAX_SIGNED) + 1)).has_value());
+    EXPECT_FALSE(scoof::checked_mul(price<0>(MAX_SIGNED), quantity<0>(2)).has_value());
+    // Exactly the signed minimum fits.
+    EXPECT_EQ(scoof::checked_mul(price<0>(-1), quantity<0>(static_cast<std::uint64_t>(MAX_SIGNED) + 1)), money<0>(MIN_SIGNED));
+    EXPECT_EQ(price<0>(-1) * quantity<0>(static_cast<std::uint64_t>(MAX_SIGNED) + 1), money<0>(MIN_SIGNED));
+    EXPECT_FALSE(scoof::checked_mul(Price<>(1, 200), Quantity<>(1, 55)).has_value());
+}
+
+TEST(Money, AddsAndSubtracts) {
+    auto pnl = money<2>(0);
+    pnl += money<2>(9750);
+    pnl -= money<2>(10000);
+    EXPECT_EQ(pnl, money<2>(-250));
+    EXPECT_EQ(pnl / 2, money<2>(-125));
+}
+
+TEST(DomainTypes, QuoteTickAndBarHandOutPricesAndQuantities) {
+    const auto btcusdt = *scoof::InstrumentId::from("BTCUSDT.BINANCE");
+    const scoof::QuoteTick tick(btcusdt, 2, 8, 6500000, 6500010, 150000, 250000, 1ms, 2ms);
+    EXPECT_EQ(tick.ask() - tick.bid(), Price<>(10, 2));
+    EXPECT_EQ(tick.bid_size() + tick.ask_size(), Quantity<>(400000, 8));
+    EXPECT_EQ(tick.bid() * tick.bid_size(), Money<>(975000000000, 10));
+
+    const scoof::BarType bar_type(btcusdt, *scoof::BarSpecification::from("1-MINUTE-LAST"));
+    const auto bar = *scoof::Bar::from(bar_type, Price<>(100, 2), Price<>(110, 2), Price<>(-20, 2), Price<>(105, 2), Quantity<>(7, 8), 1ms, 2ms);
+    EXPECT_EQ(bar.close() - bar.open(), Price<>(5, 2));
+    EXPECT_LT(bar.low(), Price<>(0, 2));
+    EXPECT_EQ(bar.high(), Price<>(110, 2));
+}
+
+#ifndef NDEBUG
+TEST(DomainTypesDeathTest, UncheckedOperatorsAssertTheirPreconditions) {
+    EXPECT_DEATH((void)(price<0>(MAX_SIGNED) * quantity<0>(2)), "overflowed");
+    EXPECT_DEATH((void)(price<0>(-1) * quantity<0>(static_cast<std::uint64_t>(MAX_SIGNED) + 2)), "overflowed");
+    EXPECT_DEATH((void)(quantity<0>(1) - quantity<0>(2)), "below zero");
+}
+#endif

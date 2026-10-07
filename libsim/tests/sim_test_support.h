@@ -1,0 +1,53 @@
+#pragma once
+
+// What the simulation tests share: an instrument, and its market data at its precisions.
+
+#include <chrono>
+#include <cstdint>
+#include <format>
+#include <string_view>
+
+#include "AggressorSide.h"
+#include "QuoteTick.h"
+#include "TradeTick.h"
+#include "domain/Currency.h"
+#include "domain/InstrumentId.h"
+#include "domain/Price.h"
+#include "domain/Quantity.h"
+#include "instrument/CryptoPerpetual.h"
+#include "instrument/Instruments.h"
+
+namespace scoof::sim::test {
+    inline constexpr std::string_view BTC_PERPETUAL = "BTCUSDT-LINEAR.BYBIT"; // prices at 0.1, sizes at 0.001; settles in USDT
+
+    inline const Currency& usdt() {
+        static const Currency currency = *Currency::from(8, "USDT");
+        return currency;
+    }
+
+    inline InstrumentId btc() {
+        return *InstrumentId::from(BTC_PERPETUAL);
+    }
+
+    inline InstrumentSpec btc_spec() {
+        return *InstrumentSpec::from(btc(), Price<>(1, 1), Quantity<>(1, 3), Quantity<>(1, 3));
+    }
+
+    // Instruments holding BTC_PERPETUAL.
+    inline Instruments instruments() {
+        Instruments out;
+        out.add(Instrument(*CryptoPerpetual::from(btc_spec(), *Currency::from(8, "BTC"), usdt(), usdt(), false)));
+        return out;
+    }
+
+    // A quote of BTC_PERPETUAL at `bid` and `ask` tenths, of a thousandth each, at `at`.
+    inline QuoteTick quote(const std::int64_t bid, const std::int64_t ask, const std::chrono::milliseconds at = std::chrono::milliseconds(0)) {
+        return QuoteTick(btc(), 1, 3, bid, ask, 1000, 1000, at, at);
+    }
+
+    // A trade of BTC_PERPETUAL of `size` thousandths at `price` tenths, at `at`.
+    inline TradeTick trade(const std::int64_t price, const std::uint64_t size = 1000, const std::chrono::milliseconds at = std::chrono::milliseconds(0)) {
+        static std::uint64_t next = 0;
+        return *TradeTick::from(btc(), Price<>(price, 1), Quantity<>(size, 3), AggressorSide::Buyer, std::format("t{}", ++next), at, at);
+    }
+}

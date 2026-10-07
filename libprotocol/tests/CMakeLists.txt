@@ -1,0 +1,7 @@
+add_test_executable(protocol_common_test   common/common_test.cpp            LIBS protocol)
+add_test_executable(bybit_ws_parser_test   bybit/bybit_ws_parser_test.cpp   LIBS protocol)
+add_test_executable(bybit_rest_parser_test bybit/bybit_rest_parser_test.cpp LIBS protocol)
+add_test_executable(bybit_requests_test    bybit/bybit_requests_test.cpp    LIBS protocol)
+add_test_executable(okx_ws_parser_test     okx/okx_ws_parser_test.cpp       LIBS protocol)
+add_test_executable(okx_rest_parser_test   okx/okx_rest_parser_test.cpp     LIBS protocol)
+add_test_executable(okx_requests_test      okx/okx_requests_test.cpp        LIBS protocol)

@@ -1,0 +1,20 @@
+#pragma once
+
+#include <chrono>
+#include <optional>
+
+#include "domain/Identifier.h"
+#include "domain/Price.h"
+#include "domain/Quantity.h"
+
+namespace scoof {
+    // Amended: a new quantity, and for an order that has them, a new price or trigger price.
+    struct OrderUpdated final {
+        ClientOrderId client_order_id;
+        Quantity<> quantity;
+        std::optional<Price<>> price{};
+        std::optional<Price<>> trigger_price{};
+        std::chrono::milliseconds ts_event{};
+        std::chrono::milliseconds ts_init{};
+    };
+}
