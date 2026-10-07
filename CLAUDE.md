@@ -30,10 +30,15 @@ ctest --preset network                  # only the tests against the real exchan
   the sanitizer. UBSan is `-fno-sanitize-recover`, so UB fails the test.
 - Release/RelWithDebInfo use LTO (`SCOOF_LTO`). Warnings are errors for the project's own targets
   (`SCOOF_WARNINGS_AS_ERRORS`, via `strict_build_mode()`); fetched dependencies are `SYSTEM`.
-- Other options: `SCOOF_BUILD_BENCHMARKS`, `SCOOF_BUILD_EXAMPLES`, `SCOOF_EMBED_CA_BUNDLE`.
+- Other options: `SCOOF_BUILD_BENCHMARKS`, `SCOOF_BUILD_EXAMPLES`, `SCOOF_EMBED_CA_BUNDLE`,
+  `SCOOF_BUILD_STORE` (libstore and Apache Arrow; turn off to skip Arrow's long build).
 - Dependencies are fetched by FetchContent with pinned URL + SHA256 (`cmake/Boost.cmake`,
   `BoringSSL.cmake`, `SimdJson.cmake`, `Testing.cmake` for GoogleTest, `Benchmarks.cmake`). Their
   archives need a UTF-8 locale to extract (`LANG=C.UTF-8`).
+- Apache Arrow (`cmake/Arrow.cmake`) is the exception: FetchContent only downloads it, and
+  `ExternalProject` builds it as a separate Release project (its build can't be an
+  `add_subdirectory`), exposing `Parquet::parquet`/`Arrow::arrow` as imported targets. It
+  downloads its own bundled dependencies (Thrift, Boost, codecs) at build time.
 - CI (`.github/workflows/ci.yml`) builds and tests `release`, `asan`, `usan` in an `ubuntu:26.04`
   container.
 
@@ -65,6 +70,10 @@ include root), `tests/`, and optionally `bench/` and `examples/`. Dependencies, 
   link it.
 - **liboutput** (`output`, standard library only): asynchronous writers on their own thread, and
   record files that strategies dump for replay.
+- **libstore** (`store`, optional): `TradeReader`/`QuoteReader` read Parquet files row by row
+  into model ticks, with the columns described by `TradeColumns`/`QuoteColumns`. Arrow is
+  private to it (`details/ParquetRows`). `sim::ReaderSource` turns a reader into a backtest
+  `DataSource`, so libsim doesn't depend on Arrow.
 
 Conventions visible across the code:
 
