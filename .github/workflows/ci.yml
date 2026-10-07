@@ -27,6 +27,9 @@ jobs:
         preset: [release, asan, usan]
     env:
       DEBIAN_FRONTEND: noninteractive
+      # Boost's archive holds UTF-8 file names, which CMake cannot extract in the image's POSIX locale.
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
     steps:
       - name: Install the toolchain
         run: |
