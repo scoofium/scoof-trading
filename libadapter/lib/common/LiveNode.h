@@ -15,6 +15,7 @@
 #include "TradeTick.h"
 #include "TypePack.h"
 #include "common/LoopClock.h"
+#include "data/ComponentState.h"
 #include "data/DataClient.h"
 #include "data/DataEngine.h"
 #include "data/DataEngineConfig.h"
@@ -46,12 +47,19 @@ namespace scoof::adapter {
     // classes run in both, made with context().
     //
     // Set it up with the venues' clients, made on instruments() and currencies(), which they
-    // load the instruments into, and the strategies; then start() it, and run the loop. The
-    // engines start the clients at once; the strategies start only once every client is ready,
-    // as a strategy can neither subscribe to nor trade an instrument not loaded, and must not
-    // trade before the venue's private feed listens, or it would miss what becomes of its
-    // orders. A client is ready as its `ready` says, by default its feed's: a market feed's
-    // ready(), its instruments loaded, a private feed's connected(), logged in.
+    // load the instruments into, and the strategies; then start() it, and run the loop. It
+    // starts in three steps, each once the one before is ready:
+    //
+    // 1. The data engine, and so the data clients, which load the instruments.
+    // 2. The execution engine, and so the execution clients, which need the instruments to make
+    //    sense of the account: to sync it, as Bybit's does, and to track its orders.
+    // 3. The strategies: a strategy can neither subscribe to nor trade an instrument not
+    //    loaded, and must not trade before the venue's private feed listens, or it would miss
+    //    what becomes of its orders.
+    //
+    // A client is ready as its `ready` says, by default its own ready() if it has one, as a
+    // RestExecutionClient has, else its feed's: a market feed's ready(), its instruments
+    // loaded, a private feed's connected(), logged in.
     //
     // Readiness is checked until the strategies start, not after: a feed that drops later
     // reconnects by itself, and an order sent meanwhile is still placed, its events coming
@@ -111,19 +119,21 @@ namespace scoof::adapter {
                 return nullptr;
             }
             if (ready) {
-                _ready.push_back(std::move(ready));
+                _data_ready.push_back(std::move(ready));
             }
             return added;
         }
 
         // Takes a venue's execution client; `ready` says when it can trade, by default when its
-        // feed's connected(). Null, taking nothing, if the engine refuses it.
+        // ready(), else its feed's connected(). Null, taking nothing, if the engine refuses it.
         template<typename Client>
             requires std::derived_from<Client, ExecutionClient>
         Client* add_execution_client(std::unique_ptr<Client> client, Ready ready = {}) {
             Client* added = client.get();
             if (!ready) {
-                if constexpr (requires { added->feed().connected(); }) {
+                if constexpr (requires { added->ready(); }) {
+                    ready = [added] { return added->ready(); };
+                } else if constexpr (requires { added->feed().connected(); }) {
                     ready = [added] { return added->feed().connected(); };
                 }
             }
@@ -131,7 +141,7 @@ namespace scoof::adapter {
                 return nullptr;
             }
             if (ready) {
-                _ready.push_back(std::move(ready));
+                _execution_ready.push_back(std::move(ready));
             }
             return added;
         }
@@ -149,20 +159,13 @@ namespace scoof::adapter {
 
         // ---- Running ------------------------------------------------------------------------
 
-        // Starts the engines, and so the clients, and the strategies once every client is ready,
-        // then calls `on_ready`; all as the loop runs. False, starting nothing, if started
-        // already, or if an engine would not start.
+        // Starts the data engine, and so its clients; the execution engine, and so its clients,
+        // once those are ready; and the strategies once these are, then calls `on_ready`; all as
+        // the loop runs. False, starting nothing, if started already, or if the data engine
+        // would not start.
         [[nodiscard]]
         bool start(std::function<void()> on_ready = {}) {
             if (_started || !_data.start()) {
-                return false;
-            }
-            if (!_execution.start()) {
-                // Back as it was. The data engine, just started, stops; were it not to, there
-                // would be nothing more to do about it.
-                if (!_data.stop()) {
-                    return false;
-                }
                 return false;
             }
             _started = true;
@@ -184,7 +187,8 @@ namespace scoof::adapter {
                 strategy->stop();
             }
             _running = false;
-            const bool execution = _execution.stop().has_value();
+            // The execution engine is not running if the data clients never got ready.
+            const bool execution = _execution.state() != ComponentState::Running || _execution.stop().has_value();
             const bool data = _data.stop().has_value();
             return execution && data;
         }
@@ -195,16 +199,19 @@ namespace scoof::adapter {
             return _running;
         }
 
-        // When start() was called, and the strategies are still waiting for the clients: how
-        // many of these are ready.
+        // While the strategies wait for the clients: how many of these are ready, the execution
+        // clients counting from when they start.
         [[nodiscard]]
         std::size_t clients_ready() const {
-            return static_cast<std::size_t>(std::ranges::count_if(_ready, [](const Ready& ready) { return ready(); }));
+            const auto ready = [](const Ready& check) { return check(); };
+            const auto data = std::ranges::count_if(_data_ready, ready);
+            const auto execution = _execution.state() == ComponentState::Running ? std::ranges::count_if(_execution_ready, ready) : 0;
+            return static_cast<std::size_t>(data + execution);
         }
 
         [[nodiscard]]
         std::size_t clients_awaited() const noexcept {
-            return _ready.size();
+            return _data_ready.size() + _execution_ready.size();
         }
 
         // ---- What it runs on ----------------------------------------------------------------
@@ -237,9 +244,16 @@ namespace scoof::adapter {
 
     private:
         void check_ready() {
-            if (!std::ranges::all_of(_ready, [](const Ready& ready) { return ready(); })) {
-                _waiting = _context.after(_config.ready_poll, [this] { check_ready(); });
-                return;
+            const auto ready = [](const Ready& check) { return check(); };
+            if (!std::ranges::all_of(_data_ready, ready)) {
+                return wait();
+            }
+            // It refuses only to start again while running, which it is not.
+            if (_execution.state() != ComponentState::Running && !_execution.start()) {
+                return wait();
+            }
+            if (!std::ranges::all_of(_execution_ready, ready)) {
+                return wait();
             }
             _running = true;
             for (const auto& strategy: _strategies) {
@@ -248,6 +262,10 @@ namespace scoof::adapter {
             if (_on_ready) {
                 _on_ready();
             }
+        }
+
+        void wait() {
+            _waiting = _context.after(_config.ready_poll, [this] { check_ready(); });
         }
 
         [[nodiscard]]
@@ -276,7 +294,8 @@ namespace scoof::adapter {
         Engine _data;
         ExecutionEngine _execution;
         std::optional<RiskEngine> _risk;
-        std::vector<Ready> _ready;
+        std::vector<Ready> _data_ready;
+        std::vector<Ready> _execution_ready;
         std::function<void()> _on_ready;
         io::Timer _waiting;
         bool _started = false;

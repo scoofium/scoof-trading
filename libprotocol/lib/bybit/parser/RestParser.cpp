@@ -60,4 +60,16 @@ namespace scoof::bybit {
     std::expected<RestResponse<OrderAck>, ParseError> RestParser::order_ack(const std::string_view json) {
         return read_response<OrderAck>(_buffers.document(), json, details::read_order_ack);
     }
+
+    std::expected<RestResponse<OrdersPage>, ParseError> RestParser::orders(const std::string_view json) {
+        return read_response<OrdersPage>(_buffers.document(), json, details::read_orders_page);
+    }
+
+    std::expected<RestResponse<PositionsPage>, ParseError> RestParser::positions(const std::string_view json) {
+        return read_response<PositionsPage>(_buffers.document(), json, details::read_positions_page);
+    }
+
+    std::expected<RestResponse<ExecutionsPage>, ParseError> RestParser::executions(const std::string_view json) {
+        return read_response<ExecutionsPage>(_buffers.document(), json, details::read_executions_page);
+    }
 }

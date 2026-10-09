@@ -11,6 +11,7 @@ namespace scoof::adapter {
         std::uint64_t invalid = 0;   // requests not sent, as the venue could not take them
         std::uint64_t refused = 0;   // by the venue
         std::uint64_t unknown = 0;   // outcomes
+        std::uint64_t look_ups = 0;  // of orders whose outcome was unknown
         std::uint64_t unhandled = 0; // events and positions the engine did not take, or with no engine
         std::uint64_t forgotten = 0; // closed orders, at the last reset()
     };

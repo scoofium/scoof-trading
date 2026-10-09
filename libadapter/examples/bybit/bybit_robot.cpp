@@ -8,11 +8,15 @@
 // with --confirm-mainnet. On Ctrl+C or SIGTERM, or after --seconds, it cancels its orders,
 // closes its position, and gives those requests a few seconds to go out before it ends.
 //
+// On each login the execution client syncs the account: the position it starts from, and the
+// open orders. Orders it did not place, such as those left by a run before, are told of; with
+// --cancel-foreign-orders they are canceled, for an account the robot alone trades.
+//
 // The API key is read from the environment, never the command line, which other users see:
 //   BYBIT_API_KEY, BYBIT_API_SECRET   of the environment traded on: a demo key for demo
 //
-// Usage: bybit_robot [--env demo|testnet|mainnet] [--confirm-mainnet] [--symbol SYMBOL]
-//                    [--qty QTY] [--fast N] [--slow N] [--bars SPEC] [--seconds N]
+// Usage: bybit_robot [--env demo|testnet|mainnet] [--confirm-mainnet] [--cancel-foreign-orders]
+//                    [--symbol SYMBOL] [--qty QTY] [--fast N] [--slow N] [--bars SPEC] [--seconds N]
 //   defaults: --env demo --symbol BTCUSDT --qty 0.001 --fast 9 --slow 21 --bars 1-MINUTE
 
 #include <chrono>
@@ -60,6 +64,7 @@ namespace {
     struct Options final {
         bybit::Environment environment = bybit::Environment::demo;
         bool confirm_mainnet = false;
+        bool cancel_foreign_orders = false;
         std::string symbol = "BTCUSDT";
         std::string qty = "0.001";
         std::size_t fast = 9;
@@ -232,6 +237,8 @@ namespace {
                 }
             } else if (arg == "--confirm-mainnet") {
                 options.confirm_mainnet = true;
+            } else if (arg == "--cancel-foreign-orders") {
+                options.cancel_foreign_orders = true;
             } else if (arg == "--symbol" && has_value) {
                 options.symbol = argv[++i];
             } else if (arg == "--qty" && has_value) {
@@ -260,8 +267,8 @@ namespace {
 int main(const int argc, char** argv) {
     const auto options = parse(argc, argv);
     if (!options || options->fast == 0 || options->slow <= options->fast) {
-        std::println(stderr, "usage: bybit_robot [--env demo|testnet|mainnet] [--confirm-mainnet] [--symbol SYMBOL] [--qty QTY] [--fast N] [--slow N] "
-                             "[--bars SPEC] [--seconds N]\n       (the slow period must be longer than the fast one)");
+        std::println(stderr, "usage: bybit_robot [--env demo|testnet|mainnet] [--confirm-mainnet] [--cancel-foreign-orders] [--symbol SYMBOL] [--qty QTY] "
+                             "[--fast N] [--slow N] [--bars SPEC] [--seconds N]\n       (the slow period must be longer than the fast one)");
         return 2;
     }
     if (options->environment == bybit::Environment::mainnet && !options->confirm_mainnet) {
@@ -320,6 +327,7 @@ int main(const int argc, char** argv) {
     bybit::ExecutionClientConfig trading;
     trading.feed.credentials = {.key = *key, .secret = *secret};
     trading.feed.environment = options->environment;
+    trading.cancel_foreign_orders = options->cancel_foreign_orders;
     auto* execution = node.add_execution_client(std::make_unique<bybit::BybitExecutionClient>(
         context, adapter::send_with(*trading_http), node.instruments(), std::move(trading),
         bybit::ExecutionClientCallbacks{
@@ -335,8 +343,20 @@ int main(const int argc, char** argv) {
             },
             .on_request_failed = [](const adapter::OrderRequestFailure& failure) {
                 std::println(stderr, "  {} {}: {}{}", failure.client_order_id.value(), adapter::to_string(failure.request), failure.reason,
-                             failure.outcome_unknown ? " (outcome unknown: watch the private stream)" : "");
+                             failure.outcome_unknown ? " (outcome unknown: Bybit will be asked)" : "");
             },
+            .on_synced = [&](const adapter::AccountSync& sync) {
+                std::println("account synced: {} positions, {} open orders, {} not placed by this run{}", sync.positions, sync.open_orders, sync.foreign_orders,
+                             sync.looked_up > 0 ? std::format(", {} closed meanwhile looked up", sync.looked_up) : "");
+                if (sync.foreign_canceled > 0) {
+                    std::println("  canceling the {} orders not placed by this run", sync.foreign_canceled);
+                } else if (sync.foreign_orders > 0) {
+                    std::println(stderr, "  warning: {} open orders were not placed by this run; the strategy does not see them, but their fills move "
+                                         "its position (--cancel-foreign-orders cancels them)",
+                                 sync.foreign_orders);
+                }
+            },
+            .on_sync_failed = [](const std::string_view reason) { std::println(stderr, "account sync failed, trying again: {}", reason); },
         }));
     if (data == nullptr || execution == nullptr) {
         std::println(stderr, "error: the engines refused a client");
@@ -355,7 +375,7 @@ int main(const int argc, char** argv) {
     }
 
     std::println("bybit_robot on {}, {} (Ctrl+C to stop)", name(options->environment), instrument->value());
-    if (!node.start([&] { std::println("ready: instruments loaded, private stream logged in; strategy started"); })) {
+    if (!node.start([&] { std::println("ready: instruments loaded, logged in, account synced; strategy started"); })) {
         std::println(stderr, "error: the engines would not start");
         return 1;
     }
@@ -373,8 +393,8 @@ int main(const int argc, char** argv) {
     context.run();
 
     const auto& stats = execution->stats();
-    std::println("orders: {} sent, {} refused, {} with unknown outcome, {} not sent; {} cancels", stats.submits, stats.refused, stats.unknown, stats.invalid,
-                 stats.cancels);
+    std::println("orders: {} sent, {} refused, {} with unknown outcome ({} look-ups), {} not sent; {} cancels", stats.submits, stats.refused, stats.unknown,
+                 stats.look_ups, stats.invalid, stats.cancels);
     if (const scoof::RiskEngine* checks = node.risk()) {
         std::println("risk: {} denied", checks->stats().denied);
     }

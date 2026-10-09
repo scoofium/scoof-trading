@@ -144,12 +144,16 @@ TEST(LiveNodeTest, StrategiesStartOnceEveryClientIsReady) {
     bool ready = false;
     ASSERT_TRUE(node.start([&] { ready = true; }));
     EXPECT_FALSE(node.start()); // once
-    EXPECT_TRUE(data->started);
-    EXPECT_TRUE(execution->started);
     EXPECT_EQ(node.clients_awaited(), 2u);
 
-    // Not until both are.
+    // The data clients first: the execution clients need the instruments they load.
+    EXPECT_TRUE(data->started);
+    run_for(context, 20ms);
+    EXPECT_FALSE(execution->started);
     data->fake_feed().is_ready = true;
+    ASSERT_TRUE(run_until(context, [&] { return execution->started; }));
+
+    // The strategies not until both are ready.
     run_for(context, 20ms);
     EXPECT_FALSE(node.running());
     EXPECT_EQ(node.clients_ready(), 1u);
@@ -166,6 +170,46 @@ TEST(LiveNodeTest, StrategiesStartOnceEveryClientIsReady) {
     EXPECT_FALSE(data->started);
     EXPECT_FALSE(execution->started);
     EXPECT_EQ(log, (std::vector<std::string>{"start", "stop"}));
+}
+
+TEST(LiveNodeTest, AClientsOwnReadinessComesFirst) {
+    // A client with a ready() of its own, as a RestExecutionClient, is waited for by it, not
+    // by its feed's.
+    class SelfReady final: public scoof::ExecutionClient {
+    public:
+        SelfReady():
+            ExecutionClient("SELF", "SELF") {}
+
+        void start() override {}
+        void stop() override {}
+        void reset() override {}
+        void submit(const scoof::Order&) override {}
+        void modify(const scoof::Order&, const scoof::ModifyOrder&) override {}
+        void cancel(const scoof::Order&) override {}
+
+        [[nodiscard]]
+        bool ready() const noexcept {
+            return synced;
+        }
+
+        [[nodiscard]]
+        const FakeFeed& feed() const noexcept {
+            return connected_feed;
+        }
+
+        bool synced = false;
+        FakeFeed connected_feed{.is_ready = true};
+    };
+
+    const scoof::io::IOContext context;
+    Node node(context, {.ready_poll = 1ms});
+    SelfReady* client = node.add_execution_client(std::make_unique<SelfReady>());
+    ASSERT_TRUE(node.start());
+    run_for(context, 20ms);
+    EXPECT_FALSE(node.running()); // connected, not synced
+    client->synced = true;
+    ASSERT_TRUE(run_until(context, [&] { return node.running(); }));
+    EXPECT_TRUE(node.stop());
 }
 
 TEST(LiveNodeTest, StoppedWhileWaitingTheStrategiesNeverStart) {

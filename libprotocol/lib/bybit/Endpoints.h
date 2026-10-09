@@ -31,6 +31,74 @@ namespace scoof::bybit {
     // Demo trading's private requests; its market data is mainnet's.
     inline constexpr std::string_view DEMO_REST_HOST = "api-demo.bybit.com";
 
+    namespace details {
+        // "?category=<category>", with "&settleCoin=<coin>" unless it is empty, then
+        // "&limit=<limit>" and "&cursor=<cursor>" unless empty: Bybit writes its cursors
+        // URL-encoded already, so they go in as they are.
+        inline std::string account_query(const Category category, const std::string_view settle_coin, const unsigned limit, const std::string_view cursor) {
+            std::string query = std::format("?category={}", to_string(category));
+            if (!settle_coin.empty()) {
+                std::format_to(std::back_inserter(query), "&settleCoin={}", settle_coin);
+            }
+            std::format_to(std::back_inserter(query), "&limit={}", limit);
+            if (!cursor.empty()) {
+                std::format_to(std::back_inserter(query), "&cursor={}", cursor);
+            }
+            return query;
+        }
+    }
+
+    // The account's endpoints, GETs, signed; each read by RestParser. Linear and inverse
+    // contracts are asked for by the coin they settle in, which Bybit needs for them; spot needs
+    // none. `cursor` is the previous page's next_page_cursor, empty for the first.
+
+    // GET /v5/order/realtime: a page of the open orders of `category`, the most Bybit allows, 50.
+    [[nodiscard]]
+    inline std::string open_orders_target(const Category category, const std::string_view settle_coin = {}, const std::string_view cursor = {}) {
+        return "/v5/order/realtime" + details::account_query(category, settle_coin, 50, cursor);
+    }
+
+    // One order: by Bybit's orderId if given, else by its orderLinkId.
+    struct OrderRef final {
+        std::string_view order_id{};
+        std::string_view order_link_id{};
+    };
+
+    namespace details {
+        inline std::string order_query(const std::string_view path, const Category category, const OrderRef order) {
+            return order.order_id.empty() ? std::format("{}?category={}&orderLinkId={}", path, to_string(category), order.order_link_id)
+                                          : std::format("{}?category={}&orderId={}", path, to_string(category), order.order_id);
+        }
+    }
+
+    // GET /v5/order/realtime of one order: open, or closed lately.
+    [[nodiscard]]
+    inline std::string order_target(const Category category, const OrderRef order) {
+        return details::order_query("/v5/order/realtime", category, order);
+    }
+
+    // GET /v5/order/history of one order: closed, as for longer.
+    [[nodiscard]]
+    inline std::string order_history_target(const Category category, const OrderRef order) {
+        return details::order_query("/v5/order/history", category, order);
+    }
+
+    // GET /v5/execution/list: a page of the executions of one order, the most Bybit allows, 100.
+    [[nodiscard]]
+    inline std::string executions_target(const Category category, const OrderRef order, const std::string_view cursor = {}) {
+        std::string target = details::order_query("/v5/execution/list", category, order) + "&limit=100";
+        if (!cursor.empty()) {
+            std::format_to(std::back_inserter(target), "&cursor={}", cursor);
+        }
+        return target;
+    }
+
+    // GET /v5/position/list: a page of the positions of `category`, the most Bybit allows, 200.
+    [[nodiscard]]
+    inline std::string positions_target(const Category category, const std::string_view settle_coin, const std::string_view cursor = {}) {
+        return "/v5/position/list" + details::account_query(category, settle_coin, 200, cursor);
+    }
+
     // The trading endpoints, POSTs of the bodies in TradeRequests.h, signed.
     inline constexpr std::string_view CREATE_ORDER_PATH = "/v5/order/create";
     inline constexpr std::string_view AMEND_ORDER_PATH = "/v5/order/amend";

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 // Internal to the parser: reads one kind of message from its JSON object.
 //
 // Readers ask for fields in the order Bybit writes them, which makes each lookup find its field
@@ -27,5 +29,11 @@ namespace scoof::bybit::details {
     void read_order(Fields& fields, Object& item, Order& out);
     void read_execution(Fields& fields, Object& item, Execution& out);
     void read_position(Fields& fields, Object& item, Position& out);
+
+    // The REST API's orders and positions, the same but for their category, which comes with the
+    // page they are in: `category`, unless an item has its own.
+    void read_rest_order(Fields& fields, Object& item, Order& out, Category category);
+    void read_rest_position(Fields& fields, Object& item, Position& out, Category category);
+    void read_rest_execution(Fields& fields, Object& item, Execution& out, Category category);
     void read_wallet(Fields& fields, Object& item, Wallet& out);
 }

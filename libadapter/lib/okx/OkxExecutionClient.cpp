@@ -26,9 +26,11 @@ namespace scoof::adapter::okx {
 
     OkxExecutionClient::OkxExecutionClient(const io::IOContext& context, RestSend send, const Instruments& instruments, const Currencies& currencies,
                                            const ContractSizes& contract_sizes, ExecutionClientConfig config, ExecutionClientCallbacks callbacks):
-        RestExecutionClient(VENUE, std::move(send), config.feed.clock,
+        // No follow-ups of unknown outcomes: this client cannot look orders up yet.
+        RestExecutionClient(VENUE, context, std::move(send), config.feed.clock,
                             {.on_order_event = callbacks.feed.on_order_event, .on_position = callbacks.feed.on_position,
-                             .on_request_failed = std::move(callbacks.on_request_failed)}),
+                             .on_request_failed = std::move(callbacks.on_request_failed)},
+                            {}),
         _instruments(instruments),
         _sizes(contract_sizes),
         _config(std::move(config)),

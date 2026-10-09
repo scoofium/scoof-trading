@@ -44,6 +44,7 @@ namespace {
     using scoof::adapter::OrderRequest;
     using scoof::adapter::OrderRequestFailure;
     using scoof::adapter::bybit::BybitExecutionClient;
+    using scoof::adapter::test::run_for;
     using scoof::adapter::test::run_until;
     using scoof::https::HttpMethod;
     using scoof::https::HttpsRequest;
@@ -111,7 +112,59 @@ namespace {
         void lose(const std::size_t index) {
             handlers.at(index)(std::unexpected(scoof::https::HttpsFailure{.error = std::make_error_code(std::errc::connection_reset)}));
         }
+
+        // The index of the latest request whose target starts with `prefix`, if any.
+        std::optional<std::size_t> latest(const std::string_view prefix) const {
+            for (std::size_t i = requests.size(); i-- > 0;) {
+                if (requests[i].target.starts_with(prefix)) {
+                    return i;
+                }
+            }
+            return std::nullopt;
+        }
+
+        // How many requests' targets start with `prefix`.
+        std::size_t count(const std::string_view prefix) const {
+            return static_cast<std::size_t>(std::ranges::count_if(requests, [&](const HttpsRequest& request) { return request.target.starts_with(prefix); }));
+        }
+
+        // Forgets every request, answered or not, for the next to be counted from 0.
+        void clear() {
+            requests.clear();
+            handlers.clear();
+        }
     };
+
+    // An answer of GET /v5/order/realtime, /history or /v5/position/list of `category`, with
+    // `items` in its list.
+    std::string page(const std::string_view category, const std::string_view items = "", const std::string_view cursor = "") {
+        return std::format(R"({{"retCode":0,"retMsg":"OK","result":{{"list":[{}],"nextPageCursor":"{}","category":"{}"}},"retExtInfo":{{}},"time":1}})", items,
+                           cursor, category);
+    }
+
+    // An order of BTCUSDT as the REST API has it, without a category: a limit buy of 0.010 at
+    // 65000.00.
+    std::string rest_order(const std::string_view order_id, const std::string_view order_link_id, const std::string_view status,
+                           const std::string_view cum_exec_qty = "0") {
+        return std::format(R"({{"orderId":"{}","orderLinkId":"{}","symbol":"BTCUSDT","price":"65000.00","qty":"0.010","side":"Buy","positionIdx":0,)"
+                           R"("orderStatus":"{}","cancelType":"UNKNOWN","rejectReason":"EC_NoError","avgPrice":"","leavesQty":"","cumExecQty":"{}",)"
+                           R"("cumExecValue":"","cumExecFee":"","timeInForce":"GTC","orderType":"Limit","stopOrderType":"","triggerPrice":"0.00",)"
+                           R"("reduceOnly":false,"createdTime":"500","updatedTime":"1500"}})",
+                           order_id, order_link_id, status, cum_exec_qty);
+    }
+
+    // A position of BTCUSDT as the REST API has it: short 0.004 at 65000.00.
+    constexpr std::string_view REST_POSITION = R"({"positionIdx":0,"symbol":"BTCUSDT","side":"Sell","size":"0.004","avgPrice":"65000.00",)"
+                                               R"("entryPrice":"65000.00","leverage":"10","markPrice":"64900.00","liqPrice":"","bustPrice":"",)"
+                                               R"("unrealisedPnl":"0.4","createdTime":"1","updatedTime":"1200","positionStatus":"Normal","seq":1})";
+
+    // An execution of BTCUSDT as the REST API has it: 0.010 bought at 65000.00.
+    std::string rest_execution(const std::string_view order_id, const std::string_view order_link_id) {
+        return std::format(R"({{"symbol":"BTCUSDT","orderType":"Limit","orderLinkId":"{}","side":"Buy","orderId":"{}","leavesQty":"0",)"
+                           R"("execTime":"1400","isMaker":true,"execFee":"0.3","execId":"exec-9","execPrice":"65000.00","orderQty":"0.010",)"
+                           R"("orderPrice":"65000.00","execValue":"650","execType":"Trade","execQty":"0.010","seq":2}})",
+                           order_link_id, order_id);
+    }
 }
 
 TEST(BybitSignedRestTest, RequestsCarryBybitHeadersAndNoSecret) {
@@ -142,6 +195,9 @@ protected:
         certificate = scoof::test::make_localhost_certificate();
     }
 
+    // What a test's fixture changes of the client's config.
+    virtual void configure(scoof::adapter::bybit::ExecutionClientConfig& /*config*/) {}
+
     void SetUp() override {
         const auto btc = *scoof::Currency::from(8, "BTC");
         const auto usdt = *scoof::Currency::from(8, "USDT");
@@ -156,10 +212,16 @@ protected:
         config.feed.stream.ws.ca_certificates = certificate.cert_pem;
         config.feed.stream.backoff = {.initial = 20ms, .jitter = 0.0};
         config.feed.clock = [] { return NOW; };
-        auto made = std::make_unique<BybitExecutionClient>(context, rest.send(), instruments, std::move(config),
-                                                           scoof::adapter::bybit::ExecutionClientCallbacks{
-                                                               .on_request_failed = [this](const OrderRequestFailure& failure) { failures.push_back(failure); },
-                                                           });
+        config.look_up_delays = {}; // as each test says
+        config.sync_retry = 10ms;
+        configure(config);
+        auto made = std::make_unique<BybitExecutionClient>(
+            context, rest.send(), instruments, std::move(config),
+            scoof::adapter::bybit::ExecutionClientCallbacks{
+                .on_request_failed = [this](const OrderRequestFailure& failure) { failures.push_back(failure); },
+                .on_synced = [this](const scoof::adapter::AccountSync& sync) { syncs.push_back(sync); },
+                .on_sync_failed = [this](const std::string_view reason) { sync_failures.emplace_back(reason); },
+            });
         client = made.get();
         ASSERT_TRUE(engine.register_client(std::move(made)));
         ASSERT_TRUE(engine.start());
@@ -184,10 +246,28 @@ protected:
         return static_cast<std::size_t>(std::ranges::count_if(events, [](const OrderEvent& event) { return std::holds_alternative<T>(event); }));
     }
 
-    void log_in() {
-        ASSERT_TRUE(run_until(context, [&] { return server.received_on(0).size() == 1; }));
+    // Logs the private stream's connection `connection` in, and lets it subscribe.
+    void authenticate(const std::size_t connection = 0) {
+        ASSERT_TRUE(run_until(context, [&] { return server.received_on(connection).size() == 1; }));
         server.send(std::string(AUTH_OK));
-        ASSERT_TRUE(run_until(context, [&] { return server.received_on(0).size() == 2; }));
+        ASSERT_TRUE(run_until(context, [&] { return server.received_on(connection).size() == 2; }));
+    }
+
+    // Answers the sync's requests: the linear positions and open orders, settled in USDT, and
+    // the spot open orders, as given.
+    void answer_sync(const std::string_view linear_positions = "", const std::string_view linear_orders = "", const std::string_view spot_orders = "") {
+        ASSERT_TRUE(run_until(context, [&] { return rest.count("/v5/position/list") + rest.count("/v5/order/realtime") >= 3; }));
+        rest.answer(*rest.latest("/v5/position/list?category=linear&settleCoin=USDT"), page("linear", linear_positions));
+        rest.answer(*rest.latest("/v5/order/realtime?category=linear&settleCoin=USDT"), page("linear", linear_orders));
+        rest.answer(*rest.latest("/v5/order/realtime?category=spot"), page("spot", spot_orders));
+    }
+
+    // Logs in, and syncs an account with nothing in it; the requests are forgotten after.
+    void log_in() {
+        authenticate();
+        answer_sync();
+        ASSERT_TRUE(client->ready());
+        rest.clear();
     }
 
     static inline scoof::test::Certificate certificate;
@@ -196,6 +276,8 @@ protected:
     scoof::Instruments instruments;
     FakeRest rest;
     std::vector<OrderRequestFailure> failures;
+    std::vector<scoof::adapter::AccountSync> syncs;
+    std::vector<std::string> sync_failures;
     std::vector<OrderEvent> events;
     scoof::ManualClock clock{NOW};
     scoof::ExecutionEngine engine{instruments, clock};
@@ -357,4 +439,160 @@ TEST_F(BybitExecutionClientTest, AnAnswerAfterTheClientIsGoneIsDropped) {
     std::destroy_at(&engine); // and the client with it
     handler(scoof::https::HttpsResponse{.status = 200, .body = placed("abc1", "1")});
     std::construct_at(&engine, instruments, clock); // for the fixture to destroy
+}
+
+TEST_F(BybitExecutionClientTest, ALoginSyncsThePositionsAndOpenOrdersBeforeItIsReady) {
+    authenticate();
+    ASSERT_TRUE(run_until(context, [&] { return rest.requests.size() == 3; }));
+    EXPECT_FALSE(client->ready());
+
+    // Signed GETs, of the categories and settle coins of the instruments loaded.
+    const HttpsRequest& positions = rest.requests[*rest.latest("/v5/position/list")];
+    EXPECT_EQ(positions.method, HttpMethod::get);
+    EXPECT_EQ(positions.target, "/v5/position/list?category=linear&settleCoin=USDT&limit=200");
+    EXPECT_EQ(header(positions, "X-BAPI-SIGN"), api::rest_signature("the-key", "the-secret", NOW, api::DEFAULT_RECV_WINDOW, "category=linear&settleCoin=USDT&limit=200"));
+    EXPECT_TRUE(rest.latest("/v5/order/realtime?category=linear&settleCoin=USDT&limit=50"));
+    EXPECT_TRUE(rest.latest("/v5/order/realtime?category=spot&limit=50"));
+
+    // A position, and an order left from before.
+    answer_sync(REST_POSITION, rest_order("venue-7", "left-1", "New"));
+    EXPECT_TRUE(client->ready());
+    const scoof::Position* position = engine.position(*scoof::InstrumentId::from(LINEAR));
+    ASSERT_NE(position, nullptr);
+    EXPECT_EQ(position->side(), scoof::PositionSide::Short);
+    EXPECT_EQ(position->quantity(), Quantity<>(4, 3));
+    ASSERT_EQ(syncs.size(), 1u);
+    EXPECT_EQ(syncs[0].positions, 1u);
+    EXPECT_EQ(syncs[0].open_orders, 1u);
+    EXPECT_EQ(syncs[0].foreign_orders, 1u);
+    EXPECT_EQ(syncs[0].foreign_canceled, 0u);
+    EXPECT_EQ(client->feed().tracker().order(*ClientOrderId::from("left-1"))->status(), OrderStatus::Accepted);
+    EXPECT_EQ(rest.count("/v5/order/cancel"), 0u); // not unless asked
+}
+
+TEST_F(BybitExecutionClientTest, ASyncFollowsThePages) {
+    authenticate();
+    ASSERT_TRUE(run_until(context, [&] { return rest.requests.size() == 3; }));
+    rest.answer(*rest.latest("/v5/position/list"), page("linear"));
+    rest.answer(*rest.latest("/v5/order/realtime?category=spot"), page("spot"));
+    rest.answer(*rest.latest("/v5/order/realtime?category=linear"), page("linear", rest_order("venue-7", "left-1", "New"), "page%3D2"));
+    EXPECT_FALSE(client->ready());
+
+    const auto next = rest.latest("/v5/order/realtime?category=linear&settleCoin=USDT&limit=50&cursor=page%3D2");
+    ASSERT_TRUE(next);
+    rest.answer(*next, page("linear", rest_order("venue-8", "left-2", "PartiallyFilled", "0.004")));
+    EXPECT_TRUE(client->ready());
+    ASSERT_EQ(syncs.size(), 1u);
+    EXPECT_EQ(syncs[0].open_orders, 2u);
+}
+
+TEST_F(BybitExecutionClientTest, AFailedSyncIsTriedAgain) {
+    authenticate();
+    ASSERT_TRUE(run_until(context, [&] { return rest.requests.size() == 3; }));
+    rest.answer(*rest.latest("/v5/position/list"), refused(10003, "API key is invalid."));
+    rest.answer(*rest.latest("/v5/order/realtime?category=linear"), page("linear"));
+    rest.answer(*rest.latest("/v5/order/realtime?category=spot"), page("spot"));
+    ASSERT_EQ(sync_failures.size(), 1u);
+    EXPECT_EQ(sync_failures[0], "10003 API key is invalid.");
+    EXPECT_FALSE(client->ready());
+
+    ASSERT_TRUE(run_until(context, [&] { return rest.count("/v5/position/list") == 2; }));
+    answer_sync();
+    EXPECT_TRUE(client->ready());
+    EXPECT_EQ(syncs.size(), 1u);
+}
+
+TEST_F(BybitExecutionClientTest, OrdersClosedWhileTheStreamWasDownAreLookedUpWithTheirFills) {
+    log_in();
+    ASSERT_TRUE(engine.submit(linear_buy("abc1"), OWNER));
+    rest.answer(0, placed("abc1", "venue-1"));
+    ASSERT_EQ(order("abc1").status(), OrderStatus::Accepted);
+    rest.clear();
+
+    // Filled while the stream was down: the sync on logging in again does not find it open.
+    server.drop();
+    authenticate(1);
+    answer_sync();
+    ASSERT_TRUE(run_until(context, [&] { return rest.latest("/v5/order/realtime?category=linear&orderId=venue-1").has_value(); }));
+    rest.answer(*rest.latest("/v5/order/realtime?category=linear&orderId=venue-1"), page("linear", rest_order("venue-1", "abc1", "Filled", "0.010")));
+
+    // Its fills first, which the stream missed.
+    const auto fills = rest.latest("/v5/execution/list?category=linear&orderId=venue-1&limit=100");
+    ASSERT_TRUE(fills);
+    rest.answer(*fills, page("linear", rest_execution("venue-1", "abc1")));
+    EXPECT_EQ(order("abc1").status(), OrderStatus::Filled);
+    EXPECT_EQ(engine.position(*scoof::InstrumentId::from(LINEAR))->quantity(), Quantity<>(10, 3));
+    ASSERT_EQ(syncs.size(), 2u);
+    EXPECT_EQ(syncs[1].looked_up, 1u);
+}
+
+namespace {
+    // Foreign orders canceled by the sync.
+    class BybitCancelingClientTest: public BybitExecutionClientTest {
+    protected:
+        void configure(scoof::adapter::bybit::ExecutionClientConfig& config) override {
+            config.cancel_foreign_orders = true;
+        }
+    };
+
+    // Lost submits looked up at once, twice.
+    class BybitLookingUpClientTest: public BybitExecutionClientTest {
+    protected:
+        void configure(scoof::adapter::bybit::ExecutionClientConfig& config) override {
+            config.look_up_delays = {1ms, 1ms};
+        }
+    };
+}
+
+TEST_F(BybitCancelingClientTest, OrdersLeftFromBeforeAreCanceledByBybitsId) {
+    authenticate();
+    answer_sync("", rest_order("venue-7", "left-1", "New"), "");
+    ASSERT_EQ(rest.count("/v5/order/cancel"), 1u);
+    EXPECT_EQ(rest.requests[*rest.latest("/v5/order/cancel")].body, R"({"category":"linear","symbol":"BTCUSDT","orderId":"venue-7"})");
+    ASSERT_EQ(syncs.size(), 1u);
+    EXPECT_EQ(syncs[0].foreign_canceled, 1u);
+}
+
+TEST_F(BybitLookingUpClientTest, ALostSubmitBybitHasIsAccepted) {
+    log_in();
+    ASSERT_TRUE(engine.submit(linear_buy("abc1"), OWNER));
+    rest.lose(0);
+    ASSERT_TRUE(run_until(context, [&] { return rest.latest("/v5/order/realtime").has_value(); }));
+    const HttpsRequest& asked = rest.requests[*rest.latest("/v5/order/realtime")];
+    EXPECT_EQ(asked.target, "/v5/order/realtime?category=linear&orderLinkId=abc1");
+    rest.answer(*rest.latest("/v5/order/realtime"), page("linear", rest_order("venue-1", "abc1", "New")));
+    EXPECT_EQ(order("abc1").status(), OrderStatus::Accepted);
+    EXPECT_EQ(order("abc1").venue_order_id()->value(), "venue-1");
+    EXPECT_EQ(client->stats().look_ups, 1u);
+}
+
+TEST_F(BybitLookingUpClientTest, ALostSubmitBybitNeverHadIsRejectedAfterTheLastLookUp) {
+    log_in();
+    ASSERT_TRUE(engine.submit(linear_buy("abc1"), OWNER));
+    rest.lose(0);
+    for (std::size_t attempt = 1; attempt <= 2; ++attempt) {
+        // Neither open nor in the history.
+        ASSERT_TRUE(run_until(context, [&] { return rest.count("/v5/order/realtime") == attempt; }));
+        rest.answer(*rest.latest("/v5/order/realtime"), page("linear"));
+        ASSERT_TRUE(run_until(context, [&] { return rest.count("/v5/order/history") == attempt; }));
+        EXPECT_EQ(rest.requests[*rest.latest("/v5/order/history")].target, "/v5/order/history?category=linear&orderLinkId=abc1");
+        if (attempt == 1) {
+            rest.answer(*rest.latest("/v5/order/history"), page("linear"));
+            EXPECT_EQ(order("abc1").status(), OrderStatus::Submitted); // asked again
+        }
+    }
+    rest.answer(*rest.latest("/v5/order/history"), page("linear"));
+    EXPECT_EQ(order("abc1").status(), OrderStatus::Rejected);
+    EXPECT_NE(order("abc1").reject_reason().find("no such order"), std::string_view::npos);
+}
+
+TEST_F(BybitLookingUpClientTest, APushNeedsNoLookUp) {
+    log_in();
+    ASSERT_TRUE(engine.submit(linear_buy("abc1"), OWNER));
+    server.send(order_push("abc1", "New"));
+    ASSERT_TRUE(run_until(context, [&] { return order("abc1").status() == OrderStatus::Accepted; }));
+    rest.lose(0);
+    run_for(context, 20ms);
+    EXPECT_EQ(rest.count("/v5/order/realtime"), 0u);
+    EXPECT_EQ(client->stats().look_ups, 0u);
 }

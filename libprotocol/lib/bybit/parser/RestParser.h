@@ -4,6 +4,7 @@
 #include <string_view>
 
 #include "bybit/RestResponse.h"
+#include "bybit/msg/AccountPages.h"
 #include "bybit/msg/InstrumentInfo.h"
 #include "bybit/msg/KlineHistory.h"
 #include "bybit/msg/OrderAck.h"
@@ -46,6 +47,19 @@ namespace scoof::bybit {
         // answered.
         [[nodiscard]]
         std::expected<RestResponse<OrderAck>, ParseError> order_ack(std::string_view json);
+
+        // GET /v5/order/realtime and /v5/order/history, see open_orders_target(), order_target()
+        // and order_history_target(): a page of orders, each with the page's category.
+        [[nodiscard]]
+        std::expected<RestResponse<OrdersPage>, ParseError> orders(std::string_view json);
+
+        // GET /v5/execution/list, see executions_target().
+        [[nodiscard]]
+        std::expected<RestResponse<ExecutionsPage>, ParseError> executions(std::string_view json);
+
+        // GET /v5/position/list, see positions_target().
+        [[nodiscard]]
+        std::expected<RestResponse<PositionsPage>, ParseError> positions(std::string_view json);
 
     private:
         protocol::ParseBuffers _buffers;

@@ -56,3 +56,24 @@ TEST(BybitTradeRequestsTest, SignatureCoversTimestampKeyWindowAndPayload) {
     EXPECT_EQ(bybit::rest_signature("key", "secret", 1658384314791ms, 5000ms, "category=linear&symbol=BTCUSDT"),
               "ccfb83a4990aaab72c1049cfd1dcf888f713c1fb105568d4526c6ced2f2973d8");
 }
+
+TEST(BybitTradeRequestsTest, CancelNamesBybitsIdForAnOrderWithoutALinkId) {
+    EXPECT_EQ(bybit::cancel_order_body({.category = bybit::Category::Linear, .symbol = "BTCUSDT", .order_id = "1321003749386327552"}),
+              R"({"category":"linear","symbol":"BTCUSDT","orderId":"1321003749386327552"})");
+}
+
+TEST(BybitEndpointsTest, AccountTargetsAskBySettleCoinAndPage) {
+    EXPECT_EQ(bybit::open_orders_target(bybit::Category::Linear, "USDT"), "/v5/order/realtime?category=linear&settleCoin=USDT&limit=50");
+    EXPECT_EQ(bybit::open_orders_target(bybit::Category::Spot), "/v5/order/realtime?category=spot&limit=50");
+    EXPECT_EQ(bybit::open_orders_target(bybit::Category::Linear, "USDT", "page_args%3Dfd43"),
+              "/v5/order/realtime?category=linear&settleCoin=USDT&limit=50&cursor=page_args%3Dfd43");
+    EXPECT_EQ(bybit::positions_target(bybit::Category::Inverse, "BTC"), "/v5/position/list?category=inverse&settleCoin=BTC&limit=200");
+    EXPECT_EQ(bybit::order_target(bybit::Category::Linear, {.order_link_id = "abc1"}), "/v5/order/realtime?category=linear&orderLinkId=abc1");
+    EXPECT_EQ(bybit::order_target(bybit::Category::Linear, {.order_id = "o1", .order_link_id = "abc1"}), "/v5/order/realtime?category=linear&orderId=o1");
+    EXPECT_EQ(bybit::order_history_target(bybit::Category::Spot, {.order_link_id = "abc1"}), "/v5/order/history?category=spot&orderLinkId=abc1");
+}
+
+TEST(BybitEndpointsTest, ExecutionsTargetAsksByLinkIdAndPage) {
+    EXPECT_EQ(bybit::executions_target(bybit::Category::Linear, {.order_link_id = "abc1"}), "/v5/execution/list?category=linear&orderLinkId=abc1&limit=100");
+    EXPECT_EQ(bybit::executions_target(bybit::Category::Linear, {.order_id = "o1"}, "c%3D1"), "/v5/execution/list?category=linear&orderId=o1&limit=100&cursor=c%3D1");
+}

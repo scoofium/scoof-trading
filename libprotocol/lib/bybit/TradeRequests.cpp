@@ -61,7 +61,7 @@ namespace scoof::bybit {
 
     std::string cancel_order_body(const CancelOrder& cancel) {
         JsonWriter json = begin_request(cancel.category, cancel.symbol);
-        json.member("orderLinkId", cancel.order_link_id).end_object();
+        json.member_unless_empty("orderId", cancel.order_id).member_unless_empty("orderLinkId", cancel.order_link_id).end_object();
         return std::move(json).take();
     }
 

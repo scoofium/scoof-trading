@@ -280,3 +280,65 @@ TEST_F(BybitRestParserTest, ARefusedOrderHasItsReasonAndNoIds) {
     EXPECT_EQ(response->ret_msg, "ab not enough for new order");
     EXPECT_TRUE(response->result.order_id.empty());
 }
+
+TEST_F(BybitRestParserTest, OrdersPageItemsTakeThePagesCategory) {
+    const auto response = parser.orders(R"({"retCode":0,"retMsg":"OK","result":{"list":[{"orderId":"fd4300ae","orderLinkId":"abc1",)"
+                                        R"("blockTradeId":"","symbol":"ETHUSDT","price":"1600.00","qty":"0.10","side":"Buy","isLeverage":"","positionIdx":0,)"
+                                        R"("orderStatus":"PartiallyFilled","cancelType":"UNKNOWN","rejectReason":"EC_NoError","avgPrice":"1600.00",)"
+                                        R"("leavesQty":"0.06","leavesValue":"96","cumExecQty":"0.04","cumExecValue":"64","cumExecFee":"0.0384",)"
+                                        R"("timeInForce":"GTC","orderType":"Limit","stopOrderType":"","orderIv":"","triggerPrice":"0.00",)"
+                                        R"("takeProfit":"0.00","stopLoss":"0.00","triggerDirection":0,"reduceOnly":false,"createdTime":"1684738540559",)"
+                                        R"("updatedTime":"1684738540561"}],"nextPageCursor":"page_args%3Dfd4300ae","category":"linear"},)"
+                                        R"("retExtInfo":{},"time":1684766282976})");
+    ASSERT_TRUE(response) << to_string(response.error().errc) << " at '" << response.error().field << "'";
+    ASSERT_TRUE(response->ok());
+    EXPECT_EQ(response->result.category, bybit::Category::Linear);
+    EXPECT_EQ(response->result.next_page_cursor, "page_args%3Dfd4300ae");
+    ASSERT_EQ(response->result.orders.size(), 1u);
+    const auto& order = response->result.orders[0];
+    EXPECT_EQ(order.category, bybit::Category::Linear);
+    EXPECT_EQ(order.symbol, "ETHUSDT");
+    EXPECT_EQ(order.order_link_id, "abc1");
+    EXPECT_EQ(order.status, bybit::OrderStatus::PartiallyFilled);
+    expect_decimal(*order.cum_exec_qty, 4, 2);
+
+    // None: the last page, empty.
+    const auto none = parser.orders(R"({"retCode":0,"retMsg":"OK","result":{"list":[],"nextPageCursor":"","category":"spot"},"time":1})");
+    ASSERT_TRUE(none);
+    EXPECT_TRUE(none->result.orders.empty());
+    EXPECT_TRUE(none->result.next_page_cursor.empty());
+}
+
+TEST_F(BybitRestParserTest, PositionsPageItemsTakeThePagesCategory) {
+    const auto response = parser.positions(R"({"retCode":0,"retMsg":"OK","result":{"list":[{"positionIdx":0,"riskId":1,"riskLimitValue":"150",)"
+                                           R"("symbol":"BTCUSDT","side":"Sell","size":"0.010","avgPrice":"65000.00","positionValue":"650","tradeMode":0,)"
+                                           R"("autoAddMargin":0,"positionStatus":"Normal","leverage":"10","markPrice":"64900.00","liqPrice":"",)"
+                                           R"("bustPrice":"","positionIM":"65","positionMM":"3","positionBalance":"65","takeProfit":"0.00",)"
+                                           R"("stopLoss":"0.00","trailingStop":"0.00","sessionAvgPrice":"","delta":"","gamma":"","vega":"","theta":"",)"
+                                           R"("unrealisedPnl":"1","curRealisedPnl":"-0.39","cumRealisedPnl":"-0.39","adlRankIndicator":2,"isReduceOnly":false,)"
+                                           R"("createdTime":"1676538056258","updatedTime":"1697673600012","seq":4688002127}],"nextPageCursor":"",)"
+                                           R"("category":"linear"},"retExtInfo":{},"time":1697684980172})");
+    ASSERT_TRUE(response) << to_string(response.error().errc) << " at '" << response.error().field << "'";
+    ASSERT_EQ(response->result.positions.size(), 1u);
+    const auto& position = response->result.positions[0];
+    EXPECT_EQ(position.category, bybit::Category::Linear);
+    EXPECT_EQ(position.symbol, "BTCUSDT");
+    EXPECT_EQ(position.side, bybit::Side::Sell);
+    expect_decimal(position.size, 10, 3);
+}
+
+TEST_F(BybitRestParserTest, ExecutionsPageItemsTakeThePagesCategory) {
+    const auto response = parser.executions(R"({"retCode":0,"retMsg":"OK","result":{"nextPageCursor":"","category":"linear","list":[{"symbol":"BTCUSDT",)"
+                                            R"("orderType":"Limit","underlyingPrice":"","orderLinkId":"abc1","side":"Buy","indexPrice":"","orderId":"o1",)"
+                                            R"("stopOrderType":"UNKNOWN","leavesQty":"0","execTime":"1672221263862","feeCurrency":"","isMaker":false,)"
+                                            R"("execFee":"0.071","feeRate":"0.0006","execId":"e1","tradeIv":"","blockTradeId":"","markPrice":"65000",)"
+                                            R"("execPrice":"65000.00","markIv":"","orderQty":"0.010","orderPrice":"65000.00","execValue":"650",)"
+                                            R"("execType":"Trade","execQty":"0.010","closedSize":"","seq":4688002127}]},"time":1672283754510})");
+    ASSERT_TRUE(response) << to_string(response.error().errc) << " at '" << response.error().field << "'";
+    ASSERT_EQ(response->result.executions.size(), 1u);
+    const auto& execution = response->result.executions[0];
+    EXPECT_EQ(execution.category, bybit::Category::Linear);
+    EXPECT_EQ(execution.exec_id, "e1");
+    EXPECT_EQ(execution.order_link_id, "abc1");
+    expect_decimal(execution.exec_qty, 10, 3);
+}

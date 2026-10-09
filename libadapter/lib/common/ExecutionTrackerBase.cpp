@@ -40,6 +40,16 @@ namespace scoof::adapter {
         return it != _positions.end() ? &it->second : nullptr;
     }
 
+    std::vector<const Order*> ExecutionTrackerBase::open_orders() const {
+        std::vector<const Order*> out;
+        for (const auto& [id, tracked]: _orders) {
+            if (tracked.order.is_open()) {
+                out.push_back(&tracked.order);
+            }
+        }
+        return out;
+    }
+
     std::size_t ExecutionTrackerBase::forget_closed() {
         return std::erase_if(_orders, [](const auto& entry) { return entry.second.order.is_closed() && !entry.second.held_close; });
     }

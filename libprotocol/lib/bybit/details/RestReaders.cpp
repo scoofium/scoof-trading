@@ -1,5 +1,7 @@
 #include "bybit/details/RestReaders.h"
 
+#include "bybit/details/Readers.h"
+
 #include <charconv>
 #include <chrono>
 #include <cstdint>
@@ -147,5 +149,29 @@ namespace scoof::bybit::details {
     void read_order_ack(Fields& fields, Object& result, OrderAck& out) {
         out.order_id = fields.string(result, "orderId");
         out.order_link_id = fields.optional_string(result, "orderLinkId");
+    }
+
+    // The category comes first, so each item, which has none, is read as of it.
+    void read_orders_page(Fields& fields, Object& result, OrdersPage& out) {
+        out.category = fields.enumeration<Category>(result, "category");
+        const Category category = out.category;
+        fields.objects(result, "list", out.orders, [category](Fields& item_fields, Object& item, Order& order) { read_rest_order(item_fields, item, order, category); });
+        out.next_page_cursor = fields.optional_string(result, "nextPageCursor");
+    }
+
+    void read_positions_page(Fields& fields, Object& result, PositionsPage& out) {
+        out.category = fields.enumeration<Category>(result, "category");
+        const Category category = out.category;
+        fields.objects(result, "list", out.positions,
+                       [category](Fields& item_fields, Object& item, Position& position) { read_rest_position(item_fields, item, position, category); });
+        out.next_page_cursor = fields.optional_string(result, "nextPageCursor");
+    }
+
+    void read_executions_page(Fields& fields, Object& result, ExecutionsPage& out) {
+        out.category = fields.enumeration<Category>(result, "category");
+        const Category category = out.category;
+        fields.objects(result, "list", out.executions,
+                       [category](Fields& item_fields, Object& item, Execution& execution) { read_rest_execution(item_fields, item, execution, category); });
+        out.next_page_cursor = fields.optional_string(result, "nextPageCursor");
     }
 }

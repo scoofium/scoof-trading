@@ -4,11 +4,14 @@
 #include <utility>
 
 namespace scoof::adapter {
-    RestExecutionClient::RestExecutionClient(const std::string_view venue, RestSend send, Clock clock, Listeners listeners):
+    RestExecutionClient::RestExecutionClient(const std::string_view venue, const io::IOContext& context, RestSend send, Clock clock, Listeners listeners,
+                                             std::vector<std::chrono::milliseconds> look_up_delays):
         ExecutionClient(venue, venue),
+        _context(context),
         _send(std::move(send)),
         _clock(std::move(clock)),
         _listeners(std::move(listeners)),
+        _look_up_delays(std::move(look_up_delays)),
         _self(std::make_shared<RestExecutionClient*>(this)) {}
 
     void RestExecutionClient::reset() {
@@ -18,6 +21,10 @@ namespace scoof::adapter {
 
     std::size_t RestExecutionClient::forget_closed() {
         return tracker().forget_closed();
+    }
+
+    void RestExecutionClient::look_up(const Order&, LookUpDone done) {
+        _context.post([done = std::move(done)]() mutable { done(LookUp::failed, "this venue's client cannot look orders up"); });
     }
 
     void RestExecutionClient::send_submit(const Order& order, https::HttpsRequest request) {
@@ -35,9 +42,13 @@ namespace scoof::adapter {
         } else if (kind == OrderRequest::cancel) {
             ++_stats.cancels;
         }
-        _send(std::move(request), [self = std::weak_ptr(_self), id, kind](https::HttpsResult result) {
-            if (const auto alive = self.lock()) {
-                (*alive)->on_answer(id, kind, result);
+        fetch(std::move(request), [this, id, kind](const https::HttpsResult& result) { on_answer(id, kind, result); });
+    }
+
+    void RestExecutionClient::fetch(https::HttpsRequest request, std::move_only_function<void(const https::HttpsResult& result)> done) {
+        _send(std::move(request), [self = std::weak_ptr(_self), done = std::move(done)](https::HttpsResult result) mutable {
+            if (self.lock()) {
+                done(result);
             }
         });
     }
@@ -61,7 +72,11 @@ namespace scoof::adapter {
                                       : RequestAnswer{.reason = std::format("no answer: {} ({})", result.error().error.message(), result.error().cause.message())};
         if (answer.outcome == RequestAnswer::Outcome::unknown) {
             ++_stats.unknown;
-            return failed(id, kind, std::move(answer.reason), true);
+            failed(id, kind, std::move(answer.reason), true);
+            if (kind == OrderRequest::submit && !_look_up_delays.empty()) {
+                follow_up(id, 0);
+            }
+            return;
         }
         if (answer.outcome == RequestAnswer::Outcome::refused) {
             ++_stats.refused;
@@ -78,6 +93,38 @@ namespace scoof::adapter {
                 apply(OrderAccepted{.client_order_id = id, .venue_order_id = *venue_id, .ts_event = answer.ts.value_or(ts_init), .ts_init = ts_init});
             }
         }
+    }
+
+    void RestExecutionClient::follow_up(const ClientOrderId& id, const std::size_t attempt) {
+        // The timers that have fired; never from inside one's callback, which this is not.
+        std::erase_if(_follow_ups, [](const auto& entry) { return !entry.second.pending(); });
+        _follow_ups.insert_or_assign(id, _context.after(_look_up_delays[attempt], [this, id, attempt] {
+            const Order* order = tracker().order(id);
+            if (order == nullptr || order->status() != OrderStatus::Submitted) {
+                return; // a push told what became of it
+            }
+            ++_stats.look_ups;
+            look_up(*order, [self = std::weak_ptr(_self), id, attempt](const LookUp outcome, std::string reason) {
+                if (const auto alive = self.lock()) {
+                    (*alive)->on_looked_up(id, attempt, outcome, std::move(reason));
+                }
+            });
+        }));
+    }
+
+    void RestExecutionClient::on_looked_up(const ClientOrderId& id, const std::size_t attempt, const LookUp outcome, std::string reason) {
+        const Order* order = tracker().order(id);
+        if (outcome == LookUp::found || order == nullptr || order->status() != OrderStatus::Submitted) {
+            return;
+        }
+        if (attempt + 1 < _look_up_delays.size()) {
+            return follow_up(id, attempt + 1);
+        }
+        if (outcome == LookUp::absent) {
+            // Not there however long after: never placed.
+            return reject(id, std::format("{} has no such order, {} look-ups after its answer was lost", this->id(), _look_up_delays.size()), true);
+        }
+        failed(id, OrderRequest::submit, std::format("still unknown after {} look-ups: {}", _look_up_delays.size(), reason), true);
     }
 
     void RestExecutionClient::reject(const ClientOrderId& id, std::string reason, const bool tracked) {
@@ -112,6 +159,12 @@ namespace scoof::adapter {
         }
         if (_listeners.on_order_event) {
             _listeners.on_order_event(event);
+        }
+    }
+
+    void RestExecutionClient::deliver(const std::vector<OrderEvent>& events) {
+        for (const OrderEvent& event: events) {
+            deliver(event);
         }
     }
 

@@ -34,6 +34,13 @@ namespace scoof::adapter::okx {
         void start() override;
         void stop() override;
 
+        // Its private feed logged in. It does not sync the account: OKX sends the open
+        // positions on subscribing, but not the open orders, which it leaves untold.
+        [[nodiscard]]
+        bool ready() const noexcept override {
+            return _feed.connected();
+        }
+
         void submit(const Order& order) override;
         void modify(const Order& order, const ModifyOrder& command) override;
         void cancel(const Order& order) override;

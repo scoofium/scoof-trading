@@ -44,6 +44,11 @@ namespace scoof::adapter {
         [[nodiscard]]
         const Position* position(const InstrumentId& id) const noexcept;
 
+        // The orders tracked that are open, those whose close waits for fills among them, in no
+        // particular order.
+        [[nodiscard]]
+        std::vector<const Order*> open_orders() const;
+
         // Forgets the orders that are closed, with nothing waiting; how many.
         std::size_t forget_closed();
 

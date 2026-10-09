@@ -2,6 +2,7 @@
 
 // Internal to the parser: reads the "result" of one REST endpoint.
 
+#include "bybit/msg/AccountPages.h"
 #include "bybit/msg/InstrumentInfo.h"
 #include "bybit/msg/KlineHistory.h"
 #include "bybit/msg/OrderAck.h"
@@ -18,4 +19,7 @@ namespace scoof::bybit::details {
     void read_recent_trades(Fields& fields, Object& result, RecentTrades& out);
     void read_server_time(Fields& fields, Object& result, ServerTime& out);
     void read_order_ack(Fields& fields, Object& result, OrderAck& out);
+    void read_orders_page(Fields& fields, Object& result, OrdersPage& out);
+    void read_positions_page(Fields& fields, Object& result, PositionsPage& out);
+    void read_executions_page(Fields& fields, Object& result, ExecutionsPage& out);
 }
