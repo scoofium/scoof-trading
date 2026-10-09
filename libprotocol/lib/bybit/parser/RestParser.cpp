@@ -56,4 +56,8 @@ namespace scoof::bybit {
     std::expected<RestResponse<ServerTime>, ParseError> RestParser::server_time(const std::string_view json) {
         return read_response<ServerTime>(_buffers.document(), json, details::read_server_time);
     }
+
+    std::expected<RestResponse<OrderAck>, ParseError> RestParser::order_ack(const std::string_view json) {
+        return read_response<OrderAck>(_buffers.document(), json, details::read_order_ack);
+    }
 }

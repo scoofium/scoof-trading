@@ -261,3 +261,22 @@ TEST_F(BybitRestParserTest, NewEndpointsReportRejections) {
     EXPECT_TRUE(response->result.klines.empty());
 }
 
+
+TEST_F(BybitRestParserTest, OrderAckHasTheOrdersIds) {
+    const auto response = parser.order_ack(R"({"retCode":0,"retMsg":"OK","result":{"orderId":"1321003749386327552","orderLinkId":"abc1"},)"
+                                           R"("retExtInfo":{},"time":1672211918471})");
+    ASSERT_TRUE(response) << to_string(response.error().errc) << " at '" << response.error().field << "'";
+    ASSERT_TRUE(response->ok());
+    EXPECT_EQ(response->result.order_id, "1321003749386327552");
+    EXPECT_EQ(response->result.order_link_id, "abc1");
+    EXPECT_EQ(response->time, std::chrono::milliseconds(1672211918471));
+}
+
+TEST_F(BybitRestParserTest, ARefusedOrderHasItsReasonAndNoIds) {
+    const auto response = parser.order_ack(R"({"retCode":110007,"retMsg":"ab not enough for new order","result":{},"retExtInfo":{},"time":1})");
+    ASSERT_TRUE(response);
+    EXPECT_FALSE(response->ok());
+    EXPECT_EQ(response->ret_code, 110007);
+    EXPECT_EQ(response->ret_msg, "ab not enough for new order");
+    EXPECT_TRUE(response->result.order_id.empty());
+}

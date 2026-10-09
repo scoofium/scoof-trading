@@ -6,6 +6,7 @@
 #include "bybit/RestResponse.h"
 #include "bybit/msg/InstrumentInfo.h"
 #include "bybit/msg/KlineHistory.h"
+#include "bybit/msg/OrderAck.h"
 #include "bybit/msg/RecentTrades.h"
 #include "bybit/msg/ServerTime.h"
 #include "common/ParseBuffers.h"
@@ -39,6 +40,12 @@ namespace scoof::bybit {
         // GET /v5/market/time, see SERVER_TIME_TARGET.
         [[nodiscard]]
         std::expected<RestResponse<ServerTime>, ParseError> server_time(std::string_view json);
+
+        // POST /v5/order/create, /amend and /cancel, see TradeRequests.h. A request Bybit
+        // refused has a non-zero ret_code, which ret_msg explains; its time is when Bybit
+        // answered.
+        [[nodiscard]]
+        std::expected<RestResponse<OrderAck>, ParseError> order_ack(std::string_view json);
 
     private:
         protocol::ParseBuffers _buffers;

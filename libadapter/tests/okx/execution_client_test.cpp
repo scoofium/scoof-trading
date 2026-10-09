@@ -44,8 +44,8 @@ namespace {
     using scoof::TimeInForce;
     using scoof::adapter::FetchHandler;
     using scoof::adapter::okx::OkxExecutionClient;
-    using scoof::adapter::okx::OrderRequest;
-    using scoof::adapter::okx::OrderRequestFailure;
+    using scoof::adapter::OrderRequest;
+    using scoof::adapter::OrderRequestFailure;
     using scoof::adapter::test::run_until;
     using scoof::https::HttpMethod;
     using scoof::https::HttpsRequest;

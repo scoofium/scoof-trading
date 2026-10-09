@@ -1,0 +1,360 @@
+// Tests for Bybit's signed REST requests and BybitExecutionClient, under a real ExecutionEngine:
+// the test answers the client's REST requests itself, and plays Bybit's private stream from a
+// local WebSocket server.
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstddef>
+#include <expected>
+#include <format>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include "WsTestServer.h"
+#include "bybit/BybitExecutionClient.h"
+#include "bybit/Endpoints.h"
+#include "bybit/SignedRest.h"
+#include "bybit/TradeRequests.h"
+#include "common/adapter_test_utils.h"
+#include "execution/ExecutionEngine.h"
+#include "instrument/CryptoPerpetual.h"
+#include "instrument/CurrencyPair.h"
+#include "time/ManualClock.h"
+
+namespace {
+    namespace api = scoof::bybit;
+    using scoof::ClientOrderId;
+    using scoof::Order;
+    using scoof::OrderEvent;
+    using scoof::OrderParams;
+    using scoof::OrderSide;
+    using scoof::OrderStatus;
+    using scoof::OrderType;
+    using scoof::Price;
+    using scoof::Quantity;
+    using scoof::TimeInForce;
+    using scoof::adapter::FetchHandler;
+    using scoof::adapter::OrderRequest;
+    using scoof::adapter::OrderRequestFailure;
+    using scoof::adapter::bybit::BybitExecutionClient;
+    using scoof::adapter::test::run_until;
+    using scoof::https::HttpMethod;
+    using scoof::https::HttpsRequest;
+    using namespace std::chrono_literals;
+
+    constexpr auto NOW = 1'658'384'314'791ms;
+    constexpr std::string_view LINEAR = "BTCUSDT-LINEAR.BYBIT"; // prices at 0.01, sizes at 0.001
+    constexpr std::string_view SPOT = "BTCUSDT-SPOT.BYBIT";     // prices at 0.01, sizes at 0.000001
+    constexpr std::string_view OWNER = "strategy";
+
+    constexpr std::string_view AUTH_OK = R"({"success":true,"ret_msg":"","op":"auth","conn_id":"c1"})";
+
+    std::string placed(const std::string_view order_link_id, const std::string_view order_id) {
+        return std::format(R"({{"retCode":0,"retMsg":"OK","result":{{"orderId":"{}","orderLinkId":"{}"}},"retExtInfo":{{}},"time":1672211918471}})", order_id,
+                           order_link_id);
+    }
+
+    std::string refused(const int code, const std::string_view message) {
+        return std::format(R"({{"retCode":{},"retMsg":"{}","result":{{}},"retExtInfo":{{}},"time":1672211918471}})", code, message);
+    }
+
+    // A push of topic "order" of the linear order `order_link_id`, a limit buy of 0.010 at 65000.00.
+    std::string order_push(const std::string_view order_link_id, const std::string_view status, const std::string_view cum_exec_qty = "0") {
+        return std::format(R"({{"id":"1","topic":"order","creationTime":1,"data":[{{"symbol":"BTCUSDT","orderId":"venue-1","side":"Buy",)"
+                           R"("orderType":"Limit","cancelType":"UNKNOWN","price":"65000.00","qty":"0.010","orderIv":"","timeInForce":"GTC",)"
+                           R"("orderStatus":"{}","orderLinkId":"{}","lastPriceOnCreated":"","reduceOnly":false,"leavesQty":"","leavesValue":"",)"
+                           R"("cumExecQty":"{}","cumExecValue":"","avgPrice":"","blockTradeId":"","positionIdx":0,"cumExecFee":"","closedPnl":"0",)"
+                           R"("createdTime":"500","updatedTime":"1000","rejectReason":"EC_NoError","stopOrderType":"","tpslMode":"",)"
+                           R"("triggerPrice":"","takeProfit":"","stopLoss":"","category":"linear","placeType":"","smpType":"None"}}]}})",
+                           status, order_link_id, cum_exec_qty);
+    }
+
+    std::string execution_push(const std::string_view order_link_id, const std::string_view qty) {
+        return std::format(R"({{"topic":"execution","creationTime":1,"data":[{{"category":"linear","symbol":"BTCUSDT","execFee":"0.143",)"
+                           R"("execId":"trade-1","execPrice":"65000.00","execQty":"{}","execType":"Trade","isMaker":true,"orderId":"venue-1",)"
+                           R"("orderLinkId":"{}","side":"Buy","execTime":"2000","seq":1}}]}})",
+                           qty, order_link_id);
+    }
+
+    std::optional<std::string> header(const HttpsRequest& request, const std::string_view name) {
+        for (const auto& [key, value]: request.headers) {
+            if (key == name) {
+                return value;
+            }
+        }
+        return std::nullopt;
+    }
+
+    // Stands in for Bybit's REST host: keeps what it is sent, for the test to answer.
+    struct FakeRest final {
+        std::vector<HttpsRequest> requests;
+        std::vector<FetchHandler> handlers;
+
+        scoof::adapter::RestSend send() {
+            return [this](HttpsRequest request, FetchHandler handler) {
+                requests.push_back(std::move(request));
+                handlers.push_back(std::move(handler));
+            };
+        }
+
+        void answer(const std::size_t index, const std::string_view body, const unsigned status = 200) {
+            handlers.at(index)(scoof::https::HttpsResponse{.status = status, .body = std::string(body)});
+        }
+
+        void lose(const std::size_t index) {
+            handlers.at(index)(std::unexpected(scoof::https::HttpsFailure{.error = std::make_error_code(std::errc::connection_reset)}));
+        }
+    };
+}
+
+TEST(BybitSignedRestTest, RequestsCarryBybitHeadersAndNoSecret) {
+    const scoof::adapter::ApiCredentials credentials{.key = "the-key", .secret = "the-secret"};
+    const std::string body = R"({"category":"linear"})";
+    const auto request = scoof::adapter::bybit::signed_request(credentials, NOW, 5000ms, HttpMethod::post, "/v5/order/create", body);
+
+    EXPECT_EQ(request.method, HttpMethod::post);
+    EXPECT_EQ(request.target, "/v5/order/create");
+    EXPECT_EQ(request.body, body);
+    EXPECT_EQ(header(request, "X-BAPI-API-KEY"), "the-key");
+    EXPECT_EQ(header(request, "X-BAPI-TIMESTAMP"), "1658384314791");
+    EXPECT_EQ(header(request, "X-BAPI-RECV-WINDOW"), "5000");
+    EXPECT_EQ(header(request, "X-BAPI-SIGN"), api::rest_signature("the-key", "the-secret", NOW, 5000ms, body));
+    EXPECT_EQ(header(request, "Content-Type"), "application/json");
+    for (const auto& [name, value]: request.headers) {
+        EXPECT_EQ(value.find("the-secret"), std::string::npos) << name;
+    }
+
+    // A GET signs its query string, without the '?'.
+    const auto get = scoof::adapter::bybit::signed_request(credentials, NOW, 5000ms, HttpMethod::get, "/v5/position/list?category=linear&symbol=BTCUSDT");
+    EXPECT_EQ(header(get, "X-BAPI-SIGN"), api::rest_signature("the-key", "the-secret", NOW, 5000ms, "category=linear&symbol=BTCUSDT"));
+}
+
+class BybitExecutionClientTest: public testing::Test {
+protected:
+    static void SetUpTestSuite() {
+        certificate = scoof::test::make_localhost_certificate();
+    }
+
+    void SetUp() override {
+        const auto btc = *scoof::Currency::from(8, "BTC");
+        const auto usdt = *scoof::Currency::from(8, "USDT");
+        const auto linear = *scoof::InstrumentSpec::from(*scoof::InstrumentId::from(LINEAR), Price<>(1, 2), Quantity<>(1, 3), Quantity<>(1, 3));
+        instruments.add(*scoof::CryptoPerpetual::from(linear, btc, usdt, usdt, false));
+        const auto spot = *scoof::InstrumentSpec::from(*scoof::InstrumentId::from(SPOT), Price<>(1, 2), Quantity<>(1, 6), Quantity<>(1, 6));
+        instruments.add(*scoof::CurrencyPair::from(spot, btc, usdt));
+
+        scoof::adapter::bybit::ExecutionClientConfig config;
+        config.feed.credentials = {.key = "the-key", .secret = "the-secret"};
+        config.feed.endpoint = scoof::ws::WSEndpoint{.host = "localhost", .port = server.port(), .target = "/v5/private"};
+        config.feed.stream.ws.ca_certificates = certificate.cert_pem;
+        config.feed.stream.backoff = {.initial = 20ms, .jitter = 0.0};
+        config.feed.clock = [] { return NOW; };
+        auto made = std::make_unique<BybitExecutionClient>(context, rest.send(), instruments, std::move(config),
+                                                           scoof::adapter::bybit::ExecutionClientCallbacks{
+                                                               .on_request_failed = [this](const OrderRequestFailure& failure) { failures.push_back(failure); },
+                                                           });
+        client = made.get();
+        ASSERT_TRUE(engine.register_client(std::move(made)));
+        ASSERT_TRUE(engine.start());
+        listening = engine.listen_all({.on_event = [this](const Order&, const OrderEvent& event) { events.push_back(event); }});
+    }
+
+    Order make(const std::string_view instrument, OrderParams params) {
+        return Order::from(spec_of(*instruments.find(instrument)), params, 0ms).value();
+    }
+
+    // A good-till-canceled limit buy of 0.010 BTC at 65000.00.
+    Order linear_buy(const std::string_view id) {
+        return make(LINEAR, {.client_order_id = *ClientOrderId::from(id), .type = OrderType::Limit, .quantity = Quantity<>(10, 3), .price = Price<>(6500000, 2)});
+    }
+
+    const Order& order(const std::string_view id) const {
+        return *engine.order(*ClientOrderId::from(id));
+    }
+
+    template<typename T>
+    std::size_t count() const {
+        return static_cast<std::size_t>(std::ranges::count_if(events, [](const OrderEvent& event) { return std::holds_alternative<T>(event); }));
+    }
+
+    void log_in() {
+        ASSERT_TRUE(run_until(context, [&] { return server.received_on(0).size() == 1; }));
+        server.send(std::string(AUTH_OK));
+        ASSERT_TRUE(run_until(context, [&] { return server.received_on(0).size() == 2; }));
+    }
+
+    static inline scoof::test::Certificate certificate;
+    scoof::test::WsTestServer server{certificate};
+    scoof::io::IOContext context;
+    scoof::Instruments instruments;
+    FakeRest rest;
+    std::vector<OrderRequestFailure> failures;
+    std::vector<OrderEvent> events;
+    scoof::ManualClock clock{NOW};
+    scoof::ExecutionEngine engine{instruments, clock};
+    scoof::ExecutionEngine::Listening listening;
+    BybitExecutionClient* client = nullptr; // the engine's
+};
+
+TEST_F(BybitExecutionClientTest, SubmitPostsASignedOrderAndTheAnswerAcceptsIt) {
+    ASSERT_TRUE(engine.submit(linear_buy("abc-1"), OWNER));
+
+    ASSERT_EQ(rest.requests.size(), 1u);
+    const HttpsRequest& request = rest.requests[0];
+    EXPECT_EQ(request.method, HttpMethod::post);
+    EXPECT_EQ(request.target, api::CREATE_ORDER_PATH);
+    EXPECT_EQ(request.body, R"({"category":"linear","symbol":"BTCUSDT","side":"Buy","orderType":"Limit","qty":"0.010","price":"65000.00",)"
+                            R"("timeInForce":"GTC","orderLinkId":"abc-1"})");
+    EXPECT_EQ(header(request, "X-BAPI-SIGN"), api::rest_signature("the-key", "the-secret", NOW, api::DEFAULT_RECV_WINDOW, request.body));
+    EXPECT_EQ(order("abc-1").status(), OrderStatus::Submitted);
+
+    rest.answer(0, placed("abc-1", "1321003749386327552"));
+    EXPECT_EQ(order("abc-1").status(), OrderStatus::Accepted);
+    EXPECT_EQ(order("abc-1").venue_order_id()->value(), "1321003749386327552");
+    EXPECT_EQ(count<scoof::OrderAccepted>(), 1u);
+    EXPECT_EQ(client->stats().submits, 1u);
+}
+
+TEST_F(BybitExecutionClientTest, AnOrderBybitRefusesIsRejectedWithItsReason) {
+    ASSERT_TRUE(engine.submit(linear_buy("abc1"), OWNER));
+    rest.answer(0, refused(110007, "ab not enough for new order"));
+    EXPECT_EQ(order("abc1").status(), OrderStatus::Rejected);
+    EXPECT_EQ(order("abc1").reject_reason(), "110007 ab not enough for new order");
+    EXPECT_TRUE(failures.empty());
+    EXPECT_EQ(client->stats().refused, 1u);
+}
+
+TEST_F(BybitExecutionClientTest, AnOrderWhoseAnswerIsLostStaysSubmitted) {
+    ASSERT_TRUE(engine.submit(linear_buy("abc1"), OWNER));
+    rest.lose(0);
+    EXPECT_EQ(order("abc1").status(), OrderStatus::Submitted);
+    ASSERT_EQ(failures.size(), 1u);
+    EXPECT_EQ(failures[0].request, OrderRequest::submit);
+    EXPECT_TRUE(failures[0].outcome_unknown);
+
+    // Bybit's server timeout says as much, as does an answer that is no JSON.
+    ASSERT_TRUE(engine.submit(linear_buy("abc2"), OWNER));
+    rest.answer(1, refused(10000, "Server Timeout"));
+    ASSERT_TRUE(engine.submit(linear_buy("abc3"), OWNER));
+    rest.answer(2, "<html>Bad Gateway</html>", 502);
+    EXPECT_EQ(order("abc2").status(), OrderStatus::Submitted);
+    EXPECT_EQ(order("abc3").status(), OrderStatus::Submitted);
+    EXPECT_EQ(failures.size(), 3u);
+    EXPECT_EQ(rest.requests.size(), 3u);
+    EXPECT_EQ(client->stats().unknown, 3u);
+}
+
+TEST_F(BybitExecutionClientTest, StopsAreConditionalOrdersTriggeredTheWayTheyFace) {
+    // A buy stop triggers as the market rises to it, a sell stop as it falls.
+    ASSERT_TRUE(engine.submit(make(LINEAR, {.client_order_id = *ClientOrderId::from("stop1"), .side = OrderSide::Buy, .type = OrderType::StopMarket,
+                                            .quantity = Quantity<>(10, 3), .trigger_price = Price<>(7000000, 2), .time_in_force = TimeInForce::ImmediateOrCancel}),
+                              OWNER));
+    ASSERT_TRUE(engine.submit(make(LINEAR, {.client_order_id = *ClientOrderId::from("stop2"), .side = OrderSide::Sell, .type = OrderType::StopLimit,
+                                            .quantity = Quantity<>(10, 3), .price = Price<>(5900000, 2), .trigger_price = Price<>(6000000, 2),
+                                            .reduce_only = true}),
+                              OWNER));
+    ASSERT_EQ(rest.requests.size(), 2u);
+    EXPECT_EQ(rest.requests[0].body, R"({"category":"linear","symbol":"BTCUSDT","side":"Buy","orderType":"Market","qty":"0.010",)"
+                                     R"("triggerDirection":1,"triggerPrice":"70000.00","orderLinkId":"stop1"})");
+    EXPECT_EQ(rest.requests[1].body, R"({"category":"linear","symbol":"BTCUSDT","side":"Sell","orderType":"Limit","qty":"0.010","price":"59000.00",)"
+                                     R"("triggerDirection":2,"triggerPrice":"60000.00","timeInForce":"GTC","orderLinkId":"stop2","reduceOnly":true})");
+}
+
+TEST_F(BybitExecutionClientTest, SpotMarketOrdersAreSizedInTheBaseCoin) {
+    ASSERT_TRUE(engine.submit(make(SPOT, {.client_order_id = *ClientOrderId::from("mkt1"), .type = OrderType::Market, .quantity = Quantity<>(1500, 6),
+                                          .time_in_force = TimeInForce::ImmediateOrCancel}),
+                              OWNER));
+    ASSERT_EQ(rest.requests.size(), 1u);
+    EXPECT_EQ(rest.requests[0].body, R"({"category":"spot","symbol":"BTCUSDT","side":"Buy","orderType":"Market","qty":"0.001500","orderLinkId":"mkt1",)"
+                                     R"("marketUnit":"baseCoin"})");
+}
+
+TEST_F(BybitExecutionClientTest, OrdersBybitCannotTakeAreRejectedWithoutBeingSent) {
+    // A stop on spot, and an id Bybit does not take.
+    ASSERT_TRUE(engine.submit(make(SPOT, {.client_order_id = *ClientOrderId::from("stop1"), .side = OrderSide::Sell, .type = OrderType::StopMarket,
+                                          .quantity = Quantity<>(1500, 6), .trigger_price = Price<>(6000000, 2)}),
+                              OWNER));
+    EXPECT_EQ(order("stop1").status(), OrderStatus::Rejected);
+    ASSERT_TRUE(engine.submit(linear_buy("has.dot"), OWNER));
+    EXPECT_EQ(order("has.dot").status(), OrderStatus::Rejected);
+    EXPECT_TRUE(rest.requests.empty());
+    EXPECT_EQ(client->stats().invalid, 2u);
+}
+
+TEST_F(BybitExecutionClientTest, ModifyAndCancelAreSentAndTheirRefusalsTold) {
+    ASSERT_TRUE(engine.submit(linear_buy("abc1"), OWNER));
+    rest.answer(0, placed("abc1", "1"));
+
+    ASSERT_TRUE(engine.modify({.client_order_id = *ClientOrderId::from("abc1"), .quantity = Quantity<>(20, 3), .price = Price<>(6490000, 2)}));
+    ASSERT_EQ(rest.requests.size(), 2u);
+    EXPECT_EQ(rest.requests[1].target, api::AMEND_ORDER_PATH);
+    EXPECT_EQ(rest.requests[1].body, R"({"category":"linear","symbol":"BTCUSDT","orderLinkId":"abc1","qty":"0.020","price":"64900.00"})");
+    rest.answer(1, refused(110001, "order not exists or too late to replace"));
+    ASSERT_EQ(failures.size(), 1u);
+    EXPECT_EQ(failures[0].request, OrderRequest::modify);
+    EXPECT_EQ(failures[0].reason, "modify: 110001 order not exists or too late to replace");
+    EXPECT_FALSE(failures[0].outcome_unknown);
+    EXPECT_EQ(order("abc1").status(), OrderStatus::Accepted);
+
+    // A trigger price for an order without one is not sent.
+    ASSERT_TRUE(engine.modify({.client_order_id = *ClientOrderId::from("abc1"), .trigger_price = Price<>(6000000, 2)}));
+    EXPECT_EQ(rest.requests.size(), 2u);
+    EXPECT_EQ(failures.size(), 2u);
+
+    ASSERT_TRUE(engine.cancel(*ClientOrderId::from("abc1")));
+    ASSERT_EQ(rest.requests.size(), 3u);
+    EXPECT_EQ(rest.requests[2].target, api::CANCEL_ORDER_PATH);
+    EXPECT_EQ(rest.requests[2].body, R"({"category":"linear","symbol":"BTCUSDT","orderLinkId":"abc1"})");
+    rest.answer(2, placed("abc1", "1"));
+    EXPECT_EQ(failures.size(), 2u);
+    EXPECT_EQ(order("abc1").status(), OrderStatus::Accepted); // the cancel itself comes with the push
+}
+
+TEST_F(BybitExecutionClientTest, PushesFillTheOrderAndAreTakenOnceWithTheAnswer) {
+    log_in();
+    ASSERT_TRUE(engine.submit(linear_buy("abc1"), OWNER));
+    // The push comes before the answer, which then says nothing new.
+    server.send(order_push("abc1", "New"));
+    ASSERT_TRUE(run_until(context, [&] { return order("abc1").status() == OrderStatus::Accepted; }));
+    rest.answer(0, placed("abc1", "venue-1"));
+    EXPECT_EQ(count<scoof::OrderAccepted>(), 1u);
+
+    // Fills come on their own topic.
+    server.send(execution_push("abc1", "0.004"));
+    ASSERT_TRUE(run_until(context, [&] { return order("abc1").status() == OrderStatus::PartiallyFilled; }));
+    EXPECT_EQ(order("abc1").filled_quantity(), Quantity<>(4, 3));
+    EXPECT_EQ(engine.position(*scoof::InstrumentId::from(LINEAR))->quantity(), Quantity<>(4, 3));
+
+    // Canceled with its fill counted: closed at once.
+    server.send(order_push("abc1", "PartiallyFilledCanceled", "0.004"));
+    ASSERT_TRUE(run_until(context, [&] { return order("abc1").status() == OrderStatus::Canceled; }));
+}
+
+TEST_F(BybitExecutionClientTest, AClientIdInUseIsRejectedLeavingTheOtherOrder) {
+    log_in();
+    // Placed elsewhere under the same id, and tracked from its push.
+    server.send(order_push("abc1", "New"));
+    const auto id = *ClientOrderId::from("abc1");
+    ASSERT_TRUE(run_until(context, [&] { return client->feed().tracker().order(id) != nullptr; }));
+
+    ASSERT_TRUE(engine.submit(linear_buy("abc1"), OWNER));
+    EXPECT_EQ(order("abc1").status(), OrderStatus::Rejected);
+    EXPECT_TRUE(rest.requests.empty());
+    EXPECT_EQ(client->feed().tracker().order(id)->status(), OrderStatus::Accepted);
+}
+
+TEST_F(BybitExecutionClientTest, AnAnswerAfterTheClientIsGoneIsDropped) {
+    ASSERT_TRUE(engine.submit(linear_buy("abc1"), OWNER));
+    auto handler = std::move(rest.handlers[0]);
+    listening = {};
+    std::destroy_at(&engine); // and the client with it
+    handler(scoof::https::HttpsResponse{.status = 200, .body = placed("abc1", "1")});
+    std::construct_at(&engine, instruments, clock); // for the fixture to destroy
+}

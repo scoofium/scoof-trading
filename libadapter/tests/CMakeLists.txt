@@ -12,6 +12,7 @@ add_test_executable(bybit_market_feed_test          bybit/market_feed_test.cpp  
 add_test_executable(bybit_market_history_test       bybit/market_history_test.cpp       LIBS adapter_bybit)
 add_test_executable(bybit_execution_tracker_test    bybit/execution_tracker_test.cpp    LIBS adapter_bybit)
 add_test_executable(bybit_private_feed_test         bybit/private_feed_test.cpp         LIBS adapter_bybit connect_test_support)
+add_test_executable(bybit_execution_client_test     bybit/execution_client_test.cpp     LIBS adapter_bybit connect_test_support)
 
 add_test_executable(okx_symbology_test         okx/symbology_test.cpp         LIBS adapter_okx)
 add_test_executable(okx_instrument_loader_test okx/instrument_loader_test.cpp LIBS adapter_okx)

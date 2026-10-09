@@ -27,6 +27,11 @@ namespace scoof::bybit {
     inline constexpr std::string_view MAINNET_REST_HOST = "api.bybit.com";
     inline constexpr std::string_view TESTNET_REST_HOST = "api-testnet.bybit.com";
 
+    // The trading endpoints, POSTs of the bodies in TradeRequests.h, signed.
+    inline constexpr std::string_view CREATE_ORDER_PATH = "/v5/order/create";
+    inline constexpr std::string_view AMEND_ORDER_PATH = "/v5/order/amend";
+    inline constexpr std::string_view CANCEL_ORDER_PATH = "/v5/order/cancel";
+
     // The target, path and query, of GET /v5/market/instruments-info for one page of `category`,
     // read by RestParser::instruments(). `cursor` is the previous page's next_page_cursor, empty
     // for the first page; Bybit writes it already URL-encoded, so it goes in as it is. Pages hold

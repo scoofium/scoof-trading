@@ -72,9 +72,10 @@ include root), `tests/`, and optionally `bench/` and `examples/`. Dependencies, 
   engine by turning libconnect streams and libprotocol messages into engine data and commands.
   It handles reconnecting streams, instrument loading, history, execution tracking, the private
   feeds (`PrivateFeed`: login, then the account's orders, fills, positions and balances), the
-  engine's `DataClient`, and, for OKX so far, its `ExecutionClient` (`OkxExecutionClient`: orders
-  placed, amended and canceled over signed REST, their events from the `PrivateFeed`). One
-  target per venue so an application links only what it trades.
+  engine's `DataClient` and `ExecutionClient` (`OkxExecutionClient`, `BybitExecutionClient`,
+  on the shared `RestExecutionClient`: orders placed, amended and canceled over signed REST,
+  their events from the `PrivateFeed`). One target per venue so an application links only what
+  it trades.
 - **libsim** (`sim`): backtesting with `OrderMatcher`, `SimulatedExchange`, and `Backtest`
   replaying data through the engines on a `ManualClock`. Kept separate so live builds never
   link it.

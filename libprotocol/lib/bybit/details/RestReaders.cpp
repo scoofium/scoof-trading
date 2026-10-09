@@ -143,4 +143,9 @@ namespace scoof::bybit::details {
         out.seconds = std::chrono::seconds(fields.integer(result, "timeSecond"));
         out.nanoseconds = std::chrono::nanoseconds(fields.integer(result, "timeNano"));
     }
+
+    void read_order_ack(Fields& fields, Object& result, OrderAck& out) {
+        out.order_id = fields.string(result, "orderId");
+        out.order_link_id = fields.optional_string(result, "orderLinkId");
+    }
 }

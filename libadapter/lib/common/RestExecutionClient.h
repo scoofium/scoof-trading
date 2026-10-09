@@ -1,0 +1,127 @@
+#pragma once
+
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+
+#include "common/Clock.h"
+#include "common/ExecutionClientStats.h"
+#include "common/ExecutionTrackerBase.h"
+#include "common/OrderRequest.h"
+#include "common/PrivateFeedCallbacks.h"
+#include "common/RestFetch.h"
+#include "execution/ExecutionEngine.h"
+#include "https/HttpsRequest.h"
+#include "https/HttpsResponse.h"
+#include "https/HttpsResult.h"
+
+namespace scoof::adapter {
+    // What a venue's answer to a request about an order came to.
+    struct RequestAnswer final {
+        enum class Outcome: std::uint8_t {
+            taken,
+            refused,
+            unknown, // the venue may have acted on it
+        };
+
+        Outcome outcome = Outcome::unknown;
+        std::string reason{};             // why, unless taken
+        std::string venue_order_id{};     // of a placed order, if the answer says
+        std::optional<std::chrono::milliseconds> ts{}; // when the venue answered, if it says
+    };
+
+    // What every venue's execution client shares: it sends orders by the venue's REST API, and
+    // passes the engine what becomes of them from the venue's private feed, whose tracker it
+    // tracks them in. The venue's client builds and signs the requests, and reads the answers.
+    //
+    // - An order is tracked before it is sent, so that its pushes are known for its own. The
+    //   answer to placing it accepts it, or rejects it saying why; the pushes then fill, amend
+    //   and cancel it. An answer and a push that say the same are passed on once.
+    // - An order the venue could not take as it is is rejected without being sent.
+    // - A modify or cancel the venue refuses leaves the order as it was, which
+    //   on_request_failed tells. So does a request whose answer was lost: a POST is never sent
+    //   twice, as the venue may have placed the order, and the order stays submitted until the
+    //   pushes tell.
+    //
+    // Not thread-safe: use it on the loop's thread, as the engine is.
+    class RestExecutionClient: public ExecutionClient {
+    public:
+        // Forgets the orders that are closed, and the counters; the venue keeps the open orders.
+        void reset() override;
+
+        // Forgets the orders that are closed, which are kept to tell repeated pushes; how many.
+        // For a client that runs long, now and then.
+        std::size_t forget_closed();
+
+        [[nodiscard]]
+        const ExecutionClientStats& stats() const noexcept {
+            return _stats;
+        }
+
+    protected:
+        // What the client tells besides the engine: of each event and position after it, and of
+        // the requests that failed.
+        struct Listeners final {
+            std::function<void(const OrderEvent& event)> on_order_event{};
+            std::function<void(const PositionSnapshot& snapshot)> on_position{};
+            std::function<void(const OrderRequestFailure& failure)> on_request_failed{};
+        };
+
+        // `venue` is its id and venue; `clock` stamps what it makes, the system clock if empty.
+        RestExecutionClient(std::string_view venue, RestSend send, Clock clock, Listeners listeners);
+        ~RestExecutionClient() override = default;
+
+        // The venue's private feed's tracker, which the orders are tracked in.
+        [[nodiscard]]
+        virtual ExecutionTrackerBase& tracker() noexcept = 0;
+
+        // What the venue's answer to `request` says.
+        [[nodiscard]]
+        virtual RequestAnswer read_answer(const https::HttpsResponse& response, OrderRequest request) = 0;
+
+        // The venue's private feed's callbacks, those of `user` with the orders' events and
+        // positions passed to the engine first.
+        template<typename Balances>
+        [[nodiscard]]
+        PrivateFeedCallbacks<Balances> feed_callbacks(PrivateFeedCallbacks<Balances> user) {
+            user.on_order_event = [this](const OrderEvent& event) { deliver(event); };
+            user.on_position = [this](const PositionSnapshot& snapshot) { deliver(snapshot); };
+            return user;
+        }
+
+        // Tracks `order` and sends `request`, which places it; or rejects it, unsent, if an
+        // order of its client id is tracked already.
+        void send_submit(const Order& order, https::HttpsRequest request);
+        // Sends `request`, which modifies or cancels the order `id`.
+        void send(https::HttpsRequest request, const ClientOrderId& id, OrderRequest kind);
+
+        // Rejects `id`'s order, which the venue could not take as it is, without sending it.
+        void reject_unsent(const ClientOrderId& id, std::string reason);
+        // Tells that a modify or cancel of `id`'s order was not sent, and why.
+        void refuse_unsent(const ClientOrderId& id, OrderRequest kind, std::string reason);
+
+        [[nodiscard]]
+        std::chrono::milliseconds now() const;
+
+    private:
+        void on_answer(const ClientOrderId& id, OrderRequest kind, const https::HttpsResult& result);
+        void reject(const ClientOrderId& id, std::string reason, bool tracked);
+        void failed(const ClientOrderId& id, OrderRequest kind, std::string reason, bool outcome_unknown);
+        // Applies `event`, of an answer, to the tracker, and passes it on unless a push did.
+        void apply(const OrderEvent& event);
+        void deliver(const OrderEvent& event);
+        void deliver(const PositionSnapshot& snapshot);
+
+        RestSend _send;
+        Clock _clock;
+        Listeners _listeners;
+        ExecutionClientStats _stats;
+        // Lets the answers to requests in flight find the client, unless it is gone.
+        std::shared_ptr<RestExecutionClient*> _self;
+    };
+}
