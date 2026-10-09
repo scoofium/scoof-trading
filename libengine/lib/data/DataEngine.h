@@ -31,18 +31,16 @@
 #include "str/CStringMap.h"
 
 namespace scoof {
-    /**
-     * Routes subscriptions and historical requests to data clients, and fans the data they
-     * produce out to the cache and the message bus, in the spirit of nautilus_trader's DataEngine.
-     *
-     * - Live data for type T with key K is published on topic "data.<DataTraits<T>::name>.<K>".
-     * - Commands and requests are routed to the explicit client id if given (no fallback), else
-     *   to a client that claims their type and key (DataClient::claims), else to the client
-     *   registered for the venue, else to the default client.
-     * - Subscriptions are reference counted per client: the client is told to subscribe on the
-     *   first Subscribe for a (type, key) and to unsubscribe on the matching last Unsubscribe.
-     * - Historical requests are answered through the handler given to request(), not the bus.
-     */
+    // Routes subscriptions and historical requests to data clients, and fans the data they
+    // produce out to the cache and the message bus, in the spirit of nautilus_trader's DataEngine.
+    //
+    // - Live data for type T with key K is published on topic "data.<DataTraits<T>::name>.<K>".
+    // - Commands and requests are routed to the explicit client id if given (no fallback), else
+    //   to a client that claims their type and key (DataClient::claims), else to the client
+    //   registered for the venue, else to the default client.
+    // - Subscriptions are reference counted per client: the client is told to subscribe on the
+    //   first Subscribe for a (type, key) and to unsubscribe on the matching last Unsubscribe.
+    // - Historical requests are answered through the handler given to request(), not the bus.
     template<MarketData... Ts>
     class DataEngine final {
         static_assert(sizeof...(Ts) > 0, "DataEngine needs at least one data type");
@@ -75,7 +73,7 @@ namespace scoof {
             }
         }
 
-        /// Bus topic the data of `type` with `key` is published on.
+        // Bus topic the data of `type` with `key` is published on.
         [[nodiscard]]
         static std::string topic(const DataType type, const std::string_view key) {
             return type.topic(key);
@@ -94,7 +92,7 @@ namespace scoof {
             return _state;
         }
 
-        /// Starts every registered client. Allowed from Ready and Stopped.
+        // Starts every registered client. Allowed from Ready and Stopped.
         [[nodiscard]]
         std::expected<void, DataEngineError> start() {
             if (_state == ComponentState::Running) {
@@ -108,7 +106,7 @@ namespace scoof {
             return {};
         }
 
-        /// Stops every registered client. Allowed from Running.
+        // Stops every registered client. Allowed from Running.
         [[nodiscard]]
         std::expected<void, DataEngineError> stop() {
             if (_state != ComponentState::Running) {
@@ -122,11 +120,9 @@ namespace scoof {
             return {};
         }
 
-        /**
-         * Resets every client and forgets subscriptions, pending requests, the cache and the
-         * counters; clients and routing stay. Not allowed while running or while data is being
-         * published. Request ids keep increasing, so a late response to a forgotten request is rejected.
-         */
+        // Resets every client and forgets subscriptions, pending requests, the cache and the
+        // counters; clients and routing stay. Not allowed while running or while data is being
+        // published. Request ids keep increasing, so a late response to a forgotten request is rejected.
         [[nodiscard]]
         std::expected<void, DataEngineError> reset() {
             if (_state == ComponentState::Running || _publish_depth != 0) {
@@ -148,7 +144,7 @@ namespace scoof {
 
         // ---- Clients ------------------------------------------------------------------------
 
-        /// Takes ownership of `client`, routes its venue (if any) to it, and starts it if the engine runs.
+        // Takes ownership of `client`, routes its venue (if any) to it, and starts it if the engine runs.
         [[nodiscard]]
         std::expected<void, DataEngineError> register_client(std::unique_ptr<Client> client) {
             if (!client) {
@@ -172,10 +168,8 @@ namespace scoof {
             return {};
         }
 
-        /**
-         * Detaches the client and hands it back (null if unknown) without stopping it. Its routes,
-         * subscriptions and pending requests are dropped; the handlers of those requests never run.
-         */
+        // Detaches the client and hands it back (null if unknown) without stopping it. Its routes,
+        // subscriptions and pending requests are dropped; the handlers of those requests never run.
         [[nodiscard]]
         std::unique_ptr<Client> deregister_client(const std::string_view client_id) {
             const auto it = _clients.find(client_id);
@@ -196,7 +190,7 @@ namespace scoof {
             return client;
         }
 
-        /// Routes commands and requests for `venue` to the client; replaces any earlier route.
+        // Routes commands and requests for `venue` to the client; replaces any earlier route.
         [[nodiscard]]
         std::expected<void, DataEngineError> register_venue_routing(const std::string_view client_id, const std::string_view venue) {
             const auto it = _clients.find(client_id);
@@ -212,7 +206,7 @@ namespace scoof {
             return {};
         }
 
-        /// Routes whatever names neither a client nor a routed venue to this client.
+        // Routes whatever names neither a client nor a routed venue to this client.
         [[nodiscard]]
         std::expected<void, DataEngineError> set_default_client(const std::string_view client_id) {
             const auto it = _clients.find(client_id);
@@ -239,7 +233,7 @@ namespace scoof {
             return _default_client->view();
         }
 
-        /// Registered client ids, sorted.
+        // Registered client ids, sorted.
         [[nodiscard]]
         std::vector<std::string> registered_clients() const {
             std::vector<std::string> result;
@@ -259,7 +253,7 @@ namespace scoof {
             return std::visit([this](const auto& cmd) { return this->handle(cmd); }, command);
         }
 
-        /// Total Subscribe count for (type, key) that is not yet matched by an Unsubscribe, over all clients.
+        // Total Subscribe count for (type, key) that is not yet matched by an Unsubscribe, over all clients.
         [[nodiscard]]
         std::size_t subscription_count(const DataType type, const std::string_view key) const {
             return type.with_topic(key, [this](const std::string_view topic) {
@@ -273,7 +267,7 @@ namespace scoof {
             });
         }
 
-        /// Active subscriptions, sorted by client id, then type, then key.
+        // Active subscriptions, sorted by client id, then type, then key.
         [[nodiscard]]
         std::vector<SubscriptionInfo> subscriptions() const {
             std::vector<SubscriptionInfo> result;
@@ -288,10 +282,8 @@ namespace scoof {
 
         // ---- Data ---------------------------------------------------------------------------
 
-        /**
-         * Caches `data` and publishes it on its topic. Returns false if the sequence check dropped it.
-         * Data is accepted whether or not anything subscribed to it, and in any lifecycle state.
-         */
+        // Caches `data` and publishes it on its topic. Returns false if the sequence check dropped it.
+        // Data is accepted whether or not anything subscribed to it, and in any lifecycle state.
         template<typename T> requires one_of<T, Ts...>
         [[nodiscard]]
         bool process(const T& item) {
@@ -314,7 +306,7 @@ namespace scoof {
 
         // ---- Requests -----------------------------------------------------------------------
 
-        /// Forwards the request to its client; `handler` runs once when the client answers.
+        // Forwards the request to its client; `handler` runs once when the client answers.
         [[nodiscard]]
         std::expected<RequestId, DataEngineError> request(const DataRequest& request, ResponseHandler handler) {
             ++_counters.requests;
@@ -330,7 +322,7 @@ namespace scoof {
             return id;
         }
 
-        /// Hands `data` to the handler of request `id`. Returns false if `id` is not pending.
+        // Hands `data` to the handler of request `id`. Returns false if `id` is not pending.
         [[nodiscard]]
         bool response(const RequestId id, const std::span<const Data> data) {
             ++_counters.responses;
@@ -354,14 +346,14 @@ namespace scoof {
 
         // ---- Cache --------------------------------------------------------------------------
 
-        /// Most recent accepted item of type T for `key`, or null.
+        // Most recent accepted item of type T for `key`, or null.
         template<typename T> requires one_of<T, Ts...>
         [[nodiscard]]
         const T* last(const std::string_view key) const {
             return _cache.template last<T>(key);
         }
 
-        /// Up to cache_capacity recent items of type T for `key`, oldest first.
+        // Up to cache_capacity recent items of type T for `key`, oldest first.
         template<typename T> requires one_of<T, Ts...>
         [[nodiscard]]
         const std::deque<T>& history(const std::string_view key) const {
@@ -390,15 +382,15 @@ namespace scoof {
             return _counters.responses;
         }
 
-        /// Data rejected by the sequence check.
+        // Data rejected by the sequence check.
         [[nodiscard]]
         std::size_t dropped_count() const noexcept {
             return _counters.dropped;
         }
 
     private:
-        /// Client ids, venues, keys and topics: immutable, inline up to 14 characters, and copied
-        /// from one table to another without allocating.
+        // Client ids, venues, keys and topics: immutable, inline up to 14 characters, and copied
+        // from one table to another without allocating.
         using Name = CString<>;
 
         template<typename V>
@@ -436,7 +428,7 @@ namespace scoof {
             std::size_t dropped{};
         };
 
-        /// Counts nested publishes so reset() cannot free a topic a publish still views.
+        // Counts nested publishes so reset() cannot free a topic a publish still views.
         class PublishGuard final {
         public:
             explicit PublishGuard(std::size_t& depth) noexcept:
@@ -519,7 +511,7 @@ namespace scoof {
             return _default_client ? find_client(*_default_client) : nullptr;
         }
 
-        /// Lifecycle hooks may register clients (rehashing the map), so they run over a copy.
+        // Lifecycle hooks may register clients (rehashing the map), so they run over a copy.
         [[nodiscard]]
         std::vector<Client*> clients_snapshot() const {
             std::vector<Client*> result;

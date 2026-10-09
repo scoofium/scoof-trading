@@ -11,7 +11,7 @@
 namespace scoof {
     using DataRequestId = std::uint64_t;
 
-    /// Historical data request, answered through the handler given to DataEngine::request().
+    // Historical data request, answered through the handler given to DataEngine::request().
     template<MarketData... Ts>
     struct RequestData {
         DataType<Ts...> type;

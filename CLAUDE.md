@@ -86,6 +86,8 @@ Conventions visible across the code:
 
 - Namespace `scoof`, with `scoof::<venue>`, `scoof::adapter::<venue>`, `scoof::ws`, etc.
 - Errors are returned as `std::expected`; exceptions only for a few low-level invariant failures.
+- Tables keyed by names, ids or topics are `CStringMap` (`libtools/lib/str/CStringMap.h`): looked up
+  by `std::string_view` without building a key.
 - `details/` (or `detail/`) directories are private to their library and filtered out of its
   exported header set. `libadapter/lib/common/details/` is the exception: venue headers use it.
 - Headers are exported through `FILE_SET HEADERS` globbed with `CONFIGURE_DEPENDS`, but `.cpp`

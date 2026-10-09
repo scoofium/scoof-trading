@@ -6,7 +6,7 @@
 #include "str/CString.h"
 
 namespace scoof {
-    /// One active subscription of a client, as reported by DataEngine::subscriptions().
+    // One active subscription of a client, as reported by DataEngine::subscriptions().
     template<MarketData... Ts>
     struct SubscriptionInfo {
         CString<> client_id;

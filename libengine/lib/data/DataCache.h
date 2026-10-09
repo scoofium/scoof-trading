@@ -13,10 +13,8 @@
 #include "str/CStringMap.h"
 
 namespace scoof {
-    /**
-     * Keeps the most recent items of each data type per key, oldest dropped first, together with
-     * the bus topic they are published on, as a Topic handle so publishing needs no lookup.
-     */
+    // Keeps the most recent items of each data type per key, oldest dropped first, together with
+    // the bus topic they are published on, as a Topic handle so publishing needs no lookup.
     template<MarketData... Ts>
     class DataCache final {
     public:
@@ -30,12 +28,12 @@ namespace scoof {
             std::optional<std::chrono::milliseconds> last_ts;
         };
 
-        /// `capacity` 0 keeps no history; `validate_sequence` rejects items older than the last one per key.
+        // `capacity` 0 keeps no history; `validate_sequence` rejects items older than the last one per key.
         explicit DataCache(const std::size_t capacity, const bool validate_sequence) noexcept:
             _capacity(capacity),
             _validate_sequence(validate_sequence) {}
 
-        /// Records `item` and returns its entry, or null if the sequence check rejected it.
+        // Records `item` and returns its entry, or null if the sequence check rejected it.
         template<typename T> requires one_of<T, Ts...>
         const Entry<T>* add(const T& item) {
             auto& entries = std::get<Entries<T>>(_entries);
@@ -65,7 +63,7 @@ namespace scoof {
             return &entry;
         }
 
-        /// Most recent item of type T for `key`, or null.
+        // Most recent item of type T for `key`, or null.
         template<typename T> requires one_of<T, Ts...>
         [[nodiscard]]
         const T* last(const std::string_view key) const {
@@ -73,7 +71,7 @@ namespace scoof {
             return history.empty() ? nullptr : &history.back();
         }
 
-        /// Up to `capacity` recent items of type T for `key`, oldest first.
+        // Up to `capacity` recent items of type T for `key`, oldest first.
         template<typename T> requires one_of<T, Ts...>
         [[nodiscard]]
         const std::deque<T>& history(const std::string_view key) const {

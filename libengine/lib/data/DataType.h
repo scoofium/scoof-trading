@@ -11,7 +11,7 @@
 #include "TypePack.h"
 
 namespace scoof {
-    /// Runtime tag of one of the data types Ts.
+    // Runtime tag of one of the data types Ts.
     template<MarketData... Ts>
     class DataType final {
         static constexpr std::array<std::string_view, sizeof...(Ts)> NAMES{std::string_view(DataTraits<Ts>::name)...};
@@ -34,7 +34,7 @@ namespace scoof {
             return _index == index_of<T, Ts...>();
         }
 
-        /// Index of the type in std::variant<Ts...>.
+        // Index of the type in std::variant<Ts...>.
         [[nodiscard]]
         constexpr std::size_t index() const noexcept {
             return _index;
@@ -45,7 +45,7 @@ namespace scoof {
             return NAMES[_index];
         }
 
-        /// Bus topic the data of this type with `key` is published on: "data.<name>.<key>".
+        // Bus topic the data of this type with `key` is published on: "data.<name>.<key>".
         [[nodiscard]]
         std::string topic(const std::string_view key) const {
             std::string result;
@@ -54,8 +54,8 @@ namespace scoof {
             return result;
         }
 
-        /// Returns f(topic(key)), with the topic composed on the stack when it fits in
-        /// TOPIC_BUFFER characters: looking a topic up then allocates nothing.
+        // Returns f(topic(key)), with the topic composed on the stack when it fits in
+        // TOPIC_BUFFER characters: looking a topic up then allocates nothing.
         template<typename F>
         decltype(auto) with_topic(const std::string_view key, F&& f) const {
             if (PREFIX.size() + name().size() + 1 + key.size() > TOPIC_BUFFER) {
