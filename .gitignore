@@ -4,3 +4,5 @@
 /.cache/
 # Each developer's own presets, e.g. a compiler of their choice
 CMakeUserPresets.json
+# API keys and other secrets, kept out of the repository
+.env

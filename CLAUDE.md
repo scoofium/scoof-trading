@@ -79,12 +79,17 @@ include root), `tests/`, and optionally `bench/` and `examples/`. Dependencies, 
   counterpart: data clients, then execution clients, then strategies, each once the step before
   is ready.
   Bybit's `Environment` picks mainnet, testnet or demo trading. One target per venue so an
-  application links only what it trades; `examples/bybit/bybit_robot.cpp` runs a whole robot.
+  application links only what it trades.
 - **libsim** (`sim`): backtesting with `OrderMatcher`, `SimulatedExchange`, and `Backtest`
   replaying data through the engines on a `ManualClock`. Kept separate so live builds never
   link it.
 - **liboutput** (`output`, standard library only): asynchronous writers on their own thread, and
   record files that strategies dump for replay.
+- **scoof** (`scoof`, `scoof_bybit`, `scoof_okx`, program `scoof_robot`): the trading robot, on
+  the libraries. `scoof` holds what knows no venue: strategies (`lib/strategy/`, e.g. `EmaCross`,
+  which also runs in a `sim::Backtest`) and the runner (`lib/robot/`: options, risk limits,
+  `LiveNode`, shutdown), reaching venues only through `robot::Venue`. Each venue's `Venue`
+  (`lib/venue/<venue>/`) is a target of its own; only `app/main.cpp` knows them all.
 - **libstore** (`store`, optional): `TradeReader`/`QuoteReader` read Parquet files row by row
   into model ticks, with the columns described by `TradeColumns`/`QuoteColumns`. Arrow is
   private to it (`details/ParquetRows`). `sim::ReaderSource` turns a reader into a backtest

@@ -38,3 +38,5 @@ add_subdirectory(libadapter)
 add_subdirectory(liboutput)
 add_subdirectory(libsim)
 add_subdirectory(libstore)
+# The trading robot, on the libraries.
+add_subdirectory(scoof)
