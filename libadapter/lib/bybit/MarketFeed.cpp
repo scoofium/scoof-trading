@@ -49,7 +49,7 @@ namespace scoof::adapter::bybit {
     struct MarketFeed::Stream final {
         Stream(MarketFeed& owner, const api::Category category):
             category(category),
-            connection(owner._context, owner._config.endpoint ? owner._config.endpoint(category) : public_stream_endpoint(category, owner._config.testnet),
+            connection(owner._context, owner._config.endpoint ? owner._config.endpoint(category) : public_stream_endpoint(category, owner._config.environment),
                        public_stream_protocol(), {
                            // A new connection's first pushes are snapshots: the old books are stale.
                            .on_connected = [this] {

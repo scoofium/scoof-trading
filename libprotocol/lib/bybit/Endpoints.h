@@ -14,6 +14,8 @@ namespace scoof::bybit {
     // Where the WebSocket streams are; connecting to them is up to the caller.
     inline constexpr std::string_view MAINNET_STREAM_HOST = "stream.bybit.com";
     inline constexpr std::string_view TESTNET_STREAM_HOST = "stream-testnet.bybit.com";
+    // Demo trading's private stream; its market data is mainnet's.
+    inline constexpr std::string_view DEMO_STREAM_HOST = "stream-demo.bybit.com";
 
     // The path of the public stream of `category`, e.g. "/v5/public/linear".
     [[nodiscard]]
@@ -26,6 +28,8 @@ namespace scoof::bybit {
     // Where the REST API is, over HTTPS.
     inline constexpr std::string_view MAINNET_REST_HOST = "api.bybit.com";
     inline constexpr std::string_view TESTNET_REST_HOST = "api-testnet.bybit.com";
+    // Demo trading's private requests; its market data is mainnet's.
+    inline constexpr std::string_view DEMO_REST_HOST = "api-demo.bybit.com";
 
     // The trading endpoints, POSTs of the bodies in TradeRequests.h, signed.
     inline constexpr std::string_view CREATE_ORDER_PATH = "/v5/order/create";

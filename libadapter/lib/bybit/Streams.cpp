@@ -11,9 +11,9 @@
 namespace scoof::adapter::bybit {
     namespace api = scoof::bybit;
 
-    ws::WSEndpoint public_stream_endpoint(const api::Category category, const bool testnet) {
+    ws::WSEndpoint public_stream_endpoint(const api::Category category, const Environment environment) {
         return {
-            .host = std::string(testnet ? api::TESTNET_STREAM_HOST : api::MAINNET_STREAM_HOST),
+            .host = std::string(environment == Environment::testnet ? api::TESTNET_STREAM_HOST : api::MAINNET_STREAM_HOST),
             .target = api::public_stream_path(category),
         };
     }
@@ -28,9 +28,12 @@ namespace scoof::adapter::bybit {
         };
     }
 
-    ws::WSEndpoint private_stream_endpoint(const bool testnet) {
+    ws::WSEndpoint private_stream_endpoint(const Environment environment) {
+        const std::string_view host = environment == Environment::testnet ? api::TESTNET_STREAM_HOST
+                                      : environment == Environment::demo  ? api::DEMO_STREAM_HOST
+                                                                          : api::MAINNET_STREAM_HOST;
         return {
-            .host = std::string(testnet ? api::TESTNET_STREAM_HOST : api::MAINNET_STREAM_HOST),
+            .host = std::string(host),
             .target = std::string(api::PRIVATE_STREAM_PATH),
         };
     }

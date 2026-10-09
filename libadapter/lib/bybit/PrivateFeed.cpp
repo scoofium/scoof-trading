@@ -13,7 +13,7 @@ namespace scoof::adapter::bybit {
         _config(std::move(config)),
         _callbacks(std::move(callbacks)),
         _tracker(instruments),
-        _connection(context, _config.endpoint ? *_config.endpoint : private_stream_endpoint(_config.testnet), private_stream_protocol([this] { return login(); }),
+        _connection(context, _config.endpoint ? *_config.endpoint : private_stream_endpoint(_config.environment), private_stream_protocol([this] { return login(); }),
                     {
                         .on_connected = [this] {
                             if (_callbacks.on_logged_in) {

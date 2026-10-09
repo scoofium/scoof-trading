@@ -24,7 +24,8 @@ namespace scoof::adapter::bybit {
     // Not thread-safe: use it on the loop's thread, as the engine is.
     class BybitExecutionClient final: public RestExecutionClient {
     public:
-        // `send` sends to Bybit's REST host, the testnet's for a testnet key, see send_with().
+        // `send` sends to the REST host of the config's environment, see rest_host() and
+        // send_with().
         // `instruments` must outlive it.
         BybitExecutionClient(const io::IOContext& context, RestSend send, const Instruments& instruments, ExecutionClientConfig config,
                              ExecutionClientCallbacks callbacks = {});

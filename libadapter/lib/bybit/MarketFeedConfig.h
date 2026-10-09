@@ -4,6 +4,7 @@
 #include <functional>
 #include <vector>
 
+#include "bybit/Environment.h"
 #include "bybit/enums/Category.h"
 #include "common/BackoffOptions.h"
 #include "common/Clock.h"
@@ -18,8 +19,10 @@ namespace scoof::adapter::bybit {
         // The levels of the order books subscribe_book() keeps: 50, 200 or 1000; each deeper
         // book comes less often, every 20, 100 or 200 ms. Depth 1 is the quotes'.
         unsigned book_depth = 50;
-        // Bybit's testnet rather than mainnet, for the streams' default endpoints.
-        bool testnet = false;
+        // Which of Bybit's systems, for the streams' default endpoints: mainnet's for demo
+        // trading, whose market data it is. The RestFetch must fetch from the same, see
+        // market_rest_host().
+        Environment environment = Environment::mainnet;
         // Where each category's public stream is; Bybit's, see public_stream_endpoint(), if empty.
         std::function<ws::WSEndpoint(scoof::bybit::Category)> endpoint{};
         // For each stream's connection.

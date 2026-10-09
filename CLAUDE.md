@@ -74,8 +74,10 @@ include root), `tests/`, and optionally `bench/` and `examples/`. Dependencies, 
   feeds (`PrivateFeed`: login, then the account's orders, fills, positions and balances), the
   engine's `DataClient` and `ExecutionClient` (`OkxExecutionClient`, `BybitExecutionClient`,
   on the shared `RestExecutionClient`: orders placed, amended and canceled over signed REST,
-  their events from the `PrivateFeed`). One target per venue so an application links only what
-  it trades.
+  their events from the `PrivateFeed`). `LiveNode` is `sim::Backtest`'s live counterpart: the
+  engines and strategies on the event loop, the strategies started once every client is ready.
+  Bybit's `Environment` picks mainnet, testnet or demo trading. One target per venue so an
+  application links only what it trades; `examples/bybit/bybit_robot.cpp` runs a whole robot.
 - **libsim** (`sim`): backtesting with `OrderMatcher`, `SimulatedExchange`, and `Backtest`
   replaying data through the engines on a `ManualClock`. Kept separate so live builds never
   link it.

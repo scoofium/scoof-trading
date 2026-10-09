@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "bybit/Environment.h"
 #include "bybit/Topics.h"
 #include "common/ApiCredentials.h"
 #include "common/Clock.h"
@@ -15,8 +16,8 @@ namespace scoof::adapter::bybit {
     struct PrivateFeedConfig final {
         // The API key it logs in with; Bybit's keys have no passphrase.
         ApiCredentials credentials{};
-        // Bybit's testnet rather than mainnet, for the default endpoint.
-        bool testnet = false;
+        // Which of Bybit's systems, for the default endpoint; the key must be one of its.
+        Environment environment = Environment::mainnet;
         // Where the private stream is; Bybit's, see private_stream_endpoint(), if empty.
         std::optional<ws::WSEndpoint> endpoint{};
         // The private topics subscribed to, of every category; private_topic() narrows one to a

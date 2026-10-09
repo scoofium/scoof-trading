@@ -1,5 +1,6 @@
 add_test_executable(adapter_backoff_test           common/backoff_test.cpp           LIBS adapter_common)
 add_test_executable(adapter_loop_clock_test        common/loop_clock_test.cpp        LIBS adapter_common)
+add_test_executable(adapter_live_node_test         common/live_node_test.cpp         LIBS adapter_common)
 add_test_executable(adapter_stream_connection_test common/stream_connection_test.cpp LIBS adapter_common connect_test_support)
 
 add_test_executable(bybit_symbology_test            bybit/symbology_test.cpp            LIBS adapter_bybit)

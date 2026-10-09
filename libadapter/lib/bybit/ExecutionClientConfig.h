@@ -9,9 +9,9 @@
 
 namespace scoof::adapter::bybit {
     struct ExecutionClientConfig final {
-        // The private stream the orders' events come from. Its credentials and clock are the REST
-        // requests' as well; a testnet key trades on the testnet only, whose REST host the
-        // client's RestSend must send to.
+        // The private stream the orders' events come from. Its credentials, environment and
+        // clock are the REST requests' as well: the client's RestSend must send to the
+        // environment's REST host, see rest_host().
         PrivateFeedConfig feed{};
         // How long after it is made Bybit takes a request: a little more than it takes to arrive.
         std::chrono::milliseconds recv_window = scoof::bybit::DEFAULT_RECV_WINDOW;
