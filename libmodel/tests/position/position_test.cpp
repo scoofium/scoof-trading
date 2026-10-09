@@ -67,6 +67,20 @@ TEST(Position, StartsFlat) {
     EXPECT_TRUE(position.commissions().empty());
 }
 
+TEST(Position, IsReducedByTheOtherSide) {
+    Position position(BTCUSDT, 2, 0);
+    EXPECT_FALSE(position.reduced_by(OrderSide::Buy));
+    EXPECT_FALSE(position.reduced_by(OrderSide::Sell));
+
+    ASSERT_TRUE(position.apply(buy(2, 10000)));
+    EXPECT_TRUE(position.reduced_by(OrderSide::Sell));
+    EXPECT_FALSE(position.reduced_by(OrderSide::Buy));
+
+    ASSERT_TRUE(position.apply(sell(3, 10000)));
+    EXPECT_TRUE(position.reduced_by(OrderSide::Buy));
+    EXPECT_FALSE(position.reduced_by(OrderSide::Sell));
+}
+
 TEST(Position, BuysOpenALongAtTheirAveragePrice) {
     Position position(BTCUSDT, 2, 0);
     ASSERT_TRUE(position.apply(buy(1, 10000, 5ms)));

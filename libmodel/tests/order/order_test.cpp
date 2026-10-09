@@ -272,6 +272,13 @@ TEST(Order, ALateAcknowledgementOnlyRecordsTheVenuesId) {
     EXPECT_EQ(order.apply(scoof::OrderAccepted{.client_order_id = cid(), .venue_order_id = vid("venue-2")}), std::unexpected(OrderError::WrongOrder));
 }
 
+TEST(OrderEvent, NamesItsOrder) {
+    const scoof::OrderEvent submitted = scoof::OrderSubmitted{.client_order_id = cid()};
+    EXPECT_EQ(scoof::client_order_id_of(submitted), cid());
+    const scoof::OrderEvent canceled = scoof::OrderCanceled{.client_order_id = *ClientOrderId::from("other")};
+    EXPECT_EQ(scoof::client_order_id_of(canceled), *ClientOrderId::from("other"));
+}
+
 TEST(Order, AppliesAnyEvent) {
     auto order = limit();
     const scoof::OrderEvent submitted = scoof::OrderSubmitted{.client_order_id = cid()};

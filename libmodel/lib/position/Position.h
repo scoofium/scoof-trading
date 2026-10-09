@@ -142,7 +142,7 @@ namespace scoof {
             }
 
             const auto charged = std::ranges::find(_commissions, fill.commission_currency.symbol(), [](const Commission& kept) { return kept.currency.symbol(); });
-            const auto commission = charged == _commissions.end() ? std::optional(fill.commission) : add(charged->amount, fill.commission);
+            const auto commission = charged == _commissions.end() ? std::optional(fill.commission) : checked_add_finer(charged->amount, fill.commission);
             if (!commission) {
                 return std::unexpected(PositionError::Overflow);
             }
@@ -174,6 +174,13 @@ namespace scoof {
         [[nodiscard]]
         bool is_open() const noexcept {
             return _quantity != 0;
+        }
+
+        // Whether an order on `side` trades against the position, toward flat: a sell of a long
+        // one, a buy of a short one. False when flat.
+        [[nodiscard]]
+        bool reduced_by(const OrderSide side) const noexcept {
+            return is_open() && (side == OrderSide::Buy) == (_quantity < 0);
         }
 
         // The size of the position, whichever side it is on.
@@ -257,16 +264,6 @@ namespace scoof {
         std::optional<SignedFixedValue> notional(const Price<> price, const FixedValue size) const noexcept {
             const auto value = checked_mul(price, Quantity<>(size, _size_precision));
             return value ? std::optional(value->raw()) : std::nullopt;
-        }
-
-        // `a` plus `b`, at the finer of their precisions, as venues send fees at varying ones;
-        // nothing when it does not fit.
-        [[nodiscard]]
-        static std::optional<Money<>> add(const Money<> a, const Money<> b) noexcept {
-            const FixedPrecision precision = std::max(a.precision(), b.precision());
-            const auto finer_a = rescale(a, precision);
-            const auto finer_b = rescale(b, precision);
-            return finer_a && finer_b ? checked_add(*finer_a, *finer_b) : std::nullopt;
         }
 
         InstrumentId _instrument_id;

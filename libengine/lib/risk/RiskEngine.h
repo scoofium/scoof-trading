@@ -13,7 +13,6 @@
 #include <string_view>
 #include <unordered_map>
 #include <utility>
-#include <variant>
 #include <vector>
 
 #include "domain/Currency.h"
@@ -22,15 +21,13 @@
 #include "domain/Price.h"
 #include "domain/Quantity.h"
 #include "execution/ExecutionEngine.h"
-#include "execution/ModifyOrder.h"
 #include "execution/PreTradeCheck.h"
 #include "instrument/Instruments.h"
 #include "instrument/InstrumentSpec.h"
+#include "order/ModifyOrder.h"
 #include "order/Order.h"
-#include "order/OrderSide.h"
 #include "position/Commission.h"
 #include "position/Position.h"
-#include "position/PositionSide.h"
 #include "risk/RiskConfig.h"
 #include "risk/RiskDenial.h"
 #include "risk/TradingState.h"
@@ -333,7 +330,7 @@ namespace scoof {
                 return RiskDenial::NoReferencePrice;
             }
             for (const auto& given: {price, trigger_price}) {
-                if (given && !within_band(*given, *reference, *_config.max_price_deviation_bps)) {
+                if (given && !within_bps(*given, *reference, *_config.max_price_deviation_bps)) {
                     return RiskDenial::PriceBand;
                 }
             }
@@ -425,7 +422,7 @@ namespace scoof {
         [[nodiscard]]
         bool reduces(const Order& order, const Quantity<> leaves) const {
             const Position* position = _execution.position(order.instrument_id());
-            if (position == nullptr || !position->is_open() || (position->side() == PositionSide::Long) == (order.side() == OrderSide::Buy)) {
+            if (position == nullptr || !position->reduced_by(order.side())) {
                 return false;
             }
             const auto pending = pending_on_side(order, leaves);
@@ -440,8 +437,7 @@ namespace scoof {
             Quantity<> same = zero;
             Quantity<> opposite = zero;
             if (const Position* position = _execution.position(order.instrument_id()); position != nullptr && position->is_open()) {
-                const bool along = (position->side() == PositionSide::Long) == (order.side() == OrderSide::Buy);
-                (along ? same : opposite) = position->quantity();
+                (position->reduced_by(order.side()) ? opposite : same) = position->quantity();
             }
             const auto pending = pending_on_side(order, leaves);
             const auto total = pending ? checked_add(same, *pending) : std::nullopt;
@@ -455,39 +451,7 @@ namespace scoof {
         [[nodiscard]]
         static std::optional<Money<>> notional(const Price<> price, const Quantity<> quantity) noexcept {
             const auto value = checked_mul(price, quantity);
-            if (!value) {
-                return std::nullopt;
-            }
-            return value->raw() < 0 ? -*value : *value;
-        }
-
-        // Whether |price - reference| <= |reference| * bps / 10000, exactly.
-        [[nodiscard]]
-        static bool within_band(const Price<> price, const Price<> reference, const std::uint32_t bps) noexcept {
-            const FixedPrecision precision = std::max(price.precision(), reference.precision());
-            const auto at = rescale(price, precision);
-            const auto from = rescale(reference, precision);
-            const auto difference = at && from ? checked_sub(*at, *from) : std::nullopt;
-            if (!difference) {
-                return false;
-            }
-            const auto deviation = checked_mul(magnitude(*difference), 10'000);
-            const auto allowed = checked_mul(magnitude(*from), bps);
-            return deviation && allowed && *deviation <= *allowed;
-        }
-
-        [[nodiscard]]
-        static Price<> magnitude(const Price<> price) noexcept {
-            return price.raw() < 0 ? -price : price;
-        }
-
-        // a + b at the finer of their precisions; nothing if out of range.
-        [[nodiscard]]
-        static std::optional<Money<>> add(const Money<> a, const Money<> b) noexcept {
-            const FixedPrecision precision = std::max(a.precision(), b.precision());
-            const auto finer_a = rescale(a, precision);
-            const auto finer_b = rescale(b, precision);
-            return finer_a && finer_b ? checked_add(*finer_a, *finer_b) : std::nullopt;
+            return value ? std::optional(abs(*value)) : std::nullopt;
         }
 
         // Adds what `position` made since it was last seen to the profits of its currencies.
@@ -501,8 +465,7 @@ namespace scoof {
             const bool fresh = kept == _seen.end() || position.fill_count() < kept->second.fills;
             const Money<> realized_before = fresh ? Money<>(0, position.realized_pnl().precision()) : kept->second.realized;
 
-            const Currency& quote = std::visit([](const auto& kind) -> const Currency& { return kind.quote_currency(); }, *instrument);
-            add_pnl(quote.symbol(), position.realized_pnl(), -realized_before);
+            add_pnl(quote_currency_of(*instrument).symbol(), position.realized_pnl(), -realized_before);
             for (const Commission& commission: position.commissions()) {
                 Money<> before(0, commission.amount.precision());
                 if (!fresh) {
@@ -529,14 +492,14 @@ namespace scoof {
         // Adds `gain` and `adjustment` to the profit in `currency`; an amount too large to hold
         // leaves it as it was.
         void add_pnl(const std::string_view currency, const Money<> gain, const Money<> adjustment) {
-            const auto delta = add(gain, adjustment);
+            const auto delta = checked_add_finer(gain, adjustment);
             if (!delta || delta->raw() == 0) {
                 return;
             }
             const auto it = _pnl.find(currency);
             if (it == _pnl.end()) {
                 _pnl.emplace(std::string(currency), *delta);
-            } else if (const auto sum = add(it->second, *delta)) {
+            } else if (const auto sum = checked_add_finer(it->second, *delta)) {
                 it->second = *sum;
             }
         }

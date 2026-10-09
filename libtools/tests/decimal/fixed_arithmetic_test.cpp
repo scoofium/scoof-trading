@@ -97,6 +97,13 @@ TEST(FixedArithmetic, AddsAndSubtractsAtTheSamePrecision) {
     EXPECT_EQ(fixed<2>(7) - fixed<2>(7), fixed<2>(0));
 }
 
+TEST(FixedArithmetic, AbsDropsTheSign) {
+    EXPECT_EQ(abs(signed_fixed<2>(-125)), signed_fixed<2>(125));
+    EXPECT_EQ(abs(signed_fixed<2>(125)), signed_fixed<2>(125));
+    EXPECT_EQ(abs(signed_fixed<2>(0)), signed_fixed<2>(0));
+    EXPECT_EQ(abs(signed_fixed<0>(MIN_SIGNED + 1)), signed_fixed<0>(MAX_SIGNED));
+}
+
 TEST(FixedArithmetic, CompoundAssignmentUpdatesInPlace) {
     auto total = fixed<4>(10000);
     total += fixed<4>(2500);

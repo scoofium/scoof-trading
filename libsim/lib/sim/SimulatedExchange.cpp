@@ -235,10 +235,7 @@ namespace scoof::sim {
 
     bool SimulatedExchange::reduces(const InstrumentId& instrument, const OrderSide side, const Quantity<> quantity) const {
         const Position* position = _account.position(instrument);
-        if (position == nullptr || !position->is_open() || (position->side() == PositionSide::Long) == (side == OrderSide::Buy)) {
-            return false;
-        }
-        return details::at_most(quantity, position->quantity());
+        return position != nullptr && position->reduced_by(side) && details::at_most(quantity, position->quantity());
     }
 
     const Fees& SimulatedExchange::fees_of(const InstrumentId& instrument) const {

@@ -4,14 +4,13 @@
 #include <cstddef>
 #include <deque>
 #include <optional>
-#include <functional>
 #include <string_view>
 #include <tuple>
-#include <unordered_map>
 
 #include "bus/Handles.h"
 #include "DataType.h"
 #include "str/CString.h"
+#include "str/CStringMap.h"
 
 namespace scoof {
     /**
@@ -90,7 +89,7 @@ namespace scoof {
 
     private:
         template<typename T>
-        using Entries = std::unordered_map<CString<>, Entry<T>, std::hash<CString<>>, std::equal_to<>>; // by key
+        using Entries = CStringMap<Entry<T>>; // by key
 
         std::size_t _capacity;
         bool _validate_sequence;

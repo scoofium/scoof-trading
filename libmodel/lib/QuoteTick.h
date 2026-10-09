@@ -1,10 +1,13 @@
 #pragma once
 
 #include <chrono>
+#include <optional>
 #include <string_view>
 
 #include "DataTraits.h"
 #include "Message.h"
+#include "decimal/DynamicPrecision.h"
+#include "decimal/Fixed.h"
 #include "decimal/FixedValue.h"
 #include "domain/InstrumentId.h"
 #include "domain/Price.h"
@@ -39,6 +42,22 @@ namespace scoof {
         [[nodiscard]]
         Price<> ask() const noexcept {
             return Price<>(_ask_price, _price_precision);
+        }
+
+        // Halfway between the bid and the ask, exact: one digit finer than they are, so that the
+        // mid of 1.00 and 1.01 is 1.005. Nothing when it is out of range.
+        [[nodiscard]]
+        std::optional<Price<>> mid_price() const noexcept {
+            if (_price_precision + 1 >= DYNAMIC_PRECISION) {
+                return std::nullopt;
+            }
+            // (bid + ask) / 2 one digit finer is (bid + ask) * 5.
+            const auto sum = checked_add(bid(), ask());
+            const auto mid = sum ? checked_mul(*sum, 5) : std::nullopt;
+            if (!mid) {
+                return std::nullopt;
+            }
+            return Price<>(mid->raw(), static_cast<FixedPrecision>(_price_precision + 1));
         }
 
         [[nodiscard]]

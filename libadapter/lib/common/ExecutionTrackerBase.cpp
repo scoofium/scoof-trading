@@ -13,8 +13,7 @@ namespace scoof::adapter {
     }
 
     std::expected<void, OrderError> ExecutionTrackerBase::apply(const OrderEvent& event) {
-        const ClientOrderId& id = std::visit([](const auto& concrete) -> const ClientOrderId& { return concrete.client_order_id; }, event);
-        Tracked* tracked = find(id);
+        Tracked* tracked = find(client_order_id_of(event));
         if (tracked == nullptr) {
             return std::unexpected(OrderError::WrongOrder);
         }

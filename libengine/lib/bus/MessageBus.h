@@ -9,7 +9,6 @@
 #include <string_view>
 #include <tuple>
 #include <type_traits>
-#include <unordered_map>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -18,6 +17,7 @@
 #include "hive/Hive.h"
 #include "hive/MultiHive.h"
 #include "str/CString.h"
+#include "str/CStringMap.h"
 #include "TypePack.h"
 
 namespace scoof {
@@ -43,9 +43,8 @@ namespace scoof {
         /// to 14 characters, and a copy never allocates.
         using Name = CString<>;
 
-        /// Keyed by Name and probed by any std::string_view, without building a key.
         template<typename V>
-        using NameMap = std::unordered_map<Name, V, std::hash<CString<>>, std::equal_to<>>;
+        using NameMap = CStringMap<V>;
 
         /// The part of `pattern` before its first wildcard: every topic it matches starts with it.
         static constexpr std::string_view literal_prefix(const std::string_view pattern) noexcept {

@@ -144,6 +144,14 @@ namespace scoof {
         return Fixed<P, Raw, Tag>(details::wrapping_sub<Raw>(0, a.raw()), a.precision());
     }
 
+    // The value without its sign. The minimum, whose negation does not fit, is a precondition
+    // violation, as for unary minus.
+    template<std::uint8_t P, FixedRep Raw, typename Tag> requires std::signed_integral<Raw>
+    [[nodiscard]]
+    constexpr Fixed<P, Raw, Tag> abs(const Fixed<P, Raw, Tag> a) noexcept {
+        return a.raw() < 0 ? -a : a;
+    }
+
     template<std::uint8_t P, FixedRep Raw, typename Tag>
     constexpr Fixed<P, Raw, Tag>& operator+=(Fixed<P, Raw, Tag>& a, const Fixed<P, Raw, Tag> b) noexcept {
         return a = a + b;

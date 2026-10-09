@@ -1,13 +1,12 @@
 #pragma once
 
 #include <cstddef>
-#include <functional>
 #include <ranges>
 #include <string_view>
-#include <unordered_map>
 
 #include "domain/Currency.h"
 #include "str/CString.h"
+#include "str/CStringMap.h"
 
 namespace scoof {
     // The currencies known, by symbol, with the precision their amounts are kept at: where
@@ -53,6 +52,6 @@ namespace scoof {
     private:
         using Key = CString<Currency::MAX_SYM_LEN>;
 
-        std::unordered_map<Key, Currency, std::hash<Key>, std::equal_to<>> _by_symbol;
+        CStringMap<Currency, Currency::MAX_SYM_LEN> _by_symbol;
     };
 }

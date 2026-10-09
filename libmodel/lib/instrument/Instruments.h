@@ -1,16 +1,15 @@
 #pragma once
 
 #include <cstddef>
-#include <functional>
 #include <ranges>
 #include <string_view>
-#include <unordered_map>
 #include <utility>
 #include <variant>
 
 #include "domain/InstrumentId.h"
 #include "instrument/Instrument.h"
 #include "str/CString.h"
+#include "str/CStringMap.h"
 
 namespace scoof {
     // The instruments known, by id. Not thread-safe.
@@ -78,6 +77,6 @@ namespace scoof {
         // view builds no key and allocates nothing.
         using Key = CString<InstrumentId::MAX_LEN>;
 
-        std::unordered_map<Key, Instrument, std::hash<Key>, std::equal_to<>> _by_id;
+        CStringMap<Instrument, InstrumentId::MAX_LEN> _by_id;
     };
 }

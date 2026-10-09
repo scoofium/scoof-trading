@@ -2,6 +2,8 @@
 
 #include <variant>
 
+#include "domain/Identifier.h"
+
 #include "order/OrderAccepted.h"
 #include "order/OrderCanceled.h"
 #include "order/OrderExpired.h"
@@ -16,4 +18,10 @@
 // venue, ts_init when it was made here.
 namespace scoof {
     using OrderEvent = std::variant<OrderSubmitted, OrderAccepted, OrderRejected, OrderTriggered, OrderUpdated, OrderCanceled, OrderExpired, OrderFilled>;
+
+    // The client id of the order `event` is of.
+    [[nodiscard]]
+    constexpr const ClientOrderId& client_order_id_of(const OrderEvent& event) noexcept {
+        return std::visit([](const auto& concrete) -> const ClientOrderId& { return concrete.client_order_id; }, event);
+    }
 }

@@ -96,6 +96,13 @@ TEST(CurrencyPair, IsTwoDifferentCurrencies) {
     EXPECT_FALSE(CurrencyPair::from(linear_spec("X.V"), BTC, BTC));
 }
 
+TEST(Instrument, QuoteCurrencyOfAnyKind) {
+    const scoof::Instrument pair = *CurrencyPair::from(linear_spec("BTCUSDT-SPOT.BYBIT"), BTC, USDT);
+    const scoof::Instrument inverse = *CryptoPerpetual::from(linear_spec("BTCUSD-INVERSE.BYBIT"), BTC, USD, BTC, true);
+    EXPECT_EQ(scoof::quote_currency_of(pair), USDT);
+    EXPECT_EQ(scoof::quote_currency_of(inverse), USD);
+}
+
 TEST(CryptoPerpetual, SettlesInTheBaseOrTheQuoteCurrency) {
     const auto linear = CryptoPerpetual::from(linear_spec(), BTC, USDT, USDT, false);
     ASSERT_TRUE(linear);

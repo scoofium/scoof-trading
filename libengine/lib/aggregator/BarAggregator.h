@@ -53,14 +53,11 @@ namespace scoof {
                     apply(quote.ask(), quote.ask_size(), quote.ts_event(), quote.ts_init());
                     return true;
                 default: {
-                    // (bid + ask) / 2 one digit finer is (bid + ask) * 5.
-                    const auto sum = checked_add(quote.bid(), quote.ask());
-                    const auto mid = sum ? checked_mul(*sum, 5) : std::nullopt;
+                    const auto mid = quote.mid_price(); // at the builder's precision, one digit finer
                     if (!mid) {
                         return false;
                     }
-                    const Price<> price(mid->raw(), _builder.price_precision());
-                    apply(price, (quote.bid_size() + quote.ask_size()) / 2u, quote.ts_event(), quote.ts_init());
+                    apply(*mid, (quote.bid_size() + quote.ask_size()) / 2u, quote.ts_event(), quote.ts_init());
                     return true;
                 }
             }

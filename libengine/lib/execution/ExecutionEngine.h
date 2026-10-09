@@ -18,14 +18,15 @@
 #include "domain/Identifier.h"
 #include "domain/InstrumentId.h"
 #include "execution/ExecutionEngineError.h"
-#include "execution/ModifyOrder.h"
 #include "execution/PreTradeCheck.h"
 #include "instrument/Instruments.h"
+#include "order/ModifyOrder.h"
 #include "order/Order.h"
 #include "order/OrderEvent.h"
 #include "position/Position.h"
 #include "position/PositionSnapshot.h"
 #include "str/CString.h"
+#include "str/CStringMap.h"
 #include "time/Clock.h"
 
 namespace scoof {
@@ -228,15 +229,15 @@ namespace scoof {
         // Takes `client`, routes its venue to it, and starts it if the engine runs. False for no
         // client, or one whose id is taken.
         bool register_client(std::unique_ptr<ExecutionClient> client) {
-            if (!client || _clients.contains(std::string(client->id()))) {
+            if (!client || _clients.contains(client->id())) {
                 return false;
             }
             ExecutionClient& registered = *client;
             registered._engine = this;
             if (registered._venue) {
-                _venue_routing.insert_or_assign(std::string(registered._venue->view()), std::string(registered.id()));
+                _venue_routing.insert_or_assign(*registered._venue, registered._id);
             }
-            _clients.emplace(std::string(registered.id()), std::move(client));
+            _clients.emplace(registered._id, std::move(client));
             if (_state == ComponentState::Running) {
                 registered.start();
             }
@@ -245,25 +246,27 @@ namespace scoof {
 
         // Routes the orders of `venue` to the client `client_id`; false if there is no such client.
         bool register_venue_routing(const std::string_view client_id, const std::string_view venue) {
-            if (!_clients.contains(std::string(client_id))) {
+            const auto it = _clients.find(client_id);
+            if (it == _clients.end()) {
                 return false;
             }
-            _venue_routing.insert_or_assign(std::string(venue), std::string(client_id));
+            _venue_routing.insert_or_assign(Name(venue), it->first);
             return true;
         }
 
         // Routes the orders no other route takes to `client_id`; false if there is no such client.
         bool set_default_client(const std::string_view client_id) {
-            if (!_clients.contains(std::string(client_id))) {
+            const auto it = _clients.find(client_id);
+            if (it == _clients.end()) {
                 return false;
             }
-            _default_client = std::string(client_id);
+            _default_client = it->first;
             return true;
         }
 
         [[nodiscard]]
         ExecutionClient* client(const std::string_view client_id) const {
-            const auto it = _clients.find(std::string(client_id));
+            const auto it = _clients.find(client_id);
             return it == _clients.end() ? nullptr : it->second.get();
         }
 
@@ -300,7 +303,7 @@ namespace scoof {
             if (_check != nullptr && !_check->allow_submit(order, owner)) {
                 return std::unexpected(ExecutionEngineError::RiskDenied);
             }
-            Entry& entry = _orders.emplace(id, Entry{.order = std::move(order), .owner = std::string(owner), .client_id = std::string(client->id())}).first->second;
+            Entry& entry = _orders.emplace(id, Entry{.order = std::move(order), .owner = std::string(owner), .client_id = client->_id}).first->second;
             ++_stats.orders;
             const auto now = _clock.now();
             apply(entry, OrderSubmitted{.client_order_id = id, .ts_event = now, .ts_init = now});
@@ -335,8 +338,7 @@ namespace scoof {
         // Applies `event` to its order, and a fill to its position too, telling their listeners.
         // False if no order has its client id, or the order refused it.
         bool process(const OrderEvent& event) {
-            const ClientOrderId& id = std::visit([](const auto& concrete) -> const ClientOrderId& { return concrete.client_order_id; }, event);
-            const auto it = _orders.find(id);
+            const auto it = _orders.find(client_order_id_of(event));
             if (it == _orders.end()) {
                 ++_stats.events;
                 ++_stats.unknown;
@@ -433,10 +435,14 @@ namespace scoof {
     private:
         friend class ExecutionClient;
 
+        // Client ids and venues: inline up to 14 characters, and copied from one table to
+        // another without allocating, as the DataEngine keeps them.
+        using Name = CString<>;
+
         struct Entry final {
             Order order;
             std::string owner;
-            std::string client_id; // the client that has it
+            Name client_id; // the client that has it
         };
 
         struct Listener final {
@@ -455,10 +461,10 @@ namespace scoof {
             if (client_id) {
                 return client(*client_id);
             }
-            if (const auto it = _venue_routing.find(std::string(venue)); it != _venue_routing.end()) {
-                return client(it->second);
+            if (const auto it = _venue_routing.find(venue); it != _venue_routing.end()) {
+                return client(it->second.view());
             }
-            return _default_client ? client(*_default_client) : nullptr;
+            return _default_client ? client(_default_client->view()) : nullptr;
         }
 
         template<typename Ask>
@@ -473,7 +479,7 @@ namespace scoof {
             if (!it->second.order.is_open()) {
                 return std::unexpected(ExecutionEngineError::OrderClosed);
             }
-            ExecutionClient* owner = client(it->second.client_id);
+            ExecutionClient* owner = client(it->second.client_id.view());
             if (owner == nullptr) {
                 return std::unexpected(ExecutionEngineError::NoClient); // deregistered since
             }
@@ -562,9 +568,9 @@ namespace scoof {
         ComponentState _state = ComponentState::Ready;
         PreTradeCheck* _check = nullptr;
 
-        std::unordered_map<std::string, std::unique_ptr<ExecutionClient>> _clients;
-        std::unordered_map<std::string, std::string> _venue_routing; // venue -> client id
-        std::optional<std::string> _default_client;
+        CStringMap<std::unique_ptr<ExecutionClient>> _clients;
+        CStringMap<Name> _venue_routing; // venue -> client id
+        std::optional<Name> _default_client;
 
         std::unordered_map<ClientOrderId, Entry> _orders;
         std::unordered_map<InstrumentId, Position> _positions;

@@ -142,6 +142,37 @@ TEST(Money, AddsAndSubtracts) {
     EXPECT_EQ(pnl / 2, money<2>(-125));
 }
 
+TEST(Money, CheckedAddFinerAddsAtTheFinerPrecision) {
+    EXPECT_EQ(scoof::checked_add_finer(Money<>(150, 2), Money<>(-25, 3)), Money<>(1475, 3));
+    EXPECT_EQ(scoof::checked_add_finer(Money<>(-1, 8), Money<>(1, 0)), Money<>(99999999, 8));
+    // Rescaled finer, the coarser one no longer fits; and the sum may not either.
+    EXPECT_FALSE(scoof::checked_add_finer(Money<>(MAX_SIGNED / 10 + 1, 0), Money<>(1, 1)));
+    EXPECT_FALSE(scoof::checked_add_finer(Money<>(MAX_SIGNED, 2), Money<>(1, 2)));
+}
+
+TEST(Price, WithinBpsBoundsTheDeviationExactly) {
+    const Price<> reference(10000, 2); // 100.00
+    // 50 bps of 100.00 is 0.50, either way, at any precision.
+    EXPECT_TRUE(scoof::within_bps(Price<>(10050, 2), reference, 50));
+    EXPECT_TRUE(scoof::within_bps(Price<>(9950, 2), reference, 50));
+    EXPECT_TRUE(scoof::within_bps(Price<>(100500, 3), reference, 50));
+    EXPECT_FALSE(scoof::within_bps(Price<>(100501, 3), reference, 50));
+    EXPECT_FALSE(scoof::within_bps(Price<>(9949, 2), reference, 50));
+    // Of a negative reference, by its magnitude.
+    EXPECT_TRUE(scoof::within_bps(Price<>(-10050, 2), Price<>(-10000, 2), 50));
+    EXPECT_FALSE(scoof::within_bps(Price<>(1, 2), Price<>(0, 2), 50));
+    // Out of range is never within.
+    EXPECT_FALSE(scoof::within_bps(Price<>(MAX_SIGNED, 0), Price<>(MIN_SIGNED, 0), 10'000));
+}
+
+TEST(DomainTypes, QuoteTickMidIsExactOneDigitFiner) {
+    const auto btcusdt = *scoof::InstrumentId::from("BTCUSDT.BINANCE");
+    EXPECT_EQ(scoof::QuoteTick(btcusdt, 2, 0, 100, 101, 1, 1, 1ms, 1ms).mid_price(), Price<>(1005, 3));
+    EXPECT_EQ(scoof::QuoteTick(btcusdt, 2, 0, -100, 100, 1, 1, 1ms, 1ms).mid_price(), Price<>(0, 3));
+    EXPECT_FALSE(scoof::QuoteTick(btcusdt, 2, 0, MAX_SIGNED, MAX_SIGNED, 1, 1, 1ms, 1ms).mid_price());
+    EXPECT_FALSE(scoof::QuoteTick(btcusdt, DYNAMIC_PRECISION - 1, 0, 1, 1, 1, 1, 1ms, 1ms).mid_price());
+}
+
 TEST(DomainTypes, QuoteTickAndBarHandOutPricesAndQuantities) {
     const auto btcusdt = *scoof::InstrumentId::from("BTCUSDT.BINANCE");
     const scoof::QuoteTick tick(btcusdt, 2, 8, 6500000, 6500010, 150000, 250000, 1ms, 2ms);
