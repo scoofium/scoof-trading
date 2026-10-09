@@ -10,7 +10,7 @@ namespace scoof::okx {
     struct RestResponse final {
         int code = 0;
         std::string msg;
-        T data{}; // default-constructed unless ok()
+        T data{}; // default-constructed unless ok(), but for the trading endpoints'
 
         [[nodiscard]]
         bool ok() const noexcept {

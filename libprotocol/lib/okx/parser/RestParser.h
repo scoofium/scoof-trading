@@ -9,6 +9,7 @@
 #include "okx/RestResponse.h"
 #include "okx/msg/Candle.h"
 #include "okx/msg/InstrumentInfo.h"
+#include "okx/msg/OrderAck.h"
 #include "okx/msg/Trade.h"
 
 namespace scoof::okx {
@@ -34,6 +35,13 @@ namespace scoof::okx {
         // GET /api/v5/market/trades, see trades_target(): newest first, each a single trade.
         [[nodiscard]]
         std::expected<RestResponse<std::vector<Trade>>, ParseError> trades(std::string_view json);
+
+        // POST /api/v5/trade/order, /amend-order and /cancel-order, see TradeRequests.h: an
+        // answer per order. Unlike the other endpoints, a failed one keeps its data, as OKX
+        // answers code 1 and says in each answer's s_code and s_msg why it failed; a request
+        // refused as a whole, as for a bad signature, has none.
+        [[nodiscard]]
+        std::expected<RestResponse<std::vector<OrderAck>>, ParseError> order_acks(std::string_view json);
 
     private:
         protocol::ParseBuffers _buffers;

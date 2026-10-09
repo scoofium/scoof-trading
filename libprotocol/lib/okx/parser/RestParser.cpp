@@ -12,10 +12,18 @@ namespace scoof::okx {
     using protocol::details::Object;
 
     namespace {
+        // Whether a response's "data" is read when its code is not zero: not unless the endpoint
+        // says per item why it failed, as the trading endpoints do.
+        enum class OnFailure: bool {
+            no_data,
+            data_if_present,
+        };
+
         // The envelope of a response, and its "data" read by `read` unless OKX rejected the
-        // request, in which case the data is empty.
+        // request, in which case the data is empty, or what there is of it for `on_failure`.
         template<typename T, typename Read>
-        std::expected<RestResponse<T>, ParseError> read_response(protocol::details::JsonDocument& document, const std::string_view json, Read read) {
+        std::expected<RestResponse<T>, ParseError> read_response(protocol::details::JsonDocument& document, const std::string_view json, Read read,
+                                                                 const OnFailure on_failure = OnFailure::no_data) {
             const auto root = document.parse(json);
             if (!root) {
                 return std::unexpected(ParseError{ParseErrc::invalid_json, {}});
@@ -26,7 +34,8 @@ namespace scoof::okx {
             RestResponse<T> out;
             out.code = fields.number<int>(message, "code"); // a string of digits, as "51000"
             out.msg = fields.optional_string(message, "msg");
-            if (out.ok() && !fields.failed()) {
+            const bool read_data = out.ok() || (on_failure == OnFailure::data_if_present && message.contains("data"));
+            if (read_data && !fields.failed()) {
                 read(fields, message, out.data);
             }
 
@@ -89,6 +98,21 @@ namespace scoof::okx {
         void read_trades(Fields& fields, Object& message, std::vector<Trade>& out) {
             fields.objects(message, "data", out, details::read_trade);
         }
+
+        // Alphabetical, as OKX writes them; the place, amend and cancel answers each have some.
+        void read_order_ack(Fields& fields, Object& item, OrderAck& out) {
+            out.cl_ord_id = fields.optional_string(item, "clOrdId");
+            out.ord_id = fields.optional_string(item, "ordId");
+            out.req_id = fields.optional_string(item, "reqId");
+            out.s_code = fields.number<int>(item, "sCode");
+            out.s_msg = fields.optional_string(item, "sMsg");
+            out.tag = fields.optional_string(item, "tag");
+            out.ts = fields.optional_time(item, "ts");
+        }
+
+        void read_order_acks(Fields& fields, Object& message, std::vector<OrderAck>& out) {
+            fields.objects(message, "data", out, read_order_ack);
+        }
     }
 
     std::expected<RestResponse<std::vector<InstrumentInfo>>, ParseError> RestParser::instruments(const std::string_view json) {
@@ -101,5 +125,9 @@ namespace scoof::okx {
 
     std::expected<RestResponse<std::vector<Trade>>, ParseError> RestParser::trades(const std::string_view json) {
         return read_response<std::vector<Trade>>(_buffers.document(), json, read_trades);
+    }
+
+    std::expected<RestResponse<std::vector<OrderAck>>, ParseError> RestParser::order_acks(const std::string_view json) {
+        return read_response<std::vector<OrderAck>>(_buffers.document(), json, read_order_acks, OnFailure::data_if_present);
     }
 }

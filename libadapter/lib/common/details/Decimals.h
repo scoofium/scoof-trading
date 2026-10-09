@@ -73,4 +73,36 @@ namespace scoof::adapter::details {
         }
         return Decimal(raw, static_cast<FixedPrecision>(precision));
     }
+
+    // `a` divided by `b`, exactly, at the least precision that holds it: 0.03 / 0.01 is 3, and
+    // 0.5 / 4 is 0.125. Nothing when `b` is not above zero or `a` is below it, or the quotient
+    // has no exact decimal, as 1 / 3, or does not fit.
+    [[nodiscard]]
+    inline std::optional<Decimal> quotient(const Decimal a, const Decimal b) noexcept {
+        if (b.raw() <= 0 || a.raw() < 0) {
+            return std::nullopt;
+        }
+        // a / b = (a.raw / b.raw) * 10^(b.precision - a.precision): the quotient at precision p
+        // has the raw value a.raw * 10^(p + b.precision - a.precision) / b.raw.
+        constexpr int MAX_PRECISION = 18; // what a 64-bit raw value always holds
+        for (int p = 0; p <= MAX_PRECISION; ++p) {
+            const int shift = p + b.precision() - a.precision();
+            SignedFixedValue scaled = shift >= 0 ? a.raw() : b.raw();
+            bool fits = true;
+            for (int i = 0; i < (shift >= 0 ? shift : -shift) && fits; ++i) {
+                fits = scoof::details::checked_mul(scaled, SignedFixedValue{10}, scaled);
+            }
+            if (shift >= 0) {
+                if (!fits) {
+                    return std::nullopt; // a finer precision only scales further
+                }
+                if (scaled % b.raw() == 0) {
+                    return Decimal(scaled / b.raw(), static_cast<FixedPrecision>(p));
+                }
+            } else if (fits && a.raw() % scaled == 0) {
+                return Decimal(a.raw() / scaled, static_cast<FixedPrecision>(p));
+            }
+        }
+        return std::nullopt;
+    }
 }

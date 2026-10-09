@@ -12,4 +12,12 @@ namespace scoof::adapter {
             });
         };
     }
+
+    RestSend send_with(const https::HttpsClient& client) {
+        return [&client](https::HttpsRequest request, FetchHandler handler) {
+            client.request(std::move(request), [handler = std::move(handler)](https::HttpsResult result, https::HttpsConnection) mutable {
+                handler(std::move(result));
+            });
+        };
+    }
 }

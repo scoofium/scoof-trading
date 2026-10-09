@@ -19,6 +19,7 @@ add_library(protocol STATIC
         lib/okx/details/PublicReaders.cpp
         lib/okx/details/PrivateReaders.cpp
         lib/okx/Requests.cpp
+        lib/okx/TradeRequests.cpp
 )
 
 target_sources(protocol PUBLIC

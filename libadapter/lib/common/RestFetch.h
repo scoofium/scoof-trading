@@ -4,6 +4,7 @@
 #include <string>
 
 #include "https/HttpsClient.h"
+#include "https/HttpsRequest.h"
 #include "https/HttpsResult.h"
 
 namespace scoof::adapter {
@@ -15,7 +16,15 @@ namespace scoof::adapter {
     // without a server.
     using RestFetch = std::function<void(std::string target, FetchHandler handler)>;
 
+    // Sends `request`, whole, to a venue's REST host, calling `handler` on the loop's thread:
+    // what the adapters make signed requests through, and POSTs, as RestFetch makes GETs.
+    using RestSend = std::function<void(https::HttpsRequest request, FetchHandler handler)>;
+
     // A RestFetch over `client`, which must outlive it.
     [[nodiscard]]
     RestFetch fetch_with(const https::HttpsClient& client);
+
+    // A RestSend over `client`, which must outlive it.
+    [[nodiscard]]
+    RestSend send_with(const https::HttpsClient& client);
 }

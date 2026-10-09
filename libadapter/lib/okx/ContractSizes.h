@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <functional>
+#include <limits>
 #include <optional>
 #include <string_view>
 #include <unordered_map>
@@ -45,6 +46,20 @@ namespace scoof::adapter::okx {
             const auto per_contract = find(inst_id);
             const auto base = per_contract ? adapter::details::product(size, *per_contract) : std::optional(size);
             return base ? adapter::details::quantity(spec, *base) : std::nullopt;
+        }
+
+        // The inverse of quantity(): `quantity`, as the model sizes `inst_id`, as OKX sizes it, in
+        // contracts if a contract has a worth here: 0.015 BTC of 0.01 BTC contracts is 1.5.
+        // Nothing when the contracts have no exact decimal, as 0.01 BTC of 0.03 BTC contracts;
+        // whether OKX takes the size, a multiple of its lot, is OKX's to say.
+        [[nodiscard]]
+        std::optional<protocol::Decimal> contracts(const std::string_view inst_id, const Quantity<> quantity) const noexcept {
+            if (quantity.raw() > static_cast<FixedValue>(std::numeric_limits<SignedFixedValue>::max())) {
+                return std::nullopt;
+            }
+            const protocol::Decimal size(static_cast<SignedFixedValue>(quantity.raw()), quantity.precision());
+            const auto per_contract = find(inst_id);
+            return per_contract ? adapter::details::quotient(size, *per_contract) : std::optional(size);
         }
 
         [[nodiscard]]

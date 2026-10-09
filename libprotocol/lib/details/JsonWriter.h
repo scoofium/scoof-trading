@@ -62,6 +62,12 @@ namespace scoof::protocol::details {
             return *this;
         }
 
+        JsonWriter& boolean(const bool value) {
+            separate();
+            _out.append(value ? "true" : "false");
+            return *this;
+        }
+
         // "name":"value".
         JsonWriter& member(const std::string_view name, const std::string_view value) {
             return key(name).string(value);

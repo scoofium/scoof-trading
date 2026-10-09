@@ -64,13 +64,16 @@ add_library(adapter_okx STATIC
         lib/okx/ExecutionTracker.cpp
         lib/okx/InstrumentLoader.cpp
         lib/okx/MarketFeed.cpp
+        lib/okx/OkxExecutionClient.cpp
         lib/okx/PrivateFeed.cpp
+        lib/okx/SignedRest.cpp
         lib/okx/Streams.cpp
         lib/okx/Symbology.cpp
         lib/okx/details/ExecutionConverter.cpp
         lib/okx/details/HistoryLoader.cpp
         lib/okx/details/InstrumentConverter.cpp
         lib/okx/details/MarketConverter.cpp
+        lib/okx/details/OrderConverter.cpp
 )
 target_sources(adapter_okx PUBLIC
         FILE_SET HEADERS

@@ -146,3 +146,42 @@ TEST_F(OkxRestParserTest, ARejectedHistoryRequestHasNoData) {
     EXPECT_EQ(response->msg, "Instrument ID does not exist");
     EXPECT_TRUE(response->data.empty());
 }
+
+TEST_F(OkxRestParserTest, OrderAcksSayPerOrderWhetherItWasTaken) {
+    const auto placed = parser.order_acks(R"({"code":"0","msg":"","data":[{"clOrdId":"abc1","ordId":"312269865356374016","sCode":"0","sMsg":"Order placed",)"
+                                          R"("tag":"","ts":"1695190491421"}],"inTime":"1695190491421339","outTime":"1695190491423240"})");
+    ASSERT_TRUE(placed) << to_string(placed.error().errc) << " at '" << placed.error().field << "'";
+    ASSERT_TRUE(placed->ok());
+    ASSERT_EQ(placed->data.size(), 1u);
+    EXPECT_TRUE(placed->data[0].ok());
+    EXPECT_EQ(placed->data[0].cl_ord_id, "abc1");
+    EXPECT_EQ(placed->data[0].ord_id, "312269865356374016");
+    EXPECT_EQ(placed->data[0].ts, 1695190491421ms);
+
+    // An amend's answer has its reqId.
+    const auto amended = parser.order_acks(R"({"code":"0","msg":"","data":[{"clOrdId":"abc1","ordId":"1","reqId":"r1","sCode":"0","sMsg":"","ts":"1"}]})");
+    ASSERT_TRUE(amended);
+    EXPECT_EQ(amended->data.at(0).req_id, "r1");
+}
+
+TEST_F(OkxRestParserTest, AFailedOrderKeepsItsReason) {
+    // OKX answers code 1, and says in the order's answer why.
+    const auto response = parser.order_acks(R"({"code":"1","msg":"All operations failed","data":[{"clOrdId":"abc1","ordId":"","sCode":"51008",)"
+                                            R"("sMsg":"Order failed. Insufficient USDT balance in account.","tag":"","ts":"1695190491421"}]})");
+    ASSERT_TRUE(response);
+    EXPECT_FALSE(response->ok());
+    ASSERT_EQ(response->data.size(), 1u);
+    EXPECT_FALSE(response->data[0].ok());
+    EXPECT_EQ(response->data[0].s_code, 51008);
+    EXPECT_EQ(response->data[0].s_msg, "Order failed. Insufficient USDT balance in account.");
+    EXPECT_TRUE(response->data[0].ord_id.empty());
+
+    // Refused as a whole, as for a bad key: no data, or none at all.
+    const auto refused = parser.order_acks(R"({"code":"50111","msg":"Invalid OK-ACCESS-KEY","data":[]})");
+    ASSERT_TRUE(refused);
+    EXPECT_EQ(refused->code, 50111);
+    EXPECT_TRUE(refused->data.empty());
+    const auto bare = parser.order_acks(R"({"code":"50113","msg":"Invalid Sign"})");
+    ASSERT_TRUE(bare);
+    EXPECT_EQ(bare->msg, "Invalid Sign");
+}

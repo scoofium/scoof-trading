@@ -26,6 +26,14 @@ namespace scoof::okx {
     // Where the REST API is, over HTTPS. The demo uses the same host, with the header
     // "x-simulated-trading: 1".
     inline constexpr std::string_view REST_HOST = "www.okx.com";
+    // The header that sends a request to the demo instead, and its value.
+    inline constexpr std::string_view DEMO_TRADING_HEADER = "x-simulated-trading";
+    inline constexpr std::string_view DEMO_TRADING_VALUE = "1";
+
+    // The trading endpoints, POSTs of the bodies in TradeRequests.h, signed.
+    inline constexpr std::string_view PLACE_ORDER_PATH = "/api/v5/trade/order";
+    inline constexpr std::string_view AMEND_ORDER_PATH = "/api/v5/trade/amend-order";
+    inline constexpr std::string_view CANCEL_ORDER_PATH = "/api/v5/trade/cancel-order";
 
     // The target, path and query, of GET /api/v5/public/instruments for every instrument of
     // `inst_type`, read by RestParser::instruments(). It does not page.
