@@ -1,6 +1,7 @@
 #include <charconv>
 #include <system_error>
 
+#include "Config.h"
 #include "bybit/details/Readers.h"
 
 namespace scoof::bybit::details {
@@ -9,7 +10,7 @@ namespace scoof::bybit::details {
         //
         // The parser's hottest loop, up to a thousand levels a side. Flattened, as with link-time
         // optimization GCC kept parse_decimal() out of line here, which cost 5-10% on deep books.
-        [[gnu::flatten]]
+        SCOOF_FLATTEN
         void read_levels(Fields& fields, const dom::array levels, const std::string_view key, std::vector<OrderBookLevel>& out) {
             out.reserve(levels.size());
             for (const dom::element level: levels) {

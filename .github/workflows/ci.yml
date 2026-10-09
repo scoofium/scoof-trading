@@ -75,3 +75,49 @@ jobs:
 
       - name: Test
         run: ctest --preset ${{ matrix.preset }}
+
+  windows:
+    name: ${{ matrix.preset }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # No sanitizer builds: MSVC has no UndefinedBehaviorSanitizer, and its AddressSanitizer
+        # would need Arrow and the other dependencies built with it too.
+        preset: [msvc-release]
+    steps:
+      # cl, the Windows SDK, and Visual Studio's CMake and Ninja on the path, as a developer
+      # prompt has them.
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      # BoringSSL's assembly; without it, BoringSSL builds slower portable C instead.
+      - uses: ilammy/setup-nasm@v1
+
+      - name: Runner information
+        shell: pwsh
+        run: |
+          Write-Output "::group::System"
+          (Get-CimInstance Win32_OperatingSystem).Caption
+          Write-Output "CPUs available: $env:NUMBER_OF_PROCESSORS"
+          Get-CimInstance Win32_ComputerSystem | ForEach-Object { "Memory: {0:N1} GB" -f ($_.TotalPhysicalMemory / 1GB) }
+          Get-PSDrive -PSProvider FileSystem | Format-Table Name, @{n='Free (GB)'; e={[math]::Round($_.Free / 1GB, 1)}}
+          Write-Output "::endgroup::"
+          Write-Output "::group::Toolchain"
+          cl 2>&1 | Select-Object -First 1
+          cmake --version | Select-Object -First 1
+          Write-Output "ninja $(ninja --version)"
+          nasm -v
+          Write-Output "::endgroup::"
+
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake --preset ${{ matrix.preset }}
+
+      - name: Build
+        run: cmake --build --preset ${{ matrix.preset }}
+
+      - name: Test
+        run: ctest --preset ${{ matrix.preset }}

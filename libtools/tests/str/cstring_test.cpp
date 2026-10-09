@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "Config.h"
 #include "str/CString.h"
 
 using scoof::CString;
@@ -28,7 +29,7 @@ namespace {
     static_assert(INLINE_MAX.size() == 14 && HEAP_MIN.size() == 15);
 
     // Out of line, so the compiler does not reject the self-move a test makes on purpose.
-    [[gnu::noinline]] void move_assign(CString<>& target, CString<>& source) {
+    SCOOF_NOINLINE void move_assign(CString<>& target, CString<>& source) {
         target = std::move(source);
     }
 

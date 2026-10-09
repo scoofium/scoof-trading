@@ -295,6 +295,8 @@ TEST(FixedDeathTest, StaticPrecisionRejectsAnotherPrecision) {
 }
 #endif
 
+// The reference takes 128-bit integers, which MSVC has none of.
+#ifdef __SIZEOF_INT128__
 namespace {
     // A plain reference for from(string): digit by digit, in 128 bits, with a sticky overflow.
     std::optional<std::uint64_t> reference_parse(const std::string_view text, const unsigned precision) {
@@ -396,6 +398,7 @@ TEST(Fixed, FromStringMatchesAReferenceOnRandomInput) {
     // About a quarter parse (most others overflow), so the comparison is not just of rejections.
     EXPECT_GT(parsed, 40'000);
 }
+#endif
 
 namespace {
     template<std::uint8_t P, scoof::FixedRep Raw, typename Tag>

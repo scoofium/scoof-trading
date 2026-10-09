@@ -4,12 +4,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Scoofium: C++23 trading infrastructure (market data, execution, risk, backtesting) for crypto
 venues, currently Bybit and OKX (V5 APIs). Developed with GCC 15 / Clang 21 and CMake 4 on
-Ubuntu 26.04; `.devcontainer/` has the toolchain.
+Ubuntu 26.04; `.devcontainer/` has the toolchain. Windows builds with MSVC (`msvc-*` presets).
 
 ## Build and test
 
 Everything goes through `CMakePresets.json` (Ninja, build tree in `build/<preset>/`). The plain
-presets use the system's default compiler; `gcc-*` / `clang-*` pin one.
+presets use the system's default compiler; `gcc-*` / `clang-*` pin one. On Windows, `msvc-debug`,
+`msvc-release` and `msvc-relwithdebinfo` build with cl and Ninja from a Visual Studio developer
+prompt (no sanitizer or coverage presets there). With MSVC, Arrow is built Debug for a Debug build,
+as the debug CRT can't be mixed with the release one; BoringSSL uses NASM when it is installed.
 
 ```sh
 cmake --workflow --preset release       # configure + build + test in one go (also debug, gcc-*, clang-*)
@@ -42,7 +45,9 @@ ctest --preset network                  # only the tests against the real exchan
   tree at one directory to share them), and handed to its build through `ARROW_<NAME>_URL`. Its
   build output goes to logs under `_deps/arrow_build-prefix`, shown only on failure.
 - CI (`.github/workflows/ci.yml`) builds and tests `release`, `asan`, `usan` in an `ubuntu:26.04`
-  container.
+  container, and `msvc-release`, `msvc-debug` on `windows-latest`.
+- Compiler-specific attributes go through macros in `libtools/lib/Config.h` (`SCOOF_FLATTEN`,
+  `SCOOF_NOINLINE`, `SCOOF_NO_UNIQUE_ADDRESS`): MSVC warns of unknown ones, and warnings are errors.
 
 ## Architecture
 

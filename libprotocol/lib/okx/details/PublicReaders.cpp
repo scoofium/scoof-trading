@@ -4,13 +4,14 @@
 #include <limits>
 #include <string_view>
 
+#include "Config.h"
 #include "okx/details/Readers.h"
 
 namespace scoof::okx::details {
     namespace {
         // A level, [price, size, "0", orders]: the third is deprecated, the fourth is absent
         // from some channels.
-        [[gnu::flatten]]
+        SCOOF_FLATTEN
         void read_levels(Fields& fields, const dom::array levels, const std::string_view key, std::vector<BookLevel>& out) {
             out.reserve(levels.size());
             for (const dom::element level: levels) {

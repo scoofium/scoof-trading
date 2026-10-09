@@ -1,15 +1,23 @@
+# Apache Arrow's C++ libraries, for Parquet: the Parquet reader and what it needs, as static
+# libraries, with the compression codecs Parquet files are written with in practice. In four
+# steps:
+#
+#   1. Download Arrow's source (FetchContent, without adding it to this build).
+#   2. Download the archives of Arrow's own dependencies, at the versions Arrow pins.
+#   3. Build and install Arrow as a project of its own (ExternalProject), from those archives.
+#   4. Declare its installed libraries as the imported targets Arrow::arrow and Parquet::parquet.
+#
+# Arrow's build cannot be a subdirectory of another project's: it finds its own scripts and
+# modules from CMAKE_SOURCE_DIR. Built apart, it also keeps this build type's flags (sanitizers,
+# coverage, -Werror) and LTO off its code: it is built optimized, once per build tree, with the
+# same compilers (with MSVC, as Debug for a Debug build; see step 3).
+
 include(FetchContent)
 include(ExternalProject)
 
-# Apache Arrow's C++ libraries, for Parquet: only the Parquet reader and what it needs, as static
-# libraries, with the compression codecs Parquet files are written with in practice.
-#
-# FetchContent only downloads the source: Arrow's build cannot be a subdirectory of another
-# project's, as it finds its own scripts and modules from CMAKE_SOURCE_DIR. ExternalProject
-# builds it as a project of its own instead, which keeps the build type's flags (sanitizers,
-# coverage, -Werror) and LTO off its code too: it is built optimized, once per build tree, with
-# the same compilers. Its own dependencies (Thrift and the codecs) it builds itself, into one
-# more static library, arrow_bundled_dependencies, from the archives downloaded below.
+# ------------------------------------------------------------------------------------------------
+# 1. Arrow's source.
+
 FetchContent_Declare(
         arrow
         URL https://github.com/apache/arrow/releases/download/apache-arrow-25.0.1/apache-arrow-25.0.1.tar.gz
@@ -19,76 +27,96 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(arrow)
 
-# Arrow's own dependencies, downloaded here, at configure time, as every other one is, rather
-# than by Arrow's build: there, a failed download fails the build minutes in, and Thrift's comes
-# through a redirect to whichever Apache mirror answers. Their versions, hashes and URLs are
-# those Arrow pins in its cpp/thirdparty/versions.txt, so they follow it when it is updated.
-# Arrow's build takes each archive from the file named by its ARROW_<NAME>_URL variable, and
-# checks its hash again. Builds share them when this names one directory for all.
-set(SCOOF_ARROW_THIRDPARTY_DIR ${CMAKE_BINARY_DIR}/_deps/arrow-thirdparty CACHE PATH "Where the archives of Arrow's own dependencies are downloaded to")
+# ------------------------------------------------------------------------------------------------
+# 2. Arrow's own dependencies.
+#
+# Arrow's build would download them itself, but there a failed download fails the build minutes
+# in, and Thrift's comes through a redirect to whichever Apache mirror answers. They are
+# downloaded here instead, at configure time, as every other dependency is, at the versions,
+# hashes and URLs Arrow pins in its cpp/thirdparty/versions.txt, so they follow it when it is
+# updated. Arrow's build then takes each from the file its ARROW_<NAME>_URL environment variable
+# names, and checks its hash again.
 
-# The ones a Parquet reader with these codecs needs: Boost for Thrift, RapidJSON and xsimd
-# headers. Another Arrow component turned on below may need more, which Arrow then downloads.
-set(arrow_thirdparty BOOST LZ4 RAPIDJSON SNAPPY THRIFT XSIMD ZLIB ZSTD)
+set(SCOOF_ARROW_THIRDPARTY_DIR ${CMAKE_BINARY_DIR}/_deps/arrow-thirdparty CACHE PATH
+        "Where the archives of Arrow's own dependencies are downloaded to; one directory for every build tree shares them")
 
-file(STRINGS ${arrow_SOURCE_DIR}/cpp/thirdparty/versions.txt arrow_versions_txt)
-foreach (line IN LISTS arrow_versions_txt)
-    if (line MATCHES "^(ARROW_[A-Z0-9_]+_BUILD_(VERSION|SHA256_CHECKSUM))=(.+)$")
-        set(${CMAKE_MATCH_1} ${CMAKE_MATCH_3})
-    endif ()
-endforeach ()
+# The dependencies a Parquet reader with the codecs of step 3 needs: Boost for Thrift, and the
+# RapidJSON and xsimd headers. An Arrow component turned on there that needs more downloads it
+# from its build, as before.
+set(ARROW_THIRDPARTY BOOST LZ4 RAPIDJSON SNAPPY THRIFT XSIMD ZLIB ZSTD)
 
-set(arrow_thirdparty_env)
-foreach (name IN LISTS arrow_thirdparty)
-    set(entry)
-    foreach (line IN LISTS arrow_versions_txt)
-        if (line MATCHES "^ *\"ARROW_${name}_URL ([^ ]+) ([^\"]+)\"")
-            set(entry ${CMAKE_MATCH_1} ${CMAKE_MATCH_2})
-            break()
-        endif ()
-    endforeach ()
-    if (NOT entry OR NOT ARROW_${name}_BUILD_SHA256_CHECKSUM)
-        message(FATAL_ERROR "Arrow's versions.txt has no URL or SHA256 for ${name}")
-    endif ()
-    # The file name and URL are written with the shell's ${ARROW_..._VERSION}, which CMake's
-    # own syntax expands the same.
-    list(GET entry 0 archive)
-    list(GET entry 1 url)
-    string(CONFIGURE ${archive} archive)
-    string(CONFIGURE ${url} url)
-    set(urls ${url})
-    if (name STREQUAL "THRIFT")
-        # Apache's archive keeps every release, after the mirrors have dropped it.
-        list(APPEND urls https://archive.apache.org/dist/thrift/${ARROW_THRIFT_BUILD_VERSION}/${archive})
-    endif ()
-
-    # A file already there with the right hash is not downloaded again.
-    set(path ${SCOOF_ARROW_THIRDPARTY_DIR}/${archive})
-    set(downloaded FALSE)
-    foreach (url IN LISTS urls)
-        file(DOWNLOAD ${url} ${path}
-                EXPECTED_HASH SHA256=${ARROW_${name}_BUILD_SHA256_CHECKSUM}
-                TLS_VERIFY ON
-                STATUS status)
+# Downloads `url`, or the next of `ARGN` if it fails, to `path`, which must have `sha256`. A file
+# already there with that hash is not downloaded again.
+function(arrow_download path sha256 url)
+    foreach (candidate IN ITEMS ${url} ${ARGN})
+        file(DOWNLOAD ${candidate} ${path} EXPECTED_HASH SHA256=${sha256} TLS_VERIFY ON STATUS status)
         list(GET status 0 code)
         if (code EQUAL 0)
-            set(downloaded TRUE)
-            break()
+            return()
         endif ()
         list(GET status 1 reason)
-        message(STATUS "Downloading ${archive} from ${url} failed: ${reason}")
+        message(STATUS "Downloading ${candidate} failed: ${reason}")
         file(REMOVE ${path})
     endforeach ()
-    if (NOT downloaded)
-        message(FATAL_ERROR "Could not download ${archive}, which Arrow needs; it can be put in ${SCOOF_ARROW_THIRDPARTY_DIR} by hand")
-    endif ()
-    list(APPEND arrow_thirdparty_env ARROW_${name}_URL=${path})
-endforeach ()
+    message(FATAL_ERROR "Could not download ${path}, which Arrow needs; it can be put there by hand")
+endfunction()
+
+# Downloads each of ARROW_THIRDPARTY into SCOOF_ARROW_THIRDPARTY_DIR, and sets `out_env` to the
+# NAME=VALUE pairs that point Arrow's build at them.
+#
+# versions.txt is a shell script. Its lines read here are of two kinds:
+#   ARROW_THRIFT_BUILD_VERSION=0.22.0
+#   ARROW_THRIFT_BUILD_SHA256_CHECKSUM=794a...
+#   "ARROW_THRIFT_URL thrift-${ARROW_THRIFT_BUILD_VERSION}.tar.gz https://.../thrift-...tar.gz"
+# The second kind names the archive and its URL in the shell's ${...}, which string(CONFIGURE)
+# expands the same, once the first kind's variables are set.
+function(arrow_download_thirdparty out_env)
+    file(STRINGS ${arrow_SOURCE_DIR}/cpp/thirdparty/versions.txt lines)
+    foreach (line IN LISTS lines)
+        if (line MATCHES "^(ARROW_[A-Z0-9_]+_BUILD_(VERSION|SHA256_CHECKSUM))=(.+)$")
+            set(${CMAKE_MATCH_1} ${CMAKE_MATCH_3})
+        endif ()
+    endforeach ()
+
+    set(env)
+    foreach (name IN LISTS ARROW_THIRDPARTY)
+        set(archive)
+        foreach (line IN LISTS lines)
+            if (line MATCHES "^ *\"ARROW_${name}_URL ([^ ]+) ([^\"]+)\"")
+                string(CONFIGURE ${CMAKE_MATCH_1} archive)
+                string(CONFIGURE ${CMAKE_MATCH_2} url)
+                break()
+            endif ()
+        endforeach ()
+        set(sha256 ${ARROW_${name}_BUILD_SHA256_CHECKSUM})
+        if (NOT archive OR NOT sha256)
+            message(FATAL_ERROR "Arrow's versions.txt has no URL or SHA256 for ${name}")
+        endif ()
+
+        set(fallbacks)
+        if (name STREQUAL "THRIFT")
+            # Apache's archive keeps every release, after the mirrors have dropped it.
+            set(fallbacks https://archive.apache.org/dist/thrift/${ARROW_THRIFT_BUILD_VERSION}/${archive})
+        endif ()
+
+        set(path ${SCOOF_ARROW_THIRDPARTY_DIR}/${archive})
+        arrow_download(${path} ${sha256} ${url} ${fallbacks})
+        list(APPEND env ARROW_${name}_URL=${path})
+    endforeach ()
+    set(${out_env} ${env} PARENT_SCOPE)
+endfunction()
+
+arrow_download_thirdparty(ARROW_THIRDPARTY_ENV)
+
+# ------------------------------------------------------------------------------------------------
+# 3. Arrow's build, installed into the build tree.
 
 set(ARROW_INSTALL_DIR ${CMAKE_BINARY_DIR}/_deps/arrow-install)
 set(ARROW_INCLUDE_DIR ${ARROW_INSTALL_DIR}/include)
 set(ARROW_LIB_DIR ${ARROW_INSTALL_DIR}/lib)
 
+# What it installs, which the build of every target linking it waits for. Arrow's own
+# dependencies end up in one more static library of their own, arrow_bundled_dependencies.
 if (MSVC)
     set(PARQUET_LIBRARY ${ARROW_LIB_DIR}/parquet_static.lib)
     set(ARROW_LIBRARY ${ARROW_LIB_DIR}/arrow_static.lib)
@@ -98,11 +126,20 @@ else ()
 endif ()
 set(ARROW_BUNDLED_LIBRARY ${ARROW_LIB_DIR}/${CMAKE_STATIC_LIBRARY_PREFIX}arrow_bundled_dependencies${CMAKE_STATIC_LIBRARY_SUFFIX})
 
-# The project is C++ alone, so it knows of a C compiler only when it is given one, as the
-# gcc-* and clang-* presets do; else Arrow's C dependencies take the system's default.
-set(arrow_c_compiler)
+# Release, whatever this build's type, except with MSVC: there a Debug build links the debug C
+# runtime (/MDd) and checks its iterators, and the linker refuses to mix code built so with code
+# that is not. So with MSVC, the build types made of Debug's flags take a Debug Arrow. The
+# sanitizers' are not among them there: MSVC's AddressSanitizer would need Arrow built with it.
+set(ARROW_BUILD_TYPE Release)
+if (MSVC AND CMAKE_BUILD_TYPE MATCHES "^(Debug|Coverage)$")
+    set(ARROW_BUILD_TYPE Debug)
+endif ()
+
+# The project is C++ alone, so it knows of a C compiler only when it is given one, as the gcc-*
+# and clang-* presets do; else Arrow's C dependencies take the system's default.
+set(ARROW_C_COMPILER_ARG)
 if (CMAKE_C_COMPILER)
-    set(arrow_c_compiler -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER})
+    set(ARROW_C_COMPILER_ARG -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER})
 endif ()
 
 ExternalProject_Add(
@@ -110,20 +147,22 @@ ExternalProject_Add(
         SOURCE_DIR ${arrow_SOURCE_DIR}/cpp
         BINARY_DIR ${CMAKE_BINARY_DIR}/_deps/arrow-build
         INSTALL_DIR ${ARROW_INSTALL_DIR}
-        DOWNLOAD_COMMAND ""
+        DOWNLOAD_COMMAND "" # step 1 did
         UPDATE_COMMAND ""
-        # Arrow reads the dependencies' URLs from its environment when it is configured.
-        CMAKE_COMMAND ${CMAKE_COMMAND} -E env ${arrow_thirdparty_env} ${CMAKE_COMMAND}
+        # Arrow reads its dependencies' URLs (step 2) from its environment when it is configured.
+        CMAKE_COMMAND ${CMAKE_COMMAND} -E env ${ARROW_THIRDPARTY_ENV} ${CMAKE_COMMAND}
         CMAKE_ARGS
-            -DCMAKE_BUILD_TYPE=Release
-            ${arrow_c_compiler}
+            -DCMAKE_BUILD_TYPE=${ARROW_BUILD_TYPE}
+            ${ARROW_C_COMPILER_ARG}
             -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
             -DCMAKE_INSTALL_PREFIX=<INSTALL_DIR>
             -DCMAKE_INSTALL_LIBDIR=lib
+            # Static libraries only, with every dependency built in rather than found.
             -DARROW_BUILD_STATIC=ON
             -DARROW_BUILD_SHARED=OFF
             -DARROW_DEPENDENCY_SOURCE=BUNDLED
             -DARROW_DEPENDENCY_USE_SHARED=OFF
+            # Parquet, and the codecs its files are compressed with.
             -DARROW_PARQUET=ON
             -DARROW_WITH_SNAPPY=ON
             -DARROW_WITH_ZSTD=ON
@@ -141,8 +180,12 @@ ExternalProject_Add(
         LOG_OUTPUT_ON_FAILURE TRUE
 )
 
-# The installed libraries, as targets: they exist only once arrow_build has run, so they are
-# declared here rather than found, and every target linking them waits for it.
+# ------------------------------------------------------------------------------------------------
+# 4. The installed libraries, as targets.
+#
+# They exist only once arrow_build has run, so they are declared here rather than found with
+# find_package(), and depend on arrow_build so that every target linking them waits for it.
+
 find_package(Threads REQUIRED)
 file(MAKE_DIRECTORY ${ARROW_INCLUDE_DIR}) # imported targets' include directories must exist
 
