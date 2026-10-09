@@ -3,6 +3,7 @@
 #include <chrono>
 #include <span>
 #include <string>
+#include <utility>
 
 #include "bybit/Endpoints.h"
 #include "bybit/Requests.h"
@@ -25,5 +26,18 @@ namespace scoof::adapter::bybit {
             .ping = api::ping(),
             .ping_interval = std::chrono::seconds(20),
         };
+    }
+
+    ws::WSEndpoint private_stream_endpoint(const bool testnet) {
+        return {
+            .host = std::string(testnet ? api::TESTNET_STREAM_HOST : api::MAINNET_STREAM_HOST),
+            .target = std::string(api::PRIVATE_STREAM_PATH),
+        };
+    }
+
+    StreamProtocol private_stream_protocol(std::function<std::string()> login) {
+        StreamProtocol protocol = public_stream_protocol();
+        protocol.login = std::move(login);
+        return protocol;
     }
 }

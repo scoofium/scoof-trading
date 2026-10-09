@@ -70,7 +70,8 @@ include root), `tests/`, and optionally `bench/` and `examples/`. Dependencies, 
   signing), with no IO: bytes in, messages out.
 - **libadapter** (`adapter_common`, `adapter_bybit`, `adapter_okx`): connects a venue to the
   engine by turning libconnect streams and libprotocol messages into engine data and commands.
-  It handles reconnecting streams, instrument loading, history, execution tracking, and the
+  It handles reconnecting streams, instrument loading, history, execution tracking, the private
+  feeds (`PrivateFeed`: login, then the account's orders, fills, positions and balances), and the
   engine's `DataClient`. One target per venue so an application links only what it trades.
 - **libsim** (`sim`): backtesting with `OrderMatcher`, `SimulatedExchange`, and `Backtest`
   replaying data through the engines on a `ManualClock`. Kept separate so live builds never

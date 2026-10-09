@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <string>
 #include <string_view>
 
@@ -26,4 +27,19 @@ namespace scoof::adapter::okx {
     // for 30.
     [[nodiscard]]
     StreamProtocol stream_protocol();
+
+    // Where OKX's private stream is, of the account's orders, positions and balances.
+    [[nodiscard]]
+    ws::WSEndpoint private_stream_endpoint(bool demo = false);
+
+    // A StreamConnection's topic for the private `channel` of instruments of `inst_type`,
+    // "<channel>:<inst_type>", or "<channel>" for one of no type, such as "account", which
+    // private_stream_protocol() turns back into OKX's arguments.
+    [[nodiscard]]
+    std::string private_topic(std::string_view channel, std::string_view inst_type = {});
+
+    // How OKX's private stream takes requests: as stream_protocol(), of private topics, after
+    // `login`, OKX's login request, made anew for each connection, as it is of its time.
+    [[nodiscard]]
+    StreamProtocol private_stream_protocol(std::function<std::string()> login);
 }

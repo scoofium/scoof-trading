@@ -1,5 +1,8 @@
 #pragma once
 
+#include <functional>
+#include <string>
+
 #include "bybit/enums/Category.h"
 #include "common/StreamProtocol.h"
 #include "ws/WSEndpoint.h"
@@ -13,4 +16,13 @@ namespace scoof::adapter::bybit {
     // frame, the most spot takes, and a ping every 20 seconds, as Bybit advises.
     [[nodiscard]]
     StreamProtocol public_stream_protocol();
+
+    // Where Bybit's private stream is, of every category: mainnet, or testnet when `testnet`.
+    [[nodiscard]]
+    ws::WSEndpoint private_stream_endpoint(bool testnet = false);
+
+    // How Bybit's private stream takes requests: as the public ones, after `login`, Bybit's auth
+    // request, made anew for each connection, as it expires.
+    [[nodiscard]]
+    StreamProtocol private_stream_protocol(std::function<std::string()> login);
 }

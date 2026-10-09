@@ -7,7 +7,8 @@
 # of, which the venues' headers use, so it is.
 
 # What every venue's adapter shares: reconnecting streams and keeping their subscriptions,
-# loading instrument lists, fetching history, tracking orders, and the engine's DataClient.
+# loading instrument lists, fetching history, tracking orders, what the private feeds hand on,
+# and the engine's DataClient.
 file(GLOB_RECURSE COMMON_HEADERS CONFIGURE_DEPENDS lib/common/*.h)
 
 add_library(adapter_common STATIC
@@ -37,6 +38,7 @@ add_library(adapter_bybit STATIC
         lib/bybit/ExecutionTracker.cpp
         lib/bybit/InstrumentLoader.cpp
         lib/bybit/MarketFeed.cpp
+        lib/bybit/PrivateFeed.cpp
         lib/bybit/Streams.cpp
         lib/bybit/Symbology.cpp
         lib/bybit/details/ExecutionConverter.cpp
@@ -62,6 +64,7 @@ add_library(adapter_okx STATIC
         lib/okx/ExecutionTracker.cpp
         lib/okx/InstrumentLoader.cpp
         lib/okx/MarketFeed.cpp
+        lib/okx/PrivateFeed.cpp
         lib/okx/Streams.cpp
         lib/okx/Symbology.cpp
         lib/okx/details/ExecutionConverter.cpp

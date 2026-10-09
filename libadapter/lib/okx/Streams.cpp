@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include "okx/Endpoints.h"
@@ -19,14 +20,30 @@ namespace scoof::adapter::okx {
             };
         }
 
+        // "<channel>:<rest>" as the channel and the rest, which is empty without a colon.
+        std::pair<std::string, std::string> split(const std::string_view named) {
+            const auto colon = named.find(':');
+            return {std::string(named.substr(0, colon)), colon == std::string_view::npos ? std::string() : std::string(named.substr(colon + 1))};
+        }
+
         // The channels `topics` name, see topic().
         std::vector<api::ChannelArg> channels(const std::span<const std::string> topics) {
             std::vector<api::ChannelArg> out;
             out.reserve(topics.size());
             for (const std::string_view named: topics) {
-                const auto colon = named.find(':');
-                out.push_back({.channel = std::string(named.substr(0, colon)),
-                               .inst_id = colon == std::string_view::npos ? std::string() : std::string(named.substr(colon + 1))});
+                auto [channel, inst_id] = split(named);
+                out.push_back({.channel = std::move(channel), .inst_id = std::move(inst_id)});
+            }
+            return out;
+        }
+
+        // The private channels `topics` name, see private_topic().
+        std::vector<api::ChannelArg> private_channels(const std::span<const std::string> topics) {
+            std::vector<api::ChannelArg> out;
+            out.reserve(topics.size());
+            for (const std::string_view named: topics) {
+                auto [channel, inst_type] = split(named);
+                out.push_back({.channel = std::move(channel), .inst_type = std::move(inst_type)});
             }
             return out;
         }
@@ -57,5 +74,21 @@ namespace scoof::adapter::okx {
             .ping = std::string(api::PING),
             .ping_interval = std::chrono::seconds(20),
         };
+    }
+
+    ws::WSEndpoint private_stream_endpoint(const bool demo) {
+        return endpoint(api::PRIVATE_STREAM_PATH, demo);
+    }
+
+    std::string private_topic(const std::string_view channel, const std::string_view inst_type) {
+        return inst_type.empty() ? std::string(channel) : topic(channel, inst_type);
+    }
+
+    StreamProtocol private_stream_protocol(std::function<std::string()> login) {
+        StreamProtocol protocol = stream_protocol();
+        protocol.subscribe = [](const std::span<const std::string> topics, const std::string_view id) { return api::subscribe(private_channels(topics), id); };
+        protocol.unsubscribe = [](const std::span<const std::string> topics, const std::string_view id) { return api::unsubscribe(private_channels(topics), id); };
+        protocol.login = std::move(login);
+        return protocol;
     }
 }
