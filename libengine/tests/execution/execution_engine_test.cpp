@@ -123,6 +123,16 @@ TEST_F(ExecutionEngineTest, ModifyAndCancelGoToTheClientThatHasTheOrder) {
     EXPECT_TRUE(log.empty());
 }
 
+TEST_F(ExecutionEngineTest, RegistrationSaysWhyItFailed) {
+    std::vector<std::string> other_log;
+    EXPECT_EQ(engine.register_client(nullptr).error(), ExecutionEngineError::NoClient);
+    EXPECT_EQ(engine.register_client(std::make_unique<ScriptedClient>("BYBIT", "OKX", other_log)).error(), ExecutionEngineError::DuplicateClient);
+    EXPECT_EQ(engine.register_venue_routing("NONE", "OKX").error(), ExecutionEngineError::NoClient);
+    EXPECT_EQ(engine.set_default_client("NONE").error(), ExecutionEngineError::NoClient);
+    EXPECT_TRUE(engine.register_venue_routing("BYBIT", "OKX"));
+    EXPECT_TRUE(engine.set_default_client("BYBIT"));
+}
+
 TEST_F(ExecutionEngineTest, AClientMayAnswerFromInsideSubmit) {
     std::vector<std::string> heard;
     auto listening = record("alpha", heard);

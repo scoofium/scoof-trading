@@ -186,7 +186,8 @@ namespace scoof {
             return _state;
         }
 
-        // Starts every client.
+        // Starts every client. Allowed from Ready and Stopped.
+        [[nodiscard]]
         std::expected<void, ExecutionEngineError> start() {
             if (_state == ComponentState::Running) {
                 return std::unexpected(ExecutionEngineError::InvalidState);
@@ -198,6 +199,8 @@ namespace scoof {
             return {};
         }
 
+        // Stops every client. Allowed from Running.
+        [[nodiscard]]
         std::expected<void, ExecutionEngineError> stop() {
             if (_state != ComponentState::Running) {
                 return std::unexpected(ExecutionEngineError::InvalidState);
@@ -210,6 +213,7 @@ namespace scoof {
         }
 
         // Forgets the orders, positions and counters, and resets every client; not while running.
+        [[nodiscard]]
         std::expected<void, ExecutionEngineError> reset() {
             if (_state == ComponentState::Running) {
                 return std::unexpected(ExecutionEngineError::InvalidState);
@@ -226,11 +230,14 @@ namespace scoof {
 
         // ---- Clients ------------------------------------------------------------------------
 
-        // Takes `client`, routes its venue to it, and starts it if the engine runs. False for no
-        // client, or one whose id is taken.
-        bool register_client(std::unique_ptr<ExecutionClient> client) {
-            if (!client || _clients.contains(client->id())) {
-                return false;
+        // Takes `client`, routes its venue to it, and starts it if the engine runs.
+        [[nodiscard]]
+        std::expected<void, ExecutionEngineError> register_client(std::unique_ptr<ExecutionClient> client) {
+            if (!client) {
+                return std::unexpected(ExecutionEngineError::NoClient);
+            }
+            if (_clients.contains(client->id())) {
+                return std::unexpected(ExecutionEngineError::DuplicateClient);
             }
             ExecutionClient& registered = *client;
             registered._engine = this;
@@ -241,27 +248,29 @@ namespace scoof {
             if (_state == ComponentState::Running) {
                 registered.start();
             }
-            return true;
+            return {};
         }
 
-        // Routes the orders of `venue` to the client `client_id`; false if there is no such client.
-        bool register_venue_routing(const std::string_view client_id, const std::string_view venue) {
+        // Routes the orders of `venue` to the client `client_id`; replaces any earlier route.
+        [[nodiscard]]
+        std::expected<void, ExecutionEngineError> register_venue_routing(const std::string_view client_id, const std::string_view venue) {
             const auto it = _clients.find(client_id);
             if (it == _clients.end()) {
-                return false;
+                return std::unexpected(ExecutionEngineError::NoClient);
             }
             _venue_routing.insert_or_assign(Name(venue), it->first);
-            return true;
+            return {};
         }
 
-        // Routes the orders no other route takes to `client_id`; false if there is no such client.
-        bool set_default_client(const std::string_view client_id) {
+        // Routes the orders no other route takes to `client_id`.
+        [[nodiscard]]
+        std::expected<void, ExecutionEngineError> set_default_client(const std::string_view client_id) {
             const auto it = _clients.find(client_id);
             if (it == _clients.end()) {
-                return false;
+                return std::unexpected(ExecutionEngineError::NoClient);
             }
             _default_client = it->first;
-            return true;
+            return {};
         }
 
         [[nodiscard]]
@@ -288,6 +297,7 @@ namespace scoof {
         // Submits `order`, made but not yet sent, for `owner`, to the client `client_id` if
         // named, else as routed. The order is known from now on, and submitted: OrderSubmitted
         // reaches the owner before the client has it.
+        [[nodiscard]]
         std::expected<void, ExecutionEngineError> submit(Order order, const std::string_view owner, const std::optional<std::string_view> client_id = std::nullopt) {
             if (_state != ComponentState::Running) {
                 return std::unexpected(ExecutionEngineError::InvalidState);
@@ -312,6 +322,7 @@ namespace scoof {
         }
 
         // Asks the client that has the order for `command`'s terms.
+        [[nodiscard]]
         std::expected<void, ExecutionEngineError> modify(const ModifyOrder& command) {
             if (!command.quantity && !command.price && !command.trigger_price) {
                 return std::unexpected(ExecutionEngineError::NothingToModify);
@@ -326,6 +337,7 @@ namespace scoof {
         }
 
         // Asks the client that has the order to cancel it.
+        [[nodiscard]]
         std::expected<void, ExecutionEngineError> cancel(const ClientOrderId& id) {
             return with_open_order(id, [](ExecutionClient& client, const Order& order) -> std::expected<void, ExecutionEngineError> {
                 client.cancel(order);
@@ -337,6 +349,7 @@ namespace scoof {
 
         // Applies `event` to its order, and a fill to its position too, telling their listeners.
         // False if no order has its client id, or the order refused it.
+        [[nodiscard]]
         bool process(const OrderEvent& event) {
             const auto it = _orders.find(client_order_id_of(event));
             if (it == _orders.end()) {
@@ -349,6 +362,7 @@ namespace scoof {
 
         // The venue's view of a position: seeds the engine's when it has none, and is checked
         // against it when it has. False for an instrument not loaded.
+        [[nodiscard]]
         bool process(const PositionSnapshot& snapshot) {
             const auto kept = _positions.find(snapshot.instrument_id);
             if (kept == _positions.end()) {
@@ -362,6 +376,7 @@ namespace scoof {
 
         // Sets the engine's position to the venue's, as after fills were missed; false for one
         // that does not fit its instrument, or of one not loaded.
+        [[nodiscard]]
         bool reset_position(const PositionSnapshot& snapshot) {
             const Instrument* instrument = _instruments.find(snapshot.instrument_id);
             auto position = instrument ? Position::from(spec_of(*instrument), snapshot) : std::nullopt;
