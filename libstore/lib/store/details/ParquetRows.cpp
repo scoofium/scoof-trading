@@ -1,5 +1,6 @@
 #include "store/details/ParquetRows.h"
 
+#include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <format>
@@ -12,13 +13,17 @@
 #include <arrow/io/file.h>
 #include <arrow/memory_pool.h>
 #include <arrow/type.h>
+#include <parquet/arrow/schema.h>
 
 namespace scoof::store::details {
     namespace {
-        // Whether a column of `type` can be read as `kind`.
+        // Whether a column of `type` can be read as `kind`: a dictionary's by its values' type.
         bool readable_as(const arrow::DataType& type, const ColumnKind kind) noexcept {
+            if (type.id() == arrow::Type::DICTIONARY) {
+                return readable_as(*static_cast<const arrow::DictionaryType&>(type).value_type(), kind);
+            }
             const bool integer = arrow::is_integer(type.id());
-            const bool string = type.id() == arrow::Type::STRING || type.id() == arrow::Type::LARGE_STRING;
+            const bool string = type.id() == arrow::Type::STRING || type.id() == arrow::Type::LARGE_STRING || type.id() == arrow::Type::STRING_VIEW;
             switch (kind) {
                 case ColumnKind::time:
                     return integer || type.id() == arrow::Type::TIMESTAMP;
@@ -30,6 +35,25 @@ namespace scoof::store::details {
                     return type.id() == arrow::Type::BOOL;
             }
             return false;
+        }
+
+        // The value at `row` of `array`, where it is stored: in the dictionary, for a dictionary
+        // array, which a column is read as when the file's Arrow schema says so, as pandas
+        // writes a category column. Nothing for a null.
+        std::optional<ParquetRows::Value> value_at(const arrow::Array& array, const std::int64_t row) {
+            if (array.IsNull(row)) {
+                return std::nullopt;
+            }
+            if (array.type_id() != arrow::Type::DICTIONARY) {
+                return ParquetRows::Value{&array, row};
+            }
+            const auto& encoded = static_cast<const arrow::DictionaryArray&>(array);
+            const arrow::Array& dictionary = *encoded.dictionary();
+            const std::int64_t index = encoded.GetValueIndex(row);
+            if (dictionary.IsNull(index)) {
+                return std::nullopt;
+            }
+            return ParquetRows::Value{&dictionary, index};
         }
 
         template<typename Rep, typename Period>
@@ -125,42 +149,48 @@ namespace scoof::store::details {
         if (const auto status = (*file)->GetSchema(&schema); !status.ok()) {
             return std::unexpected(StoreError{StoreErrc::open_failed, status.ToString()});
         }
-        // In a schema of top-level primitive columns only, the one this reader takes, a field's
-        // index is its Parquet column's too, which the batch reader selects by.
         // Every column missing is told before any of the wrong type, as a file of another layout
         // altogether is the likelier mistake.
-        std::vector<int> indices;
+        std::vector<int> fields;
         for (const auto& column: columns) {
-            const int index = schema->GetFieldIndex(column);
-            if (index < 0) {
+            const int field = schema->GetFieldIndex(column);
+            if (field < 0) {
                 return std::unexpected(StoreError{StoreErrc::missing_column, std::format("no column '{}', or more than one", column)});
             }
-            indices.push_back(index);
+            fields.push_back(field);
         }
+        // The batch reader selects Parquet's leaf columns, which a nested field has several of,
+        // so a field's index in the schema is not its column's: the manifest maps one to the
+        // other. Each column is read once, however many fields it serves, and its batch has it
+        // once, at its first selection's place.
+        const parquet::arrow::SchemaManifest& manifest = (*file)->manifest();
+        std::vector<int> leaves;
+        std::vector<int> slots;
         for (std::size_t i = 0; i < columns.size(); ++i) {
-            const arrow::DataType& type = *schema->field(indices[i])->type();
-            if (type.num_fields() > 0 || !readable_as(type, kinds[i])) {
+            const arrow::DataType& type = *schema->field(fields[i])->type();
+            const int leaf = manifest.schema_fields[fields[i]].column_index;
+            if (leaf < 0 || !readable_as(type, kinds[i])) {
                 return std::unexpected(StoreError{StoreErrc::unsupported_column_type, std::format("column '{}' is {}", columns[i], type.ToString())});
             }
-        }
-        for (int i = 0; i < schema->num_fields(); ++i) {
-            if (schema->field(i)->type()->num_fields() > 0) {
-                // A nested column has several Parquet columns, which would shift the indices.
-                return std::unexpected(StoreError{StoreErrc::unsupported_column_type, std::format("column '{}' is nested", schema->field(i)->name())});
+            const auto at = std::ranges::find(leaves, leaf);
+            slots.push_back(static_cast<int>(at - leaves.begin()));
+            if (at == leaves.end()) {
+                leaves.push_back(leaf);
             }
         }
 
         std::vector<int> row_groups((*file)->num_row_groups());
         std::iota(row_groups.begin(), row_groups.end(), 0);
-        auto batches = (*file)->GetRecordBatchReader(row_groups, indices);
+        auto batches = (*file)->GetRecordBatchReader(row_groups, leaves);
         if (!batches.ok()) {
             return std::unexpected(StoreError{StoreErrc::open_failed, batches.status().ToString()});
         }
-        return std::unique_ptr<ParquetRows>(new ParquetRows(std::move(columns), std::move(*file), std::move(*batches)));
+        return std::unique_ptr<ParquetRows>(new ParquetRows(std::move(columns), std::move(slots), std::move(*file), std::move(*batches)));
     }
 
-    ParquetRows::ParquetRows(std::vector<std::string> columns, std::unique_ptr<parquet::arrow::FileReader> file, std::unique_ptr<arrow::RecordBatchReader> batches):
+    ParquetRows::ParquetRows(std::vector<std::string> columns, std::vector<int> slots, std::unique_ptr<parquet::arrow::FileReader> file, std::unique_ptr<arrow::RecordBatchReader> batches):
         _columns(std::move(columns)),
+        _slots(std::move(slots)),
         _file(std::move(file)),
         _batches(std::move(batches)) {}
 
@@ -192,31 +222,32 @@ namespace scoof::store::details {
     }
 
     bool ParquetRows::is_null(const std::size_t column) const {
-        return _batch->column(static_cast<int>(column))->IsNull(_in_batch);
+        return !value_at(*_batch->column(_slots[column]), _in_batch);
     }
 
     StoreError ParquetRows::error_at(const std::size_t column, const StoreErrc errc, const std::string_view what) const {
         return StoreError{errc, std::format("column '{}', row {}: {}", _columns[column], _row, what)};
     }
 
-    std::expected<const arrow::Array*, StoreError> ParquetRows::value_of(const std::size_t column) const {
-        const arrow::Array* array = _batch->column(static_cast<int>(column)).get();
-        if (array->IsNull(_in_batch)) {
+    std::expected<ParquetRows::Value, StoreError> ParquetRows::value_of(const std::size_t column) const {
+        const auto value = value_at(*_batch->column(_slots[column]), _in_batch);
+        if (!value) {
             return std::unexpected(error_at(column, StoreErrc::null_value, "null"));
         }
-        return array;
+        return *value;
     }
 
     std::expected<std::chrono::milliseconds, StoreError> ParquetRows::time(const std::size_t column, const TimeUnit integer_unit) const {
-        const auto array = value_of(column);
-        if (!array) {
-            return std::unexpected(array.error());
+        const auto value = value_of(column);
+        if (!value) {
+            return std::unexpected(value.error());
         }
-        if ((*array)->type_id() == arrow::Type::TIMESTAMP) {
-            const auto& timestamps = static_cast<const arrow::TimestampArray&>(**array);
-            return to_millis(timestamps.Value(_in_batch), unit_of(static_cast<const arrow::TimestampType&>(*timestamps.type())));
+        const auto [array, row] = *value;
+        if (array->type_id() == arrow::Type::TIMESTAMP) {
+            const auto& timestamps = static_cast<const arrow::TimestampArray&>(*array);
+            return to_millis(timestamps.Value(row), unit_of(static_cast<const arrow::TimestampType&>(*timestamps.type())));
         }
-        const auto count = integer_at(**array, _in_batch);
+        const auto count = integer_at(*array, row);
         if (!count) {
             return std::unexpected(error_at(column, StoreErrc::invalid_value, "beyond a timestamp's range"));
         }
@@ -224,16 +255,17 @@ namespace scoof::store::details {
     }
 
     std::expected<std::string_view, StoreError> ParquetRows::decimal_text(const std::size_t column) const {
-        const auto array = value_of(column);
-        if (!array) {
-            return std::unexpected(array.error());
+        const auto value = value_of(column);
+        if (!value) {
+            return std::unexpected(value.error());
         }
-        const arrow::Array& values = **array;
+        const arrow::Array& values = *value->array;
+        const std::int64_t row = value->index;
         switch (values.type_id()) {
             case arrow::Type::DOUBLE:
             case arrow::Type::FLOAT: {
-                const double value = values.type_id() == arrow::Type::DOUBLE ? static_cast<const arrow::DoubleArray&>(values).Value(_in_batch)
-                                                                               : static_cast<const arrow::FloatArray&>(values).Value(_in_batch);
+                const double value = values.type_id() == arrow::Type::DOUBLE ? static_cast<const arrow::DoubleArray&>(values).Value(row)
+                                                                               : static_cast<const arrow::FloatArray&>(values).Value(row);
                 if (!std::isfinite(value)) {
                     return std::unexpected(error_at(column, StoreErrc::invalid_value, "not a finite number"));
                 }
@@ -243,16 +275,16 @@ namespace scoof::store::details {
                 return shortest(value, _scratch);
             }
             case arrow::Type::DECIMAL32:
-                _scratch = static_cast<const arrow::Decimal32Array&>(values).FormatValue(_in_batch);
+                _scratch = static_cast<const arrow::Decimal32Array&>(values).FormatValue(row);
                 return _scratch;
             case arrow::Type::DECIMAL64:
-                _scratch = static_cast<const arrow::Decimal64Array&>(values).FormatValue(_in_batch);
+                _scratch = static_cast<const arrow::Decimal64Array&>(values).FormatValue(row);
                 return _scratch;
             case arrow::Type::DECIMAL128:
-                _scratch = static_cast<const arrow::Decimal128Array&>(values).FormatValue(_in_batch);
+                _scratch = static_cast<const arrow::Decimal128Array&>(values).FormatValue(row);
                 return _scratch;
             case arrow::Type::DECIMAL256:
-                _scratch = static_cast<const arrow::Decimal256Array&>(values).FormatValue(_in_batch);
+                _scratch = static_cast<const arrow::Decimal256Array&>(values).FormatValue(row);
                 return _scratch;
             default:
                 return text(column);
@@ -260,22 +292,25 @@ namespace scoof::store::details {
     }
 
     std::expected<std::string_view, StoreError> ParquetRows::text(const std::size_t column) const {
-        const auto array = value_of(column);
-        if (!array) {
-            return std::unexpected(array.error());
+        const auto value = value_of(column);
+        if (!value) {
+            return std::unexpected(value.error());
         }
-        const arrow::Array& values = **array;
+        const arrow::Array& values = *value->array;
+        const std::int64_t row = value->index;
         switch (values.type_id()) {
             case arrow::Type::STRING:
-                return static_cast<const arrow::StringArray&>(values).GetView(_in_batch);
+                return static_cast<const arrow::StringArray&>(values).GetView(row);
             case arrow::Type::LARGE_STRING:
-                return static_cast<const arrow::LargeStringArray&>(values).GetView(_in_batch);
+                return static_cast<const arrow::LargeStringArray&>(values).GetView(row);
+            case arrow::Type::STRING_VIEW:
+                return static_cast<const arrow::StringViewArray&>(values).GetView(row);
             case arrow::Type::UINT64:
                 // Its values beyond an int64 are still ids.
-                _scratch = std::to_string(static_cast<const arrow::UInt64Array&>(values).Value(_in_batch));
+                _scratch = std::to_string(static_cast<const arrow::UInt64Array&>(values).Value(row));
                 return _scratch;
             default:
-                if (const auto value = integer_at(values, _in_batch)) {
+                if (const auto value = integer_at(values, row)) {
                     return digits(*value, _scratch);
                 }
                 return std::unexpected(error_at(column, StoreErrc::unsupported_column_type, values.type()->ToString()));
@@ -283,10 +318,10 @@ namespace scoof::store::details {
     }
 
     std::expected<bool, StoreError> ParquetRows::flag(const std::size_t column) const {
-        const auto array = value_of(column);
-        if (!array) {
-            return std::unexpected(array.error());
+        const auto value = value_of(column);
+        if (!value) {
+            return std::unexpected(value.error());
         }
-        return static_cast<const arrow::BooleanArray&>(**array).Value(_in_batch);
+        return static_cast<const arrow::BooleanArray&>(*value->array).Value(value->index);
     }
 }

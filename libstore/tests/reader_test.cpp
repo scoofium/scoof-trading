@@ -31,9 +31,12 @@ namespace {
     using scoof::store::test::Column;
     using scoof::store::test::bools;
     using scoof::store::test::decimals;
+    using scoof::store::test::dictionary_strings;
     using scoof::store::test::doubles;
     using scoof::store::test::int64s;
+    using scoof::store::test::string_views;
     using scoof::store::test::strings;
+    using scoof::store::test::structs;
     using scoof::store::test::temp_path;
     using scoof::store::test::timestamps;
     using scoof::store::test::write_parquet;
@@ -242,6 +245,61 @@ TEST_F(StoreReaderTest, BinanceTradesAreReadWithTheirOwnColumns) {
     EXPECT_EQ(trades[1].aggressor(), AggressorSide::Buyer);
 }
 
+TEST_F(StoreReaderTest, OneColumnMayServeSeveralFields) {
+    // The venue's time is the arrival's too, and the trade id is the time: Arrow reads each
+    // column once, which must not shift the columns after it.
+    write_parquet(path, {
+        {"ts", int64s({1000, 2000})},
+        {"price", strings({"1.5", "2.5"})},
+        {"size", strings({"1", "2"})},
+        {"side", strings({"buy", "sell"})},
+    });
+
+    auto columns = btc_trades();
+    columns.time.ts_event = "ts";
+    columns.time.ts_init = "ts";
+    columns.trade_id = "ts";
+    const auto [trades, error] = read_trades(columns);
+
+    EXPECT_FALSE(error) << error->detail;
+    ASSERT_EQ(trades.size(), 2u);
+    EXPECT_EQ(trades[1].ts_event(), 2000ms);
+    EXPECT_EQ(trades[1].ts_init(), 2000ms);
+    EXPECT_EQ(trades[1].price().raw(), 250);
+    EXPECT_EQ(trades[1].size().raw(), 2000u);
+    EXPECT_EQ(trades[1].aggressor(), AggressorSide::Seller);
+    EXPECT_EQ(trades[1].trade_id(), "2000");
+}
+
+TEST_F(StoreReaderTest, DictionaryAndViewColumnsAreReadAsTheirValues) {
+    // As pandas writes category columns and polars its strings, with nested columns of no use
+    // to the reader beside them.
+    write_parquet(path, {
+        {"meta", structs({7, std::nullopt, 9})},
+        {"instrument_id", dictionary_strings({"BTCUSDT.BYBIT", "ETHUSDT.OKX", "BTCUSDT.BYBIT"})},
+        {"ts_event", int64s({1, 2, 3})},
+        {"price", string_views({"1.25", "2", "3"})},
+        {"size", dictionary_strings({"1", "1", "0.5"})},
+        {"side", dictionary_strings({"buy", std::nullopt, "sell"})},
+        {"trade_id", string_views({"a", "b", "c"})},
+    });
+
+    auto columns = btc_trades();
+    columns.instrument.id.reset();
+    const auto [trades, error] = read_trades(columns);
+
+    EXPECT_FALSE(error) << error->detail;
+    ASSERT_EQ(trades.size(), 3u);
+    EXPECT_EQ(trades[0].instrument_id(), BTC);
+    EXPECT_EQ(trades[1].instrument_id().value(), "ETHUSDT.OKX");
+    EXPECT_EQ(trades[0].price().raw(), 125);
+    EXPECT_EQ(trades[2].size().raw(), 500u);
+    EXPECT_EQ(trades[0].aggressor(), AggressorSide::Buyer);
+    EXPECT_EQ(trades[1].aggressor(), AggressorSide::NoAggressor);
+    EXPECT_EQ(trades[2].aggressor(), AggressorSide::Seller);
+    EXPECT_EQ(trades[2].trade_id(), "c");
+}
+
 TEST_F(StoreReaderTest, MissingOrUnreadableColumnsFailTheOpening) {
     write_parquet(path, {
         {"ts_event", int64s({1})},
@@ -260,6 +318,16 @@ TEST_F(StoreReaderTest, MissingOrUnreadableColumnsFailTheOpening) {
     ASSERT_FALSE(unreadable);
     EXPECT_EQ(unreadable.error().errc, StoreErrc::unsupported_column_type);
     EXPECT_NE(unreadable.error().detail.find("price"), std::string::npos) << unreadable.error().detail;
+
+    write_parquet(path, {
+        {"ts_event", int64s({1})},
+        {"price", structs({1})},
+        {"size", strings({"1"})},
+        {"trade_id", strings({"1"})},
+    });
+    auto nested = TradeReader::open(path, columns);
+    ASSERT_FALSE(nested);
+    EXPECT_EQ(nested.error().errc, StoreErrc::unsupported_column_type);
 }
 
 TEST_F(StoreReaderTest, FilesThatAreNotParquetFailTheOpening) {

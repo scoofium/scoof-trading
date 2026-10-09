@@ -66,17 +66,24 @@ namespace scoof::store::details {
         [[nodiscard]]
         std::expected<bool, StoreError> flag(std::size_t column) const;
 
+        // Where a value is: its array and its position in it.
+        struct Value final {
+            const arrow::Array* array;
+            std::int64_t index;
+        };
+
         // An error about the current row's value in `column`.
         [[nodiscard]]
         StoreError error_at(std::size_t column, StoreErrc errc, std::string_view what) const;
 
     private:
-        ParquetRows(std::vector<std::string> columns, std::unique_ptr<parquet::arrow::FileReader> file, std::unique_ptr<arrow::RecordBatchReader> batches);
+        ParquetRows(std::vector<std::string> columns, std::vector<int> slots, std::unique_ptr<parquet::arrow::FileReader> file, std::unique_ptr<arrow::RecordBatchReader> batches);
 
         [[nodiscard]]
-        std::expected<const arrow::Array*, StoreError> value_of(std::size_t column) const;
+        std::expected<Value, StoreError> value_of(std::size_t column) const;
 
         std::vector<std::string> _columns;
+        std::vector<int> _slots; // each column's position in a batch, which has each but once
         std::unique_ptr<parquet::arrow::FileReader> _file; // before _batches, so destroyed after it: _batches reads from it
         std::unique_ptr<arrow::RecordBatchReader> _batches;
         std::shared_ptr<arrow::RecordBatch> _batch;

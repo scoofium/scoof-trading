@@ -70,6 +70,23 @@ namespace scoof::store::test {
         return build(builder, values);
     }
 
+    // Strings stored as a dictionary of the distinct ones, as pandas writes a category column.
+    inline std::shared_ptr<arrow::Array> dictionary_strings(const std::vector<std::optional<std::string>>& values) {
+        arrow::StringDictionaryBuilder builder;
+        return build(builder, values);
+    }
+
+    inline std::shared_ptr<arrow::Array> string_views(const std::vector<std::optional<std::string>>& values) {
+        arrow::StringViewBuilder builder;
+        return build(builder, values);
+    }
+
+    // A struct of one int64 field, "x", for a nested column the readers have no use for.
+    inline std::shared_ptr<arrow::Array> structs(const std::vector<std::optional<std::int64_t>>& values) {
+        const auto x = int64s(values);
+        return check(arrow::StructArray::Make({x}, std::vector<std::string>{"x"}));
+    }
+
     // Decimals of `scale` digits after the point, from their text.
     inline std::shared_ptr<arrow::Array> decimals(const std::int32_t precision, const std::int32_t scale, const std::vector<std::optional<std::string>>& values) {
         arrow::Decimal128Builder builder(arrow::decimal128(precision, scale), arrow::default_memory_pool());
@@ -102,7 +119,10 @@ namespace scoof::store::test {
         }
         const auto table = arrow::Table::Make(arrow::schema(fields), arrays);
         const auto out = check(arrow::io::FileOutputStream::Open(path.string()));
-        check(parquet::arrow::WriteTable(*table, arrow::default_memory_pool(), out, row_group_rows));
+        // With the Arrow schema stored, as pyarrow and pandas write it, so that dictionaries and
+        // views are read back as such rather than as plain strings.
+        const auto arrow_properties = parquet::ArrowWriterProperties::Builder().store_schema()->build();
+        check(parquet::arrow::WriteTable(*table, arrow::default_memory_pool(), out, row_group_rows, parquet::default_writer_properties(), arrow_properties));
         check(out->Close());
     }
 }
