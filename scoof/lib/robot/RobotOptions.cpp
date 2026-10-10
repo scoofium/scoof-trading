@@ -41,7 +41,7 @@ namespace scoof::robot {
             if (arg == "--venue") {
                 options.venue = value;
             } else if (arg == "--env") {
-                const auto environment = parse_environment(value);
+                const auto environment = adapter::parse_environment(value);
                 if (!environment) {
                     return std::unexpected(std::format("--env {}: demo, testnet or mainnet", value));
                 }

@@ -8,9 +8,11 @@
 #include <string>
 #include <string_view>
 
-#include "robot/Environment.h"
+#include "common/Environment.h"
 
 namespace scoof::robot {
+    using adapter::Environment;
+
     // What the robot is asked to do, from its command line.
     struct RobotOptions final {
         std::string venue = "bybit";

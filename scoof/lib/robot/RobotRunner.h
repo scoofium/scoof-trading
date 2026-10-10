@@ -2,7 +2,7 @@
 
 #include "io/IOContext.h"
 #include "robot/RobotOptions.h"
-#include "robot/Venue.h"
+#include "robot/RobotVenue.h"
 
 namespace scoof::robot {
     // Runs the robot `options` describe on `venue`, until SIGINT or SIGTERM, or --seconds: a
@@ -14,5 +14,5 @@ namespace scoof::robot {
     //
     // `venue`'s clients run on `context`; the venue must not have been attached yet.
     [[nodiscard]]
-    int run_robot(const io::IOContext& context, Venue& venue, const RobotOptions& options);
+    int run_robot(const io::IOContext& context, const RobotVenue& venue, const RobotOptions& options);
 }

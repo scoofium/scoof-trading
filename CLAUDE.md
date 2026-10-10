@@ -72,8 +72,9 @@ include root), `tests/`, and optionally `bench/` and `examples/`. Dependencies, 
   streams and libprotocol messages into the model's data, orders and positions, handed on through
   callbacks. It handles reconnecting streams, instrument loading, history (`MarketFeed`),
   execution tracking and the private feeds (`PrivateFeed`: login, then the account's orders,
-  fills, positions and balances). It does not depend on libengine. Bybit's `Environment` picks
-  mainnet, testnet or demo trading. One target per venue so an application links only what it
+  fills, positions and balances). It does not depend on libengine. `adapter::Environment`
+  (`common/Environment.h`) names mainnet, testnet or demo trading; Bybit has all three, OKX no
+  testnet. One target per venue so an application links only what it
   trades.
 - **liblive** (`live_common`, `live_bybit`, `live_okx`, headers under `live/`, namespace
   `scoof::live`): the engine's clients, made of the adapters, above both libraries. `LoopClock`
@@ -83,17 +84,20 @@ include root), `tests/`, and optionally `bench/` and `examples/`. Dependencies, 
   events from the `PrivateFeed`; Bybit's syncs positions and open orders by REST on each login,
   and looks up orders whose outcome was unknown. `LiveNode` is `sim::Backtest`'s live
   counterpart: data clients, then execution clients, then strategies, each once the step before
-  is ready.
+  is ready. `Venue<Ts...>` is what connects a `LiveNode` to a venue, the same whatever the venue:
+  `BybitVenue` and `OkxVenue` make the HTTPS clients and both of the engine's clients for the
+  instruments asked for.
 - **libsim** (`sim`): backtesting with `OrderMatcher`, `SimulatedExchange`, and `Backtest`
   replaying data through the engines on a `ManualClock`. Kept separate so live builds never
   link it.
 - **liboutput** (`output`, standard library only): asynchronous writers on their own thread, and
   record files that strategies dump for replay.
-- **scoof** (`scoof`, `scoof_bybit`, `scoof_okx`, program `scoof_robot`): the trading robot, on
-  the libraries. `scoof` holds what knows no venue: strategies (`lib/strategy/`, e.g. `EmaCross`,
-  which also runs in a `sim::Backtest`) and the runner (`lib/robot/`: options, risk limits,
-  `LiveNode`, shutdown), reaching venues only through `robot::Venue`. Each venue's `Venue`
-  (`lib/venue/<venue>/`) is a target of its own; only `app/main.cpp` knows them all.
+- **scoof** (`scoof`, program `scoof_robot`): the trading robot, on the libraries. `scoof` holds
+  what knows no venue: strategies (`lib/strategy/`, e.g. `EmaCross`, which also runs in a
+  `sim::Backtest`) and the runner (`lib/robot/`: options, risk limits, `LiveNode`, shutdown),
+  reaching venues only through liblive's `Venue`. Only `app/main.cpp` knows the venues, and
+  links `live_bybit` and `live_okx`: it gives each its name and default instrument
+  (`robot::RobotVenue`).
 - **libstore** (`store`, optional): `TradeReader`/`QuoteReader` read Parquet files row by row
   into model ticks, with the columns described by `TradeColumns`/`QuoteColumns`. Arrow is
   private to it (`details/ParquetRows`). `sim::ReaderSource` turns a reader into a backtest

@@ -4,9 +4,9 @@
 #include <optional>
 #include <string_view>
 
-namespace scoof::robot {
-    // Which of a venue's systems the robot trades on; each venue has some of them, and takes
-    // only the API keys made for each.
+namespace scoof::adapter {
+    // Which of a venue's systems to trade on; each venue has some of them, and takes only the
+    // API keys made for each.
     //
     // - mainnet: the real one, real money.
     // - testnet: a system of its own, with its own market.

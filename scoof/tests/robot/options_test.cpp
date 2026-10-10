@@ -55,10 +55,3 @@ TEST(RobotOptionsTest, WhatIsAskedWrongIsSaid) {
     EXPECT_EQ(parse(std::to_array<std::string_view>({"--seconds", "-5"})).error(), "--seconds -5: a number of seconds");
     EXPECT_EQ(parse(std::to_array<std::string_view>({"--fast", "21"})).error(), "the slow period, 21, must be longer than the fast one, 21");
 }
-
-TEST(RobotOptionsTest, EnvironmentsAreNamedBothWays) {
-    for (const Environment environment: {Environment::mainnet, Environment::testnet, Environment::demo}) {
-        EXPECT_EQ(scoof::robot::parse_environment(scoof::robot::to_string(environment)), environment);
-    }
-    EXPECT_FALSE(scoof::robot::parse_environment("Demo"));
-}

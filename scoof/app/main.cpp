@@ -7,6 +7,7 @@
 //   okx:   OKX_API_KEY, OKX_API_SECRET, OKX_API_PASSPHRASE
 
 #include <memory>
+#include <optional>
 #include <print>
 #include <string_view>
 #include <vector>
@@ -14,19 +15,27 @@
 #include "io/IOContext.h"
 #include "robot/RobotOptions.h"
 #include "robot/RobotRunner.h"
-#include "venue/bybit/BybitVenue.h"
-#include "venue/okx/OkxVenue.h"
+#include "live/bybit/BybitVenue.h"
+#include "live/okx/OkxVenue.h"
+#include "robot/RobotVenue.h"
 
 namespace {
     // The venues this program trades on, by name: the only place that knows them all.
-    std::unique_ptr<scoof::robot::Venue> make_venue(const std::string_view name, const scoof::io::IOContext& context) {
+    std::optional<scoof::robot::RobotVenue> make_venue(const std::string_view name, const scoof::io::IOContext& context) {
+        using scoof::Bar;
+        using scoof::QuoteTick;
+        using scoof::TradeTick;
         if (name == "bybit") {
-            return std::make_unique<scoof::robot::BybitVenue>(context);
+            return scoof::robot::RobotVenue{.name = "bybit",
+                                            .default_instrument = "BTCUSDT-LINEAR.BYBIT",
+                                            .venue = std::make_unique<scoof::live::bybit::BybitVenue<QuoteTick, TradeTick, Bar>>(context)};
         }
         if (name == "okx") {
-            return std::make_unique<scoof::robot::OkxVenue>(context);
+            return scoof::robot::RobotVenue{.name = "okx",
+                                            .default_instrument = "BTC-USDT-SWAP.OKX",
+                                            .venue = std::make_unique<scoof::live::okx::OkxVenue<QuoteTick, TradeTick, Bar>>(context)};
         }
-        return nullptr;
+        return std::nullopt;
     }
 }
 
