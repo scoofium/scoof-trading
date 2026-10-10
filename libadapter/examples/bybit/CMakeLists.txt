@@ -1,0 +1,7 @@
+add_executable(bybit_instruments bybit_instruments.cpp)
+strict_build_mode(bybit_instruments)
+target_link_libraries(bybit_instruments PRIVATE adapter_bybit)
+
+add_executable(bybit_stream bybit_stream.cpp)
+strict_build_mode(bybit_stream)
+target_link_libraries(bybit_stream PRIVATE adapter_bybit)

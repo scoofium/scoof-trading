@@ -28,6 +28,7 @@ include(CTest)
 
 include(BuildType)
 include(Lto)
+include(VenueLibrary)
 if (BUILD_TESTING)
     include(Testing)
 endif ()

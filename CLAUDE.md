@@ -22,7 +22,7 @@ cmake --build --preset asan
 ctest --preset asan                     # offline tests only
 
 ctest --preset release -R bybit_symbology            # tests whose name matches
-build/release/libadapter/tests/bybit_symbology_test --gtest_filter='BybitSymbologyTest.*'   # one gtest binary directly
+build/release/libadapter/tests/bybit/bybit_symbology_test --gtest_filter='BybitSymbologyTest.*'   # one gtest binary directly
 ctest --preset network                  # only the tests against the real exchanges (release build)
 ```
 
@@ -107,6 +107,11 @@ Conventions visible across the code:
   by `std::string_view` without building a key.
 - `details/` (or `detail/`) directories are private to their library and filtered out of its
   exported header set. `libadapter/lib/common/details/` is the exception: venue headers use it.
+- A venue's library is one `add_venue_library()` call (`cmake/VenueLibrary.cmake`) in a
+  `CMakeLists.txt` in the venue's own source directory (`libadapter/lib/<venue>/`,
+  `liblive/lib/live/<venue>/`), and its tests and examples have one in theirs
+  (`tests/<venue>/`, `examples/<venue>/`): a new venue adds directories and the
+  `add_subdirectory()` lines that reach them.
 - Headers are exported through `FILE_SET HEADERS` globbed with `CONFIGURE_DEPENDS`, but `.cpp`
   files are listed explicitly in each `CMakeLists.txt`. Tests are added with
   `add_test_executable(target path LIBS ... [LABEL network] [TIMEOUT s])`, benchmarks with
