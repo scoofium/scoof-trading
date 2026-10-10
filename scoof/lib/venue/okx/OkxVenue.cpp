@@ -6,8 +6,8 @@
 #include <utility>
 
 #include "common/RestFetch.h"
+#include "live/okx/OkxDataClient.h"
 #include "okx/Endpoints.h"
-#include "okx/OkxDataClient.h"
 #include "okx/Symbology.h"
 
 namespace scoof::robot {
@@ -51,13 +51,13 @@ namespace scoof::robot {
         okx::MarketFeedConfig market_config;
         market_config.inst_types = {inst_type_of(*inst_id)};
         market_config.demo = demo;
-        auto* data = node.add_data_client(std::make_unique<okx::OkxDataClient<QuoteTick, TradeTick, Bar>>(
+        auto* data = node.add_data_client(std::make_unique<live::okx::OkxDataClient<QuoteTick, TradeTick, Bar>>(
             _context, adapter::fetch_with(*_market_http), node.instruments(), node.currencies(), _contract_sizes, std::move(market_config)));
 
-        okx::ExecutionClientConfig config;
+        live::okx::ExecutionClientConfig config;
         config.feed.credentials = {.key = settings.credentials.key, .secret = settings.credentials.secret, .passphrase = settings.credentials.passphrase};
         config.feed.demo = demo;
-        _execution = node.add_execution_client(std::make_unique<okx::OkxExecutionClient>(_context, adapter::send_with(*_trading_http), node.instruments(),
+        _execution = node.add_execution_client(std::make_unique<live::okx::OkxExecutionClient>(_context, adapter::send_with(*_trading_http), node.instruments(),
                                                                                           node.currencies(), _contract_sizes, std::move(config),
                                                                                           client_callbacks<api::Account>(std::move(events))));
         if (data == nullptr || _execution == nullptr) {

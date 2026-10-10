@@ -6,6 +6,18 @@ set(CMAKE_CXX_STANDARD 23)
 # Permanently enable compile commands for cmake debugging purposes
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+# clangd looks for the compile commands in build/, not in a preset's own tree under it, so the
+# tree configured last is linked there. Only when this is the top project and the tree is one of
+# those, so a build elsewhere leaves the link alone. Where links aren't allowed (Windows without
+# developer mode) the file is copied instead, which fails the first time, before it is generated:
+# the result is taken so that this doesn't stop the configuration.
+cmake_path(GET PROJECT_BINARY_DIR PARENT_PATH SCOOF_BUILD_ROOT)
+if (PROJECT_IS_TOP_LEVEL AND SCOOF_BUILD_ROOT STREQUAL "${PROJECT_SOURCE_DIR}/build")
+    file(CREATE_LINK ${PROJECT_BINARY_DIR}/compile_commands.json
+         ${SCOOF_BUILD_ROOT}/compile_commands.json
+         RESULT SCOOF_COMPILE_COMMANDS_LINK COPY_ON_ERROR SYMBOLIC)
+endif ()
+
 list(APPEND CMAKE_MODULE_PATH ${PROJECT_SOURCE_DIR}/cmake)
 
 option(SCOOF_BUILD_BENCHMARKS "Build the benchmarks, with a smoke run of each among the tests" ON)
@@ -35,8 +47,8 @@ add_subdirectory(libio)
 add_subdirectory(libconnect)
 add_subdirectory(libprotocol)
 add_subdirectory(libadapter)
+add_subdirectory(liblive)
 add_subdirectory(liboutput)
 add_subdirectory(libsim)
 add_subdirectory(libstore)
-# The trading robot, on the libraries.
 add_subdirectory(scoof)

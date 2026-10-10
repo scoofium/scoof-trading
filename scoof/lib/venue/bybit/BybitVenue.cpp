@@ -4,10 +4,10 @@
 #include <memory>
 #include <utility>
 
-#include "bybit/BybitDataClient.h"
 #include "bybit/Environment.h"
 #include "bybit/Symbology.h"
 #include "common/RestFetch.h"
+#include "live/bybit/BybitDataClient.h"
 
 namespace scoof::robot {
     namespace {
@@ -43,15 +43,15 @@ namespace scoof::robot {
         _market_http.emplace(std::move(*market));
         _trading_http.emplace(std::move(*trading));
 
-        auto* data = node.add_data_client(std::make_unique<bybit::BybitDataClient<QuoteTick, TradeTick, Bar>>(
+        auto* data = node.add_data_client(std::make_unique<live::bybit::BybitDataClient<QuoteTick, TradeTick, Bar>>(
             _context, adapter::fetch_with(*_market_http), node.instruments(), node.currencies(),
             bybit::MarketFeedConfig{.categories = {symbol->category}, .environment = environment}));
 
-        bybit::ExecutionClientConfig config;
+        live::bybit::ExecutionClientConfig config;
         config.feed.credentials = {.key = settings.credentials.key, .secret = settings.credentials.secret};
         config.feed.environment = environment;
         config.cancel_foreign_orders = settings.cancel_foreign_orders;
-        _execution = node.add_execution_client(std::make_unique<bybit::BybitExecutionClient>(
+        _execution = node.add_execution_client(std::make_unique<live::bybit::BybitExecutionClient>(
             _context, adapter::send_with(*_trading_http), node.instruments(), std::move(config), client_callbacks<scoof::bybit::Wallet>(std::move(events))));
         if (data == nullptr || _execution == nullptr) {
             return std::unexpected(std::string("the engines refused a Bybit client: is one there already?"));

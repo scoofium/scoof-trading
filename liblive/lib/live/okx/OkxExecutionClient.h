@@ -1,0 +1,73 @@
+#pragma once
+
+#include "common/RestFetch.h"
+#include "domain/Currencies.h"
+#include "instrument/Instruments.h"
+#include "io/IOContext.h"
+#include "live/RestExecutionClient.h"
+#include "live/okx/ExecutionClientConfig.h"
+#include "okx/ContractSizes.h"
+#include "okx/PrivateFeed.h"
+#include "okx/parser/RestParser.h"
+
+namespace scoof::live::okx {
+    // The engine's client of OKX's trading, its id and venue "OKX": it places, amends and
+    // cancels orders by OKX's REST API, signed, and passes the engine what becomes of them from
+    // a PrivateFeed, which it runs between start() and stop(); see RestExecutionClient.
+    //
+    // - An order OKX could not take as it is, such as a stop order, which is one of OKX's algo
+    //   orders, or a size that is no exact number of contracts, is rejected without being sent.
+    // - Positions are OKX's, from channel "positions". The engine seeds its own from them, and
+    //   checks them against its fills.
+    //
+    // Sizes of linear contracts are in the base currency, see ContractSizes; load the
+    // instruments first, with an InstrumentLoader or a MarketFeed of the same registries.
+    //
+    // Not thread-safe: use it on the loop's thread, as the engine is.
+    class OkxExecutionClient final: public RestExecutionClient {
+    public:
+        // `send` sends to OKX's REST host, see send_with(). The registries must outlive it.
+        OkxExecutionClient(const io::IOContext& context, adapter::RestSend send, const Instruments& instruments, const Currencies& currencies,
+                           const adapter::okx::ContractSizes& contract_sizes, ExecutionClientConfig config, ExecutionClientCallbacks callbacks = {});
+
+        // Starts the private feed: the orders' events come from it.
+        void start() override;
+        void stop() override;
+
+        // Its private feed logged in. It does not sync the account: OKX sends the open
+        // positions on subscribing, but not the open orders, which it leaves untold.
+        [[nodiscard]]
+        bool ready() const noexcept override {
+            return _feed.connected();
+        }
+
+        void submit(const Order& order) override;
+        void modify(const Order& order, const ModifyOrder& command) override;
+        void cancel(const Order& order) override;
+
+        [[nodiscard]]
+        const adapter::okx::PrivateFeed& feed() const noexcept {
+            return _feed;
+        }
+
+    protected:
+        [[nodiscard]]
+        adapter::ExecutionTrackerBase& tracker() noexcept override {
+            return _feed.tracker();
+        }
+
+        [[nodiscard]]
+        RequestAnswer read_answer(const https::HttpsResponse& response, OrderRequest request) override;
+
+    private:
+        // A POST of `body` to `path`, signed.
+        [[nodiscard]]
+        https::HttpsRequest post(std::string_view path, std::string body) const;
+
+        const Instruments& _instruments;
+        const adapter::okx::ContractSizes& _sizes;
+        ExecutionClientConfig _config;
+        scoof::okx::RestParser _parser;
+        adapter::okx::PrivateFeed _feed;
+    };
+}

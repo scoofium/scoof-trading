@@ -7,11 +7,11 @@
 #include <string_view>
 #include <utility>
 
-#include "common/AccountSync.h"
-#include "common/ExecutionClientCallbacks.h"
-#include "common/ExecutionClientStats.h"
-#include "common/OrderRequest.h"
 #include "domain/InstrumentId.h"
+#include "live/AccountSync.h"
+#include "live/ExecutionClientCallbacks.h"
+#include "live/ExecutionClientStats.h"
+#include "live/OrderRequest.h"
 #include "robot/Environment.h"
 #include "robot/Robot.h"
 #include "ws/WSCloseInfo.h"
@@ -46,15 +46,15 @@ namespace scoof::robot {
         std::function<void()> on_logged_in{};
         std::function<void(std::string_view reason)> on_login_failed{};
         std::function<void(std::chrono::milliseconds retry_in)> on_disconnected{};
-        std::function<void(const adapter::OrderRequestFailure& failure)> on_request_failed{};
-        std::function<void(const adapter::AccountSync& sync)> on_synced{};
+        std::function<void(const live::OrderRequestFailure& failure)> on_request_failed{};
+        std::function<void(const live::AccountSync& sync)> on_synced{};
         std::function<void(std::string_view reason)> on_sync_failed{};
     };
 
     // An execution client's callbacks of a venue whose balances are `Balances`, telling `events`.
     template<typename Balances>
     [[nodiscard]]
-    adapter::ExecutionClientCallbacks<Balances> client_callbacks(VenueEvents events) {
+    live::ExecutionClientCallbacks<Balances> client_callbacks(VenueEvents events) {
         return {
             .feed = {
                 .on_logged_in = std::move(events.on_logged_in),
@@ -102,6 +102,6 @@ namespace scoof::robot {
 
         // Its execution client's counters, once attached; null before.
         [[nodiscard]]
-        virtual const adapter::ExecutionClientStats* stats() const noexcept = 0;
+        virtual const live::ExecutionClientStats* stats() const noexcept = 0;
     };
 }

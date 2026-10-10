@@ -9,11 +9,9 @@
 
 #include "WsTestServer.h"
 #include "book/OrderBook.h"
-#include "bybit/BybitDataClient.h"
 #include "bybit/Endpoints.h"
 #include "bybit/MarketFeed.h"
 #include "common/adapter_test_utils.h"
-#include "data/DataEngine.h"
 
 namespace {
     namespace api = scoof::bybit;
@@ -242,28 +240,6 @@ TEST_F(MarketFeedTest, UnsubscribeAndReconnect) {
     EXPECT_EQ(market.stats().disconnects, 1u);
 }
 
-// The engine's view: subscriptions go through it, and the data comes back into its cache.
-TEST_F(MarketFeedTest, BybitDataClientFeedsTheEngine) {
-    using Engine = scoof::DataEngine<QuoteTick, TradeTick, Bar>;
-    Engine::Bus bus;
-    Engine engine(bus);
-    ASSERT_TRUE(engine.register_client(std::make_unique<scoof::adapter::bybit::BybitDataClient<QuoteTick, TradeTick, Bar>>(
-        context, fetch(), instruments, currencies, config())));
-    ASSERT_TRUE(engine.start());
-    const scoof::CString<> key("BTCUSDT-LINEAR.BYBIT");
-    ASSERT_TRUE(engine.execute(Engine::Subscribe{.type = Engine::DataType::of<QuoteTick>(), .key = key, .venue = scoof::CString<>("BYBIT")}));
-
-    ASSERT_TRUE(run_until(context, [&] { return !server.received_on(0).empty(); }));
-    EXPECT_EQ(server.received_on(0).front(), R"({"req_id":"1","op":"subscribe","args":["orderbook.1.BTCUSDT"]})");
-    server.send(std::string(BOOK));
-    ASSERT_TRUE(run_until(context, [&] { return engine.last<QuoteTick>(key.view()) != nullptr; }));
-    EXPECT_EQ(engine.last<QuoteTick>(key.view())->ask(), Price<>(1661100, 2));
-    ASSERT_TRUE(engine.stop());
-}
-
-// An engine of quotes only takes the client too.
-static_assert(std::is_base_of_v<scoof::DataClient<QuoteTick>, scoof::adapter::bybit::BybitDataClient<QuoteTick>>);
-
 // A delta of the depth-1 book: a new best bid, the ask as it was.
 constexpr std::string_view BID_DELTA = R"({"topic":"orderbook.1.BTCUSDT","type":"delta","ts":1672304485000,
     "data":{"s":"BTCUSDT","b":[["16500.0","0.010"]],"a":[],"u":18521289,"seq":7961638725},"cts":1672304484999})";
@@ -393,24 +369,6 @@ TEST_F(MarketFeedTest, BooksOnlyOfDepthsBybitServes) {
     EXPECT_TRUE(make().subscribe_book("BTCUSDT-SPOT.BYBIT"));
     book_depth = 1; // the quotes' book
     EXPECT_FALSE(make().subscribe_book("BTCUSDT-LINEAR.BYBIT"));
-}
-
-TEST_F(MarketFeedTest, BybitDataClientFeedsBooksToTheEngine) {
-    using Engine = scoof::DataEngine<QuoteTick, OrderBookDeltas>;
-    Engine::Bus bus;
-    Engine engine(bus);
-    ASSERT_TRUE(engine.register_client(std::make_unique<scoof::adapter::bybit::BybitDataClient<QuoteTick, OrderBookDeltas>>(
-        context, fetch(), instruments, currencies, config())));
-    ASSERT_TRUE(engine.start());
-    const scoof::CString<> key("BTCUSDT-LINEAR.BYBIT");
-    ASSERT_TRUE(engine.execute(Engine::Subscribe{.type = Engine::DataType::of<OrderBookDeltas>(), .key = key, .venue = scoof::CString<>("BYBIT")}));
-
-    ASSERT_TRUE(run_until(context, [&] { return !server.received_on(0).empty(); }));
-    EXPECT_EQ(server.received_on(0).front(), R"({"req_id":"1","op":"subscribe","args":["orderbook.50.BTCUSDT"]})");
-    server.send(std::string(DEPTH_SNAPSHOT));
-    ASSERT_TRUE(run_until(context, [&] { return engine.last<OrderBookDeltas>(key.view()) != nullptr; }));
-    EXPECT_EQ(engine.last<OrderBookDeltas>(key.view())->deltas().size(), 3u);
-    ASSERT_TRUE(engine.stop());
 }
 
 // Bybit refuses a whole request for one topic it has not, naming it; spot says it otherwise.

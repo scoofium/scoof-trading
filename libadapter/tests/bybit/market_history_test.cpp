@@ -10,10 +10,8 @@
 #include <utility>
 #include <vector>
 
-#include "bybit/BybitDataClient.h"
 #include "bybit/Endpoints.h"
 #include "bybit/MarketFeed.h"
-#include "data/DataEngine.h"
 
 namespace {
     namespace api = scoof::bybit;
@@ -276,35 +274,4 @@ TEST_F(MarketHistoryTest, DestroyingTheFeedDropsWhatIsFetching) {
     feed.reset();
     release();
     EXPECT_FALSE(called);
-}
-
-TEST_F(MarketHistoryTest, TheDataClientAnswersTheEnginesRequests) {
-    using Engine = scoof::DataEngine<QuoteTick, TradeTick, Bar>;
-    constexpr auto newest = 1'700'000'040'000ms;
-    responses[api::kline_target(api::Category::Linear, "BTCUSDT", api::KlineInterval::Minute1, std::nullopt, std::nullopt, 1000)] =
-        ok(klines(newest, 2, newest + 2 * MINUTE));
-    Engine::Bus bus;
-    Engine engine(bus);
-    ASSERT_TRUE(engine.register_client(
-        std::make_unique<scoof::adapter::bybit::BybitDataClient<QuoteTick, TradeTick, Bar>>(context, fetch(), instruments, currencies, config())));
-    ASSERT_TRUE(engine.start());
-
-    std::vector<Engine::Data> bars;
-    bool answered = false;
-    ASSERT_TRUE(engine.request({.type = Engine::DataType::of<Bar>(), .key = scoof::CString<>(BARS), .venue = scoof::CString<>("BYBIT")},
-                               [&](Engine::RequestId, const std::span<const Engine::Data> data) {
-                                   answered = true;
-                                   bars.assign(data.begin(), data.end());
-                               }));
-    ASSERT_TRUE(answered);
-    ASSERT_EQ(bars.size(), 2u);
-    EXPECT_EQ(std::get<Bar>(bars[0]).ts_event(), newest);
-    EXPECT_EQ(std::get<Bar>(bars[1]).ts_event(), newest + MINUTE);
-
-    // Bybit keeps no quotes: answered at once, with nothing.
-    std::optional<std::size_t> quotes;
-    ASSERT_TRUE(engine.request({.type = Engine::DataType::of<QuoteTick>(), .key = scoof::CString<>(BTCUSDT), .venue = scoof::CString<>("BYBIT")},
-                               [&](Engine::RequestId, const std::span<const Engine::Data> data) { quotes = data.size(); }));
-    EXPECT_EQ(quotes, 0u);
-    EXPECT_EQ(engine.pending_requests(), 0u);
 }

@@ -2,9 +2,9 @@
 
 #include <optional>
 
-#include "bybit/BybitExecutionClient.h"
 #include "https/HttpsClient.h"
 #include "io/IOContext.h"
+#include "live/bybit/BybitExecutionClient.h"
 #include "robot/Venue.h"
 
 namespace scoof::robot {
@@ -41,7 +41,7 @@ namespace scoof::robot {
         std::expected<void, std::string> attach(Node& node, const InstrumentId& instrument, const VenueSettings& settings, VenueEvents events) override;
 
         [[nodiscard]]
-        const adapter::ExecutionClientStats* stats() const noexcept override {
+        const live::ExecutionClientStats* stats() const noexcept override {
             return _execution ? &_execution->stats() : nullptr;
         }
 
@@ -50,6 +50,6 @@ namespace scoof::robot {
         // Market data and trading apart, so that orders never wait behind a history download.
         std::optional<https::HttpsClient> _market_http;
         std::optional<https::HttpsClient> _trading_http;
-        adapter::bybit::BybitExecutionClient* _execution = nullptr; // the node's
+        live::bybit::BybitExecutionClient* _execution = nullptr; // the node's
     };
 }

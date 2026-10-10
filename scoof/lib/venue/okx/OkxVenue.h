@@ -4,8 +4,8 @@
 
 #include "https/HttpsClient.h"
 #include "io/IOContext.h"
+#include "live/okx/OkxExecutionClient.h"
 #include "okx/ContractSizes.h"
-#include "okx/OkxExecutionClient.h"
 #include "robot/Venue.h"
 
 namespace scoof::robot {
@@ -45,7 +45,7 @@ namespace scoof::robot {
         std::expected<void, std::string> attach(Node& node, const InstrumentId& instrument, const VenueSettings& settings, VenueEvents events) override;
 
         [[nodiscard]]
-        const adapter::ExecutionClientStats* stats() const noexcept override {
+        const live::ExecutionClientStats* stats() const noexcept override {
             return _execution ? &_execution->stats() : nullptr;
         }
 
@@ -55,6 +55,6 @@ namespace scoof::robot {
         std::optional<https::HttpsClient> _trading_http;
         // What a contract is worth, which the clients size linear contracts by.
         adapter::okx::ContractSizes _contract_sizes;
-        adapter::okx::OkxExecutionClient* _execution = nullptr; // the node's
+        live::okx::OkxExecutionClient* _execution = nullptr; // the node's
     };
 }

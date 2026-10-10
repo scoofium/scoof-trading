@@ -54,11 +54,11 @@ namespace scoof::robot {
                     on_login_failed();
                 },
                 .on_disconnected = [](const std::chrono::milliseconds retry_in) { std::println(stderr, "private stream: disconnected; again in {}", retry_in); },
-                .on_request_failed = [](const adapter::OrderRequestFailure& failure) {
-                    std::println(stderr, "  {} {}: {}{}", failure.client_order_id.value(), adapter::to_string(failure.request), failure.reason,
+                .on_request_failed = [](const live::OrderRequestFailure& failure) {
+                    std::println(stderr, "  {} {}: {}{}", failure.client_order_id.value(), live::to_string(failure.request), failure.reason,
                                  failure.outcome_unknown ? " (outcome unknown)" : "");
                 },
-                .on_synced = [](const adapter::AccountSync& sync) {
+                .on_synced = [](const live::AccountSync& sync) {
                     std::println("account synced: {} positions, {} open orders, {} not placed by this run{}", sync.positions, sync.open_orders, sync.foreign_orders,
                                  sync.looked_up > 0 ? std::format(", {} closed meanwhile looked up", sync.looked_up) : "");
                     if (sync.foreign_canceled > 0) {
@@ -153,7 +153,7 @@ namespace scoof::robot {
 
         context.run();
 
-        if (const adapter::ExecutionClientStats* stats = venue.stats()) {
+        if (const live::ExecutionClientStats* stats = venue.stats()) {
             std::println("orders: {} sent, {} refused, {} with unknown outcome ({} look-ups), {} not sent; {} cancels", stats->submits, stats->refused,
                          stats->unknown, stats->look_ups, stats->invalid, stats->cancels);
         }

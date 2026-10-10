@@ -10,10 +10,8 @@
 #include <utility>
 #include <vector>
 
-#include "data/DataEngine.h"
 #include "okx/Endpoints.h"
 #include "okx/MarketFeed.h"
-#include "okx/OkxDataClient.h"
 #include "okx/okx_test_data.h"
 
 namespace {
@@ -199,26 +197,4 @@ TEST_F(OkxMarketHistoryTest, FailuresSayWhy) {
     ASSERT_TRUE(unknown && !*unknown);
     EXPECT_EQ((*unknown).error().errc, HistoryErrc::unknown_instrument);
     EXPECT_FALSE(market.request_bars("BTC-USDT-SWAP.OKX-1-WEEK-LAST-EXTERNAL", {}, [](HistoryOutcome<Bar>) {}));
-}
-
-TEST_F(OkxMarketHistoryTest, TheDataClientAnswersTheEnginesRequests) {
-    using Engine = scoof::DataEngine<QuoteTick, TradeTick, Bar>;
-    constexpr auto newest = 1'700'000'040'000ms;
-    responses[api::candles_target(SWAP, "1m", std::nullopt, std::nullopt, 300)] = ok(candles(newest, 2));
-    Engine::Bus bus;
-    Engine engine(bus);
-    ASSERT_TRUE(engine.register_client(
-        std::make_unique<scoof::adapter::okx::OkxDataClient<QuoteTick, TradeTick, Bar>>(context, fetch(), instruments, currencies, sizes, config())));
-    ASSERT_TRUE(engine.start());
-
-    std::vector<Engine::Data> bars;
-    ASSERT_TRUE(engine.request({.type = Engine::DataType::of<Bar>(), .key = scoof::CString<>(BARS), .venue = scoof::CString<>("OKX")},
-                               [&](Engine::RequestId, const std::span<const Engine::Data> data) { bars.assign(data.begin(), data.end()); }));
-    ASSERT_EQ(bars.size(), 2u);
-    EXPECT_EQ(std::get<Bar>(bars[0]).ts_event(), newest);
-
-    std::optional<std::size_t> quotes;
-    ASSERT_TRUE(engine.request({.type = Engine::DataType::of<QuoteTick>(), .key = scoof::CString<>("BTC-USDT-SWAP.OKX"), .venue = scoof::CString<>("OKX")},
-                               [&](Engine::RequestId, const std::span<const Engine::Data> data) { quotes = data.size(); }));
-    EXPECT_EQ(quotes, 0u);
 }

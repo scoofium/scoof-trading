@@ -16,7 +16,7 @@ target_sources(scoof PUBLIC
 )
 target_compile_features(scoof PUBLIC cxx_std_23)
 target_include_directories(scoof PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib)
-target_link_libraries(scoof PUBLIC adapter_common engine model)
+target_link_libraries(scoof PUBLIC live_common engine model)
 
 strict_build_mode(scoof)
 
@@ -32,7 +32,7 @@ target_sources(scoof_bybit PUBLIC
         FILES ${BYBIT_VENUE_HEADERS}
 )
 target_compile_features(scoof_bybit PUBLIC cxx_std_23)
-target_link_libraries(scoof_bybit PUBLIC scoof adapter_bybit)
+target_link_libraries(scoof_bybit PUBLIC scoof live_bybit)
 
 strict_build_mode(scoof_bybit)
 
@@ -48,7 +48,7 @@ target_sources(scoof_okx PUBLIC
         FILES ${OKX_VENUE_HEADERS}
 )
 target_compile_features(scoof_okx PUBLIC cxx_std_23)
-target_link_libraries(scoof_okx PUBLIC scoof adapter_okx)
+target_link_libraries(scoof_okx PUBLIC scoof live_okx)
 
 strict_build_mode(scoof_okx)
 

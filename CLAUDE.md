@@ -68,18 +68,22 @@ include root), `tests/`, and optionally `bench/` and `examples/`. Dependencies, 
   for tests of this and higher libraries.
 - **libprotocol** (`protocol`): per-venue parsers (simdjson) and request builders (HMAC
   signing), with no IO: bytes in, messages out.
-- **libadapter** (`adapter_common`, `adapter_bybit`, `adapter_okx`): connects a venue to the
-  engine by turning libconnect streams and libprotocol messages into engine data and commands.
-  It handles reconnecting streams, instrument loading, history, execution tracking, the private
-  feeds (`PrivateFeed`: login, then the account's orders, fills, positions and balances), the
-  engine's `DataClient` and `ExecutionClient` (`OkxExecutionClient`, `BybitExecutionClient`,
-  on the shared `RestExecutionClient`: orders placed, amended and canceled over signed REST,
-  their events from the `PrivateFeed`; Bybit's syncs positions and open orders by REST on each
-  login, and looks up orders whose outcome was unknown). `LiveNode` is `sim::Backtest`'s live
+- **libadapter** (`adapter_common`, `adapter_bybit`, `adapter_okx`): turns a venue's libconnect
+  streams and libprotocol messages into the model's data, orders and positions, handed on through
+  callbacks. It handles reconnecting streams, instrument loading, history (`MarketFeed`),
+  execution tracking and the private feeds (`PrivateFeed`: login, then the account's orders,
+  fills, positions and balances). It does not depend on libengine. Bybit's `Environment` picks
+  mainnet, testnet or demo trading. One target per venue so an application links only what it
+  trades.
+- **liblive** (`live_common`, `live_bybit`, `live_okx`, headers under `live/`, namespace
+  `scoof::live`): the engine's clients, made of the adapters, above both libraries. `LoopClock`
+  is the engine's `Clock` on the event loop; `FeedDataClient` its `DataClient` over a venue's
+  `MarketFeed`; `OkxExecutionClient` and `BybitExecutionClient` its `ExecutionClient`s, on the
+  shared `RestExecutionClient`: orders placed, amended and canceled over signed REST, their
+  events from the `PrivateFeed`; Bybit's syncs positions and open orders by REST on each login,
+  and looks up orders whose outcome was unknown. `LiveNode` is `sim::Backtest`'s live
   counterpart: data clients, then execution clients, then strategies, each once the step before
   is ready.
-  Bybit's `Environment` picks mainnet, testnet or demo trading. One target per venue so an
-  application links only what it trades.
 - **libsim** (`sim`): backtesting with `OrderMatcher`, `SimulatedExchange`, and `Backtest`
   replaying data through the engines on a `ManualClock`. Kept separate so live builds never
   link it.
@@ -97,7 +101,7 @@ include root), `tests/`, and optionally `bench/` and `examples/`. Dependencies, 
 
 Conventions visible across the code:
 
-- Namespace `scoof`, with `scoof::<venue>`, `scoof::adapter::<venue>`, `scoof::ws`, etc.
+- Namespace `scoof`, with `scoof::<venue>`, `scoof::adapter::<venue>`, `scoof::live::<venue>`, `scoof::ws`, etc.
 - Errors are returned as `std::expected`; exceptions only for a few low-level invariant failures.
 - Tables keyed by names, ids or topics are `CStringMap` (`libtools/lib/str/CStringMap.h`): looked up
   by `std::string_view` without building a key.

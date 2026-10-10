@@ -21,6 +21,10 @@ namespace scoof::adapter::bybit {
     ExecutionTracker::ExecutionTracker(const Instruments& instruments):
         ExecutionTrackerBase(instruments) {}
 
+    std::optional<ClientOrderId> ExecutionTracker::client_order_id(const api::Order& order) {
+        return details::client_order_id(order);
+    }
+
     std::vector<OrderEvent> ExecutionTracker::on_order(const api::Order& update, const std::chrono::milliseconds ts_init) {
         ++_stats.orders;
         std::vector<OrderEvent> applied;

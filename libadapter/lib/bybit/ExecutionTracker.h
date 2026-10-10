@@ -31,6 +31,11 @@ namespace scoof::adapter::bybit {
         // `instruments` must outlive the tracker.
         explicit ExecutionTracker(const Instruments& instruments);
 
+        // The client id the tracker knows `order` by: its orderLinkId, or, for an order without
+        // one, its orderId. None for an order with neither.
+        [[nodiscard]]
+        static std::optional<ClientOrderId> client_order_id(const scoof::bybit::Order& order);
+
         // The events `order` moved its order through, applied, in order; nothing for what is
         // not converted.
         std::vector<OrderEvent> on_order(const scoof::bybit::Order& order, std::chrono::milliseconds ts_init);
