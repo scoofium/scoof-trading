@@ -12,6 +12,7 @@
 #include "bybit/parser/RestParser.h"
 #include "common/InstrumentLoadSummary.h"
 #include "common/RestFetch.h"
+#include "common/SavedInstrumentsError.h"
 #include "common/details/ListLoader.h"
 #include "domain/Currencies.h"
 #include "instrument/Instruments.h"
@@ -40,7 +41,7 @@ namespace scoof::adapter::bybit {
         // not, at the first that is not such a response, keeping what was read until then. It
         // fetches nothing, so the loader needs no RestFetch for it.
         [[nodiscard]]
-        std::expected<InstrumentLoadSummary, std::string> read_saved(scoof::bybit::Category category, std::span<const std::string_view> pages);
+        std::expected<InstrumentLoadSummary, SavedInstrumentsError> read_saved(scoof::bybit::Category category, std::span<const std::string_view> pages);
 
         [[nodiscard]]
         bool loading() const noexcept {

@@ -4,7 +4,6 @@
 #include <cstdint>
 #include <expected>
 #include <optional>
-#include <string>
 #include <variant>
 #include <vector>
 
@@ -18,6 +17,7 @@
 #include "order/OrderSide.h"
 #include "order/OrderType.h"
 #include "order/TimeInForce.h"
+#include "sim/MatchRefusal.h"
 
 namespace scoof::sim {
     // How the matcher fills where the data leaves it a choice.
@@ -113,12 +113,12 @@ namespace scoof::sim {
 
         // Takes `order`, filling what it can at once and resting the rest, as above; or says why
         // it refuses it. An order it takes may still be canceled at once, in `out`.
-        std::expected<void, std::string> add(WorkingOrder order, std::vector<MatchEvent>& out);
+        std::expected<void, MatchRefusal> add(WorkingOrder order, std::vector<MatchEvent>& out);
 
         // New terms for a working order: what is left to fill, its price, its trigger price, those
         // given. One the market then reaches trades at once, as when added; a post-only one, or a
         // stop whose trigger it reaches, is refused instead, and keeps its terms.
-        std::expected<void, std::string> modify(const ClientOrderId& id, std::optional<Quantity<>> leaves, std::optional<Price<>> price,
+        std::expected<void, MatchRefusal> modify(const ClientOrderId& id, std::optional<Quantity<>> leaves, std::optional<Price<>> price,
                                                 std::optional<Price<>> trigger_price, std::vector<MatchEvent>& out);
 
         // Takes a working order off; false if there is none of that id.

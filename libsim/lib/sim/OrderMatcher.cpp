@@ -25,28 +25,28 @@ namespace scoof::sim {
         on_market(Tick{.trade = price, .trade_size = rescale(trade.size(), _spec.size_precision())}, out);
     }
 
-    std::expected<void, std::string> OrderMatcher::add(WorkingOrder order, std::vector<MatchEvent>& out) {
+    std::expected<void, MatchRefusal> OrderMatcher::add(WorkingOrder order, std::vector<MatchEvent>& out) {
         if (order.leaves.raw() == 0) {
-            return std::unexpected("nothing to fill");
+            return std::unexpected(MatchRefusal::nothing_to_fill);
         }
         if (has_price(order.type) != order.price.has_value() || has_trigger(order.type) != order.trigger_price.has_value()) {
-            return std::unexpected("prices do not fit the order type");
+            return std::unexpected(MatchRefusal::prices_unfit);
         }
         if (find(order.id) != nullptr) {
-            return std::unexpected("an order of that id is working");
+            return std::unexpected(MatchRefusal::duplicate_id);
         }
         if (!active(order)) {
             if (reached(order, Tick{})) {
-                return std::unexpected("the trigger price is reached already");
+                return std::unexpected(MatchRefusal::trigger_reached);
             }
             _orders.push_back(std::move(order));
             return {};
         }
         if (!order.price && !touch(order.side, Tick{})) {
-            return std::unexpected("no market to trade against");
+            return std::unexpected(MatchRefusal::no_market);
         }
         if (order.price && order.post_only && marketable(order.side, *order.price, Tick{})) {
-            return std::unexpected("a post-only order would take liquidity");
+            return std::unexpected(MatchRefusal::would_take_liquidity);
         }
         if (!execute(order, Tick{}, out)) {
             _orders.push_back(std::move(order));
@@ -54,40 +54,40 @@ namespace scoof::sim {
         return {};
     }
 
-    std::expected<void, std::string> OrderMatcher::modify(const ClientOrderId& id, const std::optional<Quantity<>> leaves, const std::optional<Price<>> price,
+    std::expected<void, MatchRefusal> OrderMatcher::modify(const ClientOrderId& id, const std::optional<Quantity<>> leaves, const std::optional<Price<>> price,
                                                           const std::optional<Price<>> trigger_price, std::vector<MatchEvent>& out) {
         const auto it = std::ranges::find(_orders, id, &WorkingOrder::id);
         if (it == _orders.end()) {
-            return std::unexpected("no such order working");
+            return std::unexpected(MatchRefusal::unknown_order);
         }
         WorkingOrder changed = *it;
         if (leaves) {
             if (leaves->raw() == 0) {
-                return std::unexpected("nothing left to fill");
+                return std::unexpected(MatchRefusal::nothing_to_fill);
             }
             changed.leaves = *leaves;
         }
         if (price) {
             if (!has_price(changed.type)) {
-                return std::unexpected("the order has no price");
+                return std::unexpected(MatchRefusal::prices_unfit);
             }
             changed.price = price;
         }
         if (trigger_price) {
             if (!has_trigger(changed.type) || changed.triggered) {
-                return std::unexpected("the order has no trigger price to change");
+                return std::unexpected(MatchRefusal::prices_unfit);
             }
             changed.trigger_price = trigger_price;
         }
         if (!active(changed)) {
             if (reached(changed, Tick{})) {
-                return std::unexpected("the trigger price is reached already");
+                return std::unexpected(MatchRefusal::trigger_reached);
             }
             *it = std::move(changed);
             return {};
         }
         if (changed.price && changed.post_only && marketable(changed.side, *changed.price, Tick{})) {
-            return std::unexpected("a post-only order would take liquidity");
+            return std::unexpected(MatchRefusal::would_take_liquidity);
         }
         if (changed.price && marketable(changed.side, *changed.price, Tick{})) {
             out.push_back(MatchFill{.id = changed.id, .quantity = changed.leaves, .price = *taker_price(changed.side, Tick{}, changed.price), .liquidity = LiquiditySide::Taker});

@@ -18,7 +18,7 @@ namespace {
 
 TEST(RobotOptionsTest, NothingGivenIsBybitsDemo) {
     const auto options = parse_options({});
-    ASSERT_TRUE(options) << options.error();
+    ASSERT_TRUE(options) << options.error().detail;
     EXPECT_EQ(options->venue, "bybit");
     EXPECT_EQ(options->environment, Environment::demo);
     EXPECT_FALSE(options->confirm_mainnet);
@@ -33,7 +33,7 @@ TEST(RobotOptionsTest, EveryOptionIsTaken) {
     const auto options = parse(std::to_array<std::string_view>({"--venue", "okx", "--env", "mainnet", "--confirm-mainnet", "--cancel-foreign-orders", "--instrument",
                                                                 "ETH-USDT-SWAP.OKX", "--qty", "0.01", "--fast", "5", "--slow", "30", "--bars", "5-MINUTE",
                                                                 "--seconds", "60"}));
-    ASSERT_TRUE(options) << options.error();
+    ASSERT_TRUE(options) << options.error().detail;
     EXPECT_EQ(options->venue, "okx");
     EXPECT_EQ(options->environment, Environment::mainnet);
     EXPECT_TRUE(options->confirm_mainnet);
@@ -49,12 +49,18 @@ TEST(RobotOptionsTest, EveryOptionIsTaken) {
 }
 
 TEST(RobotOptionsTest, WhatIsAskedWrongIsSaid) {
-    EXPECT_EQ(parse(std::to_array<std::string_view>({"--colour", "red"})).error(), "--colour: no such option");
-    EXPECT_EQ(parse(std::to_array<std::string_view>({"--venue"})).error(), "--venue needs a value, or is no option");
-    EXPECT_EQ(parse(std::to_array<std::string_view>({"--qty"})).error(), "--qty needs a value");
-    EXPECT_EQ(parse(std::to_array<std::string_view>({"--env", "paper"})).error(), "--env paper: demo, testnet or mainnet");
-    EXPECT_EQ(parse(std::to_array<std::string_view>({"--fast", "nine"})).error(), "--fast nine: a period of bars");
-    EXPECT_EQ(parse(std::to_array<std::string_view>({"--fast", "0"})).error(), "--fast 0: a period of bars");
-    EXPECT_EQ(parse(std::to_array<std::string_view>({"--seconds", "-5"})).error(), "--seconds -5: a number of seconds");
-    EXPECT_EQ(parse(std::to_array<std::string_view>({"--fast", "21"})).error(), "the slow period, 21, must be longer than the fast one, 21");
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--colour", "red"})).error().detail, "--colour: no such option");
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--venue"})).error().detail, "--venue needs a value, or is no option");
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--qty"})).error().detail, "--qty needs a value");
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--env", "paper"})).error().detail, "--env paper: demo, testnet or mainnet");
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--fast", "nine"})).error().detail, "--fast nine: a period of bars");
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--fast", "0"})).error().detail, "--fast 0: a period of bars");
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--seconds", "-5"})).error().detail, "--seconds -5: a number of seconds");
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--fast", "21"})).error().detail, "the slow period, 21, must be longer than the fast one, 21");
+
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--colour", "red"})).error().errc, scoof::robot::OptionErrc::unknown_option);
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--venue"})).error().errc, scoof::robot::OptionErrc::missing_value);
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--qty"})).error().errc, scoof::robot::OptionErrc::missing_value);
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--fast", "nine"})).error().errc, scoof::robot::OptionErrc::invalid_value);
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--fast", "21"})).error().errc, scoof::robot::OptionErrc::conflict);
 }

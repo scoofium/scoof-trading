@@ -17,6 +17,7 @@
 #include "io/Timer.h"
 #include "live/RestExecutionClient.h"
 #include "live/bybit/ExecutionClientConfig.h"
+#include "live/bybit/QueryError.h"
 
 namespace scoof::live::bybit {
     // The engine's client of Bybit's trading, its id and venue "BYBIT": it places, amends and
@@ -84,7 +85,7 @@ namespace scoof::live::bybit {
 
         // What reads a page of an answer: the next page's cursor, empty after the last, or why
         // there is none to go by.
-        using ReadPage = std::function<std::expected<std::string, std::string>(const https::HttpsResponse& response)>;
+        using ReadPage = std::function<std::expected<std::string, QueryError>(const https::HttpsResponse& response)>;
         using PagesDone = std::move_only_function<void(std::optional<std::string> error)>;
 
         // A POST of `body` to `path`, and a GET of `target`, signed.

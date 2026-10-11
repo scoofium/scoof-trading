@@ -54,7 +54,7 @@ namespace {
 
 TEST(RobotSetupTest, ThePlanIsMadeOfTheOptions) {
     const auto plan = plan_of({}, PERP);
-    ASSERT_TRUE(plan) << plan.error();
+    ASSERT_TRUE(plan) << plan.error().detail;
     EXPECT_EQ(plan->instrument.value(), PERP);
     EXPECT_EQ(plan->qty, Quantity<>(1, 3));
     EXPECT_EQ(plan->bars, "1-MINUTE");
@@ -63,17 +63,19 @@ TEST(RobotSetupTest, ThePlanIsMadeOfTheOptions) {
     EXPECT_EQ(plan->slow, 21u);
 
     const auto asked = plan_of({.instrument = "BTC-USDT-SWAP.OKX", .qty = "0.25", .fast = 2, .slow = 3, .bars = "5-MINUTE", .venue_bars = true}, PERP);
-    ASSERT_TRUE(asked) << asked.error();
+    ASSERT_TRUE(asked) << asked.error().detail;
     EXPECT_EQ(asked->instrument.value(), "BTC-USDT-SWAP.OKX");
     EXPECT_EQ(asked->qty, Quantity<>(25, 2));
     EXPECT_EQ(asked->bar_source, scoof::AggregationSource::External);
 }
 
 TEST(RobotSetupTest, WhatCannotBeTradedIsSaid) {
-    EXPECT_EQ(plan_of({.instrument = "nowhere"}, PERP).error(), "nowhere is no instrument id");
-    EXPECT_EQ(plan_of({.qty = "0"}, PERP).error(), "0 is no quantity");
-    EXPECT_EQ(plan_of({.qty = "lots"}, PERP).error(), "lots is no quantity");
-    EXPECT_EQ(plan_of({.fast = 5, .slow = 5}, PERP).error(), "the slow period, 5, must be longer than the fast one, 5");
+    EXPECT_EQ(plan_of({.instrument = "nowhere"}, PERP).error().detail, "nowhere is no instrument id");
+    EXPECT_EQ(plan_of({.qty = "0"}, PERP).error().detail, "0 is no quantity");
+    EXPECT_EQ(plan_of({.qty = "lots"}, PERP).error().detail, "lots is no quantity");
+    EXPECT_EQ(plan_of({.fast = 5, .slow = 5}, PERP).error().detail, "the slow period, 5, must be longer than the fast one, 5");
+    EXPECT_EQ(plan_of({.instrument = "nowhere"}, PERP).error().errc, scoof::robot::OptionErrc::invalid_value);
+    EXPECT_EQ(plan_of({.fast = 5, .slow = 5}, PERP).error().errc, scoof::robot::OptionErrc::conflict);
 }
 
 TEST(RobotSetupTest, TheLimitsAreOfTheStrategysSize) {
@@ -91,7 +93,7 @@ TEST(RobotSetupTest, TheBacktestsInstrumentIsAPerpetualOfItsOptions) {
     const auto plan = plan_of({}, PERP);
     ASSERT_TRUE(plan);
     const auto instruments = scoof::robot::backtest_instruments(*plan, {});
-    ASSERT_TRUE(instruments) << instruments.error();
+    ASSERT_TRUE(instruments) << instruments.error().detail;
     const scoof::Instrument* instrument = instruments->find(PERP);
     ASSERT_NE(instrument, nullptr);
     EXPECT_EQ(scoof::spec_of(*instrument).price_precision(), 2);
@@ -104,21 +106,21 @@ TEST(RobotSetupTest, TheBacktestsInstrumentIsAPerpetualOfItsOptions) {
     // A symbol that does not hold the quote currency needs its base given.
     BacktestOptions euro;
     euro.quote = "EUR";
-    EXPECT_FALSE(scoof::robot::backtest_instruments(*plan, euro));
+    EXPECT_EQ(scoof::robot::backtest_instruments(*plan, euro).error().errc, scoof::robot::InstrumentsErrc::invalid_currency);
     euro.base = "SOL";
     EXPECT_TRUE(scoof::robot::backtest_instruments(*plan, euro));
 
     BacktestOptions fine;
     fine.price_precision = 12;
-    EXPECT_FALSE(scoof::robot::backtest_instruments(*plan, fine));
+    EXPECT_EQ(scoof::robot::backtest_instruments(*plan, fine).error().errc, scoof::robot::InstrumentsErrc::invalid_precision);
 }
 
 TEST(RobotSetupTest, ANodeSetUpTradesThePlanWithinItsLimits) {
     const StrategyOptions options{.qty = "0.5", .fast = 2, .slow = 3};
     const auto plan = plan_of(options, PERP);
-    ASSERT_TRUE(plan) << plan.error();
+    ASSERT_TRUE(plan) << plan.error().detail;
     auto instruments = scoof::robot::backtest_instruments(*plan, {});
-    ASSERT_TRUE(instruments) << instruments.error();
+    ASSERT_TRUE(instruments) << instruments.error().detail;
 
     Backtest backtest(std::move(*instruments), {.risk = scoof::robot::risk_limits(*plan)});
     SimVenue venue(backtest, "BINANCE");
@@ -154,18 +156,18 @@ TEST(RobotSetupTest, AVenueThatRefusesIsSaidAndNoStrategyAdded) {
     SimVenue elsewhere(backtest, "OKX");
     const auto refused = scoof::robot::set_up(backtest.node(), elsewhere, *plan);
     ASSERT_FALSE(refused);
-    EXPECT_NE(refused.error().find("no instrument of OKX"), std::string::npos);
+    EXPECT_EQ(refused.error().errc, scoof::VenueErrc::unknown_instrument); // the venue's own error, passed on
     EXPECT_TRUE(backtest.run().fills.empty());
 }
 
 namespace {
     // A venue whose saved response is an instrument id a line, each a perpetual at tenths and
     // thousandths; "garbage" is not one of its responses.
-    std::expected<void, std::string> read_lines(const scoof::InstrumentId&, const std::span<const std::string_view> responses, scoof::Instruments& instruments) {
+    std::expected<void, scoof::robot::InstrumentsError> read_lines(const scoof::InstrumentId&, const std::span<const std::string_view> responses, scoof::Instruments& instruments) {
         const auto usdt = *scoof::Currency::from(8, "USDT");
         for (const std::string_view response: responses) {
             if (response == "garbage") {
-                return std::unexpected(std::string("not an instrument list"));
+                return std::unexpected(scoof::robot::InstrumentsError{scoof::robot::InstrumentsErrc::invalid_response, "not an instrument list"});
             }
             const auto spec = *scoof::InstrumentSpec::from(*scoof::InstrumentId::from(response), Price<>(1, 1), Quantity<>(1, 3), Quantity<>(1, 3));
             instruments.add(scoof::Instrument(*scoof::CryptoPerpetual::from(spec, *scoof::Currency::from(8, "BTC"), usdt, usdt, false)));
@@ -181,7 +183,7 @@ TEST(RobotSetupTest, SavedInstrumentsAreReadByTheInstrumentsVenue) {
     ASSERT_TRUE(plan);
     const std::array<std::string_view, 2> responses{"ETHUSDT-LINEAR.BYBIT", "BTCUSDT-LINEAR.BYBIT"};
     const auto instruments = scoof::robot::saved_instruments(*plan, responses, VENUES);
-    ASSERT_TRUE(instruments) << instruments.error();
+    ASSERT_TRUE(instruments) << instruments.error().detail;
     const scoof::Instrument* instrument = instruments->find("BTCUSDT-LINEAR.BYBIT");
     ASSERT_NE(instrument, nullptr);
     EXPECT_EQ(scoof::spec_of(*instrument).price_precision(), 1); // the venue's, not the options'
@@ -194,13 +196,17 @@ TEST(RobotSetupTest, SavedInstrumentsThatCannotBeUsedAreSaid) {
     const std::array<std::string_view, 1> other{"ETHUSDT-LINEAR.BYBIT"};
     const auto missing = scoof::robot::saved_instruments(*plan, other, VENUES);
     ASSERT_FALSE(missing);
-    EXPECT_NE(missing.error().find("BTCUSDT-LINEAR.BYBIT is not among the saved instruments of BYBIT"), std::string::npos);
+    EXPECT_EQ(missing.error().errc, scoof::robot::InstrumentsErrc::not_listed);
+    EXPECT_NE(missing.error().detail.find("BTCUSDT-LINEAR.BYBIT is not among the saved instruments of BYBIT"), std::string::npos);
 
     const std::array<std::string_view, 1> garbage{"garbage"};
-    EXPECT_EQ(scoof::robot::saved_instruments(*plan, garbage, VENUES).error(), "the saved instruments of BYBIT: not an instrument list");
+    const auto unread = scoof::robot::saved_instruments(*plan, garbage, VENUES);
+    ASSERT_FALSE(unread);
+    EXPECT_EQ(unread.error().errc, scoof::robot::InstrumentsErrc::invalid_response);
+    EXPECT_EQ(unread.error().detail, "the saved instruments of BYBIT: not an instrument list");
 
     // The default instrument is Binance's, whose lists this venue list does not read.
     const auto binance = plan_of({}, PERP);
     ASSERT_TRUE(binance);
-    EXPECT_NE(scoof::robot::saved_instruments(*binance, other, VENUES).error().find("no such venue"), std::string::npos);
+    EXPECT_EQ(scoof::robot::saved_instruments(*binance, other, VENUES).error().errc, scoof::robot::InstrumentsErrc::unknown_venue);
 }

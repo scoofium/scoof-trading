@@ -149,7 +149,7 @@ namespace scoof::sim {
         const Quantity<> quantity = command.order.leaves;
         std::vector<MatchEvent> events;
         if (const auto added = matcher->add(std::move(command.order), events); !added) {
-            return reject(added.error());
+            return reject(std::string(to_string(added.error())));
         }
 
         const auto venue_order_id = *VenueOrderId::from(std::format("SIM-{}", ++_next_venue_id));

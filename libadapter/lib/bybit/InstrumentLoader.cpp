@@ -28,11 +28,11 @@ namespace scoof::adapter::bybit {
         });
     }
 
-    std::expected<InstrumentLoadSummary, std::string> InstrumentLoader::read_saved(const api::Category category, const std::span<const std::string_view> pages) {
+    std::expected<InstrumentLoadSummary, SavedInstrumentsError> InstrumentLoader::read_saved(const api::Category category, const std::span<const std::string_view> pages) {
         InstrumentLoadSummary summary;
-        for (const std::string_view page: pages) {
-            if (const auto cursor = read(category, page, summary); !cursor) {
-                return std::unexpected(cursor.error().detail);
+        for (std::size_t i = 0; i < pages.size(); ++i) {
+            if (const auto cursor = read(category, pages[i], summary); !cursor) {
+                return std::unexpected(SavedInstrumentsError{.errc = cursor.error().errc, .response = i, .detail = cursor.error().detail});
             }
         }
         return summary;

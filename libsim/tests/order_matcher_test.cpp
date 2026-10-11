@@ -68,7 +68,7 @@ namespace {
         Events add(WorkingOrder order) {
             std::vector<MatchEvent> out;
             const auto added = matcher.add(std::move(order), out);
-            return added ? described(out) : Events{std::format("refused: {}", added.error())};
+            return added ? described(out) : Events{std::format("refused: {}", to_string(added.error()))};
         }
 
         Events on_quote(const std::int64_t bid, const std::int64_t ask) {
@@ -195,7 +195,7 @@ TEST_F(OrderMatcherTest, AModifyMayMoveAnOrderIntoTheMarket) {
     std::vector<MatchEvent> out;
 
     EXPECT_FALSE(matcher.modify(*ClientOrderId::from("nope"), std::nullopt, Price<>(1000, 1), std::nullopt, out));
-    EXPECT_EQ(matcher.modify(*ClientOrderId::from("p1"), std::nullopt, Price<>(1005, 1), std::nullopt, out).error(), "a post-only order would take liquidity");
+    EXPECT_EQ(matcher.modify(*ClientOrderId::from("p1"), std::nullopt, Price<>(1005, 1), std::nullopt, out).error(), scoof::sim::MatchRefusal::would_take_liquidity);
     EXPECT_EQ(matcher.find(*ClientOrderId::from("p1"))->price, Price<>(990, 1)); // kept
 
     ASSERT_TRUE(matcher.modify(*ClientOrderId::from("b1"), Quantity<>(500, 3), std::nullopt, std::nullopt, out));

@@ -15,6 +15,8 @@
 #include "okx/parser/WSParser.h"
 
 namespace scoof::adapter::okx {
+    namespace api = scoof::okx;
+
     namespace {
         constexpr std::string_view QUOTES = "bbo-tbt";
         constexpr std::string_view TRADES = "trades-all";

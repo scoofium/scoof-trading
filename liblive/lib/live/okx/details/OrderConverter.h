@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "instrument/Instrument.h"
+#include "live/OrderConversionError.h"
 #include "okx/ContractSizes.h"
 #include "okx/TradeRequests.h"
 #include "okx/enums/TradeMode.h"
@@ -31,13 +32,13 @@ namespace scoof::live::okx::details {
     // orders; a post-only order that is not good till canceled; a client id OKX does not take; a
     // size that is no exact number of contracts.
     [[nodiscard]]
-    std::expected<scoof::okx::PlaceOrder, std::string> to_place_order(const Instrument& instrument, std::string_view inst_id, const adapter::okx::ContractSizes& sizes,
+    std::expected<scoof::okx::PlaceOrder, OrderConversionError> to_place_order(const Instrument& instrument, std::string_view inst_id, const adapter::okx::ContractSizes& sizes,
                                                                       const TradeModes& modes, const Order& order);
 
     // The request that amends `order`, OKX's `inst_id`, to `command`'s terms, referring to both:
     // its size is the order's whole, what has filled included. Why not for a trigger price, or
     // a command that changes nothing.
     [[nodiscard]]
-    std::expected<scoof::okx::AmendOrder, std::string> to_amend_order(std::string_view inst_id, const adapter::okx::ContractSizes& sizes, const Order& order,
+    std::expected<scoof::okx::AmendOrder, OrderConversionError> to_amend_order(std::string_view inst_id, const adapter::okx::ContractSizes& sizes, const Order& order,
                                                                       const ModifyOrder& command);
 }

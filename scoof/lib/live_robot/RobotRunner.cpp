@@ -27,18 +27,21 @@ namespace scoof::robot {
             return value != nullptr && *value != '\0' ? std::optional(std::string(value)) : std::nullopt;
         }
 
-        // The API key the venue's variables hold, or why there is none.
-        std::expected<VenueCredentials, std::string> credentials_of(const RobotVenue& venue, const Environment environment) {
-            const VenueKeyVariables variables = venue.venue->key_variables();
+        // The API key the venue's variables hold; nothing unless each of them is set.
+        std::optional<VenueCredentials> credentials_of(const VenueKeyVariables& variables) {
             const auto key = from_environment(variables.key);
             const auto secret = from_environment(variables.secret);
             const auto passphrase = variables.passphrase.empty() ? std::optional<std::string>("") : from_environment(variables.passphrase);
             if (!key || !secret || !passphrase) {
-                const std::string names = variables.passphrase.empty() ? std::format("{} and {}", variables.key, variables.secret)
-                                                                       : std::format("{}, {} and {}", variables.key, variables.secret, variables.passphrase);
-                return std::unexpected(std::format("set {} to a {} API key of {}", names, to_string(environment), venue.name));
+                return std::nullopt;
             }
             return VenueCredentials{.key = *key, .secret = *secret, .passphrase = *passphrase};
+        }
+
+        // The variables an API key is read from, named for the user.
+        std::string names_of(const VenueKeyVariables& variables) {
+            return variables.passphrase.empty() ? std::format("{} and {}", variables.key, variables.secret)
+                                                : std::format("{}, {} and {}", variables.key, variables.secret, variables.passphrase);
         }
 
         // What the venue's clients tell, printed.
@@ -80,14 +83,15 @@ namespace scoof::robot {
             std::println(stderr, "error: mainnet trades real money; add --confirm-mainnet if that is meant");
             return 2;
         }
-        auto credentials = credentials_of(venue, options.environment);
+        const VenueKeyVariables variables = venue.venue->key_variables();
+        auto credentials = credentials_of(variables);
         if (!credentials) {
-            std::println(stderr, "error: {}", credentials.error());
+            std::println(stderr, "error: set {} to a {} API key of {}", names_of(variables), to_string(options.environment), venue.name);
             return 2;
         }
         const auto plan = plan_of(options.strategy, venue.default_instrument);
         if (!plan) {
-            std::println(stderr, "error: {}", plan.error());
+            std::println(stderr, "error: {}", plan.error().detail);
             return 2;
         }
         LiveNode node(context, {.risk = risk_limits(*plan)});
@@ -110,7 +114,7 @@ namespace scoof::robot {
         const VenueSettings settings{.environment = options.environment, .credentials = std::move(*credentials), .cancel_foreign_orders = options.cancel_foreign_orders};
         venue.venue->configure(settings, printed_events(venue, options.environment, shutdown));
         if (const auto ready = set_up(node.node(), *venue.venue, *plan); !ready) {
-            std::println(stderr, "error: {}", ready.error());
+            std::println(stderr, "error: {}", ready.error().detail);
             return 2;
         }
 

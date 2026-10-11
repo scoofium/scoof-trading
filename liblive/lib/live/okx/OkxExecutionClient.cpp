@@ -53,7 +53,7 @@ namespace scoof::live::okx {
         const details::TradeModes modes{.spot = _config.spot_trade_mode, .derivatives = _config.derivatives_trade_mode};
         const auto request = details::to_place_order(*instrument, *inst_id, _sizes, modes, order);
         if (!request) {
-            return reject_unsent(order.client_order_id(), request.error());
+            return reject_unsent(order.client_order_id(), request.error().detail);
         }
         send_submit(order, post(scoof::okx::PLACE_ORDER_PATH, scoof::okx::place_order_body(*request)));
     }
@@ -66,7 +66,7 @@ namespace scoof::live::okx {
         }
         const auto request = details::to_amend_order(*inst_id, _sizes, order, command);
         if (!request) {
-            return refuse_unsent(id, OrderRequest::modify, request.error());
+            return refuse_unsent(id, OrderRequest::modify, request.error().detail);
         }
         send(post(scoof::okx::AMEND_ORDER_PATH, scoof::okx::amend_order_body(*request)), id, OrderRequest::modify);
     }

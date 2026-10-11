@@ -9,18 +9,18 @@
 #include "strategy/EmaCross.h"
 
 namespace scoof::robot {
-    std::expected<TradingPlan, std::string> plan_of(const StrategyOptions& options, const std::string_view default_instrument) {
+    std::expected<TradingPlan, OptionError> plan_of(const StrategyOptions& options, const std::string_view default_instrument) {
         if (const auto checked = check(options); !checked) {
             return std::unexpected(checked.error());
         }
         const std::string id = options.instrument.value_or(std::string(default_instrument));
         const auto instrument = InstrumentId::from(id);
         if (!instrument) {
-            return std::unexpected(std::format("{} is no instrument id", id));
+            return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("{} is no instrument id", id)});
         }
         const auto qty = protocol::parse_decimal(options.qty);
         if (!qty || qty->raw() <= 0) {
-            return std::unexpected(std::format("{} is no quantity", options.qty));
+            return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("{} is no quantity", options.qty)});
         }
         return TradingPlan{
             .instrument = *instrument,
@@ -40,9 +40,9 @@ namespace scoof::robot {
         };
     }
 
-    std::expected<void, std::string> set_up(Node& node, Venue& venue, const TradingPlan& plan) {
+    std::expected<void, VenueError> set_up(Node& node, Venue& venue, const TradingPlan& plan) {
         if (const auto attached = venue.attach(node, std::array{plan.instrument}); !attached) {
-            return std::unexpected(attached.error().detail);
+            return attached;
         }
         node.add_strategy(std::make_unique<EmaCross>(node.context(), plan.instrument, plan.qty, plan.bars, plan.fast, plan.slow, plan.bar_source));
         return {};

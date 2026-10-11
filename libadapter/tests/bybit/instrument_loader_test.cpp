@@ -209,7 +209,7 @@ TEST_F(InstrumentLoaderTest, ReadsSavedResponsesWithoutFetching) {
     const std::array<std::string_view, 2> pages{first, second};
 
     const auto summary = loader.read_saved(api::Category::Linear, pages);
-    ASSERT_TRUE(summary) << summary.error();
+    ASSERT_TRUE(summary) << summary.error().detail;
     EXPECT_EQ(summary->loaded, 3u);
     EXPECT_TRUE(fake.targets.empty());
     EXPECT_NE(instruments.find_as<CryptoPerpetual>("SOLUSDT-LINEAR.BYBIT"), nullptr);
@@ -221,11 +221,13 @@ TEST_F(InstrumentLoaderTest, ASavedResponseThatIsNoInstrumentListIsRefused) {
     const std::array<std::string_view, 2> pages{good, "<html>blocked</html>"};
     const auto refused = loader.read_saved(api::Category::Linear, pages);
     ASSERT_FALSE(refused);
-    EXPECT_FALSE(refused.error().empty());
+    EXPECT_EQ(refused.error().errc, InstrumentLoadErrc::invalid_response);
+    EXPECT_EQ(refused.error().response, 1u); // the second of those given
     EXPECT_NE(instruments.find("BTCUSDT-LINEAR.BYBIT"), nullptr); // what was read until then is kept
 
     const std::array<std::string_view, 1> rejected{R"({"retCode":10001,"retMsg":"params error","result":{},"retExtInfo":{},"time":1})"};
     const auto error = loader.read_saved(api::Category::Linear, rejected);
     ASSERT_FALSE(error);
-    EXPECT_NE(error.error().find("params error"), std::string::npos);
+    EXPECT_EQ(error.error().errc, InstrumentLoadErrc::rejected);
+    EXPECT_NE(error.error().detail.find("params error"), std::string::npos);
 }

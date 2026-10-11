@@ -20,7 +20,7 @@ namespace scoof::live::okx::details {
             return std::holds_alternative<CurrencyPair>(instrument);
         }
 
-        std::expected<api::OrderType, std::string> order_type(const Order& order) {
+        std::expected<api::OrderType, OrderConversionError> order_type(const Order& order) {
             switch (order.type()) {
                 case OrderType::Market:
                     return api::OrderType::Market;
@@ -28,7 +28,7 @@ namespace scoof::live::okx::details {
                     break;
                 case OrderType::StopMarket:
                 case OrderType::StopLimit:
-                    return std::unexpected(std::string("stop orders are OKX's algo orders, which this client does not place"));
+                    return std::unexpected(OrderConversionError{OrderConversionErrc::unsupported_order, "stop orders are OKX's algo orders, which this client does not place"});
             }
             switch (order.time_in_force()) {
                 case TimeInForce::GoodTillCancel:
@@ -36,17 +36,17 @@ namespace scoof::live::okx::details {
                 case TimeInForce::ImmediateOrCancel:
                 case TimeInForce::FillOrKill:
                     if (order.post_only()) {
-                        return std::unexpected(std::string("OKX's post-only orders are good till canceled"));
+                        return std::unexpected(OrderConversionError{OrderConversionErrc::unsupported_order, "OKX's post-only orders are good till canceled"});
                     }
                     return order.time_in_force() == TimeInForce::FillOrKill ? api::OrderType::Fok : api::OrderType::Ioc;
             }
-            return std::unexpected(std::string("unknown time in force"));
+            return std::unexpected(OrderConversionError{OrderConversionErrc::unsupported_order, "unknown time in force"});
         }
 
-        std::expected<Decimal, std::string> contracts(const std::string_view inst_id, const adapter::okx::ContractSizes& sizes, const Quantity<> quantity) {
+        std::expected<Decimal, OrderConversionError> contracts(const std::string_view inst_id, const adapter::okx::ContractSizes& sizes, const Quantity<> quantity) {
             const auto size = sizes.contracts(inst_id, quantity);
             if (!size) {
-                return std::unexpected(std::format("{} is no exact number of {} contracts", quantity, inst_id));
+                return std::unexpected(OrderConversionError{OrderConversionErrc::invalid_quantity, std::format("{} is no exact number of {} contracts", quantity, inst_id)});
             }
             return *size;
         }
@@ -64,11 +64,11 @@ namespace scoof::live::okx::details {
         return true;
     }
 
-    std::expected<api::PlaceOrder, std::string> to_place_order(const Instrument& instrument, const std::string_view inst_id, const adapter::okx::ContractSizes& sizes,
+    std::expected<api::PlaceOrder, OrderConversionError> to_place_order(const Instrument& instrument, const std::string_view inst_id, const adapter::okx::ContractSizes& sizes,
                                                                const TradeModes& modes, const Order& order) {
         const std::string_view id = order.client_order_id().value();
         if (!valid_cl_ord_id(id)) {
-            return std::unexpected(std::format("OKX takes client order ids of 1 to 32 letters and digits, not '{}'", id));
+            return std::unexpected(OrderConversionError{OrderConversionErrc::invalid_client_order_id, std::format("OKX takes client order ids of 1 to 32 letters and digits, not '{}'", id)});
         }
         const auto type = order_type(order);
         if (!type) {
@@ -95,18 +95,18 @@ namespace scoof::live::okx::details {
         } else if (order.price()) {
             request.price = decimal(*order.price());
         } else {
-            return std::unexpected(std::string("a limit order needs a price"));
+            return std::unexpected(OrderConversionError{OrderConversionErrc::missing_price, "a limit order needs a price"});
         }
         return request;
     }
 
-    std::expected<api::AmendOrder, std::string> to_amend_order(const std::string_view inst_id, const adapter::okx::ContractSizes& sizes, const Order& order,
+    std::expected<api::AmendOrder, OrderConversionError> to_amend_order(const std::string_view inst_id, const adapter::okx::ContractSizes& sizes, const Order& order,
                                                                const ModifyOrder& command) {
         if (command.trigger_price) {
-            return std::unexpected(std::string("stop orders are OKX's algo orders, which this client does not amend"));
+            return std::unexpected(OrderConversionError{OrderConversionErrc::unsupported_order, "stop orders are OKX's algo orders, which this client does not amend"});
         }
         if (!command.quantity && !command.price) {
-            return std::unexpected(std::string("nothing to amend"));
+            return std::unexpected(OrderConversionError{OrderConversionErrc::nothing_to_amend, "nothing to amend"});
         }
         api::AmendOrder request{.inst_id = inst_id, .cl_ord_id = order.client_order_id().value()};
         if (command.quantity) {

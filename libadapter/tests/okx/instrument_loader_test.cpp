@@ -153,7 +153,7 @@ TEST_F(OkxInstrumentLoaderTest, FailuresSayWhereAndWhy) {
 TEST_F(OkxInstrumentLoaderTest, ReadsSavedResponsesWithoutFetching) {
     const std::array lists{data::SPOT_INSTRUMENTS, data::SWAP_INSTRUMENTS};
     const auto summary = loader.read_saved(lists);
-    ASSERT_TRUE(summary) << summary.error();
+    ASSERT_TRUE(summary) << summary.error().detail;
     EXPECT_GE(summary->loaded, 3u);
     EXPECT_TRUE(targets.empty());
     EXPECT_NE(instruments.find("BTC-USDT.OKX"), nullptr);
@@ -164,5 +164,6 @@ TEST_F(OkxInstrumentLoaderTest, ReadsSavedResponsesWithoutFetching) {
     const std::array<std::string_view, 1> rejected{R"({"code":"51000","msg":"Parameter instType error","data":[]})"};
     const auto refused = loader.read_saved(rejected);
     ASSERT_FALSE(refused);
-    EXPECT_NE(refused.error().find("Parameter instType error"), std::string::npos);
+    EXPECT_EQ(refused.error().errc, InstrumentLoadErrc::rejected);
+    EXPECT_NE(refused.error().detail.find("Parameter instType error"), std::string::npos);
 }

@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "bybit/BybitSymbol.h"
+#include "live/OrderConversionError.h"
 #include "bybit/TradeRequests.h"
 #include "order/ModifyOrder.h"
 #include "order/Order.h"
@@ -23,11 +24,11 @@ namespace scoof::live::bybit::details {
     // Why not, for an order Bybit could not take as it is: an option's; a stop on spot, whose
     // conditional orders this client does not place; an order link id Bybit does not take.
     [[nodiscard]]
-    std::expected<scoof::bybit::PlaceOrder, std::string> to_place_order(const adapter::bybit::BybitSymbol& symbol, const Order& order);
+    std::expected<scoof::bybit::PlaceOrder, OrderConversionError> to_place_order(const adapter::bybit::BybitSymbol& symbol, const Order& order);
 
     // The request that amends `order` of `symbol` to `command`'s terms, referring to them: its
     // qty is the order's whole, what has filled included. Why not for a command that changes
     // nothing, or a trigger price for an order without one.
     [[nodiscard]]
-    std::expected<scoof::bybit::AmendOrder, std::string> to_amend_order(const adapter::bybit::BybitSymbol& symbol, const Order& order, const ModifyOrder& command);
+    std::expected<scoof::bybit::AmendOrder, OrderConversionError> to_amend_order(const adapter::bybit::BybitSymbol& symbol, const Order& order, const ModifyOrder& command);
 }

@@ -43,7 +43,7 @@ int main(const int argc, char** argv) {
     const std::vector<std::string_view> args(argv + 1, argv + argc);
     const auto options = scoof::robot::parse_options(args);
     if (!options) {
-        std::println(stderr, "error: {}\n{}", options.error(), scoof::robot::USAGE);
+        std::println(stderr, "error: {}\n{}", options.error().detail, scoof::robot::USAGE);
         return 2;
     }
     if (options->help) {

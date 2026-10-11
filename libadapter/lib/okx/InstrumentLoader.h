@@ -8,6 +8,7 @@
 
 #include "common/InstrumentLoadSummary.h"
 #include "common/RestFetch.h"
+#include "common/SavedInstrumentsError.h"
 #include "common/details/ListLoader.h"
 #include "domain/Currencies.h"
 #include "instrument/Instruments.h"
@@ -40,7 +41,7 @@ namespace scoof::adapter::okx {
         // keeping what was read until then. It fetches nothing, so the loader needs no RestFetch
         // for it.
         [[nodiscard]]
-        std::expected<InstrumentLoadSummary, std::string> read_saved(std::span<const std::string_view> lists);
+        std::expected<InstrumentLoadSummary, SavedInstrumentsError> read_saved(std::span<const std::string_view> lists);
 
         [[nodiscard]]
         bool loading() const noexcept {

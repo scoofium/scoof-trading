@@ -31,11 +31,11 @@ namespace scoof::adapter::okx {
         });
     }
 
-    std::expected<InstrumentLoadSummary, std::string> InstrumentLoader::read_saved(const std::span<const std::string_view> lists) {
+    std::expected<InstrumentLoadSummary, SavedInstrumentsError> InstrumentLoader::read_saved(const std::span<const std::string_view> lists) {
         InstrumentLoadSummary summary;
-        for (const std::string_view list: lists) {
-            if (const auto read_list = read(list, summary); !read_list) {
-                return std::unexpected(read_list.error().detail);
+        for (std::size_t i = 0; i < lists.size(); ++i) {
+            if (const auto read_list = read(lists[i], summary); !read_list) {
+                return std::unexpected(SavedInstrumentsError{.errc = read_list.error().errc, .response = i, .detail = read_list.error().detail});
             }
         }
         return summary;

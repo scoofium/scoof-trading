@@ -52,22 +52,22 @@ namespace scoof::live::bybit::details {
         return true;
     }
 
-    std::expected<api::PlaceOrder, std::string> to_place_order(const adapter::bybit::BybitSymbol& symbol, const Order& order) {
+    std::expected<api::PlaceOrder, OrderConversionError> to_place_order(const adapter::bybit::BybitSymbol& symbol, const Order& order) {
         if (symbol.category == api::Category::Option) {
-            return std::unexpected(std::string("Bybit's options are not traded by this client"));
+            return std::unexpected(OrderConversionError{OrderConversionErrc::unsupported_instrument, "Bybit's options are not traded by this client"});
         }
         const std::string_view id = order.client_order_id().value();
         if (!valid_order_link_id(id)) {
-            return std::unexpected(std::format("Bybit takes order link ids of 1 to 36 letters, digits, '-' and '_', not '{}'", id));
+            return std::unexpected(OrderConversionError{OrderConversionErrc::invalid_client_order_id, std::format("Bybit takes order link ids of 1 to 36 letters, digits, '-' and '_', not '{}'", id)});
         }
         const auto qty = decimal(order.quantity());
         if (!qty) {
-            return std::unexpected(std::format("{} is too large a quantity", order.quantity()));
+            return std::unexpected(OrderConversionError{OrderConversionErrc::invalid_quantity, std::format("{} is too large a quantity", order.quantity())});
         }
         const bool spot = symbol.category == api::Category::Spot;
         const bool stop = has_trigger(order.type());
         if (stop && spot) {
-            return std::unexpected(std::string("Bybit's spot conditional orders are not placed by this client"));
+            return std::unexpected(OrderConversionError{OrderConversionErrc::unsupported_order, "Bybit's spot conditional orders are not placed by this client"});
         }
 
         api::PlaceOrder request{
@@ -81,7 +81,7 @@ namespace scoof::live::bybit::details {
         };
         if (has_price(order.type())) {
             if (!order.price()) {
-                return std::unexpected(std::string("a limit order needs a price"));
+                return std::unexpected(OrderConversionError{OrderConversionErrc::missing_price, "a limit order needs a price"});
             }
             request.price = decimal(*order.price());
             request.time_in_force = time_in_force(order);
@@ -90,7 +90,7 @@ namespace scoof::live::bybit::details {
         }
         if (stop) {
             if (!order.trigger_price()) {
-                return std::unexpected(std::string("a stop order needs a trigger price"));
+                return std::unexpected(OrderConversionError{OrderConversionErrc::missing_price, "a stop order needs a trigger price"});
             }
             // As the model's stops trigger: a buy once the market rises to it, a sell once it falls.
             request.trigger_price = decimal(*order.trigger_price());
@@ -99,18 +99,18 @@ namespace scoof::live::bybit::details {
         return request;
     }
 
-    std::expected<api::AmendOrder, std::string> to_amend_order(const adapter::bybit::BybitSymbol& symbol, const Order& order, const ModifyOrder& command) {
+    std::expected<api::AmendOrder, OrderConversionError> to_amend_order(const adapter::bybit::BybitSymbol& symbol, const Order& order, const ModifyOrder& command) {
         if (!command.quantity && !command.price && !command.trigger_price) {
-            return std::unexpected(std::string("nothing to amend"));
+            return std::unexpected(OrderConversionError{OrderConversionErrc::nothing_to_amend, "nothing to amend"});
         }
         if (command.trigger_price && !has_trigger(order.type())) {
-            return std::unexpected(std::string("the order has no trigger price to amend"));
+            return std::unexpected(OrderConversionError{OrderConversionErrc::unsupported_order, "the order has no trigger price to amend"});
         }
         api::AmendOrder request{.category = symbol.category, .symbol = symbol.symbol, .order_link_id = order.client_order_id().value()};
         if (command.quantity) {
             request.qty = decimal(*command.quantity);
             if (!request.qty) {
-                return std::unexpected(std::format("{} is too large a quantity", *command.quantity));
+                return std::unexpected(OrderConversionError{OrderConversionErrc::invalid_quantity, std::format("{} is too large a quantity", *command.quantity)});
             }
         }
         if (command.price) {

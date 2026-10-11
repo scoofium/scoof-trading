@@ -5,6 +5,8 @@
 #include "okx/Symbology.h"
 
 namespace scoof::adapter::okx::details {
+    namespace api = scoof::okx;
+
     namespace {
         using adapter::details::made;
         using adapter::details::product;

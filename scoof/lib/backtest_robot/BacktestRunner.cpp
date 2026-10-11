@@ -77,7 +77,7 @@ namespace scoof::robot {
         }
 
         // The instruments the options ask for: the venue's own, of the files saved, or one made.
-        std::expected<Instruments, std::string> instruments_of(const TradingPlan& plan, const BacktestOptions& options, const std::span<const BacktestVenue> venues) {
+        std::expected<Instruments, InstrumentsError> instruments_of(const TradingPlan& plan, const BacktestOptions& options, const std::span<const BacktestVenue> venues) {
             if (options.instruments.empty()) {
                 return backtest_instruments(plan, options);
             }
@@ -85,7 +85,7 @@ namespace scoof::robot {
             for (const std::string& path: options.instruments) {
                 auto body = contents_of(path);
                 if (!body) {
-                    return std::unexpected(std::format("{} cannot be read", path));
+                    return std::unexpected(InstrumentsError{InstrumentsErrc::unreadable_file, std::format("{} cannot be read", path)});
                 }
                 bodies.push_back(std::move(*body));
             }
@@ -118,43 +118,45 @@ namespace scoof::robot {
         }
     }
 
-    std::expected<Instruments, std::string> backtest_instruments(const TradingPlan& plan, const BacktestOptions& options) {
+    std::expected<Instruments, InstrumentsError> backtest_instruments(const TradingPlan& plan, const BacktestOptions& options) {
         const std::string_view base_symbol = options.base ? std::string_view(*options.base) : base_of(plan.instrument.symbol(), options.quote);
         const auto base = Currency::from(CURRENCY_PRECISION, base_symbol);
         const auto quote = Currency::from(CURRENCY_PRECISION, options.quote);
         if (!quote) {
-            return std::unexpected(std::format("{} is no currency", options.quote));
+            return std::unexpected(InstrumentsError{InstrumentsErrc::invalid_currency, std::format("{} is no currency", options.quote)});
         }
         if (base_symbol.empty() || !base) {
-            return std::unexpected(std::format("{} does not tell its base currency before {}: give it with --base", plan.instrument.value(), options.quote));
+            return std::unexpected(InstrumentsError{InstrumentsErrc::invalid_currency, std::format("{} does not tell its base currency before {}: give it with --base", plan.instrument.value(), options.quote)});
         }
         if (options.price_precision > CURRENCY_PRECISION || options.size_precision > CURRENCY_PRECISION) {
-            return std::unexpected(std::format("precisions of {} and {} decimals: {} at most", options.price_precision, options.size_precision, CURRENCY_PRECISION));
+            return std::unexpected(InstrumentsError{InstrumentsErrc::invalid_precision,
+                                                    std::format("precisions of {} and {} decimals: {} at most", options.price_precision, options.size_precision, CURRENCY_PRECISION)});
         }
         const Quantity<> step(1, static_cast<FixedPrecision>(options.size_precision));
         const auto spec = InstrumentSpec::from(plan.instrument, Price<>(1, static_cast<FixedPrecision>(options.price_precision)), step, step);
         const auto perpetual = spec ? CryptoPerpetual::from(*spec, *base, *quote, *quote, false) : std::nullopt;
         if (!perpetual) {
-            return std::unexpected(std::format("{} cannot be a perpetual of {} against {} at those precisions", plan.instrument.value(), base_symbol, options.quote));
+            return std::unexpected(InstrumentsError{InstrumentsErrc::invalid_instrument,
+                                                    std::format("{} cannot be a perpetual of {} against {} at those precisions", plan.instrument.value(), base_symbol, options.quote)});
         }
         Instruments instruments;
         instruments.add(Instrument(*perpetual));
         return instruments;
     }
 
-    std::expected<Instruments, std::string> saved_instruments(const TradingPlan& plan, const std::span<const std::string_view> responses,
-                                                              const std::span<const BacktestVenue> venues) {
+    std::expected<Instruments, InstrumentsError> saved_instruments(const TradingPlan& plan, const std::span<const std::string_view> responses,
+                                                                   const std::span<const BacktestVenue> venues) {
         const auto venue = std::ranges::find(venues, plan.instrument.venue(), &BacktestVenue::venue);
         if (venue == venues.end()) {
-            return std::unexpected(std::format("the saved instruments of {} cannot be read here: no such venue", plan.instrument.venue()));
+            return std::unexpected(InstrumentsError{InstrumentsErrc::unknown_venue, std::format("the saved instruments of {} cannot be read here: no such venue", plan.instrument.venue())});
         }
         Instruments instruments;
         if (const auto read = venue->read(plan.instrument, responses, instruments); !read) {
-            return std::unexpected(std::format("the saved instruments of {}: {}", venue->venue, read.error()));
+            return std::unexpected(InstrumentsError{read.error().errc, std::format("the saved instruments of {}: {}", venue->venue, read.error().detail)});
         }
         if (instruments.find(plan.instrument) == nullptr) {
-            return std::unexpected(std::format("{} is not among the saved instruments of {}: is it trading, and its list the one saved?", plan.instrument.value(),
-                                               venue->venue));
+            return std::unexpected(InstrumentsError{InstrumentsErrc::not_listed, std::format("{} is not among the saved instruments of {}: is it trading, and its list the one saved?",
+                                                                                  plan.instrument.value(), venue->venue)});
         }
         return instruments;
     }
@@ -162,12 +164,12 @@ namespace scoof::robot {
     int run_backtest(const BacktestOptions& options, const std::span<const BacktestVenue> venues) {
         const auto plan = plan_of(options.strategy, BACKTEST_INSTRUMENT);
         if (!plan) {
-            std::println(stderr, "error: {}", plan.error());
+            std::println(stderr, "error: {}", plan.error().detail);
             return 2;
         }
         auto instruments = instruments_of(*plan, options, venues);
         if (!instruments) {
-            std::println(stderr, "error: {}", instruments.error());
+            std::println(stderr, "error: {}", instruments.error().detail);
             return 2;
         }
         const Instrument& instrument = *instruments->find(plan->instrument);
@@ -202,7 +204,7 @@ namespace scoof::robot {
         }
 
         if (const auto ready = set_up(backtest.node(), venue, *plan); !ready) {
-            std::println(stderr, "error: {}", ready.error());
+            std::println(stderr, "error: {}", ready.error().detail);
             return 2;
         }
 

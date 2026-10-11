@@ -9,6 +9,7 @@
 #include <string_view>
 #include <vector>
 
+#include "robot/OptionError.h"
 #include "robot/StrategyOptions.h"
 
 namespace scoof::robot {
@@ -62,5 +63,5 @@ namespace scoof::robot {
     // for, saved instruments together with options that make one, or what the strategy's
     // options refuse.
     [[nodiscard]]
-    std::expected<BacktestOptions, std::string> parse_backtest_options(std::span<const std::string_view> args);
+    std::expected<BacktestOptions, OptionError> parse_backtest_options(std::span<const std::string_view> args);
 }

@@ -9,6 +9,7 @@
 #include <string_view>
 
 #include "common/Environment.h"
+#include "robot/OptionError.h"
 #include "robot/StrategyOptions.h"
 
 namespace scoof::robot {
@@ -37,5 +38,5 @@ namespace scoof::robot {
     // The options `args` give, the program's name not among them; why not, for an argument it
     // does not know, a value missing or not a number, or a slow period no longer than the fast.
     [[nodiscard]]
-    std::expected<RobotOptions, std::string> parse_options(std::span<const std::string_view> args);
+    std::expected<RobotOptions, OptionError> parse_options(std::span<const std::string_view> args);
 }

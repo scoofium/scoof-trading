@@ -24,12 +24,12 @@ namespace scoof::live::bybit {
 
         // The result of a query's answer, or why there is none to go by.
         template<typename T>
-        std::expected<T, std::string> result_of(const std::expected<api::RestResponse<T>, api::ParseError>& parsed, const unsigned status) {
+        std::expected<T, QueryError> result_of(const std::expected<api::RestResponse<T>, api::ParseError>& parsed, const unsigned status) {
             if (!parsed) {
-                return std::unexpected(std::format("unreadable answer, HTTP status {}", status));
+                return std::unexpected(QueryError{QueryErrc::unreadable, std::format("unreadable answer, HTTP status {}", status)});
             }
             if (!parsed->ok()) {
-                return std::unexpected(std::format("{} {}", parsed->ret_code, parsed->ret_msg));
+                return std::unexpected(QueryError{QueryErrc::rejected, std::format("{} {}", parsed->ret_code, parsed->ret_msg)});
             }
             return parsed->result;
         }
@@ -141,7 +141,7 @@ namespace scoof::live::bybit {
         }
         const auto request = details::to_place_order(*symbol, order);
         if (!request) {
-            return reject_unsent(order.client_order_id(), request.error());
+            return reject_unsent(order.client_order_id(), request.error().detail);
         }
         send_submit(order, post(api::CREATE_ORDER_PATH, api::place_order_body(*request)));
     }
@@ -154,7 +154,7 @@ namespace scoof::live::bybit {
         }
         const auto request = details::to_amend_order(*symbol, order, command);
         if (!request) {
-            return refuse_unsent(id, OrderRequest::modify, request.error());
+            return refuse_unsent(id, OrderRequest::modify, request.error().detail);
         }
         send(post(api::AMEND_ORDER_PATH, api::amend_order_body(*request)), id, OrderRequest::modify);
     }
@@ -200,7 +200,7 @@ namespace scoof::live::bybit {
             }
             auto next = read(*result);
             if (!next) {
-                return done(std::move(next.error()));
+                return done(std::move(next.error().detail));
             }
             if (next->empty()) {
                 return done(std::nullopt);
@@ -230,7 +230,7 @@ namespace scoof::live::bybit {
                 --run->pending; // spot has no positions, only balances
             } else {
                 get_pages([category, coin](const std::string_view cursor) { return api::positions_target(category, coin, cursor); },
-                          [this, run](const https::HttpsResponse& response) -> std::expected<std::string, std::string> {
+                          [this, run](const https::HttpsResponse& response) -> std::expected<std::string, QueryError> {
                               auto page = result_of(_parser.positions(response.body), response.status);
                               if (!page) {
                                   return std::unexpected(std::move(page.error()));
@@ -247,7 +247,7 @@ namespace scoof::live::bybit {
                           [this, run](std::optional<std::string> error) { part_synced(run, std::move(error)); });
             }
             get_pages([category, coin](const std::string_view cursor) { return api::open_orders_target(category, coin, cursor); },
-                      [this, run](const https::HttpsResponse& response) -> std::expected<std::string, std::string> {
+                      [this, run](const https::HttpsResponse& response) -> std::expected<std::string, QueryError> {
                           auto page = result_of(_parser.orders(response.body), response.status);
                           if (!page) {
                               return std::unexpected(std::move(page.error()));
@@ -361,7 +361,7 @@ namespace scoof::live::bybit {
             }
             auto page = result_of(_parser.orders(result->body), result->status);
             if (!page) {
-                return run->done(LookUp::failed, std::move(page.error()));
+                return run->done(LookUp::failed, std::move(page.error().detail));
             }
             if (!page->orders.empty()) {
                 return found(run, std::move(page->orders.front()));
@@ -389,7 +389,7 @@ namespace scoof::live::bybit {
             [category, order_id = run->order_id, link = run->order_link_id](const std::string_view cursor) {
                 return api::executions_target(category, {.order_id = order_id, .order_link_id = link}, cursor);
             },
-            [this](const https::HttpsResponse& response) -> std::expected<std::string, std::string> {
+            [this](const https::HttpsResponse& response) -> std::expected<std::string, QueryError> {
                 auto page = result_of(_parser.executions(response.body), response.status);
                 if (!page) {
                     return std::unexpected(std::move(page.error()));

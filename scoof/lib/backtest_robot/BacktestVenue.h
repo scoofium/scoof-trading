@@ -3,9 +3,9 @@
 #include <expected>
 #include <functional>
 #include <span>
-#include <string>
 #include <string_view>
 
+#include "backtest_robot/InstrumentsError.h"
 #include "domain/InstrumentId.h"
 #include "instrument/Instruments.h"
 
@@ -17,6 +17,6 @@ namespace scoof::robot {
         std::string_view venue; // of its instruments' ids, as "BYBIT" of "BTCUSDT-LINEAR.BYBIT"
         // Reads `responses`, the bodies of the venue's instruments request saved earlier, for
         // the list `instrument` is in, into `instruments`; why not, if they are not that.
-        std::function<std::expected<void, std::string>(const InstrumentId& instrument, std::span<const std::string_view> responses, Instruments& instruments)> read;
+        std::function<std::expected<void, InstrumentsError>(const InstrumentId& instrument, std::span<const std::string_view> responses, Instruments& instruments)> read;
     };
 }

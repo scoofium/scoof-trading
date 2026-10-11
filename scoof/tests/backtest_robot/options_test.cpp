@@ -19,7 +19,7 @@ namespace {
 
 TEST(BacktestOptionsTest, TheStrategysOptionsAreTheLiveRobots) {
     const auto options = parse(std::to_array<std::string_view>({"--trades", "a.parquet"}));
-    ASSERT_TRUE(options) << options.error();
+    ASSERT_TRUE(options) << options.error().detail;
     EXPECT_EQ(options->trades, std::vector<std::string>{"a.parquet"});
     EXPECT_FALSE(options->strategy.instrument);
     EXPECT_EQ(options->strategy.qty, "0.001");
@@ -33,10 +33,10 @@ TEST(BacktestOptionsTest, TheStrategysOptionsAreTheLiveRobots) {
 
 TEST(BacktestOptionsTest, SavedInstrumentsAreGivenInPlaceOfMakingOne) {
     const auto options = parse(std::to_array<std::string_view>({"--trades", "a.parquet", "--instruments", "one.json", "--instruments", "two.json"}));
-    ASSERT_TRUE(options) << options.error();
+    ASSERT_TRUE(options) << options.error().detail;
     EXPECT_EQ(options->instruments, (std::vector<std::string>{"one.json", "two.json"}));
 
-    EXPECT_EQ(parse(std::to_array<std::string_view>({"--trades", "a.parquet", "--instruments", "one.json", "--price-precision", "1"})).error(),
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--trades", "a.parquet", "--instruments", "one.json", "--price-precision", "1"})).error().detail,
               "--price-precision makes an instrument, but --instruments gives the venue's own: one or the other");
 }
 
@@ -45,7 +45,7 @@ TEST(BacktestOptionsTest, EveryOptionIsTaken) {
         {"--trades", "a.parquet", "--trades", "b.parquet", "--instrument", "BTC-USDT-SWAP.OKX", "--qty", "0.01", "--fast", "5", "--slow", "30", "--bars", "5-MINUTE",
          "--base", "BTC", "--quote", "USDC", "--price-precision", "1", "--size-precision", "4", "--deposit", "2500.5", "--maker-fee-ppm", "-50", "--taker-fee-ppm",
          "300", "--latency-ms", "20", "--slippage-ticks", "2"}));
-    ASSERT_TRUE(options) << options.error();
+    ASSERT_TRUE(options) << options.error().detail;
     EXPECT_EQ(options->trades, (std::vector<std::string>{"a.parquet", "b.parquet"}));
     EXPECT_EQ(options->strategy.instrument, "BTC-USDT-SWAP.OKX");
     EXPECT_EQ(options->strategy.qty, "0.01");
@@ -65,13 +65,17 @@ TEST(BacktestOptionsTest, EveryOptionIsTaken) {
 }
 
 TEST(BacktestOptionsTest, WhatIsAskedWrongIsSaid) {
-    EXPECT_EQ(parse_backtest_options({}).error(), "no file of trades: give one with --trades");
-    EXPECT_EQ(parse(std::to_array<std::string_view>({"--venue", "bybit"})).error(), "--venue: no such option");
-    EXPECT_EQ(parse(std::to_array<std::string_view>({"--trades"})).error(), "--trades needs a value, or is no option");
-    EXPECT_EQ(parse(std::to_array<std::string_view>({"--price-precision", "-1"})).error(), "--price-precision -1: a number, not below zero");
-    EXPECT_EQ(parse(std::to_array<std::string_view>({"--taker-fee-ppm", "low"})).error(), "--taker-fee-ppm low: millionths of the notional");
-    EXPECT_EQ(parse(std::to_array<std::string_view>({"--latency-ms", "-1"})).error(), "--latency-ms -1: a number of milliseconds");
-    EXPECT_EQ(parse(std::to_array<std::string_view>({"--trades", "a", "--venue-bars"})).error(),
+    EXPECT_EQ(parse_backtest_options({}).error().detail, "no file of trades: give one with --trades");
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--venue", "bybit"})).error().detail, "--venue: no such option");
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--trades"})).error().detail, "--trades needs a value, or is no option");
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--price-precision", "-1"})).error().detail, "--price-precision -1: a number, not below zero");
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--taker-fee-ppm", "low"})).error().detail, "--taker-fee-ppm low: millionths of the notional");
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--latency-ms", "-1"})).error().detail, "--latency-ms -1: a number of milliseconds");
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--trades", "a", "--venue-bars"})).error().detail,
               "--venue-bars: a backtest has no venue's bars, only those built from the trades");
-    EXPECT_EQ(parse(std::to_array<std::string_view>({"--trades", "a", "--fast", "21"})).error(), "the slow period, 21, must be longer than the fast one, 21");
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--trades", "a", "--fast", "21"})).error().detail, "the slow period, 21, must be longer than the fast one, 21");
+
+    EXPECT_EQ(parse_backtest_options({}).error().errc, scoof::robot::OptionErrc::missing_option);
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--venue", "bybit"})).error().errc, scoof::robot::OptionErrc::unknown_option);
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--trades", "a", "--venue-bars"})).error().errc, scoof::robot::OptionErrc::conflict);
 }

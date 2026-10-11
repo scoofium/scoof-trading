@@ -5,6 +5,8 @@
 #include "okx/details/ExecutionConverter.h"
 
 namespace scoof::adapter::okx {
+    namespace api = scoof::okx;
+
     ExecutionTracker::ExecutionTracker(const Instruments& instruments, const Currencies& currencies, const ContractSizes& sizes):
         ExecutionTrackerBase(instruments),
         _currencies(currencies),

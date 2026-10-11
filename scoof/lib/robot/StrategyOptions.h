@@ -9,6 +9,8 @@
 #include <string_view>
 #include <system_error>
 
+#include "robot/OptionError.h"
+
 namespace scoof::robot {
     // What the robot is asked to trade, and how, from a command line: the options that mean the
     // same live and in a backtest, taken by the one parser, so that a backtest is asked for
@@ -31,12 +33,12 @@ namespace scoof::robot {
     // argument taken: true if it was one of the strategy's, false, taking nothing, if it is
     // not; why not, for a value missing or wrong.
     [[nodiscard]]
-    std::expected<bool, std::string> take_strategy_option(std::span<const std::string_view> args, std::size_t& i, StrategyOptions& options);
+    std::expected<bool, OptionError> take_strategy_option(std::span<const std::string_view> args, std::size_t& i, StrategyOptions& options);
 
     // Why `options` cannot be traded as they are, all taken: a slow period no longer than the
     // fast.
     [[nodiscard]]
-    std::expected<void, std::string> check(const StrategyOptions& options);
+    std::expected<void, OptionError> check(const StrategyOptions& options);
 
     // `text` as a whole number, all of it: what the programs' option parsers read numbers with.
     template<typename N>
