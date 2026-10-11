@@ -2,20 +2,25 @@
 """Downloads recorded market data from CryptoHFTData into data/.
 
 The provider keeps one Parquet file per exchange, symbol, kind of data and hour (UTC). This
-fetches the hours asked for and names them as the backtest and the libstore examples expect:
+fetches the hours asked for and merges them, in time order, into one file of each symbol and
+kind, named by what it holds and the days it runs from and to:
 
-    data/SOLUSDT_trades_20261007_00.parquet
-    data/SOLUSDT_orderbook_20261007_00.parquet
-    data/SOLUSDT_ticker_20261007_00.parquet
+    data/SOLUSDT_trades_20260901_20260930.parquet
+    data/SOLUSDT_orderbook_20260901_20260930.parquet
+    data/SOLUSDT_ticker_20260901_20260930.parquet
 
-    scripts/chd_download.py --symbols SOLUSDT --start 2026-10-07 --end 2026-10-08
+    scripts/chd_download.py --symbols SOLUSDT --start 2026-09-01 --end 2026-09-30
     scripts/chd_download.py --kinds trades orderbook --start 2026-10-07T00 --end 2026-10-07T05
     scripts/chd_download.py --exchanges
     scripts/chd_download.py --list --exchange okx_futures
 
-It needs nothing but Python's standard library. Without an API key the provider allows 60
-requests a minute, which this keeps to; a key lifts that, and is read from the environment
-(CRYPTOHFTDATA_API_KEY), never from the command line, where it would stay in the shell's history.
+The hours wait in a .parts directory beside the files until all of a file's are there, so a run
+that was interrupted goes on where it stopped; they are deleted once merged.
+
+Merging needs pyarrow (pip install pyarrow), the rest only Python's standard library. Without
+an API key the provider allows 60 requests a minute, which this keeps to; a key lifts that, and
+is read from the environment (CRYPTOHFTDATA_API_KEY), never from the command line, where it
+would stay in the shell's history.
 """
 
 import argparse
@@ -158,7 +163,8 @@ def options():
     parser.add_argument("--end", type=lambda text: hour_of(text, True), help="the last day or hour, itself included (the start's day)")
     parser.add_argument("--dest", type=Path, default=Path(__file__).resolve().parent.parent / "data", help="where the files go (the repository's data/)")
     parser.add_argument("--jobs", type=int, default=4, help="downloads at once (4)")
-    parser.add_argument("--force", action="store_true", help="download again what is there already")
+    parser.add_argument("--force", action="store_true", help="download and merge again what is there already")
+    parser.add_argument("--keep-parts", action="store_true", help="leave the hours' files in .parts once they are merged")
     parser.add_argument("--dry-run", action="store_true", help="say what would be downloaded, and download nothing")
     parser.add_argument("--list", action="store_true", help="list the exchange's symbols that have the kinds, and stop")
     parser.add_argument("--exchanges", action="store_true", help="list the provider's exchanges and what each has, and stop")
@@ -200,46 +206,138 @@ def main():
         parser.error("--end is before --start")
     hours = [args.start + dt.timedelta(hours=n) for n in range(int((end - args.start).total_seconds() // 3600) + 1)]
 
+    try:
+        import pyarrow.parquet  # noqa: F401, asked for before an hour is downloaded for nothing
+    except ImportError:
+        print("merging the hours needs pyarrow: pip install pyarrow", file=sys.stderr)
+        return 1
+
+    # An hour's file is kept under the exchange's name, so that a symbol two exchanges have
+    # is not merged of both.
+    parts = args.dest / ".parts" / args.exchange
+    stamp = "%Y%m%d" if args.start.hour == 0 and end.hour == 23 else "%Y%m%dT%H"
+    files = []  # (the merged file, [(the provider's file, the hour's part)])
     wanted = []
-    present = 0
     for symbol in args.symbols:
         for kind in args.kinds:
-            for hour in hours:
-                remote = f"{args.exchange}/{hour:%Y-%m-%d}/{hour:%H}/{symbol}_{kind}.parquet"
-                target = args.dest / f"{symbol}_{kind}_{hour:%Y%m%d_%H}.parquet"
-                if target.exists() and not args.force:
-                    present += 1
-                else:
-                    wanted.append((remote, target))
+            merged = args.dest / f"{symbol}_{kind}_{args.start:{stamp}}_{end:{stamp}}.parquet"
+            if merged.exists() and not args.force:
+                print(f"{merged.name} is there already")
+                continue
+            of_file = [(f"{args.exchange}/{hour:%Y-%m-%d}/{hour:%H}/{symbol}_{kind}.parquet", parts / f"{symbol}_{kind}_{hour:%Y%m%d_%H}.parquet") for hour in hours]
+            files.append((merged, of_file))
+            wanted.extend(item for item in of_file if args.force or not item[1].exists())
 
-    print(f"{len(wanted)} files to download to {args.dest}, {present} there already")
+    print(f"{len(files)} files to make in {args.dest}, of {len(wanted)} hours to download")
     if args.dry_run:
-        for remote, target in wanted:
-            print(f"  {remote} -> {target.name}")
+        for merged, of_file in files:
+            print(f"  {merged.name}: {len(of_file)} hours, {sum(1 for item in of_file if item in wanted)} to download")
         return 0
-    if not wanted:
+    if not files:
         return 0
     if not key and len(wanted) > 60:
         print(f"no {KEY_VARIABLE}: 60 requests a minute, so about {len(wanted) * UNKEYED_SPACING / 60:.0f} min")
-    args.dest.mkdir(parents=True, exist_ok=True)
+    parts.mkdir(parents=True, exist_ok=True)
 
-    counts = {"ok": 0, "missing": 0, "failed": 0}
+    missing = set()
+    failed = set()
     with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
         outcomes = pool.map(lambda item: provider.fetch(*item), wanted)
-        for done, ((remote, target), outcome) in enumerate(zip(wanted, outcomes), 1):
+        for done, ((remote, part), outcome) in enumerate(zip(wanted, outcomes), 1):
             if outcome == "ok":
-                counts["ok"] += 1
-                print(f"[{done}/{len(wanted)}] {target.name} ({target.stat().st_size / 1e6:.1f} MB)")
+                print(f"[{done}/{len(wanted)}] {part.name} ({part.stat().st_size / 1e6:.1f} MB)", flush=True)
             elif outcome == "missing":
                 # An hour the provider did not record, or one not published yet.
-                counts["missing"] += 1
-                print(f"[{done}/{len(wanted)}] {remote}: the provider has no such file")
+                missing.add(part)
+                print(f"[{done}/{len(wanted)}] {remote}: the provider has no such file", flush=True)
             else:
-                counts["failed"] += 1
-                print(f"[{done}/{len(wanted)}] {remote}: {outcome}", file=sys.stderr)
+                failed.add(part)
+                print(f"[{done}/{len(wanted)}] {remote}: {outcome}", file=sys.stderr, flush=True)
 
-    print(f"{counts['ok']} downloaded, {counts['missing']} not at the provider, {counts['failed']} failed")
-    return 1 if counts["failed"] else 0
+    code = 0
+    for merged, of_file in files:
+        hours_of = [part for _, part in of_file]
+        if any(part in failed for part in hours_of):
+            # A file with a hole nobody chose is worse than none: its hours wait for the next run.
+            print(f"{merged.name}: not made, {sum(1 for part in hours_of if part in failed)} hours failed to download; run again", file=sys.stderr)
+            code = 1
+            continue
+        there = [part for part in hours_of if part.exists()]
+        if not there:
+            print(f"{merged.name}: not made, the provider has none of its hours", file=sys.stderr)
+            code = 1
+            continue
+        rows = merge(there, merged)
+        gaps = len(hours_of) - len(there)
+        print(f"{merged.name}: {rows} rows of {len(there)} hours{f', {gaps} hours the provider has not' if gaps else ''} ({merged.stat().st_size / 1e6:.1f} MB)", flush=True)
+        if not args.keep_parts:
+            for part in there:
+                part.unlink()
+    return code
+
+
+def merge(parts, merged):
+    """Writes the rows of `parts`, in their order, to the one file `merged`; says how many.
+
+    An hour at a time, so that a month takes the memory of its largest hour. The first part's
+    columns are the file's: one that names them otherwise is not made to fit, and fails.
+    """
+    import pyarrow.parquet as pq
+
+    unfinished = merged.with_name(merged.name + ".part")
+    rows = 0
+    writer = None
+    try:
+        for part in parts:
+            table = in_time_order(pq.read_table(part))
+            if writer is None:
+                writer = pq.ParquetWriter(unfinished, table.schema, compression="zstd")
+            elif table.schema != writer.schema:
+                # The same columns of another width, as a venue's ids outgrow 32 bits.
+                table = table.select(writer.schema.names).cast(writer.schema)
+            writer.write_table(table)
+            rows += table.num_rows
+    finally:
+        if writer is not None:
+            writer.close()
+    # Only a whole file takes the name: one cut short would be taken for done the next time.
+    unfinished.replace(merged)
+    return rows
+
+
+def in_time_order(table):
+    """`table`, an hour, with its order book snapshots no later than the update after each.
+
+    The provider opens an hour of order books with a snapshot of the book it stamps with the
+    hour itself, which may be some milliseconds after the time the venue gave the update that
+    follows it. Read in the file's order, time would then go backwards, which what replays the
+    file refuses. Such a snapshot is given the time of the update after it: the book it tells
+    is the one that update changes. Tables of anything else are as they were.
+    """
+    import pyarrow as pa
+    import pyarrow.compute as pc
+
+    if "event_type" not in table.column_names or "event_time" not in table.column_names:
+        return table
+    times = table["event_time"].combine_chunks()
+    snapshot = pc.fill_null(pc.equal(table["event_type"], "snapshot"), False).combine_chunks()
+    # Where a run of snapshot rows starts and where it ends: there are a few of them an hour.
+    edges = pc.pairwise_diff(snapshot.cast(pa.int8()))
+    starts = ([0] if len(snapshot) > 0 and snapshot[0].as_py() else []) + pc.indices_nonzero(pc.equal(edges, 1)).to_pylist()
+    ends = pc.indices_nonzero(pc.equal(edges, -1)).to_pylist()
+    pieces = []
+    kept = 0
+    for start, end in zip(starts, ends):  # a run that ends the table has no update after it
+        after = times[end].as_py()
+        if after is None or pc.max(times.slice(start, end - start)).as_py() <= after:
+            continue
+        pieces.append(times.slice(kept, start - kept))
+        pieces.append(pa.array([after] * (end - start), type=times.type))
+        kept = end
+    if not pieces:
+        return table
+    pieces.append(times.slice(kept))
+    return table.set_column(table.column_names.index("event_time"), table.schema.field("event_time"), pa.concat_arrays(pieces))
 
 
 if __name__ == "__main__":

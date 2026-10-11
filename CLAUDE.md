@@ -101,7 +101,9 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   replayed, `BacktestDataClient`) and `backtest/` (`Backtest`, its config and result: the
   fills, the `RoundTrip`s they made, and each venue's equity curve, valued after every fill
   and every `BacktestConfig::equity_every`, open positions at the price they would close at), which
-  replays data through the engines on a `ManualClock`. A simulated venue fills against quotes
+  replays data through the engines on a `ManualClock`, reading its sources as it goes and
+  keeping only the newest `BacktestConfig::history` items of each type and instrument, for the
+  strategies' history requests. A simulated venue fills against quotes
   when it has them, else against the last trade: replaying a recorded book through
   `BookQuoteSource` is what makes orders pay the spread. Takers fill at the top of the book
   only. A resting limit order fills on a trade at its price as `MatchingOptions::touch` says

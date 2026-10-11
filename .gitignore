@@ -6,3 +6,9 @@
 CMakeUserPresets.json
 # API keys and other secrets, kept out of the repository
 .env
+# The Python environment of scripts/, with pyarrow
+/.venv/
+# Hours downloaded by scripts/chd_download.py, waiting to be merged
+/data/.parts/
+# Python's compiled modules
+__pycache__/
