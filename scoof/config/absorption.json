@@ -5,6 +5,7 @@
     "window": 10,
     "ratio": 3,
     "kept": 50,
-    "hold": 60
+    "hold": 60,
+    "wait": 10
   }
 }

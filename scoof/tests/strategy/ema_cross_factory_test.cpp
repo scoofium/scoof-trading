@@ -105,12 +105,13 @@ TEST(EmaCrossFactoryTest, ItsParametersReachItFromAStrategyFile) {
 }
 
 TEST(BuiltinStrategiesTest, TheStrategyFilesShippedAreOnesTheRobotRuns) {
-    for (const std::string_view name: {"emacross", "absorption"}) {
-        const auto options = scoof::robot::read_strategy_file(std::filesystem::path(SCOOF_CONFIG_DIR) / std::format("{}.json", name));
+    for (const std::string_view file: {"emacross", "absorption"}) {
+        const std::string_view name = file;
+        const auto options = scoof::robot::read_strategy_file(std::filesystem::path(SCOOF_CONFIG_DIR) / std::format("{}.json", file));
         ASSERT_TRUE(options) << options.error().detail;
         EXPECT_EQ(options->strategy, name);
         const auto plan = scoof::robot::plan_of(*options, PERP, builtin_strategies());
-        ASSERT_TRUE(plan) << name << ": " << plan.error().detail;
+        ASSERT_TRUE(plan) << file << ": " << plan.error().detail;
         EXPECT_EQ(plan->strategy, builtin_strategies().find(name));
     }
 }

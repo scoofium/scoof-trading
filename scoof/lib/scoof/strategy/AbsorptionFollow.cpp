@@ -6,9 +6,12 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <variant>
 
 #include "engine/indicator/Inputs.h"
 #include "engine/risk/RateLimit.h"
+#include "model/order/OrderSide.h"
+#include "model/order/TimeInForce.h"
 #include "protocol/common/DecimalText.h"
 #include "robot/setup/OptionError.h"
 #include "robot/setup/WholeNumber.h"
@@ -32,12 +35,14 @@ namespace scoof::strategies {
         reporter().info("trading {} of {} with whoever absorbs {:.1f} times what a level shows within {}, keeping {:.0f}% of it; held {} at most", qty(),
                         instrument().value(), _terms.ratio, std::chrono::duration_cast<std::chrono::seconds>(_terms.window), 100.0 * _terms.kept,
                         std::chrono::duration_cast<std::chrono::seconds>(_terms.hold));
+        reporter().info("entering by joining the level, an order waiting {} at most", std::chrono::duration_cast<std::chrono::seconds>(_terms.wait));
     }
 
     void AbsorptionFollow::on_stop() {
         // Its timer goes with the strategy's others; the base closes the position.
         _timer.reset();
         _direction = 0;
+        _joining = 0;
         PositionHolder::on_stop();
     }
 
@@ -60,6 +65,13 @@ namespace scoof::strategies {
             return;
         }
         const indicator::AbsorptionValue& flow = _absorption.value();
+        if (_joining != 0) {
+            // No reason to stand at a level that is no longer the one that absorbed.
+            if (_joining > 0 ? flow.bid.level < _level : flow.ask.level > _level) {
+                withdraw("the level gave way before it was filled");
+            }
+            return;
+        }
         if (_direction > 0 && flow.bid.level < _level) {
             return leave("the bid it followed gave way");
         }
@@ -73,27 +85,87 @@ namespace scoof::strategies {
         const bool bid = absorbing(flow.bid) && _last_bid != flow.bid.level;
         const bool ask = absorbing(flow.ask) && _last_ask != flow.ask.level;
         if (bid && (!ask || flow.bid.ratio() >= flow.ask.ratio())) {
-            enter(1, flow.bid);
+            join(1, flow.bid);
         } else if (ask) {
-            enter(-1, flow.ask);
+            join(-1, flow.ask);
         }
     }
 
-    void AbsorptionFollow::enter(const int direction, const indicator::AbsorptionSide& side) {
+    void AbsorptionFollow::join(const int direction, const indicator::AbsorptionSide& side) {
         reporter().info("{} {} absorbed {:.3f} into {:.3f} shown ({:.1f}x), {:.0f}% kept", direction > 0 ? "bid" : "ask", side.level, side.absorbed, side.shown, side.ratio(),
                         100.0 * side.refilled / side.absorbed);
         // Tried once a level, whether or not the order went: a level that cannot be traded now
         // is not asked again with every tick.
         (direction > 0 ? _last_bid : _last_ask) = side.level;
-        if (!hold(direction)) {
+        if (!open_orders().empty()) {
+            reporter().info("  an order is still open; not joining");
             return;
         }
-        _direction = direction;
+        // Set before the order goes: what becomes of it may be told from inside the call.
+        _joining = direction;
         _level = side.level;
+        reporter().info("  joining the {} at {} with {}", direction > 0 ? "bid" : "ask", side.level, qty());
+        const auto placed = limit(instrument(), direction > 0 ? OrderSide::Buy : OrderSide::Sell, qty(), side.level, TimeInForce::GoodTillCancel, true);
+        if (!placed) {
+            reporter().error("  the order was not submitted: execution engine error {}", static_cast<int>(placed.error()));
+            _joining = 0;
+            return;
+        }
+        if (_joining != 0) {
+            // Still waiting: neither filled nor refused at once.
+            _timer = at(now() + _terms.wait, [this] {
+                _timer.reset();
+                withdraw("not filled in time");
+            });
+        }
+    }
+
+    void AbsorptionFollow::withdraw(const std::string_view why) {
+        reporter().info("not entering: {}", why);
+        forget_timer();
+        // Its cancelling tells it is out; with nothing to cancel, it is out already.
+        if (cancel_all(instrument()) == 0) {
+            _joining = 0;
+        }
+    }
+
+    void AbsorptionFollow::entered(const int direction) {
+        _direction = direction;
+        _joining = 0;
+        forget_timer();
         _timer = at(now() + _terms.hold, [this] {
             _timer.reset();
             leave("held long enough");
         });
+    }
+
+    void AbsorptionFollow::forget_timer() {
+        if (_timer) {
+            // It fired, if it is not there to cancel.
+            if (!cancel_timer(*_timer)) {
+                reporter().detail("  the timer had fired already");
+            }
+            _timer.reset();
+        }
+    }
+
+    void AbsorptionFollow::on_order_event(const Order& order, const OrderEvent& event) {
+        PositionHolder::on_order_event(order, event);
+        if (_joining == 0) {
+            return; // an order that leaves a position: the position tells of it
+        }
+        // The one order there is while joining is the entry.
+        if (std::holds_alternative<OrderFilled>(event)) {
+            const int direction = _joining;
+            entered(direction);
+            // One fill is the position: what the order has left is not waited for.
+            if (order.is_open() && !cancel(order.client_order_id())) {
+                reporter().error("  what is left of the entry order could not be withdrawn");
+            }
+        } else if (std::holds_alternative<OrderRejected>(event) || std::holds_alternative<OrderCanceled>(event) || std::holds_alternative<OrderExpired>(event)) {
+            _joining = 0;
+            forget_timer();
+        }
     }
 
     void AbsorptionFollow::leave(const std::string_view why) {
@@ -102,13 +174,7 @@ namespace scoof::strategies {
             return; // an order of its own is still open: the next tick, or the timer, tries again
         }
         _direction = 0;
-        if (_timer) {
-            // It fired, if it is not there to cancel.
-            if (!cancel_timer(*_timer)) {
-                reporter().detail("  the hold had ended already");
-            }
-            _timer.reset();
-        }
+        forget_timer();
     }
 
     namespace {
@@ -161,8 +227,9 @@ namespace scoof::strategies {
             const auto window = number_of(values, "window", 1, "seconds of flow counted, at least 1");
             const auto hold = number_of(values, "hold", 1, "seconds a position is held, at least 1");
             const auto kept = number_of(values, "kept", 0, "a percentage, 0 to 100");
-            if (!window || !hold || !kept) {
-                return std::unexpected(!window ? window.error() : !hold ? hold.error() : kept.error());
+            const auto wait = number_of(values, "wait", 1, "seconds an entry order waits, at least 1");
+            if (!window || !hold || !kept || !wait) {
+                return std::unexpected(!window ? window.error() : !hold ? hold.error() : !kept ? kept.error() : wait.error());
             }
             if (*kept > 100) {
                 return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("\"kept\": {} is not a percentage, 0 to 100", *kept)});
@@ -174,7 +241,11 @@ namespace scoof::strategies {
             return Made{
                 .instrument = *instrument,
                 .qty = Quantity<>(static_cast<FixedValue>(qty->raw()), qty->precision()),
-                .terms = {.window = std::chrono::seconds(*window), .ratio = times_shown, .kept = *kept / 100.0, .hold = std::chrono::seconds(*hold)},
+                .terms = {.window = std::chrono::seconds(*window),
+                          .ratio = times_shown,
+                          .kept = *kept / 100.0,
+                          .hold = std::chrono::seconds(*hold),
+                          .wait = std::chrono::seconds(*wait)},
             };
         }
     }
@@ -182,13 +253,14 @@ namespace scoof::strategies {
     StrategyFactory absorption_follow_factory() {
         return StrategyFactory{
             .name = "absorption",
-            .about = "long when the best bid absorbs selling and holds, short when the best ask absorbs buying; needs quotes of the book's top",
+            .about = "joins the best bid when it absorbs selling, to go long, and the best ask when it absorbs buying, to go short; needs quotes of the book's top",
             .params = {{.name = "instrument", .fallback = "", .help = "the instrument traded, an engine instrument id", .instrument = true},
                        {.name = "qty", .fallback = "0.001", .help = "the position held, long or short"},
                        {.name = "window", .fallback = "10", .help = "seconds of flow counted"},
                        {.name = "ratio", .fallback = "3", .help = "times what a level showed it must take to be followed"},
                        {.name = "kept", .fallback = "50", .help = "percent of that the level must not have lost"},
-                       {.name = "hold", .fallback = "60", .help = "seconds a position is held, unless its level gives way first"}},
+                       {.name = "hold", .fallback = "60", .help = "seconds a position is held, unless its level gives way first"},
+                       {.name = "wait", .fallback = "10", .help = "seconds its entry order waits at the level to be filled"}},
             .needs = [](const StrategyValues& values) -> std::expected<StrategyNeeds, OptionError> {
                 const auto made = made_of(values);
                 if (!made) {
