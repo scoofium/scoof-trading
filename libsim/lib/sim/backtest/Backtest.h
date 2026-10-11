@@ -51,7 +51,7 @@ namespace scoof::sim {
     //
     // The data engine's clients are the node's InternalBars, with bars among Ts, which builds
     // bars from the ticks, and a BacktestDataClient, the default, which answers history
-    // requests from the data replayed so far.
+    // requests from the newest BacktestConfig::history items replayed so far.
     template<MarketData... Ts>
     class Backtest final {
     public:
@@ -64,7 +64,7 @@ namespace scoof::sim {
         explicit Backtest(Instruments instruments, BacktestConfig config = {}):
             _config(std::move(config)),
             _node(_clock, {.risk = _config.risk, .data = _config.data}, std::move(instruments)) {
-            auto history = std::make_unique<BacktestDataClient<Ts...>>();
+            auto history = std::make_unique<BacktestDataClient<Ts...>>(_config.history);
             _history = history.get();
             static_cast<void>(_node.data().register_client(std::move(history)));
             static_cast<void>(_node.data().set_default_client(BacktestDataClient<Ts...>::ID));

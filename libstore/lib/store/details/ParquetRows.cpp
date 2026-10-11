@@ -4,7 +4,6 @@
 #include <charconv>
 #include <cmath>
 #include <format>
-#include <numeric>
 #include <ratio>
 #include <system_error>
 #include <utility>
@@ -179,20 +178,14 @@ namespace scoof::store::details {
             }
         }
 
-        std::vector<int> row_groups((*file)->num_row_groups());
-        std::iota(row_groups.begin(), row_groups.end(), 0);
-        auto batches = (*file)->GetRecordBatchReader(row_groups, leaves);
-        if (!batches.ok()) {
-            return std::unexpected(StoreError{StoreErrc::open_failed, batches.status().ToString()});
-        }
-        return std::unique_ptr<ParquetRows>(new ParquetRows(std::move(columns), std::move(slots), std::move(*file), std::move(*batches)));
+        return std::unique_ptr<ParquetRows>(new ParquetRows(std::move(columns), std::move(slots), std::move(leaves), std::move(*file)));
     }
 
-    ParquetRows::ParquetRows(std::vector<std::string> columns, std::vector<int> slots, std::unique_ptr<parquet::arrow::FileReader> file, std::unique_ptr<arrow::RecordBatchReader> batches):
+    ParquetRows::ParquetRows(std::vector<std::string> columns, std::vector<int> slots, std::vector<int> leaves, std::unique_ptr<parquet::arrow::FileReader> file):
         _columns(std::move(columns)),
         _slots(std::move(slots)),
         _file(std::move(file)),
-        _batches(std::move(batches)) {}
+        _leaves(std::move(leaves)) {}
 
     ParquetRows::~ParquetRows() = default;
 
@@ -205,7 +198,18 @@ namespace scoof::store::details {
         // Batches may be empty, so read on until one has rows or none is left.
         while (!_batch || _in_batch >= _batch->num_rows()) {
             if (!_batches) {
-                return false;
+                if (_next_group >= _file->num_row_groups()) {
+                    _batch.reset();
+                    return false;
+                }
+                // A row group at a time: a reader of several is given them all at once, and
+                // holds what it was given until it is through, the whole file for one of all.
+                auto batches = _file->GetRecordBatchReader({_next_group}, _leaves);
+                if (!batches.ok()) {
+                    return std::unexpected(StoreError{StoreErrc::read_failed, std::format("row {}: {}", _row, batches.status().ToString())});
+                }
+                _batches = std::move(*batches);
+                ++_next_group;
             }
             auto next = _batches->Next();
             if (!next.ok()) {
@@ -214,8 +218,7 @@ namespace scoof::store::details {
             _batch = std::move(*next);
             _in_batch = 0;
             if (!_batch) {
-                _batches.reset();
-                return false;
+                _batches.reset(); // this row group is read: on to the next
             }
         }
         return true;

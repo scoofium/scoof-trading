@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <format>
@@ -133,6 +134,19 @@ TEST(Backtest, RunsAStrategyOverThePastAsItWouldHaveRunLive) {
     ASSERT_EQ(result.venues.size(), 1u);
     EXPECT_EQ(result.venues[0].balances.at("USDT"), Money<>(1001000000000, 8));
     EXPECT_EQ(result.venues[0].max_drawdowns.at("USDT"), Money<>(0, 8));
+}
+
+TEST(Backtest, KeepsOnlyTheNewestItemsForHistoryRequests) {
+    // Two trades come before the strategy starts and asks for them.
+    for (const std::size_t kept: {std::size_t{0}, std::size_t{1}, std::size_t{2}, std::size_t{3}}) {
+        Backtest backtest(scoof::sim::test::instruments(), {.start = 2s, .end = 10s, .history = kept});
+        backtest.add_venue("BYBIT", {.deposits = {{.currency = usdt(), .amount = Money<>(10000, 0)}}});
+        backtest.add_data(market_data());
+        const auto& strategy = static_cast<TakeProfit&>(backtest.add_strategy(std::make_unique<TakeProfit>(backtest.context())));
+
+        EXPECT_EQ(backtest.run().items, 6u); // all of it replayed, whatever is kept
+        EXPECT_EQ(strategy.history, std::min<std::size_t>(kept, 2)) << "keeping " << kept;
+    }
 }
 
 TEST(Backtest, TheSameRunGivesTheSameResult) {

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <deque>
 #include <map>
 #include <string>
 #include <string_view>
@@ -21,7 +22,8 @@ namespace scoof::sim {
     // one takes them all, as the default client. It answers requests for history from what was
     // replayed so far: what the strategy could have asked a venue for at that time.
     //
-    // Keeps every item record() is given, for as long as it lives or until reset().
+    // Keeps the newest `keep` items record() is given of each type and key, the oldest dropped
+    // first, so that a replay of any length takes the memory of that many; none with 0.
     template<MarketData... Ts>
     class BacktestDataClient final: public DataClient<Ts...> {
         using Base = DataClient<Ts...>;
@@ -32,8 +34,9 @@ namespace scoof::sim {
         // Its client id.
         static constexpr std::string_view ID = "BACKTEST";
 
-        BacktestDataClient():
-            Base(ID) {}
+        explicit BacktestDataClient(const std::size_t keep):
+            Base(ID),
+            _keep(keep) {}
 
         void start() override {}
         void stop() override {}
@@ -65,13 +68,21 @@ namespace scoof::sim {
 
         // Keeps `item`, replayed, for the requests to come.
         void record(const Data& item) {
+            if (_keep == 0) {
+                return;
+            }
             std::visit([&](const auto& typed) {
                 using T = std::decay_t<decltype(typed)>;
-                _history[{DataType<Ts...>::template of<T>().index(), std::string(DataTraits<T>::key(typed))}].push_back(item);
+                std::deque<Data>& kept = _history[{DataType<Ts...>::template of<T>().index(), std::string(DataTraits<T>::key(typed))}];
+                if (kept.size() == _keep) {
+                    kept.pop_front();
+                }
+                kept.push_back(item);
             }, item);
         }
 
     private:
-        std::map<std::pair<std::size_t, std::string>, std::vector<Data>> _history; // by type index and key, in time order
+        std::size_t _keep; // of each type and key
+        std::map<std::pair<std::size_t, std::string>, std::deque<Data>> _history; // by type index and key, in time order
     };
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <cstddef>
 #include <optional>
 
 #include "engine/data/DataEngineConfig.h"
@@ -20,5 +21,9 @@ namespace scoof::sim {
         // How often the venues' accounts are valued for their equity curves, besides after each
         // fill, which always is; zero for after fills only.
         std::chrono::milliseconds equity_every{60'000};
+        // The replayed items kept of each type and instrument, the newest, for the strategies'
+        // history requests: what bounds a backtest's memory whatever its data's length. A
+        // request reaching further back is answered with what is left; 0 keeps none.
+        std::size_t history{10'000};
     };
 }

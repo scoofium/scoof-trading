@@ -18,8 +18,8 @@
 #include "store/details/ColumnKind.h"
 
 namespace scoof::store::details {
-    // The rows of a Parquet file, one at a time, of the columns asked for only, read a record
-    // batch at a time, so that files of any size take the memory of one batch. What the
+    // The rows of a Parquet file, one at a time, of the columns asked for only, read a row
+    // group at a time, so that files of any size take the memory of their largest row group. What the
     // readers of each kind of row share; Arrow stays behind it.
     class ParquetRows final {
     public:
@@ -70,7 +70,7 @@ namespace scoof::store::details {
         StoreError error_at(std::size_t column, StoreErrc errc, std::string_view what) const;
 
     private:
-        ParquetRows(std::vector<std::string> columns, std::vector<int> slots, std::unique_ptr<parquet::arrow::FileReader> file, std::unique_ptr<arrow::RecordBatchReader> batches);
+        ParquetRows(std::vector<std::string> columns, std::vector<int> slots, std::vector<int> leaves, std::unique_ptr<parquet::arrow::FileReader> file);
 
         [[nodiscard]]
         std::expected<Value, StoreError> value_of(std::size_t column) const;
@@ -78,7 +78,9 @@ namespace scoof::store::details {
         std::vector<std::string> _columns;
         std::vector<int> _slots; // each column's position in a batch, which has each but once
         std::unique_ptr<parquet::arrow::FileReader> _file; // before _batches, so destroyed after it: _batches reads from it
-        std::unique_ptr<arrow::RecordBatchReader> _batches;
+        std::vector<int> _leaves; // the Parquet columns read
+        int _next_group = 0;      // the row group to read once _batches is through
+        std::unique_ptr<arrow::RecordBatchReader> _batches; // of one row group; none between two, and at the ends
         std::shared_ptr<arrow::RecordBatch> _batch;
         std::int64_t _in_batch = -1; // the current row's position in _batch
         std::uint64_t _row = 0;
