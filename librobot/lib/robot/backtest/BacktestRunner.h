@@ -14,6 +14,7 @@
 #include "model/tick/TradeTick.h"
 #include "robot/backtest/BacktestInputs.h"
 #include "robot/backtest/BacktestOptions.h"
+#include "robot/backtest/BacktestTypes.h"
 #include "robot/backtest/BacktestVenue.h"
 #include "robot/backtest/InstrumentsError.h"
 #include "robot/report/Reporter.h"
@@ -37,9 +38,6 @@ namespace scoof::robot {
     [[nodiscard]]
     std::expected<Instruments, InstrumentsError> saved_instruments(const InstrumentId& instrument, std::span<const std::string_view> responses,
                                                                    std::span<const BacktestVenue> venues);
-
-    // The market data a backtest of the robot replays.
-    using BacktestData = sim::DataSource<QuoteTick, TradeTick, Bar>;
 
     // Runs `plan` over `data` in a sim::Backtest of `instruments`, whose Node is set up as
     // robot/setup/Setup.h says, just as the live robot's is, with a simulated venue of the

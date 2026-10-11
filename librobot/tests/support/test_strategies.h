@@ -44,8 +44,8 @@ namespace scoof::robot::test {
     }
 
     // `count` trades of `instrument`, a second apart from the first second, at 100.00 and up a cent each.
-    inline std::vector<std::variant<QuoteTick, TradeTick, Bar>> trades_of(const InstrumentId& instrument, const int count) {
-        std::vector<std::variant<QuoteTick, TradeTick, Bar>> out;
+    inline std::vector<RobotData> trades_of(const InstrumentId& instrument, const int count) {
+        std::vector<RobotData> out;
         for (int i = 0; i < count; ++i) {
             const auto at = std::chrono::seconds(i + 1);
             out.emplace_back(*TradeTick::from(instrument, Price<>(10000 + i, 2), Quantity<>(1000, 3), AggressorSide::Buyer, std::to_string(i), at, at));

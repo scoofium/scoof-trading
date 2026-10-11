@@ -14,6 +14,7 @@
 #include "model/domain/Quantity.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
+#include "robot/backtest/BacktestTypes.h"
 #include "robot/report/RecordingReporter.h"
 #include "robot/report/ReportLevel.h"
 #include "robot/setup/OptionErrc.h"
@@ -35,8 +36,8 @@ namespace {
     using scoof::robot::take_strategy_option;
     using scoof::robot::test::PERP;
     using scoof::robot::test::two_strategies;
-    using Backtest = scoof::sim::Backtest<scoof::QuoteTick, scoof::TradeTick, scoof::Bar>;
-    using SimVenue = scoof::sim::SimVenue<scoof::QuoteTick, scoof::TradeTick, scoof::Bar>;
+    using scoof::robot::Backtest;
+    using scoof::robot::SimVenue;
 
     // The options of `args`, every one of which must be a strategy's.
     template<std::size_t N>

@@ -35,6 +35,8 @@ namespace scoof::robot {
             }
             if (arg == "--trades") {
                 options.trades.emplace_back(value);
+            } else if (arg == "--books") {
+                options.books.emplace_back(value);
             } else if (arg == "--instruments") {
                 options.instruments.emplace_back(value);
             } else if (arg == "--base") {
@@ -68,8 +70,8 @@ namespace scoof::robot {
         if (!options.instruments.empty() && !made.empty()) {
             return std::unexpected(OptionError{OptionErrc::conflict, std::format("{} makes an instrument, but --instruments gives the venue's own: one or the other", made)});
         }
-        if (options.trades.empty() && !options.help) {
-            return std::unexpected(OptionError{OptionErrc::missing_option, "no file of trades: give one with --trades"});
+        if (options.trades.empty() && options.books.empty() && !options.help) {
+            return std::unexpected(OptionError{OptionErrc::missing_option, "no file of trades or order books: give one with --trades or --books"});
         }
         return options;
     }

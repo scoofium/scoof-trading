@@ -19,6 +19,9 @@ namespace scoof::robot {
     struct BacktestOptions final {
         StrategyOptions strategy{};
         std::vector<std::string> trades{}; // Parquet files of the one instrument's trades, each in time order
+        // Parquet files of its order book's updates, each in time order: the book is replayed
+        // to the strategy, and its best bid and ask are the quotes orders are filled against.
+        std::vector<std::string> books{};
         // The venue's instruments request, as answered and saved: the instrument is then the
         // venue's own, as the live robot loads it. One file a page.
         std::vector<std::string> instruments{};
@@ -41,12 +44,16 @@ namespace scoof::robot {
     // The options, for a program's usage after its own name; the strategies' are the
     // registry's to list, see StrategyRegistry::usage().
     inline constexpr std::string_view BACKTEST_USAGE =
-        "  --trades FILE [--trades FILE ...] [--strategy NAME] [the strategy's options] [--verbose]\n"
+        "  [--trades FILE ...] [--books FILE ...] [--strategy NAME] [the strategy's options] [--verbose]\n"
         "  [--instruments FILE ...] [--base CCY] [--quote CCY] [--price-precision N] [--size-precision N]\n"
         "  [--deposit AMOUNT] [--maker-fee-ppm N] [--taker-fee-ppm N] [--latency-ms N] [--slippage-ticks N]\n"
         "  the strategy's options are the live robot's, and mean the same; there are no venue's bars, only those\n"
         "  built from the trades\n"
         "  --trades: Parquet files of one instrument's trades, every row taken as the strategy's instrument's\n"
+        "  --books: Parquet files of its order book's updates; the book is replayed, and its best bid and ask\n"
+        "         become the quotes orders are filled against, so that the spread is paid; without any, a\n"
+        "         market order fills at the last trade's price\n"
+        "  at least one file of either; they are merged by time\n"
         "  --instruments: the venue's instruments request as saved, the instrument then being the venue's own;\n"
         "         one --instruments a page; without any, the instrument is a linear perpetual made of --base,\n"
         "         --quote and the precisions\n"
@@ -56,7 +63,7 @@ namespace scoof::robot {
 
     // The options `args` give, the program's name not among them, --strategy and the options of
     // the strategies of `strategies` among them, as given. Why not, for an argument it does not
-    // know, a value missing or not a number, no file of trades, or saved instruments together
+    // know, a value missing or not a number, no file of trades or books, or saved instruments together
     // with options that make one.
     [[nodiscard]]
     std::expected<BacktestOptions, OptionError> parse_backtest_options(std::span<const std::string_view> args, const StrategyRegistry& strategies);

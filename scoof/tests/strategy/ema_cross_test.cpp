@@ -13,6 +13,7 @@
 #include "model/instrument/Instruments.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
+#include "robot/backtest/BacktestTypes.h"
 #include "robot/report/RecordingReporter.h"
 #include "robot/report/ReportLevel.h"
 #include "scoof/strategy/EmaCross.h"
@@ -26,7 +27,7 @@ namespace {
     using scoof::TradeTick;
     using scoof::robot::RecordingReporter;
     using scoof::robot::ReportLevel;
-    using Backtest = scoof::sim::Backtest<QuoteTick, TradeTick, Bar>;
+    using Backtest = scoof::robot::Backtest;
     using namespace std::chrono_literals;
 
     // A perpetual of no real venue: prices at 0.1, sizes at 0.001.
@@ -88,8 +89,8 @@ TEST(EmaCrossTest, HoldsLongAboveAndShortBelowThenClosesOnStopping) {
     // A detail for each bar once both averages are warm, the third on: six of the eight. What
     // it trades, and that it closes on stopping, is information; nothing went wrong.
     EXPECT_EQ(said.lines(ReportLevel::detail).size(), 6u);
-    EXPECT_TRUE(said.said(ReportLevel::info, "buying 0.001 to go long"));
-    EXPECT_TRUE(said.said(ReportLevel::info, "selling 0.002 to go short"));
+    EXPECT_TRUE(said.said(ReportLevel::info, "buy 0.001 to go long"));
+    EXPECT_TRUE(said.said(ReportLevel::info, "sell 0.002 to go short"));
     EXPECT_TRUE(said.said(ReportLevel::info, "stopping: 0 orders canceled, closing short 0.001"));
     EXPECT_TRUE(said.lines(ReportLevel::error).empty());
 }

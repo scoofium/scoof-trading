@@ -46,6 +46,17 @@ TEST(BacktestOptionsTest, SavedInstrumentsAreGivenInPlaceOfMakingOne) {
     EXPECT_EQ(both.error().detail, "--price-precision makes an instrument, but --instruments gives the venue's own: one or the other");
 }
 
+TEST(BacktestOptionsTest, OrderBooksAreGivenWithOrWithoutTrades) {
+    const auto both = parse(std::to_array<std::string_view>({"--trades", "t.parquet", "--books", "one.parquet", "--books", "two.parquet"}));
+    ASSERT_TRUE(both) << both.error().detail;
+    EXPECT_EQ(both->books, (std::vector<std::string>{"one.parquet", "two.parquet"}));
+
+    // Books alone will do: quotes are made of them.
+    const auto alone = parse(std::to_array<std::string_view>({"--books", "one.parquet"}));
+    ASSERT_TRUE(alone) << alone.error().detail;
+    EXPECT_TRUE(alone->trades.empty());
+}
+
 TEST(BacktestOptionsTest, EveryOptionIsTaken) {
     const auto options = parse(std::to_array<std::string_view>(
         {"--trades", "a.parquet", "--trades", "b.parquet", "--base", "BTC", "--quote", "USDC", "--price-precision", "1", "--size-precision", "4", "--deposit", "2500.5",
@@ -66,7 +77,7 @@ TEST(BacktestOptionsTest, EveryOptionIsTaken) {
 }
 
 TEST(BacktestOptionsTest, WhatIsAskedWrongIsSaid) {
-    EXPECT_EQ(scoof::robot::parse_backtest_options({}, StrategyRegistry()).error().detail, "no file of trades: give one with --trades");
+    EXPECT_EQ(scoof::robot::parse_backtest_options({}, StrategyRegistry()).error().detail, "no file of trades or order books: give one with --trades or --books");
     EXPECT_EQ(parse(std::to_array<std::string_view>({"--venue", "bybit"})).error().detail, "--venue: no such option");
     EXPECT_EQ(parse(std::to_array<std::string_view>({"--trades"})).error().detail, "--trades needs a value, or is no option");
     EXPECT_EQ(parse(std::to_array<std::string_view>({"--price-precision", "-1"})).error().detail, "--price-precision -1: a number, not below zero");

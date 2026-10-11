@@ -98,7 +98,9 @@ a folder named for the library with its sources and headers), `tests/`, and opti
 - **libsim** (`sim`): backtesting, by folder under `lib/sim/`: `matching/` (`OrderMatcher`),
   `exchange/` (`SimulatedExchange`), `account/` (`SimAccount`), `data/` (the `DataSource`s
   replayed, `BacktestDataClient`) and `backtest/` (`Backtest`, its config and result), which
-  replays data through the engines on a `ManualClock`. `SimVenue` is the engine's `Venue`
+  replays data through the engines on a `ManualClock`. A simulated venue fills against quotes
+  when it has them, else against the last trade: replaying a recorded book through
+  `BookQuoteSource` is what makes orders pay the spread. Only the top of the book is used. `SimVenue` is the engine's `Venue`
   for a simulated one, attached to a backtest's `node()` as a real venue is to a live one. Kept
   separate so live builds never link it.
 - **liboutput** (`output`, standard library only): asynchronous writers on their own thread, and
@@ -106,6 +108,10 @@ a folder named for the library with its sources and headers), `tests/`, and opti
 - **librobot** (`robot`, `robot_live`, `robot_backtest`, namespace `scoof::robot`): what runs
   strategies, knowing no strategy and no venue; a program gives it both. Three libraries, so
   that a live program never links the simulation, nor a backtest the venues.
+  - `robot/Robot.h`: the market data the robot's strategies take, quotes, trades, bars and
+    order book updates, as aliases (`Node`, `RobotStrategy`, `Venue`). The list is spelled out
+    again in `robot/live/RobotVenue.h`, `robot/backtest/BacktestTypes.h` and a program's
+    venues; lists that differ do not compile where they meet.
   - `robot/strategy/`: the `StrategyRegistry` that offers strategies by name. A strategy is a
     `StrategyFactory`: its name, the options of its own (`StrategyParam`: a value, a flag, or
     an instrument that falls back to the program's), `needs()`, which checks their values and
@@ -124,7 +130,7 @@ a folder named for the library with its sources and headers), `tests/`, and opti
     `live::Venue` the program gives (`RobotVenue`: its name and default instrument).
   - `robot/backtest/` (`robot_backtest`): `run_plan()` over any data sources on a `SimVenue`,
     which the tests use, `report()` for the summary, and `run_backtest()`, which reads
-    Parquet files of one instrument's trades. The program says what is its to know in
+    Parquet files of one instrument's trades (`--trades`) and order books (`--books`). The program says what is its to know in
     `BacktestInputs`: its default instrument, how its files are laid out, and the venues whose
     saved instrument lists it can read (`BacktestVenue`). The instrument is the venue's own,
     from a saved instruments response (`--instruments`), or else made of the options.
@@ -138,10 +144,13 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   gives each its name and default instrument; `app/backtest_main.cpp` links the adapters, reads
   saved instrument lists with the venues' `InstrumentLoader::read_saved()`, and knows the
   layout of the recordings in `data/`.
-- **libstore** (`store`, optional): `TradeReader`/`QuoteReader` read Parquet files row by row
-  into model ticks, with the columns described by `TradeColumns`/`QuoteColumns`. Arrow is
-  private to it (`details/ParquetRows`). `sim::ReaderSource` turns a reader into a backtest
-  `DataSource`, so libsim doesn't depend on Arrow.
+- **libstore** (`store`, optional): `TradeReader`, `QuoteReader` and `BookReader` read Parquet
+  files into model ticks and order book updates, with the columns described by `TradeColumns`,
+  `QuoteColumns` and `BookColumns`. A book file has a level a row; `BookReader` gives the rows
+  of one update together as `OrderBookDeltas`. Arrow is private to it (`details/ParquetRows`).
+  `sim::ReaderSource` turns a reader into a backtest `DataSource`, and `sim::BookQuoteSource`
+  a reader of books into one that also gives a `QuoteTick` each time the top of the book
+  changes, so libsim doesn't depend on Arrow.
 
 Conventions visible across the code:
 

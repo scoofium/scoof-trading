@@ -5,6 +5,7 @@ file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS lib/*.h)
 list(FILTER HEADERS EXCLUDE REGEX "/details/")
 
 add_library(store STATIC
+        lib/store/BookReader.cpp
         lib/store/QuoteReader.cpp
         lib/store/TradeReader.cpp
         lib/store/details/ParquetRows.cpp

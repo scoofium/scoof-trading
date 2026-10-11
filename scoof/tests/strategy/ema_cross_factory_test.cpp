@@ -30,7 +30,7 @@
 #include "robot/strategy/StrategyRegistry.h"
 #include "scoof/strategy/BuiltinStrategies.h"
 #include "scoof/strategy/EmaCross.h"
-#include "sim/data/VectorSource.h"
+#include "robot/backtest/BacktestTypes.h"
 
 namespace {
     using scoof::Money;
@@ -69,7 +69,7 @@ namespace {
                                                         std::to_string(i), at, at));
         }
         std::vector<std::unique_ptr<BacktestData>> data;
-        data.push_back(std::make_unique<scoof::sim::VectorSource<scoof::QuoteTick, scoof::TradeTick, scoof::Bar>>(std::move(trades)));
+        data.push_back(std::make_unique<scoof::robot::BacktestItems>(std::move(trades)));
         return data;
     }
 }
@@ -162,7 +162,7 @@ TEST(EmaCrossFactoryTest, ABacktestOfItTradesTheCrossoversWithinItsLimits) {
 
     // A detail a bar once warm, its trades as information, nothing wrong.
     EXPECT_FALSE(said.lines(ReportLevel::detail).empty());
-    EXPECT_TRUE(said.said(ReportLevel::info, "buying 0.500 to go long"));
+    EXPECT_TRUE(said.said(ReportLevel::info, "buy 0.500 to go long"));
     EXPECT_TRUE(said.lines(ReportLevel::error).empty());
 }
 

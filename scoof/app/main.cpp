@@ -28,17 +28,18 @@ namespace {
     // The venues this program trades on, by name: the only place that knows them all.
     std::optional<scoof::robot::RobotVenue> make_venue(const std::string_view name, const scoof::io::IOContext& context) {
         using scoof::Bar;
+        using scoof::OrderBookDeltas;
         using scoof::QuoteTick;
         using scoof::TradeTick;
         if (name == "bybit") {
             return scoof::robot::RobotVenue{.name = "bybit",
                                             .default_instrument = "BTCUSDT-LINEAR.BYBIT",
-                                            .venue = std::make_unique<scoof::live::bybit::BybitVenue<QuoteTick, TradeTick, Bar>>(context)};
+                                            .venue = std::make_unique<scoof::live::bybit::BybitVenue<QuoteTick, TradeTick, Bar, OrderBookDeltas>>(context)};
         }
         if (name == "okx") {
             return scoof::robot::RobotVenue{.name = "okx",
                                             .default_instrument = "BTC-USDT-SWAP.OKX",
-                                            .venue = std::make_unique<scoof::live::okx::OkxVenue<QuoteTick, TradeTick, Bar>>(context)};
+                                            .venue = std::make_unique<scoof::live::okx::OkxVenue<QuoteTick, TradeTick, Bar, OrderBookDeltas>>(context)};
         }
         return std::nullopt;
     }

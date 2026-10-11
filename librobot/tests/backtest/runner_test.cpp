@@ -4,8 +4,12 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <chrono>
 #include <cstddef>
+#include <cstdint>
+#include <expected>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -13,20 +17,28 @@
 
 #include "engine/node/VenueErrc.h"
 #include "model/bar/Bar.h"
+#include "model/book/BookSide.h"
+#include "model/book/OrderBookDelta.h"
+#include "model/book/OrderBookDeltas.h"
 #include "model/domain/Currency.h"
 #include "model/domain/InstrumentId.h"
 #include "model/domain/Money.h"
+#include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
+#include "robot/Robot.h"
 #include "robot/backtest/BacktestRunner.h"
+#include "robot/backtest/BacktestTypes.h"
 #include "robot/report/RecordingReporter.h"
 #include "robot/report/ReportLevel.h"
 #include "robot/setup/Setup.h"
 #include "robot/setup/StrategyOptions.h"
 #include "robot/setup/TradingPlan.h"
+#include "robot/strategy/StrategyFactory.h"
+#include "robot/strategy/StrategyNeeds.h"
 #include "robot/strategy/StrategyRegistry.h"
-#include "sim/data/VectorSource.h"
+#include "sim/data/BookQuoteSource.h"
 #include "sim/exchange/Deposit.h"
 #include "support/test_strategies.h"
 
@@ -45,7 +57,7 @@ namespace {
     // Five trades of PERP to replay.
     std::vector<std::unique_ptr<BacktestData>> five_trades() {
         std::vector<std::unique_ptr<BacktestData>> data;
-        data.push_back(std::make_unique<scoof::sim::VectorSource<scoof::QuoteTick, scoof::TradeTick, scoof::Bar>>(
+        data.push_back(std::make_unique<scoof::robot::BacktestItems>(
             scoof::robot::test::trades_of(*scoof::InstrumentId::from(PERP), 5)));
         return data;
     }
@@ -146,4 +158,120 @@ TEST(BacktestRunnerTest, TheReportSaysWhatCameOfIt) {
     EXPECT_TRUE(said.said(ReportLevel::info, "position SOLUSDT-PERP.BINANCE: long 0.500"));
     EXPECT_TRUE(said.said(ReportLevel::info, "BINANCE: 1 orders, 0 rejected, 1 fills"));
     EXPECT_TRUE(said.said(ReportLevel::info, "USDT after fees, max drawdown"));
+}
+
+namespace {
+    using scoof::BookSide;
+    using scoof::OrderBookDelta;
+    using scoof::OrderBookDeltas;
+    using scoof::Price;
+    using scoof::QuoteTick;
+    using namespace std::chrono_literals;
+
+    // Gives the updates it was made with, in order, as a reader of a file would.
+    class Updates final {
+    public:
+        explicit Updates(std::vector<OrderBookDeltas> updates):
+            _updates(std::move(updates)) {}
+
+        [[nodiscard]]
+        std::optional<OrderBookDeltas> next() {
+            if (_next == _updates.size()) {
+                return std::nullopt;
+            }
+            return _updates[_next++];
+        }
+
+    private:
+        std::vector<OrderBookDeltas> _updates;
+        std::size_t _next = 0;
+    };
+
+    using BookUpdates = scoof::sim::BookQuoteSource<Updates, QuoteTick, scoof::TradeTick, scoof::Bar, OrderBookDeltas>;
+
+    // The book of PERP before its first trade, bid 99.90 and ask 100.10, then its best ask
+    // lifted to 100.20: prices in cents, sizes in thousandths.
+    std::unique_ptr<BacktestData> a_book() {
+        const auto perp = *scoof::InstrumentId::from(PERP);
+        const auto level = [](const BookSide side, const std::int64_t price) { return OrderBookDelta::update(side, Price<>(price, 2), Quantity<>(5000, 3)); };
+        std::vector<OrderBookDeltas> updates;
+        updates.push_back(*OrderBookDeltas::from(perp, 2, 3, {level(BookSide::Bid, 9990), level(BookSide::Ask, 10010), level(BookSide::Ask, 10020)}, true, 1, 500ms, 500ms));
+        updates.push_back(*OrderBookDeltas::from(perp, 2, 3, {OrderBookDelta::remove(BookSide::Ask, Price<>(10010, 2))}, false, 2, 2500ms, 2500ms));
+        return std::make_unique<BookUpdates>(Updates(std::move(updates)));
+    }
+
+    // Counts the book updates and quotes of PERP it is given, trading nothing.
+    class BookWatcher final: public scoof::robot::RobotStrategy {
+    public:
+        BookWatcher(const scoof::robot::RobotContext context, int& books, int& quotes):
+            scoof::robot::RobotStrategy("bookwatcher", context),
+            _books(books),
+            _quotes(quotes) {}
+
+    protected:
+        void on_start() override {
+            EXPECT_TRUE(subscribe<OrderBookDeltas>(PERP));
+            EXPECT_TRUE(subscribe<QuoteTick>(PERP));
+        }
+
+        void on_book(const OrderBookDeltas&) override {
+            ++_books;
+        }
+
+        void on_quote(const QuoteTick&) override {
+            ++_quotes;
+        }
+
+    private:
+        int& _books;
+        int& _quotes;
+    };
+}
+
+TEST(BacktestRunnerTest, WithABookOrdersFillAtItsQuotesNotAtTheLastTrade) {
+    // Trades alone: the market order fills at the trade it was sent on, 100.00.
+    RecordingReporter said;
+    const auto trades_only = scoof::robot::run_plan(plan_with(), perp_alone(), {.deposits = {thousand()}}, five_trades(), said);
+    ASSERT_TRUE(trades_only);
+    ASSERT_EQ(trades_only->fills.size(), 1u);
+    EXPECT_EQ(trades_only->fills[0].last_price, Price<>(10000, 2));
+
+    // With the book replayed, its best ask is what a buyer pays: 100.10, the spread crossed.
+    std::vector<std::unique_ptr<BacktestData>> data;
+    data.push_back(a_book());
+    for (auto& source: five_trades()) {
+        data.push_back(std::move(source));
+    }
+    const auto with_book = scoof::robot::run_plan(plan_with(), perp_alone(), {.deposits = {thousand()}}, std::move(data), said);
+    ASSERT_TRUE(with_book) << with_book.error().detail;
+    ASSERT_EQ(with_book->fills.size(), 1u);
+    EXPECT_EQ(with_book->fills[0].last_price, Price<>(10010, 2));
+    EXPECT_EQ(with_book->items, 5u + 2u + 2u); // the trades, the book's updates, and a quote of each
+}
+
+TEST(BacktestRunnerTest, AStrategyIsGivenTheBookAndTheQuotesMadeOfIt) {
+    int books = 0;
+    int quotes = 0;
+    StrategyRegistry watching;
+    ASSERT_TRUE(watching.add(scoof::robot::StrategyFactory{
+        .name = "bookwatcher",
+        .about = "counts book updates",
+        .params = {},
+        .needs = [](const scoof::robot::StrategyValues&) -> std::expected<scoof::robot::StrategyNeeds, scoof::robot::OptionError> {
+            return scoof::robot::StrategyNeeds{.instruments = {*scoof::InstrumentId::from(PERP)}};
+        },
+        .make = [&](const scoof::robot::RobotContext context, const scoof::robot::StrategyValues&, scoof::robot::Reporter&) -> std::unique_ptr<scoof::robot::RobotStrategy> {
+            return std::make_unique<BookWatcher>(context, books, quotes);
+        },
+    }));
+    const auto plan = scoof::robot::plan_of({}, PERP, watching);
+    ASSERT_TRUE(plan) << plan.error().detail;
+
+    std::vector<std::unique_ptr<BacktestData>> data;
+    data.push_back(a_book());
+    RecordingReporter said;
+    const auto result = scoof::robot::run_plan(*plan, perp_alone(), {}, std::move(data), said);
+    ASSERT_TRUE(result) << result.error().detail;
+    EXPECT_EQ(books, 2);
+    EXPECT_EQ(quotes, 2); // the top changed with each
 }

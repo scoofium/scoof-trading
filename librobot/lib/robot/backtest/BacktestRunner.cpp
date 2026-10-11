@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "model/bar/Bar.h"
+#include "model/book/OrderBookDeltas.h"
 #include "model/domain/Currency.h"
 #include "model/domain/Money.h"
 #include "model/instrument/CryptoPerpetual.h"
@@ -25,44 +26,49 @@
 #include "sim/backtest/Backtest.h"
 #include "sim/backtest/SimVenue.h"
 #include "sim/data/DataSource.h"
+#include "sim/data/ReaderSource.h"
+#include "sim/data/BookQuoteStats.h"
+#include "sim/data/BookQuoteSource.h"
+#include "store/BookReader.h"
 #include "store/StoreError.h"
 #include "store/TradeReader.h"
 #include "store/columns/TradeColumns.h"
 
 namespace scoof::robot {
     namespace {
-        using Backtest = sim::Backtest<QuoteTick, TradeTick, Bar>;
-        using SimVenue = sim::SimVenue<QuoteTick, TradeTick, Bar>;
-
-        // How far a file of trades was read: what its reader counted, and why it stopped early.
+        // How far a file was read: what its reader counted, and why it stopped early.
         struct FileRead final {
-            std::uint64_t trades = 0;
+            std::uint64_t items = 0;
             std::optional<store::StoreError> error{};
         };
 
-        // The trades of a file, as its reader reads them, for a backtest; it writes down in
-        // `read`, which must outlive it, how far it got.
-        class TradeFile final: public BacktestData {
+        // A reader of a file that writes down in `read`, which must outlive it, how far it got:
+        // a backtest keeps its sources, and they are gone with it.
+        template<typename Reader>
+        class Tracked final {
         public:
-            TradeFile(store::TradeReader reader, FileRead& read):
+            Tracked(Reader reader, FileRead& read):
                 _reader(std::move(reader)),
-                _read(read) {}
+                _read(&read) {}
 
             [[nodiscard]]
-            std::optional<Data> next() override {
-                auto trade = _reader.next();
-                _read.trades = _reader.count();
-                if (!trade) {
-                    _read.error = _reader.error();
-                    return std::nullopt;
+            auto next() {
+                auto item = _reader.next();
+                _read->items = _reader.count();
+                if (!item) {
+                    _read->error = _reader.error();
                 }
-                return Data(std::move(*trade));
+                return item;
             }
 
         private:
-            store::TradeReader _reader;
-            FileRead& _read;
+            Reader _reader;
+            FileRead* _read;
         };
+
+        // libsim's sources of the files, of the robot's market data; see robot/Robot.h for the list.
+        using TradeFile = sim::ReaderSource<Tracked<store::TradeReader>, QuoteTick, TradeTick, Bar, OrderBookDeltas>;
+        using BookFile = sim::BookQuoteSource<Tracked<store::BookReader>, QuoteTick, TradeTick, Bar, OrderBookDeltas>;
 
         // Currencies are kept to hundred-millionths, as the venues' are.
         constexpr FixedPrecision CURRENCY_PRECISION = 8;
@@ -217,8 +223,8 @@ namespace scoof::robot {
             reporter.error("error: the files of trades are one instrument's, and the strategy {} trades {}", plan->strategy->name, traded(*plan));
             return 2;
         }
-        if (!inputs.trade_columns) {
-            reporter.error("error: the program does not say how its files of trades are laid out");
+        if ((!options.trades.empty() && !inputs.trade_columns) || (!options.books.empty() && !inputs.book_columns)) {
+            reporter.error("error: the program does not say how its files of {} are laid out", !options.trades.empty() && !inputs.trade_columns ? "trades" : "order books");
             return 2;
         }
         const InstrumentId& traded_instrument = plan->instruments.front();
@@ -238,17 +244,33 @@ namespace scoof::robot {
             return 2;
         }
 
-        // The backtest merges the files by time, so they may be given in any order. It keeps
-        // the sources, and they are gone with it, so each leaves here how far it was read.
-        std::vector<FileRead> reads(options.trades.size());
+        // The backtest merges the files by time, so they may be given in any order; of items
+        // of one time, the books' come first, being added first, so that a trade meets the book
+        // as it stood. Each file leaves here how far it was read.
+        std::vector<std::string> paths;
+        paths.insert(paths.end(), options.books.begin(), options.books.end());
+        paths.insert(paths.end(), options.trades.begin(), options.trades.end());
+        std::vector<FileRead> reads(paths.size());
         std::vector<std::unique_ptr<BacktestData>> data;
-        for (std::size_t i = 0; i < options.trades.size(); ++i) {
-            auto reader = store::TradeReader::open(options.trades[i], inputs.trade_columns(spec));
+        std::vector<sim::BookQuoteStats> book_stats(options.books.size());
+        for (std::size_t i = 0; i < options.books.size(); ++i) {
+            auto reader = store::BookReader::open(paths[i], inputs.book_columns(spec));
             if (!reader) {
-                reporter.error("error: {}: {}", options.trades[i], reader.error().detail);
+                reporter.error("error: {}: {}", paths[i], reader.error().detail);
                 return 2;
             }
-            data.push_back(std::make_unique<TradeFile>(std::move(*reader), reads[i]));
+            data.push_back(std::make_unique<BookFile>(Tracked<store::BookReader>(std::move(*reader), reads[i]), book_stats[i]));
+        }
+        for (std::size_t i = options.books.size(); i < paths.size(); ++i) {
+            auto reader = store::TradeReader::open(paths[i], inputs.trade_columns(spec));
+            if (!reader) {
+                reporter.error("error: {}: {}", paths[i], reader.error().detail);
+                return 2;
+            }
+            data.push_back(std::make_unique<TradeFile>(Tracked<store::TradeReader>(std::move(*reader), reads[i])));
+        }
+        if (options.books.empty()) {
+            reporter.info("no order books: market orders fill at the last trade's price, the spread not paid");
         }
 
         sim::SimulatedExchangeConfig terms{.latency = options.latency,
@@ -261,13 +283,18 @@ namespace scoof::robot {
             return 2;
         }
         report(*result, *plan, reporter);
+        for (std::size_t i = 0; i < book_stats.size(); ++i) {
+            const sim::BookQuoteStats& made = book_stats[i];
+            reporter.info("{}: {} book updates, {} quotes made of them{}{}", paths[i], made.updates, made.quotes,
+                          made.refused > 0 ? std::format(", {} updates out of turn", made.refused) : "", made.crossed > 0 ? std::format(", {} crossed books", made.crossed) : "");
+        }
 
         // The backtest ends for a file where its reader stopped, so whether each was read
         // through is the reader's to say.
         int code = 0;
         for (std::size_t i = 0; i < reads.size(); ++i) {
             if (reads[i].error) {
-                reporter.error("error: {} stopped after {} trades: {}", options.trades[i], reads[i].trades, reads[i].error->detail);
+                reporter.error("error: {} stopped after {} {}: {}", paths[i], reads[i].items, i < options.books.size() ? "book updates" : "trades", reads[i].error->detail);
                 code = 1;
             }
         }

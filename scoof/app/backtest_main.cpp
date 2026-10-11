@@ -31,6 +31,7 @@
 #include "robot/report/ReportLevel.h"
 #include "robot/strategy/StrategyRegistry.h"
 #include "scoof/strategy/BuiltinStrategies.h"
+#include "store/columns/BookColumns.h"
 #include "store/columns/TimeUnit.h"
 #include "store/columns/TradeColumns.h"
 
@@ -66,6 +67,23 @@ namespace {
         return columns;
     }
 
+    // The columns of order books as data/ records them, a level a row: a snapshot's rows first,
+    // then those of each update, numbered by final_update_id, the exchange's time in
+    // milliseconds, the recorder's receive time in nanoseconds, prices and quantities as text.
+    scoof::store::BookColumns recorded_books(const scoof::InstrumentSpec& spec) {
+        scoof::store::BookColumns columns;
+        columns.instrument.id = spec.id();
+        columns.time.ts_event = "event_time";
+        columns.time.ts_init = "received_time";
+        columns.time.ts_init_unit = scoof::store::TimeUnit::nanoseconds;
+        columns.size = "quantity";
+        columns.kind = "event_type";
+        columns.sequence = "final_update_id";
+        columns.price_precision = spec.price_precision();
+        columns.size_precision = spec.size_precision();
+        return columns;
+    }
+
     // Bybit's saved pages are read as of the category the instrument's id names.
     std::expected<void, InstrumentsError> read_bybit(const InstrumentId& instrument, const Responses responses, Instruments& instruments) {
         const auto symbol = scoof::adapter::bybit::bybit_symbol(instrument);
@@ -94,8 +112,9 @@ int main(const int argc, char** argv) {
     // The strategies this program offers, and what it says when asked wrong.
     const scoof::robot::StrategyRegistry& strategies = scoof::strategies::builtin_strategies();
     const auto usage = [&] {
-        return std::format("usage: scoof_backtest [options]\n{}\n  the files are laid out as data/ records trades (trade_time, received_time, price, quantity,\n"
-                           "  is_buyer_maker, trade_id); {} is traded unless another instrument is given\n"
+        return std::format("usage: scoof_backtest [options]\n{}\n  the files are laid out as data/ records them: trades (trade_time, received_time, price, quantity,\n"
+                           "  is_buyer_maker, trade_id) and order books (event_time, received_time, event_type, final_update_id,\n"
+                           "  side, price, quantity); {} is traded unless another instrument is given\n"
                            "  saved instruments are read of Bybit and OKX, e.g.\n"
                            "         curl 'https://api.bybit.com/v5/market/instruments-info?category=linear&limit=1000' > linear.json\n"
                            "         curl 'https://www.okx.com/api/v5/public/instruments?instType=SWAP' > swap.json\n{}",
@@ -116,7 +135,7 @@ int main(const int argc, char** argv) {
         scoof::robot::BacktestVenue{.venue = "BYBIT", .read = read_bybit},
         scoof::robot::BacktestVenue{.venue = "OKX", .read = read_okx},
     };
-    const scoof::robot::BacktestInputs inputs{.default_instrument = DEFAULT_INSTRUMENT, .trade_columns = recorded_trades, .venues = venues};
+    const scoof::robot::BacktestInputs inputs{.default_instrument = DEFAULT_INSTRUMENT, .trade_columns = recorded_trades, .book_columns = recorded_books, .venues = venues};
     // What the backtest and its strategy say goes to the console: every bar only with --verbose.
     scoof::robot::ConsoleReporter reporter(options->verbose ? scoof::robot::ReportLevel::detail : scoof::robot::ReportLevel::info);
     return scoof::robot::run_backtest(*options, inputs, reporter, strategies);
