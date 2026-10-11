@@ -6,8 +6,10 @@
 file(GLOB STRATEGY_HEADERS CONFIGURE_DEPENDS lib/scoof/strategy/*.h)
 
 add_library(scoof STATIC
+        lib/scoof/strategy/AbsorptionFollow.cpp
         lib/scoof/strategy/BuiltinStrategies.cpp
         lib/scoof/strategy/EmaCross.cpp
+        lib/scoof/strategy/PositionHolder.cpp
 )
 target_sources(scoof PUBLIC
         FILE_SET HEADERS

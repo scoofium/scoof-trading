@@ -9,15 +9,10 @@
 #include "model/bar/AggregationSource.h"
 #include "model/domain/InstrumentId.h"
 #include "model/domain/Quantity.h"
-#include "robot/Robot.h"
-#include "robot/report/Reporter.h"
 #include "robot/strategy/StrategyFactory.h"
+#include "scoof/strategy/PositionHolder.h"
 
 namespace scoof::strategies {
-    // What the robot gives a strategy to work with; see librobot.
-    using robot::Reporter;
-    using robot::RobotContext;
-    using robot::RobotStrategy;
     using robot::StrategyFactory;
 
     // Holds a position of `qty` of one instrument: long while a fast EMA of its bars' closes is
@@ -27,7 +22,7 @@ namespace scoof::strategies {
     //
     // It knows nothing of the venue: the same strategy runs on a Node live and in a backtest.
     // It subscribes to the instrument's quotes too, for a risk engine to value its orders by.
-    class EmaCross final: public RobotStrategy {
+    class EmaCross final: public PositionHolder {
     public:
         // `bars` is a bar specification without its price type, as "1-MINUTE": bars of last
         // prices, the venue's own, or, with AggregationSource::Internal, those the engine builds
@@ -45,20 +40,9 @@ namespace scoof::strategies {
 
     protected:
         void on_start() override;
-        void on_stop() override;
         void on_bar(const Bar& bar) override;
-        void on_order_event(const Order& order, const OrderEvent& event) override;
-        void on_position(const Position& position) override;
 
     private:
-        // Trades to a position of `direction` times the quantity: 1 long, -1 short.
-        void hold(int direction);
-        void report(const OrderResult& result);
-
-        Reporter& _reporter;
-        InstrumentId _instrument;
-        Quantity<> _wanted_qty;
-        Quantity<> _qty{0, 0}; // at the instrument's size step, once started
         std::string _bar_type;
         std::size_t _fast_period;
         std::size_t _slow_period;

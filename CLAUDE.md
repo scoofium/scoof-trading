@@ -139,8 +139,11 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   Its tests bring strategies of their own (`tests/support/test_strategies.h`).
 - **scoof** (`scoof`, programs `scoof_robot` and `scoof_backtest`, namespace
   `scoof::strategies`): the robot this repository ships, on librobot. `scoof/strategy/` holds
-  its strategies, e.g. `EmaCross` with its factory, and `BuiltinStrategies.cpp`, the registry
-  the programs offer: a new strategy is written there and added there, and nowhere else. The
+  its strategies, each with its factory: `EmaCross` (bars) and `AbsorptionFollow` (trades and
+  the quotes of the book's top, through `indicator::Absorption`), both on `PositionHolder`,
+  the base of a strategy that holds one size of one instrument, long, short or none; and
+  `BuiltinStrategies.cpp`, the registry the programs offer: a new strategy is written there
+  and added there, and nowhere else. The
   programs are all that know the venues: `app/main.cpp` links `live_bybit` and `live_okx` and
   gives each its name and default instrument; `app/backtest_main.cpp` links the adapters, reads
   saved instrument lists with the venues' `InstrumentLoader::read_saved()`, and knows the

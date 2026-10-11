@@ -1,0 +1,277 @@
+// AbsorptionFollow, as the robot offers it, in a backtest of a book and trades of the test's
+// own: that it goes with whoever absorbs the flow, and leaves when the level gives way or its
+// time is up.
+
+#include <gtest/gtest.h>
+
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "model/bar/Bar.h"
+#include "model/book/BookSide.h"
+#include "model/book/OrderBookDelta.h"
+#include "model/book/OrderBookDeltas.h"
+#include "model/domain/Currency.h"
+#include "model/domain/InstrumentId.h"
+#include "model/domain/Money.h"
+#include "model/domain/Price.h"
+#include "model/domain/Quantity.h"
+#include "model/order/OrderSide.h"
+#include "model/tick/AggressorSide.h"
+#include "model/tick/QuoteTick.h"
+#include "model/tick/TradeTick.h"
+#include "robot/backtest/BacktestRunner.h"
+#include "robot/backtest/BacktestTypes.h"
+#include "robot/report/RecordingReporter.h"
+#include "robot/report/ReportLevel.h"
+#include "robot/setup/OptionErrc.h"
+#include "robot/setup/Setup.h"
+#include "robot/setup/StrategyOptions.h"
+#include "scoof/strategy/BuiltinStrategies.h"
+#include "sim/backtest/BacktestResult.h"
+#include "sim/data/BookQuoteSource.h"
+
+namespace {
+    using scoof::AggressorSide;
+    using scoof::BookSide;
+    using scoof::Money;
+    using scoof::OrderBookDelta;
+    using scoof::OrderBookDeltas;
+    using scoof::OrderSide;
+    using scoof::Price;
+    using scoof::Quantity;
+    using scoof::robot::BacktestData;
+    using scoof::robot::OptionErrc;
+    using scoof::robot::RecordingReporter;
+    using scoof::robot::ReportLevel;
+    using scoof::robot::StrategyOptions;
+    using scoof::strategies::builtin_strategies;
+    using namespace std::chrono_literals;
+
+    constexpr std::string_view PERP = "SOLUSDT-PERP.BINANCE";
+
+    scoof::InstrumentId perp() {
+        return *scoof::InstrumentId::from(PERP);
+    }
+
+    // Gives the updates it was made with, in order, as a reader of a file would.
+    class Updates final {
+    public:
+        explicit Updates(std::vector<OrderBookDeltas> updates):
+            _updates(std::move(updates)) {}
+
+        [[nodiscard]]
+        std::optional<OrderBookDeltas> next() {
+            if (_next == _updates.size()) {
+                return std::nullopt;
+            }
+            return _updates[_next++];
+        }
+
+    private:
+        std::vector<OrderBookDeltas> _updates;
+        std::size_t _next = 0;
+    };
+
+    using BookUpdates = scoof::sim::BookQuoteSource<Updates, scoof::QuoteTick, scoof::TradeTick, scoof::Bar, OrderBookDeltas>;
+
+    // A level of PERP's book: `cents`, with `size` whole units; none of it removes the level.
+    OrderBookDelta level(const BookSide side, const std::int64_t cents, const std::uint64_t size) {
+        return OrderBookDelta::update(side, Price<>(cents, 2), Quantity<>(size * 1000, 3));
+    }
+
+    // What happens, in order, for a backtest to replay: the book's updates and the trades.
+    class Market final {
+    public:
+        // The book starts with 50 bid at 100.00 and 40 offered at 100.01, at one second.
+        Market() {
+            book(1s, {level(BookSide::Bid, 10000, 50), level(BookSide::Bid, 9999, 10), level(BookSide::Ask, 10001, 40), level(BookSide::Ask, 10002, 10)}, true);
+        }
+
+        Market& book(const std::chrono::milliseconds at, std::vector<OrderBookDelta> deltas, const bool snapshot = false) {
+            _updates.push_back(*OrderBookDeltas::from(perp(), 2, 3, std::move(deltas), snapshot, ++_sequence, at, at));
+            return *this;
+        }
+
+        // `size` whole units traded at `cents`, by a seller or a buyer.
+        Market& trade(const std::chrono::milliseconds at, const AggressorSide aggressor, const std::int64_t cents, const std::uint64_t size) {
+            _trades.emplace_back(*scoof::TradeTick::from(perp(), Price<>(cents, 2), Quantity<>(size * 1000, 3), aggressor, std::to_string(_trades.size()), at, at));
+            return *this;
+        }
+
+        // The book first, so that a trade meets it as it stood.
+        [[nodiscard]]
+        std::vector<std::unique_ptr<BacktestData>> data() const {
+            std::vector<std::unique_ptr<BacktestData>> out;
+            out.push_back(std::make_unique<BookUpdates>(Updates(_updates)));
+            out.push_back(std::make_unique<scoof::robot::BacktestItems>(_trades));
+            return out;
+        }
+
+    private:
+        std::vector<OrderBookDeltas> _updates;
+        std::vector<BacktestData::Data> _trades;
+        std::uint64_t _sequence = 0;
+    };
+
+    // The absorption strategy with `own` options set, as name and value.
+    auto plan_of(const std::vector<std::pair<std::string_view, std::string_view>>& own = {}) {
+        StrategyOptions options{.strategy = "absorption"};
+        for (const auto& [name, value]: own) {
+            options.params.set(name, value);
+        }
+        return scoof::robot::plan_of(options, PERP, builtin_strategies());
+    }
+
+    // Runs the strategy, of 2 units and following a level that takes 1.5 times what it showed,
+    // with `own` options besides, over `market`.
+    scoof::sim::BacktestResult run(const Market& market, RecordingReporter& said, std::vector<std::pair<std::string_view, std::string_view>> own = {}) {
+        own.emplace_back("qty", "2");
+        own.emplace_back("ratio", "1.5");
+        const auto plan = plan_of(own);
+        EXPECT_TRUE(plan) << (plan ? "" : plan.error().detail);
+        auto instruments = scoof::robot::backtest_instruments(plan->instruments[0], {});
+        EXPECT_TRUE(instruments);
+        const auto result = scoof::robot::run_plan(*plan, std::move(*instruments), {.deposits = {{.currency = *scoof::Currency::from(8, "USDT"), .amount = Money<>(100000, 0)}}},
+                                                   market.data(), said);
+        EXPECT_TRUE(result) << (result ? "" : result.error().detail);
+        return result.value_or(scoof::sim::BacktestResult{});
+    }
+
+    // Sellers hit the bid of 100.00 for 80 while it showed 50, and it is put back: at three
+    // seconds it has taken 1.6 times what it showed.
+    Market selling_absorbed() {
+        Market market;
+        market.trade(2s, AggressorSide::Seller, 10000, 30).book(2100ms, {level(BookSide::Bid, 10000, 48)}).trade(3s, AggressorSide::Seller, 10000, 50);
+        return market;
+    }
+}
+
+TEST(AbsorptionFollowTest, TheRobotOffersItAfterEmaCross) {
+    const auto* factory = builtin_strategies().find("absorption");
+    ASSERT_NE(factory, nullptr);
+    EXPECT_NE(builtin_strategies().first(), factory);
+    for (const std::string_view option: {"instrument", "qty", "window", "ratio", "kept", "hold"}) {
+        EXPECT_NE(factory->param(option), nullptr) << option;
+    }
+
+    const auto plan = plan_of();
+    ASSERT_TRUE(plan) << plan.error().detail;
+    ASSERT_EQ(plan->instruments.size(), 1u);
+    EXPECT_EQ(plan->instruments[0].value(), PERP);
+    EXPECT_EQ(*plan->params.find("ratio"), "3");
+    EXPECT_EQ(*plan->params.find("hold"), "60");
+    EXPECT_FALSE(plan->venue_bars);
+    // Held to its size: one position at a time, entered and left whole.
+    EXPECT_EQ(plan->risk.limits.max_position_quantity, Quantity<>(1, 3));
+    EXPECT_EQ(plan->risk.limits.max_order_quantity, Quantity<>(1, 3));
+}
+
+TEST(AbsorptionFollowTest, WhatItCannotTradeIsSaid) {
+    EXPECT_EQ(plan_of({{"qty", "0"}}).error().detail, "0 is no quantity");
+    EXPECT_EQ(plan_of({{"ratio", "0"}}).error().detail, "--ratio 0: how many times what a level shows, above zero");
+    EXPECT_EQ(plan_of({{"ratio", "much"}}).error().errc, OptionErrc::invalid_value);
+    EXPECT_EQ(plan_of({{"window", "0"}}).error().detail, "--window 0: seconds of flow counted, at least 1");
+    EXPECT_EQ(plan_of({{"hold", "soon"}}).error().detail, "--hold soon: seconds a position is held, at least 1");
+    EXPECT_EQ(plan_of({{"kept", "150"}}).error().detail, "--kept 150: a percentage, 0 to 100");
+    EXPECT_EQ(plan_of({{"fast", "5"}}).error().detail, "--fast is no option of the strategy absorption");
+    EXPECT_TRUE(plan_of({{"ratio", "1.5"}, {"kept", "0"}}));
+}
+
+TEST(AbsorptionFollowTest, GoesLongWithABidThatAbsorbsAndLeavesWhenItGivesWay) {
+    Market market = selling_absorbed();
+    // At four seconds the bid of 100.00 goes: the best is 99.99.
+    market.book(4s, {level(BookSide::Bid, 10000, 0)});
+    RecordingReporter said;
+    const auto result = run(market, said);
+
+    ASSERT_EQ(result.fills.size(), 2u);
+    EXPECT_EQ(result.fills[0].side, OrderSide::Buy);
+    EXPECT_EQ(result.fills[0].last_quantity, Quantity<>(2000, 3));
+    EXPECT_EQ(result.fills[0].last_price, Price<>(10001, 2)); // at the ask: the spread is paid
+    EXPECT_EQ(result.fills[0].ts_event, 3s);
+    EXPECT_EQ(result.fills[1].side, OrderSide::Sell);
+    EXPECT_EQ(result.fills[1].last_price, Price<>(9999, 2)); // at the bid left
+    EXPECT_EQ(result.fills[1].ts_event, 4s);
+    ASSERT_TRUE(result.risk);
+    EXPECT_EQ(result.risk->denied, 0u);
+
+    EXPECT_TRUE(said.said(ReportLevel::info, "bid 100.00 absorbed 80.000 into 50.000 shown (1.6x), 98% kept"));
+    EXPECT_TRUE(said.said(ReportLevel::info, "leaving: the bid it followed gave way"));
+    EXPECT_TRUE(said.lines(ReportLevel::error).empty());
+}
+
+TEST(AbsorptionFollowTest, LeavesWhenItHasHeldLongEnoughAndDoesNotEnterThereAgain) {
+    Market market = selling_absorbed();
+    // The level holds, and goes on absorbing; the market is next heard of at twelve seconds.
+    market.trade(3500ms, AggressorSide::Seller, 10000, 20).book(12s, {level(BookSide::Ask, 10002, 15)});
+    RecordingReporter said;
+    const auto result = run(market, said, {{"hold", "5"}});
+
+    ASSERT_EQ(result.fills.size(), 2u); // in once, out once: not in again at that bid
+    EXPECT_EQ(result.fills[0].side, OrderSide::Buy);
+    EXPECT_EQ(result.fills[0].ts_event, 3s);
+    EXPECT_EQ(result.fills[1].side, OrderSide::Sell);
+    EXPECT_EQ(result.fills[1].last_price, Price<>(10000, 2)); // the bid still stands
+    EXPECT_EQ(result.fills[1].ts_event, 8s);                  // five seconds on, by the clock
+    EXPECT_TRUE(said.said(ReportLevel::info, "leaving: held long enough"));
+    ASSERT_EQ(result.positions.size(), 1u);
+    EXPECT_FALSE(result.positions[0].is_open());
+}
+
+TEST(AbsorptionFollowTest, GoesShortWithAnAskThatAbsorbs) {
+    Market market;
+    // Buyers lift the ask of 100.01 for 70 while it showed 40, and it stands.
+    market.trade(2s, AggressorSide::Buyer, 10001, 70).book(2100ms, {level(BookSide::Ask, 10001, 40)}).book(5s, {level(BookSide::Ask, 10001, 0)});
+    RecordingReporter said;
+    const auto result = run(market, said);
+
+    ASSERT_EQ(result.fills.size(), 2u);
+    EXPECT_EQ(result.fills[0].side, OrderSide::Sell);
+    EXPECT_EQ(result.fills[0].last_price, Price<>(10000, 2)); // at the bid
+    EXPECT_EQ(result.fills[1].side, OrderSide::Buy);
+    EXPECT_EQ(result.fills[1].last_price, Price<>(10002, 2)); // the ask rose above the level
+    EXPECT_TRUE(said.said(ReportLevel::info, "ask 100.01 absorbed 70.000 into 40.000 shown"));
+    EXPECT_TRUE(said.said(ReportLevel::info, "leaving: the ask it followed gave way"));
+}
+
+TEST(AbsorptionFollowTest, FlowTheLevelDoesNotKeepOrTakeEnoughOfIsNotFollowed) {
+    // 80 sold into 50 shown, but the bid is left with nothing of it: it kept too little.
+    Market drained;
+    drained.trade(2s, AggressorSide::Seller, 10000, 30).book(2100ms, {level(BookSide::Bid, 10000, 20)}).trade(3s, AggressorSide::Seller, 10000, 50)
+        .book(3100ms, {level(BookSide::Bid, 10000, 1)}).trade(3200ms, AggressorSide::Seller, 10000, 1);
+    RecordingReporter said;
+    // What it kept by three seconds is 50 of 80, so only a higher bar leaves it out.
+    EXPECT_TRUE(run(drained, said, {{"kept", "90"}}).fills.empty());
+
+    // Too little against what the level shows.
+    Market light;
+    light.trade(2s, AggressorSide::Seller, 10000, 30);
+    EXPECT_TRUE(run(light, said).fills.empty());
+    EXPECT_FALSE(said.said(ReportLevel::info, "absorbed"));
+}
+
+TEST(AbsorptionFollowTest, WithTradesAloneItNeverTrades) {
+    std::vector<BacktestData::Data> trades;
+    for (int i = 0; i < 5; ++i) {
+        const auto at = std::chrono::seconds(i + 1);
+        trades.emplace_back(*scoof::TradeTick::from(perp(), Price<>(10000, 2), Quantity<>(90000, 3), AggressorSide::Seller, std::to_string(i), at, at));
+    }
+    std::vector<std::unique_ptr<BacktestData>> data;
+    data.push_back(std::make_unique<scoof::robot::BacktestItems>(std::move(trades)));
+    const auto plan = plan_of({{"ratio", "1.5"}});
+    ASSERT_TRUE(plan);
+    auto instruments = scoof::robot::backtest_instruments(plan->instruments[0], {});
+    ASSERT_TRUE(instruments);
+    RecordingReporter said;
+    const auto result = scoof::robot::run_plan(*plan, std::move(*instruments), {}, std::move(data), said);
+    ASSERT_TRUE(result);
+    EXPECT_TRUE(result->fills.empty()); // no quote told it a level
+}
