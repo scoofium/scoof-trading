@@ -7,7 +7,6 @@ kind, named by what it holds and the days it runs from and to:
 
     data/SOLUSDT_trades_20260901_20260930.parquet
     data/SOLUSDT_orderbook_20260901_20260930.parquet
-    data/SOLUSDT_ticker_20260901_20260930.parquet
 
     scripts/chd_download.py --symbols SOLUSDT --start 2026-09-01 --end 2026-09-30
     scripts/chd_download.py --kinds trades orderbook --start 2026-10-07T00 --end 2026-10-07T05
@@ -38,8 +37,9 @@ from pathlib import Path
 
 API = "https://api.cryptohftdata.com/v1"
 KEY_VARIABLE = "CRYPTOHFTDATA_API_KEY"
-# What the provider calls its files; "ticker" is its ticks, the 24-hour statistics as they change.
-KINDS = ("trades", "orderbook", "ticker")
+# What the provider calls its files. Its tickers are left out: 24-hour statistics, with no bid
+# or ask, which nothing here reads; quotes are made of the order books.
+KINDS = ("trades", "orderbook")
 # Seconds between requests without a key: its 60 a minute, with a little to spare.
 UNKEYED_SPACING = 1.1
 ATTEMPTS = 5
@@ -154,11 +154,11 @@ def hour_of(text, last):
 
 
 def options():
-    parser = argparse.ArgumentParser(description="Downloads trades, order books and tickers from CryptoHFTData.",
+    parser = argparse.ArgumentParser(description="Downloads trades and order books from CryptoHFTData.",
                                      epilog=f"The API key, if there is one, is read from {KEY_VARIABLE}.")
     parser.add_argument("--exchange", default="binance_futures", help="the provider's name of the exchange (binance_futures)")
     parser.add_argument("--symbols", nargs="+", default=["SOLUSDT"], metavar="SYMBOL", help="the exchange's symbols (SOLUSDT)")
-    parser.add_argument("--kinds", nargs="+", default=list(KINDS), choices=KINDS, help="what to download (all three)")
+    parser.add_argument("--kinds", nargs="+", default=list(KINDS), choices=KINDS, help="what to download (both)")
     parser.add_argument("--start", type=lambda text: hour_of(text, False), help="the first day or hour, UTC: 2026-10-07 or 2026-10-07T05")
     parser.add_argument("--end", type=lambda text: hour_of(text, True), help="the last day or hour, itself included (the start's day)")
     parser.add_argument("--dest", type=Path, default=Path(__file__).resolve().parent.parent / "data", help="where the files go (the repository's data/)")

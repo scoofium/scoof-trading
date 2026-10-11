@@ -12,3 +12,5 @@ CMakeUserPresets.json
 /data/.parts/
 # Python's compiled modules
 __pycache__/
+# Results of backtests
+/out/
