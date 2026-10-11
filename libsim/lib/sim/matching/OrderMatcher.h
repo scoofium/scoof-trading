@@ -6,12 +6,15 @@
 #include <variant>
 #include <vector>
 
+#include "model/book/OrderBook.h"
+#include "model/book/OrderBookDeltas.h"
 #include "model/domain/Identifier.h"
 #include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
 #include "model/instrument/InstrumentSpec.h"
 #include "model/order/OrderSide.h"
 #include "model/order/OrderType.h"
+#include "model/tick/AggressorSide.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
 #include "sim/matching/MatchCancel.h"
@@ -19,7 +22,9 @@
 #include "sim/matching/MatchRefusal.h"
 #include "sim/matching/MatchTrigger.h"
 #include "sim/matching/MatchingOptions.h"
+#include "sim/matching/TouchFill.h"
 #include "sim/matching/WorkingOrder.h"
+#include "tools/decimal/FixedValue.h"
 
 namespace scoof::sim {
     using MatchEvent = std::variant<MatchFill, MatchTrigger, MatchCancel>;
@@ -34,14 +39,26 @@ namespace scoof::sim {
     // - A limit order that can trade at once does so, there, as a taker, all of it; a post-only
     //   one is refused instead. The rest rests, unless immediate-or-cancel or fill-or-kill, which
     //   cancel it. A resting order fills whole at its price, as a maker, once the other side of
-    //   the book reaches it, or a trade goes through it; on a trade at it, with fill_on_touch.
+    //   the book reaches it, or a trade goes through it; on a trade at it, as
+    //   MatchingOptions::touch says.
     // - A stop order rests until the market reaches its trigger: the ask or a trade at or above
     //   it for a buy, the bid or a trade at or below it for a sell. It then works as a market or
     //   limit order. One whose trigger the market has reached already is refused.
     //
-    // Orders are worked in the order they came, without a queue: every order the market reaches
-    // fills. Prices and sizes must be at the instrument's precisions; the market's are taken at
-    // them. What happens comes out as MatchEvents, in order, appended to `out`. Not thread-safe.
+    // With TouchFill::Queue an order has a place in the queue at its price. Coming to rest, it
+    // joins the back of what the price shows then: the size of its level in the order book, if
+    // the matcher is given one (on_book()), else of the quote, if its price is the best; a price
+    // better than the best shows nothing, and it stands first. A price the market has not shown
+    // yet has a queue unknown until it does, and fills only as with TouchFill::Never till then.
+    // A trade at the price, by an aggressor of the other side, moves it up by the trade's size,
+    // and what the trade has left after the queue fills it, in part if need be; orders of one
+    // price are filled in the order they came. What is ahead is never more than the price shows
+    // now, so orders cancelled ahead of it move it up once the level is smaller than its place.
+    // An order that changes its price, or grows, joins the back again.
+    //
+    // Orders are worked in the order they came: every order the market reaches fills. Prices
+    // and sizes must be at the instrument's precisions; the market's are taken at them. What
+    // happens comes out as MatchEvents, in order, appended to `out`. Not thread-safe.
     class OrderMatcher final {
     public:
         explicit OrderMatcher(const InstrumentSpec& spec, MatchingOptions options = {}) noexcept:
@@ -52,6 +69,11 @@ namespace scoof::sim {
 
         void on_quote(const QuoteTick& quote, std::vector<MatchEvent>& out);
         void on_trade(const TradeTick& trade, std::vector<MatchEvent>& out);
+
+        // The order book's updates, for the queues: what each price shows. It fills nothing by
+        // itself: the quotes of the book's top do that. An update the book refuses, as out of
+        // turn, is left out; one at other precisions ends the book's use.
+        void on_book(const OrderBookDeltas& deltas);
 
         [[nodiscard]]
         std::optional<Price<>> bid() const noexcept {
@@ -102,6 +124,7 @@ namespace scoof::sim {
         struct Tick final {
             std::optional<Price<>> trade{};
             std::optional<Quantity<>> trade_size{};
+            AggressorSide aggressor = AggressorSide::NoAggressor;
         };
 
         // Works `order`, active (not a stop waiting for its trigger), on `tick`: fills what is
@@ -111,9 +134,23 @@ namespace scoof::sim {
         // Works the resting orders against what the market did.
         void on_market(const Tick& tick, std::vector<MatchEvent>& out);
 
-        // Whether a resting limit `order` fills on `tick`, and how much of it.
+        // Whether a resting limit `order` fills on `tick`, and how much of it; a trade at its
+        // price moves it up its queue. `given` is what of a trade at the price went to the
+        // orders before it, which it adds its own to.
         [[nodiscard]]
-        std::optional<Quantity<>> resting_fill(const WorkingOrder& order, const Tick& tick) const;
+        std::optional<Quantity<>> resting_fill(WorkingOrder& order, const Tick& tick, FixedValue& given) const;
+
+        // What `price` shows on the side an order of `side` rests on: its level in the book, if
+        // there is one; else the best's size if it is the best, and nothing if it betters it.
+        // Unknown for a price behind the best, without a book.
+        [[nodiscard]]
+        std::optional<Quantity<>> shown_at(OrderSide side, Price<> price) const;
+
+        // Puts `order`, come to rest, at the back of its price's queue.
+        void seat(WorkingOrder& order) const;
+
+        // Takes what the market now shows into the resting orders' queues.
+        void settle();
 
         // Whether the stop `order`'s trigger is reached, by `tick` or the book.
         [[nodiscard]]
@@ -146,6 +183,9 @@ namespace scoof::sim {
         std::optional<Price<>> _bid;
         std::optional<Price<>> _ask;
         std::optional<Price<>> _last;
-        std::vector<WorkingOrder> _orders; // in the order they came
+        std::optional<Quantity<>> _bid_size; // displayed at the best, as the last quote told
+        std::optional<Quantity<>> _ask_size;
+        std::optional<OrderBook> _book;      // if given its updates: what every price shows
+        std::vector<WorkingOrder> _orders;   // in the order they came
     };
 }

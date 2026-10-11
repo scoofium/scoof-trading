@@ -39,6 +39,13 @@ namespace scoof::robot {
                 options.books.emplace_back(value);
             } else if (arg == "--instruments") {
                 options.instruments.emplace_back(value);
+            } else if (arg == "--touch-fills") {
+                if (value != "never" && value != "queue" && value != "always") {
+                    return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("--touch-fills {}: never, queue or always", value)});
+                }
+                options.touch = value == "never" ? sim::TouchFill::Never : value == "queue" ? sim::TouchFill::Queue : sim::TouchFill::Always;
+            } else if (arg == "--out") {
+                options.out = std::string(value);
             } else if (arg == "--base") {
                 options.base = std::string(value);
             } else if (arg == "--quote") {

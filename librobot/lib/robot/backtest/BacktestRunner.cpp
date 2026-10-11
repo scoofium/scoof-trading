@@ -23,6 +23,11 @@
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
 #include "protocol/common/DecimalText.h"
+#include "model/position/PositionSide.h"
+#include "sim/backtest/RoundTrip.h"
+#include "robot/backtest/TradeStats.h"
+#include "robot/backtest/ResultFiles.h"
+#include "robot/backtest/EquityStats.h"
 #include "sim/backtest/Backtest.h"
 #include "sim/backtest/SimVenue.h"
 #include "sim/data/DataSource.h"
@@ -203,11 +208,37 @@ namespace scoof::robot {
                           position.side() == PositionSide::Long ? "long" : position.side() == PositionSide::Short ? "short" : "flat", position.quantity(),
                           position.realized_pnl());
         }
+        const TradeStats trades = trade_stats(result.trades);
+        if (trades.closed != 0) {
+            const auto factor = trades.profit_factor();
+            reporter.info("trades: {} closed, {} won and {} lost ({:.0f}% won), net {:.8g} after {:.8g} of commissions", trades.closed, trades.won, trades.lost,
+                          100.0 * trades.win_rate(), trades.net, trades.commissions);
+            reporter.info("  average win {:.8g}, average loss {:.8g}, profit factor {}, best {:.8g}, worst {:.8g}, held {} on average", trades.average_win(),
+                          trades.average_loss(), factor ? std::format("{:.2f}", *factor) : "none: nothing lost", trades.best, trades.worst,
+                          std::chrono::duration_cast<std::chrono::seconds>(trades.held));
+        } else {
+            reporter.info("trades: none closed");
+        }
+        if (trades.open != 0) {
+            reporter.info("  {} still open at the end, not counted", trades.open);
+        }
+        for (std::size_t i = 0; i < result.trades.size(); ++i) {
+            const sim::RoundTrip& trade = result.trades[i];
+            const auto net = trade.net();
+            reporter.detail("  #{} {} {} {}  {} to {}  in at {:.8g}, out at {:.8g}  net {}{}", i + 1, trade.side == PositionSide::Long ? "long" : "short", trade.quantity,
+                            trade.instrument.value(), timestamp(trade.opened), timestamp(trade.closed), trade.entry_price, trade.exit_price,
+                            net ? std::format("{}", *net) : "out of range", trade.open ? ", still open" : "");
+        }
         for (const sim::VenueResult& venue: result.venues) {
             reporter.info("{}: {} orders, {} rejected, {} fills", venue.venue, venue.stats.orders, venue.stats.rejected, venue.stats.fills);
             for (const auto& [currency, balance]: venue.balances) {
                 const auto drawdown = venue.max_drawdowns.find(currency);
                 reporter.info("  {} {} after fees, max drawdown {}", balance, currency, drawdown != venue.max_drawdowns.end() ? std::format("{}", drawdown->second) : "none");
+            }
+            // Of the account's worth, open positions counted: the balance moves only as they close.
+            for (const EquityStats& equity: equity_stats(venue.equity)) {
+                reporter.info("  equity in {}: {} to {}, low {}, high {}, max drawdown {}, over {} points", equity.currency, equity.first, equity.last, equity.low,
+                              equity.high, equity.max_drawdown, equity.points);
             }
         }
     }
@@ -274,7 +305,7 @@ namespace scoof::robot {
         }
 
         sim::SimulatedExchangeConfig terms{.latency = options.latency,
-                                           .matching = {.slippage_ticks = options.slippage_ticks},
+                                           .matching = {.touch = options.touch, .slippage_ticks = options.slippage_ticks},
                                            .fees = {.maker_ppm = options.maker_fee_ppm, .taker_ppm = options.taker_fee_ppm},
                                            .deposits = {{.currency = settlement, .amount = Money<>(deposit->raw(), deposit->precision())}}};
         const auto result = run_plan(*plan, std::move(*instruments), std::move(terms), std::move(data), reporter);
@@ -289,9 +320,18 @@ namespace scoof::robot {
                           made.refused > 0 ? std::format(", {} updates out of turn", made.refused) : "", made.crossed > 0 ? std::format(", {} crossed books", made.crossed) : "");
         }
 
+        int code = 0;
+        if (options.out) {
+            if (const auto written = write_results(*options.out, *result); !written) {
+                reporter.error("error: {}", written.error().detail);
+                code = 1;
+            } else {
+                reporter.info("{}: trades.csv of {} round trips, equity.csv", *options.out, result->trades.size());
+            }
+        }
+
         // The backtest ends for a file where its reader stopped, so whether each was read
         // through is the reader's to say.
-        int code = 0;
         for (std::size_t i = 0; i < reads.size(); ++i) {
             if (reads[i].error) {
                 reporter.error("error: {} stopped after {} {}: {}", paths[i], reads[i].items, i < options.books.size() ? "book updates" : "trades", reads[i].error->detail);

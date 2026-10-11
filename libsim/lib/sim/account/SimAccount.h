@@ -12,6 +12,7 @@
 #include "model/domain/Currency.h"
 #include "model/domain/InstrumentId.h"
 #include "model/domain/Money.h"
+#include "model/domain/Price.h"
 #include "model/instrument/InstrumentSpec.h"
 #include "model/order/event/OrderFilled.h"
 #include "model/position/Position.h"
@@ -51,6 +52,16 @@ namespace scoof::sim {
             return _history;
         }
 
+        // What a position is valued at, to tell what closing it would make; nothing if no price
+        // is known for it.
+        using Marks = std::function<std::optional<Price<>>(const Position& position)>;
+
+        // The balance of `currency` and what the open positions settled in it would make closed
+        // at `marks`: what the account is worth in it. Nothing for a currency never held, or
+        // if a position open has no mark.
+        [[nodiscard]]
+        std::optional<Money<>> equity(std::string_view currency, const Marks& marks) const;
+
         // The largest fall of the balance of `currency` from a high it had before; nothing for a
         // currency never held.
         [[nodiscard]]
@@ -64,6 +75,7 @@ namespace scoof::sim {
 
         std::map<std::string, Money<>, std::less<>> _balances;
         std::unordered_map<InstrumentId, Position> _positions;
+        std::unordered_map<InstrumentId, std::string> _settled_in; // the currency each position's profit goes to
         std::vector<BalanceChange> _history;
     };
 }

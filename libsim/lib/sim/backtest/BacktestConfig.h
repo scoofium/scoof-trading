@@ -17,5 +17,8 @@ namespace scoof::sim {
         // else the last trade's price.
         std::optional<RiskConfig> risk{};
         DataEngineConfig data{};
+        // How often the venues' accounts are valued for their equity curves, besides after each
+        // fill, which always is; zero for after fills only.
+        std::chrono::milliseconds equity_every{60'000};
     };
 }

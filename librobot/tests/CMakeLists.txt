@@ -8,3 +8,4 @@ add_test_executable(robot_options_test              live/options_test.cpp       
 add_test_executable(robot_backtest_options_test     backtest/options_test.cpp     LIBS robot_backtest)
 add_test_executable(robot_backtest_instruments_test backtest/instruments_test.cpp LIBS robot_backtest)
 add_test_executable(robot_backtest_runner_test      backtest/runner_test.cpp      LIBS robot_backtest)
+add_test_executable(robot_backtest_stats_test       backtest/stats_test.cpp       LIBS robot_backtest)

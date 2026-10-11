@@ -148,7 +148,7 @@ TEST_F(OrderMatcherTest, ARestingLimitFillsOnATradeThroughItNotAtIt) {
 }
 
 TEST_F(OrderMatcherTest, FillingOnTouchTakesNoMoreThanTheTrade) {
-    matcher = OrderMatcher(scoof::sim::test::btc_spec(), MatchingOptions{.fill_on_touch = true});
+    matcher = OrderMatcher(scoof::sim::test::btc_spec(), MatchingOptions{.touch = scoof::sim::TouchFill::Always});
     on_quote(1000, 1005);
     add(limit("b1", OrderSide::Buy, 1000, 995));
     EXPECT_EQ(on_trade(995, 400), Events{"fill b1 400@995 maker"});

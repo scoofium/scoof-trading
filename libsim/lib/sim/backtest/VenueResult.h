@@ -3,8 +3,10 @@
 #include <functional>
 #include <map>
 #include <string>
+#include <vector>
 
 #include "model/domain/Money.h"
+#include "sim/backtest/EquityPoint.h"
 #include "sim/exchange/SimulatedExchange.h"
 
 namespace scoof::sim {
@@ -12,7 +14,10 @@ namespace scoof::sim {
     struct VenueResult final {
         std::string venue;
         std::map<std::string, Money<>, std::less<>> balances;      // at the end, per currency
-        std::map<std::string, Money<>, std::less<>> max_drawdowns; // per currency
+        std::map<std::string, Money<>, std::less<>> max_drawdowns; // per currency, of the balance
+        // What the account was worth over time, per currency held: at the start, after each
+        // fill, every BacktestConfig::equity_every, and at the end; in time order.
+        std::vector<EquityPoint> equity;
         SimulatedExchangeStats stats;
     };
 }

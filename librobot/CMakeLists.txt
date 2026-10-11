@@ -52,6 +52,8 @@ file(GLOB BACKTEST_HEADERS CONFIGURE_DEPENDS lib/robot/backtest/*.h)
 add_library(robot_backtest STATIC
         lib/robot/backtest/BacktestOptions.cpp
         lib/robot/backtest/BacktestRunner.cpp
+        lib/robot/backtest/BacktestStats.cpp
+        lib/robot/backtest/ResultFiles.cpp
 )
 target_sources(robot_backtest PUBLIC
         FILE_SET HEADERS

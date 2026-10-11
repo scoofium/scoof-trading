@@ -11,6 +11,7 @@
 
 #include "robot/setup/OptionError.h"
 #include "robot/setup/StrategyOptions.h"
+#include "sim/matching/TouchFill.h"
 
 namespace scoof::robot {
     // What the robot is asked to backtest, from its command line: what to trade, as the live
@@ -36,7 +37,12 @@ namespace scoof::robot {
         std::int64_t taker_fee_ppm = 550;
         std::chrono::milliseconds latency{0};
         std::uint32_t slippage_ticks = 0;
-        bool verbose = false; // with the details: each bar the strategy takes
+        // When a resting limit order fills on a trade at its price: by its place in the queue,
+        // unless asked otherwise; see sim::TouchFill.
+        sim::TouchFill touch = sim::TouchFill::Queue;
+        // A directory to write the round trips and the equity curve into, as CSV; none if not given.
+        std::optional<std::string> out{};
+        bool verbose = false; // with the details: each bar the strategy takes, each round trip
         bool help = false;
     };
 
@@ -46,6 +52,7 @@ namespace scoof::robot {
         "  [--trades FILE ...] [--books FILE ...] [--config FILE] [--verbose]\n"
         "  [--instruments FILE ...] [--base CCY] [--quote CCY] [--price-precision N] [--size-precision N]\n"
         "  [--deposit AMOUNT] [--maker-fee-ppm N] [--taker-fee-ppm N] [--latency-ms N] [--slippage-ticks N]\n"
+        "  [--touch-fills never|queue|always] [--out DIR]\n"
         "  --config: the strategy and its parameters, a JSON file, the same the live robot takes; without it, the\n"
         "         first strategy at its fallbacks. There are no venue's bars, only those built from the trades\n"
         "  --trades: Parquet files of one instrument's trades, every row taken as the strategy's instrument's\n"
@@ -56,7 +63,12 @@ namespace scoof::robot {
         "  --instruments: the venue's instruments request as saved, the instrument then being the venue's own;\n"
         "         one --instruments a page; without any, the instrument is a linear perpetual made of --base,\n"
         "         --quote and the precisions\n"
-        "  --verbose says what happens all the time too, each bar a strategy takes\n"
+        "  --touch-fills: when a resting limit order fills on a trade at its own price: never, only when a trade\n"
+        "         goes through it; queue, the default, once what stood ahead of it has traded, which wants\n"
+        "         --books to know what stands at each price; always, on every such trade, as if it stood first\n"
+        "  --out: a directory to write trades.csv, a round trip a row, and equity.csv, the account's worth over\n"
+        "         time, into\n"
+        "  --verbose says what happens all the time too, each bar a strategy takes, and lists each round trip\n"
         "  defaults: --quote USDT --price-precision 2 --size-precision 3 --deposit 10000 --maker-fee-ppm 200\n"
         "            --taker-fee-ppm 550 --latency-ms 0 --slippage-ticks 0; fees are millionths of a fill's notional";
 

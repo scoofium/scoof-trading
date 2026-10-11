@@ -15,6 +15,7 @@
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
 #include "sim/backtest/Backtest.h"
+#include "sim/backtest/EquityPoint.h"
 #include "support/sim_test_support.h"
 
 namespace {
@@ -168,4 +169,91 @@ TEST(Backtest, SourcesAreMergedInTimeOrderTheFirstAddedFirstAtOneTime) {
     const auto result = backtest.run();
     EXPECT_EQ(result.start, 1s); // at the first item, without a start
     EXPECT_EQ(strategy.seen, (std::vector<std::string>{"quote 649990 at 1000", "quote 650000 at 2000", "trade 650003 at 2000"}));
+}
+
+namespace {
+    // Buys 0.1 at the market on the first quote it sees, and keeps it.
+    class BuyAndKeep final: public Strategy {
+    public:
+        explicit BuyAndKeep(const Backtest::Context context):
+            Strategy("keep", context) {}
+
+    protected:
+        void on_start() override {
+            subscribe<QuoteTick>(BTC_PERPETUAL);
+        }
+
+        void on_quote(const QuoteTick&) override {
+            if (!_bought) {
+                _bought = true;
+                static_cast<void>(market(btc(), OrderSide::Buy, Quantity<>(100, 3)));
+            }
+        }
+
+    private:
+        bool _bought = false;
+    };
+
+    // Quotes half a minute apart: bought at the first's ask, 65000.5; the bid then rises 20.0
+    // by the minute, and is back where it was at the end.
+    std::vector<Data> rise_and_return() {
+        return {quote(650000, 650005, 0s), quote(650100, 650105, 30s), quote(650200, 650205, 60s), quote(650000, 650005, 90s)};
+    }
+
+    // The equity curve of BuyAndKeep over rise_and_return(), with 10000 USDT and no fees.
+    std::vector<scoof::sim::EquityPoint> curve_of(const std::chrono::milliseconds equity_every) {
+        Backtest backtest(scoof::sim::test::instruments(), {.equity_every = equity_every});
+        backtest.add_venue("BYBIT", {.deposits = {{.currency = usdt(), .amount = Money<>(10000, 0)}}});
+        backtest.add_data(rise_and_return());
+        backtest.add_strategy(std::make_unique<BuyAndKeep>(backtest.context()));
+        const auto result = backtest.run();
+        EXPECT_EQ(result.venues.size(), 1u);
+        return result.venues.empty() ? std::vector<scoof::sim::EquityPoint>{} : result.venues[0].equity;
+    }
+}
+
+TEST(Backtest, TheEquityCurveCountsWhatOpenPositionsWouldMake) {
+    const auto curve = curve_of(60s);
+    // After the fill at the start, at the minute, and at the end: the half-minute quotes are
+    // between samples.
+    ASSERT_EQ(curve.size(), 3u);
+    EXPECT_EQ(curve[0].ts, 0s);
+    EXPECT_EQ(curve[0].currency, "USDT");
+    EXPECT_EQ(curve[0].balance, Money<>(1000000000000, 8)); // nothing is settled while it holds
+    EXPECT_EQ(curve[0].equity, Money<>(999995000000, 8));   // the spread, on 0.1: sold now it would get the bid
+    EXPECT_EQ(curve[1].ts, 60s);
+    EXPECT_EQ(curve[1].balance, Money<>(1000000000000, 8));
+    EXPECT_EQ(curve[1].equity, Money<>(1000195000000, 8)); // the bid 19.5 above what it paid
+    EXPECT_EQ(curve[2].ts, 90s);
+    EXPECT_EQ(curve[2].equity, Money<>(999995000000, 8));
+}
+
+TEST(Backtest, WithNoIntervalTheCurveHasTheFillsAndTheEnds) {
+    const auto curve = curve_of(0s);
+    ASSERT_EQ(curve.size(), 2u);
+    EXPECT_EQ(curve[0].ts, 0s);
+    EXPECT_EQ(curve[1].ts, 90s);
+}
+
+TEST(Backtest, ARunsFillsAreToldAsRoundTripsAndItsEquityEndsAtItsBalance) {
+    TakeProfitRun run;
+    const auto result = run.backtest.run();
+
+    // Bought at 65000.5 and sold at 65100.5: one trip, of 0.1, making 10.
+    ASSERT_EQ(result.trades.size(), 1u);
+    EXPECT_EQ(result.trades[0].side, scoof::PositionSide::Long);
+    EXPECT_EQ(result.trades[0].quantity, Quantity<>(100, 3));
+    EXPECT_EQ(result.trades[0].opened, 2s);
+    EXPECT_EQ(result.trades[0].closed, 4s);
+    EXPECT_EQ(result.trades[0].profit, Money<>(100000, 4));
+    EXPECT_FALSE(result.trades[0].open);
+
+    // Flat at the end, so what the account is worth is what it holds.
+    ASSERT_EQ(result.venues.size(), 1u);
+    const auto& curve = result.venues[0].equity;
+    ASSERT_GE(curve.size(), 3u);
+    EXPECT_EQ(curve.front().ts, 2s);
+    EXPECT_EQ(curve.back().ts, 10s);
+    EXPECT_EQ(curve.back().equity, result.venues[0].balances.at("USDT"));
+    EXPECT_EQ(curve.back().balance, curve.back().equity);
 }

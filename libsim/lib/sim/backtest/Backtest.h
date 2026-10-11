@@ -20,6 +20,7 @@
 #include "engine/strategy/StrategyContext.h"
 #include "engine/time/ManualClock.h"
 #include "model/DataTraits.h"
+#include "model/book/OrderBookDeltas.h"
 #include "model/instrument/Instruments.h"
 #include "model/order/event/OrderEvent.h"
 #include "model/order/event/OrderFilled.h"
@@ -28,6 +29,8 @@
 #include "model/tick/TradeTick.h"
 #include "sim/backtest/BacktestConfig.h"
 #include "sim/backtest/BacktestResult.h"
+#include "sim/backtest/EquityPoint.h"
+#include "sim/backtest/RoundTrips.h"
 #include "sim/backtest/VenueResult.h"
 #include "sim/data/BacktestDataClient.h"
 #include "sim/data/DataSource.h"
@@ -132,6 +135,8 @@ namespace scoof::sim {
                 _clock.advance_to(at);
                 result.start = _clock.now();
                 started = true;
+                sample(result.start); // what the accounts start with
+                _next_sample = result.start + _config.equity_every;
                 static_cast<void>(_node.start_strategies());
             };
 
@@ -161,6 +166,9 @@ namespace scoof::sim {
                 }
                 replay(item, started);
                 ++result.items;
+                if (started) {
+                    value_accounts(at);
+                }
             }
             if (!started) {
                 start_strategies(_config.start.value_or(_clock.now()));
@@ -171,6 +179,7 @@ namespace scoof::sim {
 
             static_cast<void>(_node.stop());
             result.end = _clock.now();
+            sample(result.end); // as the strategies left the accounts
             collect(result);
             return result;
         }
@@ -213,7 +222,7 @@ namespace scoof::sim {
             _clock.advance_to(time_of(item));
             std::visit([&](const auto& typed) {
                 using T = std::decay_t<decltype(typed)>;
-                if constexpr (std::is_same_v<T, QuoteTick> || std::is_same_v<T, TradeTick>) {
+                if constexpr (std::is_same_v<T, QuoteTick> || std::is_same_v<T, TradeTick> || std::is_same_v<T, OrderBookDeltas>) {
                     for (SimulatedExchange* venue: _venues) {
                         venue->process(typed);
                     }
@@ -225,13 +234,60 @@ namespace scoof::sim {
             }
         }
 
+        // Values the accounts after an item at `at`, if a fill changed them or it is time.
+        void value_accounts(const std::chrono::milliseconds at) {
+            const bool filled = _fills.size() != _fills_valued;
+            const bool due = _config.equity_every.count() > 0 && at >= _next_sample;
+            if (!filled && !due) {
+                return;
+            }
+            if (due) {
+                // On from this one, however many intervals a quiet market skipped.
+                _next_sample = at + _config.equity_every;
+            }
+            sample(at);
+        }
+
+        // Adds a point at `at` to each venue's equity curve, for each currency it holds; a
+        // second at one time replaces the first, so that a time has the account as it was left.
+        void sample(const std::chrono::milliseconds at) {
+            _fills_valued = _fills.size();
+            _equity.resize(_venues.size());
+            for (std::size_t i = 0; i < _venues.size(); ++i) {
+                for (const auto& [currency, balance]: _venues[i]->account().balances()) {
+                    const auto equity = _venues[i]->equity(currency);
+                    if (!equity) {
+                        continue; // a position with no price to value it at yet
+                    }
+                    // The points of this time are the curve's last; one of them may be this currency's.
+                    std::vector<EquityPoint>& curve = _equity[i];
+                    auto point = curve.rbegin();
+                    while (point != curve.rend() && point->ts == at && point->currency != currency) {
+                        ++point;
+                    }
+                    if (point != curve.rend() && point->ts == at) {
+                        point->balance = balance;
+                        point->equity = *equity;
+                    } else {
+                        curve.push_back(EquityPoint{.ts = at, .currency = currency, .balance = balance, .equity = *equity});
+                    }
+                }
+            }
+        }
+
         void collect(BacktestResult& result) {
             result.fills = _fills;
+            result.trades = round_trips(_fills, _node.instruments());
             for (const auto& [id, position]: _positions) {
                 result.positions.push_back(position);
             }
-            for (const SimulatedExchange* venue: _venues) {
-                VenueResult kept{.venue = std::string(venue->venue_name()), .balances = venue->account().balances(), .max_drawdowns = {}, .stats = venue->stats()};
+            for (std::size_t i = 0; i < _venues.size(); ++i) {
+                const SimulatedExchange* venue = _venues[i];
+                VenueResult kept{.venue = std::string(venue->venue_name()),
+                                 .balances = venue->account().balances(),
+                                 .max_drawdowns = {},
+                                 .equity = i < _equity.size() ? _equity[i] : std::vector<EquityPoint>{},
+                                 .stats = venue->stats()};
                 for (const auto& [currency, balance]: kept.balances) {
                     if (const auto drawdown = venue->account().max_drawdown(currency)) {
                         kept.max_drawdowns.emplace(currency, *drawdown);
@@ -253,6 +309,9 @@ namespace scoof::sim {
         std::vector<SimulatedExchange*> _venues;       // the execution engine's
         std::vector<std::unique_ptr<DataSource<Ts...>>> _sources;
         std::vector<OrderFilled> _fills;
+        std::vector<std::vector<EquityPoint>> _equity; // each venue's curve, as _venues
+        std::size_t _fills_valued = 0;                 // fills there were when the accounts were last valued
+        std::chrono::milliseconds _next_sample{};
         std::map<std::string, Position> _positions; // by instrument id
         ExecutionEngine::Listening _listening;
     };

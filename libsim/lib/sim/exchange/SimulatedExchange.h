@@ -11,6 +11,7 @@
 
 #include "engine/execution/ExecutionEngine.h"
 #include "engine/time/Clock.h"
+#include "model/book/OrderBookDeltas.h"
 #include "model/domain/Currency.h"
 #include "model/domain/Identifier.h"
 #include "model/domain/InstrumentId.h"
@@ -20,6 +21,8 @@
 #include "model/order/Order.h"
 #include "model/order/OrderSide.h"
 #include "model/order/event/OrderEvent.h"
+#include "model/position/Position.h"
+#include "model/domain/Price.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
 #include "sim/account/SimAccount.h"
@@ -67,6 +70,9 @@ namespace scoof::sim {
         // others is let pass.
         void process(const QuoteTick& quote);
         void process(const TradeTick& trade);
+        // The order book's updates, which tell the matcher what each price shows, for its
+        // queues; nothing fills on them.
+        void process(const OrderBookDeltas& deltas);
 
         [[nodiscard]]
         std::string_view venue_name() const noexcept {
@@ -82,6 +88,17 @@ namespace scoof::sim {
         const SimulatedExchangeStats& stats() const noexcept {
             return _stats;
         }
+
+        // The price `position` would close at now: the bid for a long, the ask for a short, as
+        // a market order would get; the last trade's where there is no quote. Nothing for an
+        // instrument it has had no market data of.
+        [[nodiscard]]
+        std::optional<Price<>> mark(const Position& position) const;
+
+        // What the account is worth in `currency`, its open positions closed at mark(): see
+        // SimAccount::equity().
+        [[nodiscard]]
+        std::optional<Money<>> equity(std::string_view currency) const;
 
         // Null for an instrument it has had nothing of.
         [[nodiscard]]

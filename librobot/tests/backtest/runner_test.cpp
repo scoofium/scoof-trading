@@ -150,7 +150,7 @@ TEST(BacktestRunnerTest, TheReportSaysWhatCameOfIt) {
     RecordingReporter said;
     scoof::robot::report(*result, plan, said);
     const std::vector<std::string> lines = said.lines(ReportLevel::info);
-    EXPECT_EQ(lines.size(), said.lines().size()); // all of it information
+    EXPECT_TRUE(said.lines(ReportLevel::error).empty());
     ASSERT_GE(lines.size(), 5u);
     EXPECT_EQ(lines[0], "backtest of SOLUSDT-PERP.BINANCE: 5 items replayed, 1970-01-01 00:00:01 to 1970-01-01 00:00:05");
     EXPECT_EQ(lines[1], "orders: 1 submitted, 1 fills");
@@ -158,6 +158,15 @@ TEST(BacktestRunnerTest, TheReportSaysWhatCameOfIt) {
     EXPECT_TRUE(said.said(ReportLevel::info, "position SOLUSDT-PERP.BINANCE: long 0.500"));
     EXPECT_TRUE(said.said(ReportLevel::info, "BINANCE: 1 orders, 0 rejected, 1 fills"));
     EXPECT_TRUE(said.said(ReportLevel::info, "USDT after fees, max drawdown"));
+
+    // It bought and held: no round trip closed, one is open, listed as a detail; and the
+    // account's worth is told from where it began.
+    EXPECT_TRUE(said.said(ReportLevel::info, "trades: none closed"));
+    EXPECT_TRUE(said.said(ReportLevel::info, "1 still open at the end, not counted"));
+    EXPECT_EQ(said.lines(ReportLevel::detail).size(), 1u);
+    EXPECT_TRUE(said.said(ReportLevel::detail, "#1 long 0.500 SOLUSDT-PERP.BINANCE"));
+    EXPECT_TRUE(said.said(ReportLevel::detail, "still open"));
+    EXPECT_TRUE(said.said(ReportLevel::info, "equity in USDT: 1000.00000000 to "));
 }
 
 namespace {

@@ -98,10 +98,15 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   and both of the engine's clients for the instruments asked for.
 - **libsim** (`sim`): backtesting, by folder under `lib/sim/`: `matching/` (`OrderMatcher`),
   `exchange/` (`SimulatedExchange`), `account/` (`SimAccount`), `data/` (the `DataSource`s
-  replayed, `BacktestDataClient`) and `backtest/` (`Backtest`, its config and result), which
+  replayed, `BacktestDataClient`) and `backtest/` (`Backtest`, its config and result: the
+  fills, the `RoundTrip`s they made, and each venue's equity curve, valued after every fill
+  and every `BacktestConfig::equity_every`, open positions at the price they would close at), which
   replays data through the engines on a `ManualClock`. A simulated venue fills against quotes
   when it has them, else against the last trade: replaying a recorded book through
-  `BookQuoteSource` is what makes orders pay the spread. Only the top of the book is used. `SimVenue` is the engine's `Venue`
+  `BookQuoteSource` is what makes orders pay the spread. Takers fill at the top of the book
+  only. A resting limit order fills on a trade at its price as `MatchingOptions::touch` says
+  (`TouchFill`: never, always, or by its place in the queue: behind what its price showed
+  when it came to rest, which the matcher knows for every price once given the book). `SimVenue` is the engine's `Venue`
   for a simulated one, attached to a backtest's `node()` as a real venue is to a live one. Kept
   separate so live builds never link it.
 - **liboutput** (`output`, standard library only): asynchronous writers on their own thread, and
@@ -133,7 +138,9 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   - `robot/live/` (`robot_live`): options, API key, shutdown, on a `LiveNode` through a
     `live::Venue` the program gives (`RobotVenue`: its name and default instrument).
   - `robot/backtest/` (`robot_backtest`): `run_plan()` over any data sources on a `SimVenue`,
-    which the tests use, `report()` for the summary, and `run_backtest()`, which reads
+    which the tests use, `report()` for the summary (`TradeStats` of the round trips,
+    `EquityStats` of each curve), `write_results()` for `trades.csv` and `equity.csv`
+    (`--out DIR`), and `run_backtest()`, which reads
     Parquet files of one instrument's trades (`--trades`) and order books (`--books`). The program says what is its to know in
     `BacktestInputs`: its default instrument, how its files are laid out, and the venues whose
     saved instrument lists it can read (`BacktestVenue`). The instrument is the venue's own,

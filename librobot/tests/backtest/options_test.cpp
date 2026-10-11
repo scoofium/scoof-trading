@@ -63,7 +63,7 @@ TEST(BacktestOptionsTest, OrderBooksAreGivenWithOrWithoutTrades) {
 TEST(BacktestOptionsTest, EveryOptionIsTaken) {
     const auto options = parse(std::to_array<std::string_view>(
         {"--trades", "a.parquet", "--trades", "b.parquet", "--base", "BTC", "--quote", "USDC", "--price-precision", "1", "--size-precision", "4", "--deposit", "2500.5",
-         "--maker-fee-ppm", "-50", "--taker-fee-ppm", "300", "--latency-ms", "20", "--slippage-ticks", "2", "--verbose"}));
+         "--maker-fee-ppm", "-50", "--taker-fee-ppm", "300", "--latency-ms", "20", "--slippage-ticks", "2", "--verbose", "--out", "results/run1", "--touch-fills", "always"}));
     ASSERT_TRUE(options) << options.error().detail;
     EXPECT_EQ(options->trades, (std::vector<std::string>{"a.parquet", "b.parquet"}));
     EXPECT_EQ(options->base, "BTC");
@@ -76,6 +76,11 @@ TEST(BacktestOptionsTest, EveryOptionIsTaken) {
     EXPECT_EQ(options->latency, std::chrono::milliseconds(20));
     EXPECT_EQ(options->slippage_ticks, 2u);
     EXPECT_TRUE(options->verbose);
+    EXPECT_EQ(options->out, "results/run1");
+    EXPECT_EQ(options->touch, scoof::sim::TouchFill::Always);
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--trades", "a.parquet"}))->touch, scoof::sim::TouchFill::Queue); // by its place in the queue
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--trades", "a.parquet", "--touch-fills", "never"}))->touch, scoof::sim::TouchFill::Never);
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--touch-fills", "sometimes"})).error().detail, "--touch-fills sometimes: never, queue or always");
     EXPECT_TRUE(parse(std::to_array<std::string_view>({"--help"}))->help);
 }
 

@@ -33,6 +33,7 @@ namespace scoof::sim {
         }
 
         _positions.insert_or_assign(fill.instrument_id, std::move(position));
+        _settled_in.insert_or_assign(fill.instrument_id, std::string(settlement.symbol()));
         if (profit->raw() != 0) {
             add(settlement, *profit, fill.ts_event);
         }
@@ -50,6 +51,23 @@ namespace scoof::sim {
     const Position* SimAccount::position(const InstrumentId& instrument) const {
         const auto it = _positions.find(instrument);
         return it == _positions.end() ? nullptr : &it->second;
+    }
+
+    std::optional<Money<>> SimAccount::equity(const std::string_view currency, const Marks& marks) const {
+        std::optional<Money<>> worth = balance(currency);
+        for (const auto& [instrument, position]: _positions) {
+            if (!worth) {
+                break;
+            }
+            const auto settled = _settled_in.find(instrument);
+            if (!position.is_open() || settled == _settled_in.end() || settled->second != currency) {
+                continue;
+            }
+            const auto mark = marks(position);
+            const auto open_profit = mark ? position.unrealized_pnl(*mark) : std::nullopt;
+            worth = open_profit ? plus(*worth, *open_profit) : std::nullopt;
+        }
+        return worth;
     }
 
     std::optional<Money<>> SimAccount::max_drawdown(const std::string_view currency) const {
@@ -73,6 +91,7 @@ namespace scoof::sim {
     void SimAccount::clear() {
         _balances.clear();
         _positions.clear();
+        _settled_in.clear();
         _history.clear();
     }
 

@@ -3,3 +3,6 @@ add_test_executable(simulated_exchange_test exchange/simulated_exchange_test.cpp
 add_test_executable(backtest_test           backtest/backtest_test.cpp           LIBS sim)
 add_test_executable(sim_venue_test          backtest/sim_venue_test.cpp          LIBS sim)
 add_test_executable(book_quote_source_test  data/book_quote_source_test.cpp      LIBS sim)
+add_test_executable(round_trips_test        backtest/round_trips_test.cpp        LIBS sim)
+add_test_executable(queue_position_test     matching/queue_position_test.cpp     LIBS sim)
+add_test_executable(backtest_queue_test     backtest/queue_test.cpp              LIBS sim)

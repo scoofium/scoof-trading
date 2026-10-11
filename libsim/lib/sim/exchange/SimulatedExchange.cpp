@@ -8,6 +8,7 @@
 
 #include "model/instrument/Instrument.h"
 #include "model/instrument/InstrumentSpec.h"
+#include "model/position/PositionSide.h"
 #include "tools/decimal/details/MathUtils.h"
 
 namespace scoof::sim {
@@ -106,6 +107,25 @@ namespace scoof::sim {
         matcher->on_trade(trade, events);
         record(events);
         flush();
+    }
+
+    void SimulatedExchange::process(const OrderBookDeltas& deltas) {
+        if (OrderMatcher* matcher = deltas.instrument_id().venue() == _venue ? matcher_for(deltas.instrument_id()) : nullptr) {
+            matcher->on_book(deltas);
+        }
+    }
+
+    std::optional<Price<>> SimulatedExchange::mark(const Position& position) const {
+        const OrderMatcher* market = matcher(position.instrument_id());
+        if (market == nullptr) {
+            return std::nullopt;
+        }
+        const auto quoted = position.side() == PositionSide::Short ? market->ask() : market->bid();
+        return quoted ? quoted : market->last();
+    }
+
+    std::optional<Money<>> SimulatedExchange::equity(const std::string_view currency) const {
+        return _account.equity(currency, [this](const Position& position) { return mark(position); });
     }
 
     const OrderMatcher* SimulatedExchange::matcher(const InstrumentId& instrument) const {
