@@ -60,7 +60,12 @@ include root), `tests/`, and optionally `bench/` and `examples/`. Dependencies, 
 - **libengine** (`engine`, header-only, templated over the market-data types): message bus,
   `DataEngine` with its cache and `DataClient`s, bar aggregators, clocks (live and
   `ManualClock`), indicators bound to the bus, `ExecutionEngine`, `RiskEngine` (pre-trade
-  checks, trading state), and the `Strategy` base.
+  checks, trading state), the `Strategy` base, and `Node` (`node/Node.h`): the engines, risk and
+  strategies wired the one way, started in three steps (data, execution, strategies) by what
+  runs it, each only once the clients of the step before are ready. `live::LiveNode` and
+  `sim::Backtest` are both drivers of a `Node`, so wiring that should be the same live and in a
+  backtest goes there, not in either. `Venue<Ts...>` (`node/Venue.h`) is what connects a `Node`
+  to a venue, real or simulated: `attach(node, instruments)` adds the venue's clients.
 - **libio** (`io`): the event loop and timers over Asio's `io_context`, kept private
   (`detail/`) so Asio does not leak into users' headers.
 - **libconnect** (`connect`): TLS, WebSocket and HTTPS clients over Boost.Beast and BoringSSL, on
@@ -84,12 +89,14 @@ include root), `tests/`, and optionally `bench/` and `examples/`. Dependencies, 
   events from the `PrivateFeed`; Bybit's syncs positions and open orders by REST on each login,
   and looks up orders whose outcome was unknown. `LiveNode` is `sim::Backtest`'s live
   counterpart: data clients, then execution clients, then strategies, each once the step before
-  is ready. `Venue<Ts...>` is what connects a `LiveNode` to a venue, the same whatever the venue:
-  `BybitVenue` and `OkxVenue` make the HTTPS clients and both of the engine's clients for the
-  instruments asked for.
+  is ready. `live::Venue<Ts...>` is the engine's `Venue` for a real venue, the same whatever
+  the venue: `configure()` gives it the environment, API key and events, then `attach()` adds
+  its clients to the `LiveNode`'s `node()`. `BybitVenue` and `OkxVenue` make the HTTPS clients
+  and both of the engine's clients for the instruments asked for.
 - **libsim** (`sim`): backtesting with `OrderMatcher`, `SimulatedExchange`, and `Backtest`
-  replaying data through the engines on a `ManualClock`. Kept separate so live builds never
-  link it.
+  replaying data through the engines on a `ManualClock`. `SimVenue` is the engine's `Venue`
+  for a simulated one, attached to a backtest's `node()` as a real venue is to a live one. Kept
+  separate so live builds never link it.
 - **liboutput** (`output`, standard library only): asynchronous writers on their own thread, and
   record files that strategies dump for replay.
 - **scoof** (`scoof`, program `scoof_robot`): the trading robot, on the libraries. `scoof` holds

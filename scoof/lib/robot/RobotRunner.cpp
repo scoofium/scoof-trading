@@ -121,7 +121,8 @@ namespace scoof::robot {
         };
 
         const VenueSettings settings{.environment = options.environment, .credentials = std::move(*credentials), .cancel_foreign_orders = options.cancel_foreign_orders};
-        if (const auto attached = venue.venue->attach(node, std::array{*instrument}, settings, printed_events(venue, options.environment, shutdown)); !attached) {
+        venue.venue->configure(settings, printed_events(venue, options.environment, shutdown));
+        if (const auto attached = venue.venue->attach(node.node(), std::array{*instrument}); !attached) {
             std::println(stderr, "error: {}", attached.error());
             return 2;
         }

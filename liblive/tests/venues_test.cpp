@@ -3,6 +3,9 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <expected>
+#include <span>
+#include <string>
 
 #include "QuoteTick.h"
 #include "TradeTick.h"
@@ -20,6 +23,12 @@ namespace {
     using Venue = scoof::live::Venue<scoof::QuoteTick, scoof::TradeTick, scoof::Bar>;
 
     const VenueSettings DEMO{.environment = Environment::demo, .credentials = {.key = "k", .secret = "s", .passphrase = "p"}};
+
+    // Configures `venue` with `settings`, then attaches it to `node`'s engines.
+    std::expected<void, std::string> attach(Venue& venue, Node& node, const std::span<const scoof::InstrumentId> instruments, const VenueSettings& settings) {
+        venue.configure(settings);
+        return venue.attach(node.node(), instruments);
+    }
 }
 
 TEST(VenuesTest, BothCanRunOnOneNode) {
@@ -29,7 +38,7 @@ TEST(VenuesTest, BothCanRunOnOneNode) {
     Node node(context);
     Venue& first = bybit;
     Venue& second = okx;
-    ASSERT_TRUE(first.attach(node, std::array{*scoof::InstrumentId::from("BTCUSDT-LINEAR.BYBIT")}, DEMO, {}));
-    ASSERT_TRUE(second.attach(node, std::array{*scoof::InstrumentId::from("BTC-USDT-SWAP.OKX")}, DEMO, {}));
+    ASSERT_TRUE(attach(first, node, std::array{*scoof::InstrumentId::from("BTCUSDT-LINEAR.BYBIT")}, DEMO));
+    ASSERT_TRUE(attach(second, node, std::array{*scoof::InstrumentId::from("BTC-USDT-SWAP.OKX")}, DEMO));
     EXPECT_EQ(node.clients_awaited(), 4u);
 }

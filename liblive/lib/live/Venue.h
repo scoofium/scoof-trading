@@ -3,6 +3,7 @@
 #include <chrono>
 #include <expected>
 #include <functional>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -14,8 +15,9 @@
 #include "live/AccountSync.h"
 #include "live/ExecutionClientCallbacks.h"
 #include "live/ExecutionClientStats.h"
-#include "live/LiveNode.h"
 #include "live/OrderRequest.h"
+#include "node/Node.h"
+#include "node/Venue.h"
 #include "ws/WSCloseInfo.h"
 
 namespace scoof::live {
@@ -76,17 +78,16 @@ namespace scoof::live {
         };
     }
 
-    // A venue a LiveNode of `Ts` can trade on: what it takes to connect the node to it, the
-    // same whatever the venue, so that what runs the node knows nothing of the venue.
+    // A real venue, as a Node of `Ts` trades on it live: a scoof::Venue, attached as any is, and
+    // what only a real one has, the same whatever the venue: the environment traded on, the API
+    // key, and what its clients tell. Say those with configure(), then attach() it.
     //
     // A venue keeps what its clients use, such as its HTTPS clients, so it must outlive the
     // node it attaches to; and its event loop must outlive it.
     template<MarketData... Ts>
-    class Venue {
+    class Venue: public scoof::Venue<Ts...> {
     public:
-        using Node = LiveNode<Ts...>;
-
-        virtual ~Venue() = default;
+        using Node = scoof::Node<Ts...>;
 
         [[nodiscard]]
         virtual VenueKeyVariables key_variables() const noexcept = 0;
@@ -94,15 +95,36 @@ namespace scoof::live {
         [[nodiscard]]
         virtual bool supports(Environment environment) const noexcept = 0;
 
+        // How it is to be traded on, and what its clients are to tell: before attach().
+        void configure(VenueSettings settings, VenueEvents events = {}) {
+            _settings = std::move(settings);
+            _events = std::move(events);
+        }
+
         // Adds to `node` its market data client, loading the instrument lists `instruments` are
         // among, or those its feed loads by default if there are none, and its execution
-        // client, as `settings` say, telling `events`. Once only; why not, if it cannot: an
+        // client, as configured. Once only; why not, if it cannot: not configured, an
         // instrument of another venue, or an environment it has not.
         [[nodiscard]]
-        virtual std::expected<void, std::string> attach(Node& node, std::span<const InstrumentId> instruments, const VenueSettings& settings, VenueEvents events) = 0;
+        std::expected<void, std::string> attach(Node& node, const std::span<const InstrumentId> instruments) final {
+            if (!_settings) {
+                return std::unexpected(std::string("the venue is not configured: its environment and API key are not known"));
+            }
+            return attach_configured(node, instruments, *_settings, _events);
+        }
 
         // Its execution client's counters, once attached; null before.
         [[nodiscard]]
         virtual const ExecutionClientStats* stats() const noexcept = 0;
+
+    protected:
+        // attach(), with what configure() was given.
+        [[nodiscard]]
+        virtual std::expected<void, std::string> attach_configured(Node& node, std::span<const InstrumentId> instruments, const VenueSettings& settings,
+                                                                   VenueEvents events) = 0;
+
+    private:
+        std::optional<VenueSettings> _settings;
+        VenueEvents _events;
     };
 }

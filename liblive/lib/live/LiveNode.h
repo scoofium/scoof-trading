@@ -1,6 +1,5 @@
 #pragma once
 
-#include <algorithm>
 #include <chrono>
 #include <concepts>
 #include <cstddef>
@@ -8,24 +7,18 @@
 #include <memory>
 #include <optional>
 #include <utility>
-#include <vector>
 
 #include "DataTraits.h"
-#include "QuoteTick.h"
-#include "TradeTick.h"
-#include "TypePack.h"
-#include "data/ComponentState.h"
 #include "data/DataClient.h"
 #include "data/DataEngine.h"
 #include "data/DataEngineConfig.h"
 #include "domain/Currencies.h"
-#include "domain/InstrumentId.h"
-#include "domain/Price.h"
 #include "execution/ExecutionEngine.h"
 #include "instrument/Instruments.h"
 #include "io/IOContext.h"
 #include "io/Timer.h"
 #include "live/LoopClock.h"
+#include "node/Node.h"
 #include "risk/RiskConfig.h"
 #include "risk/RiskEngine.h"
 #include "strategy/Strategy.h"
@@ -42,24 +35,16 @@ namespace scoof::live {
         std::chrono::milliseconds ready_poll = std::chrono::milliseconds(100);
     };
 
-    // Runs strategies live: the engines, the venues' clients and the strategies on one event
-    // loop, with the system's time. The live counterpart of sim::Backtest, so the same strategy
-    // classes run in both, made with context().
+    // Runs strategies live: a Node, of the engines and the strategies, with the venues' clients
+    // on one event loop, with the system's time. The live counterpart of sim::Backtest, which
+    // runs the same Node, so the same strategy classes run in both, made with context().
     //
-    // Set it up with the venues' clients, made on instruments() and currencies(), which they
-    // load the instruments into, and the strategies; then start() it, and run the loop. It
-    // starts in three steps, each once the one before is ready:
-    //
-    // 1. The data engine, and so the data clients, which load the instruments.
-    // 2. The execution engine, and so the execution clients, which need the instruments to make
-    //    sense of the account: to sync it, as Bybit's does, and to track its orders.
-    // 3. The strategies: a strategy can neither subscribe to nor trade an instrument not
-    //    loaded, and must not trade before the venue's private feed listens, or it would miss
-    //    what becomes of its orders.
-    //
-    // A client is ready as its `ready` says, by default its own ready() if it has one, as a
-    // RestExecutionClient has, else its feed's: a market feed's ready(), its instruments
-    // loaded, a private feed's connected(), logged in.
+    // Set it up with the venues, attached to node(), whose clients load the instruments into
+    // instruments() and currencies(), and the strategies; then start() it, and run the loop. It
+    // takes the node's three steps of starting as the loop runs, each once the clients of the
+    // one before are ready, as the Node says: the data clients, then the execution clients, as
+    // Bybit's syncs the account and a RestExecutionClient waits for its private feed, then the
+    // strategies, which would miss what becomes of their orders before that.
     //
     // Readiness is checked until the strategies start, not after: a feed that drops later
     // reconnects by itself, and an order sent meanwhile is still placed, its events coming
@@ -69,92 +54,65 @@ namespace scoof::live {
     template<MarketData... Ts>
     class LiveNode final {
     public:
+        using Node = scoof::Node<Ts...>;
         using Engine = DataEngine<Ts...>;
         using Bus = typename Engine::Bus;
         using Context = StrategyContext<Ts...>;
         using Strategy = scoof::Strategy<Ts...>;
-        using Ready = std::function<bool()>;
+        using Ready = typename Node::Ready;
 
         explicit LiveNode(const io::IOContext& context, LiveNodeConfig config = {}):
             _context(context),
             _config(std::move(config)),
             _clock(context),
-            _data(_bus, _config.data),
-            _execution(_instruments, _clock) {
-            if (_config.risk) {
-                _risk.emplace(_execution, _instruments, _clock, *_config.risk, [this](const InstrumentId& instrument) { return reference_price(instrument); });
-            }
-        }
+            _node(_clock, {.risk = _config.risk, .data = _config.data}) {}
 
         LiveNode(const LiveNode&) = delete;
         LiveNode& operator=(const LiveNode&) = delete;
 
         // ---- Setting up ---------------------------------------------------------------------
 
+        // The engines and the strategies it runs: what a Venue attaches to.
+        [[nodiscard]]
+        Node& node() noexcept {
+            return _node;
+        }
+
         // What the venues' clients load the instruments into, and the engines and strategies
         // read them from.
         [[nodiscard]]
         Instruments& instruments() noexcept {
-            return _instruments;
+            return _node.instruments();
         }
 
         [[nodiscard]]
         Currencies& currencies() noexcept {
-            return _currencies;
+            return _node.currencies();
         }
 
-        // Takes a venue's market data client; `ready` says when it can be traded on, by default
-        // when its feed's ready(). Null, taking nothing, if the engine refuses it, as for a
-        // second client of its id.
+        // Takes a client as the node does; see Node::add_data_client().
         template<typename Client>
             requires std::derived_from<Client, DataClient<Ts...>>
         Client* add_data_client(std::unique_ptr<Client> client, Ready ready = {}) {
-            Client* added = client.get();
-            if (!ready) {
-                if constexpr (requires { added->feed().ready(); }) {
-                    ready = [added] { return added->feed().ready(); };
-                }
-            }
-            if (!_data.register_client(std::move(client))) {
-                return nullptr;
-            }
-            if (ready) {
-                _data_ready.push_back(std::move(ready));
-            }
-            return added;
+            return _node.add_data_client(std::move(client), std::move(ready));
         }
 
-        // Takes a venue's execution client; `ready` says when it can trade, by default when its
-        // ready(), else its feed's connected(). Null, taking nothing, if the engine refuses it.
+        // Takes a client as the node does; see Node::add_execution_client().
         template<typename Client>
             requires std::derived_from<Client, ExecutionClient>
         Client* add_execution_client(std::unique_ptr<Client> client, Ready ready = {}) {
-            Client* added = client.get();
-            if (!ready) {
-                if constexpr (requires { added->ready(); }) {
-                    ready = [added] { return added->ready(); };
-                } else if constexpr (requires { added->feed().connected(); }) {
-                    ready = [added] { return added->feed().connected(); };
-                }
-            }
-            if (!_execution.register_client(std::move(client))) {
-                return nullptr;
-            }
-            if (ready) {
-                _execution_ready.push_back(std::move(ready));
-            }
-            return added;
+            return _node.add_execution_client(std::move(client), std::move(ready));
         }
 
         // Takes `strategy`, made with context(), to start with the others.
         Strategy& add_strategy(std::unique_ptr<Strategy> strategy) {
-            return *_strategies.emplace_back(std::move(strategy));
+            return _node.add_strategy(std::move(strategy));
         }
 
         // What a strategy of this node is made with.
         [[nodiscard]]
         Context context() noexcept {
-            return Context{.data = _data, .bus = _bus, .execution = _execution, .instruments = _instruments, .clock = _clock};
+            return _node.context();
         }
 
         // ---- Running ------------------------------------------------------------------------
@@ -165,10 +123,9 @@ namespace scoof::live {
         // would not start.
         [[nodiscard]]
         bool start(std::function<void()> on_ready = {}) {
-            if (_started || !_data.start()) {
+            if (!_node.start_data()) {
                 return false;
             }
-            _started = true;
             _on_ready = std::move(on_ready);
             _waiting = _context.after(std::chrono::milliseconds(0), [this] { check_ready(); });
             return true;
@@ -178,40 +135,26 @@ namespace scoof::live {
         // requests the strategies made go out only as the loop runs on: run it a little longer
         // before leaving it. False, stopping nothing, unless started.
         bool stop() {
-            if (!_started) {
-                return false;
-            }
-            _started = false;
             _waiting.cancel();
-            for (const auto& strategy: _strategies) {
-                strategy->stop();
-            }
-            _running = false;
-            // The execution engine is not running if the data clients never got ready.
-            const bool execution = _execution.state() != ComponentState::Running || _execution.stop().has_value();
-            const bool data = _data.stop().has_value();
-            return execution && data;
+            return _node.stop();
         }
 
         // The strategies have started: every client was ready.
         [[nodiscard]]
         bool running() const noexcept {
-            return _running;
+            return _node.stage() == NodeStage::Strategies;
         }
 
         // While the strategies wait for the clients: how many of these are ready, the execution
         // clients counting from when they start.
         [[nodiscard]]
         std::size_t clients_ready() const {
-            const auto ready = [](const Ready& check) { return check(); };
-            const auto data = std::ranges::count_if(_data_ready, ready);
-            const auto execution = _execution.state() == ComponentState::Running ? std::ranges::count_if(_execution_ready, ready) : 0;
-            return static_cast<std::size_t>(data + execution);
+            return _node.clients_ready();
         }
 
         [[nodiscard]]
         std::size_t clients_awaited() const noexcept {
-            return _data_ready.size() + _execution_ready.size();
+            return _node.clients_awaited();
         }
 
         // ---- What it runs on ----------------------------------------------------------------
@@ -223,41 +166,34 @@ namespace scoof::live {
 
         [[nodiscard]]
         Engine& data() noexcept {
-            return _data;
+            return _node.data();
         }
 
         [[nodiscard]]
         Bus& bus() noexcept {
-            return _bus;
+            return _node.bus();
         }
 
         [[nodiscard]]
         ExecutionEngine& execution() noexcept {
-            return _execution;
+            return _node.execution();
         }
 
         // Null without a risk configuration.
         [[nodiscard]]
         RiskEngine* risk() noexcept {
-            return _risk ? &*_risk : nullptr;
+            return _node.risk();
         }
 
     private:
+        // Takes the steps that are due, and looks again later unless the strategies started:
+        // each step refuses while the clients before it are not ready.
         void check_ready() {
-            const auto ready = [](const Ready& check) { return check(); };
-            if (!std::ranges::all_of(_data_ready, ready)) {
+            if (_node.stage() == NodeStage::Data && !_node.start_execution()) {
                 return wait();
             }
-            // It refuses only to start again while running, which it is not.
-            if (_execution.state() != ComponentState::Running && !_execution.start()) {
+            if (!_node.start_strategies()) {
                 return wait();
-            }
-            if (!std::ranges::all_of(_execution_ready, ready)) {
-                return wait();
-            }
-            _running = true;
-            for (const auto& strategy: _strategies) {
-                strategy->start();
             }
             if (_on_ready) {
                 _on_ready();
@@ -268,38 +204,12 @@ namespace scoof::live {
             _waiting = _context.after(_config.ready_poll, [this] { check_ready(); });
         }
 
-        [[nodiscard]]
-        std::optional<Price<>> reference_price(const InstrumentId& instrument) const {
-            if constexpr (one_of<QuoteTick, Ts...>) {
-                if (const QuoteTick* quote = _data.template last<QuoteTick>(instrument.value())) {
-                    return (quote->bid() + quote->ask()) / 2;
-                }
-            }
-            if constexpr (one_of<TradeTick, Ts...>) {
-                if (const TradeTick* trade = _data.template last<TradeTick>(instrument.value())) {
-                    return trade->price();
-                }
-            }
-            return std::nullopt;
-        }
-
-        // In the order they are made, and gone in reverse: the strategies before the engines
-        // they hold on to, and the engines, with the clients, before the registries.
+        // The clock before the node, whose engines keep time by it.
         const io::IOContext& _context;
         LiveNodeConfig _config;
-        Instruments _instruments;
-        Currencies _currencies;
         LoopClock _clock;
-        Bus _bus;
-        Engine _data;
-        ExecutionEngine _execution;
-        std::optional<RiskEngine> _risk;
-        std::vector<Ready> _data_ready;
-        std::vector<Ready> _execution_ready;
+        Node _node;
         std::function<void()> _on_ready;
         io::Timer _waiting;
-        bool _started = false;
-        bool _running = false;
-        std::vector<std::unique_ptr<Strategy>> _strategies;
     };
 }

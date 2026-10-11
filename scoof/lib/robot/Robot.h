@@ -15,7 +15,7 @@ namespace scoof::robot {
     using RobotStrategy = Strategy<QuoteTick, TradeTick, Bar>;
     using RobotContext = StrategyContext<QuoteTick, TradeTick, Bar>;
 
-    // A venue the robot's Node can trade on, and what it is traded on with; see live/Venue.h.
+    // A real venue the robot's Node can trade on, and what it is traded on with; see live/Venue.h.
     using Venue = live::Venue<QuoteTick, TradeTick, Bar>;
     using live::Environment;
     using live::VenueCredentials;

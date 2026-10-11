@@ -7,3 +7,4 @@ add_test_executable(manual_clock_test     time/manual_clock_test.cpp         LIB
 add_test_executable(strategy_test         strategy/strategy_test.cpp         LIBS engine)
 add_test_executable(execution_engine_test execution/execution_engine_test.cpp LIBS engine)
 add_test_executable(risk_engine_test      risk/risk_engine_test.cpp          LIBS engine)
+add_test_executable(node_test             node/node_test.cpp                 LIBS engine)

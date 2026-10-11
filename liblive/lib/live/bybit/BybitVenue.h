@@ -20,7 +20,7 @@
 #include "live/bybit/BybitExecutionClient.h"
 
 namespace scoof::live::bybit {
-    // Bybit, for a LiveNode: its market data and its trading, in each of its environments; demo
+    // Bybit, for a Node run live: its market data and its trading, in each of its environments; demo
     // trading's market data is mainnet's. Instruments are engine ids, as "BTCUSDT-LINEAR.BYBIT":
     // only their categories are loaded. The account is synced on each login.
     template<scoof::MarketData... Ts>
@@ -43,7 +43,14 @@ namespace scoof::live::bybit {
         }
 
         [[nodiscard]]
-        std::expected<void, std::string> attach(Node& node, const std::span<const InstrumentId> instruments, const VenueSettings& settings, VenueEvents events) override {
+        const ExecutionClientStats* stats() const noexcept override {
+            return _execution ? &_execution->stats() : nullptr;
+        }
+
+    protected:
+        [[nodiscard]]
+        std::expected<void, std::string> attach_configured(Node& node, const std::span<const InstrumentId> instruments, const VenueSettings& settings,
+                                                           VenueEvents events) override {
             if (_execution != nullptr) {
                 return std::unexpected(std::string("bybit is attached already"));
             }
@@ -82,11 +89,6 @@ namespace scoof::live::bybit {
                 return std::unexpected(std::string("the engines refused a Bybit client: is one there already?"));
             }
             return {};
-        }
-
-        [[nodiscard]]
-        const ExecutionClientStats* stats() const noexcept override {
-            return _execution ? &_execution->stats() : nullptr;
         }
 
     private:

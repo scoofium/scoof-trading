@@ -28,6 +28,7 @@
 #include "domain/Price.h"
 #include "execution/ExecutionEngine.h"
 #include "instrument/Instruments.h"
+#include "node/Node.h"
 #include "order/OrderEvent.h"
 #include "order/OrderFilled.h"
 #include "position/Position.h"
@@ -73,11 +74,11 @@ namespace scoof::sim {
     };
 
     // Runs strategies over past market data, as they would have run live: the same strategies,
-    // on the same engines, but on a ManualClock that the data moves, and with SimulatedExchanges
-    // for venues.
+    // on the same Node of engines as live::LiveNode runs, but on a ManualClock that the data
+    // moves, and with SimulatedExchanges for venues.
     //
-    // Set it up with the venues, the data and the strategies, made with context(), then run()
-    // it, once. For each item, in time order (that of the source added first, of items of one
+    // Set it up with the venues, by add_venue() or as SimVenues attached to node(), the data and
+    // the strategies, made with context(), then run() it, once. For each item, in time order (that of the source added first, of items of one
     // time), run() moves the clock to its time, firing the timers due, gives it to the venues,
     // which work their orders against it, and then publishes it through the data engine to the
     // strategies. So what a strategy does on seeing an item trades against the market as the
@@ -96,21 +97,16 @@ namespace scoof::sim {
         using Strategy = scoof::Strategy<Ts...>;
 
         explicit Backtest(Instruments instruments, BacktestConfig config = {}):
-            _instruments(std::move(instruments)),
             _config(std::move(config)),
-            _data(_bus, _config.data),
-            _execution(_instruments, _clock) {
+            _node(_clock, {.risk = _config.risk, .data = _config.data}, std::move(instruments)) {
             auto history = std::make_unique<BacktestDataClient<Ts...>>();
             _history = history.get();
-            static_cast<void>(_data.register_client(std::move(history)));
-            static_cast<void>(_data.set_default_client(BacktestDataClient<Ts...>::ID));
+            static_cast<void>(_node.data().register_client(std::move(history)));
+            static_cast<void>(_node.data().set_default_client(BacktestDataClient<Ts...>::ID));
             if constexpr (one_of<Bar, Ts...>) {
-                static_cast<void>(_data.register_client(std::make_unique<InternalBars<Ts...>>(_data, _bus, _clock)));
+                static_cast<void>(_node.data().register_client(std::make_unique<InternalBars<Ts...>>(_node.data(), _node.bus(), _clock)));
             }
-            if (_config.risk) {
-                _risk.emplace(_execution, _instruments, _clock, *_config.risk, [this](const InstrumentId& instrument) { return reference_price(instrument); });
-            }
-            _listening = _execution.listen_all({
+            _listening = _node.execution().listen_all({
                 .on_event = [this](const Order& /*order*/, const OrderEvent& event) {
                     if (const auto* fill = std::get_if<OrderFilled>(&event)) {
                         _fills.push_back(*fill);
@@ -125,14 +121,20 @@ namespace scoof::sim {
 
         // ---- Setting up ---------------------------------------------------------------------
 
-        // A simulated venue for the instruments of `venue`; null if there is one already.
+        // The engines and the strategies it runs: what a Venue attaches to, a SimVenue of this
+        // backtest.
+        [[nodiscard]]
+        Node<Ts...>& node() noexcept {
+            return _node;
+        }
+
+        // A simulated venue for the instruments of `venue`, given the data replayed to work its
+        // orders against; null if there is one already. What a SimVenue adds when attached.
         SimulatedExchange* add_venue(const std::string_view venue, SimulatedExchangeConfig config = {}) {
-            auto exchange = std::make_unique<SimulatedExchange>(venue, _instruments, _clock, std::move(config));
-            SimulatedExchange* added = exchange.get();
-            if (!_execution.register_client(std::move(exchange))) {
-                return nullptr;
+            SimulatedExchange* added = _node.add_execution_client(std::make_unique<SimulatedExchange>(venue, _node.instruments(), _clock, std::move(config)));
+            if (added != nullptr) {
+                _venues.push_back(added);
             }
-            _venues.push_back(added);
             return added;
         }
 
@@ -146,13 +148,13 @@ namespace scoof::sim {
 
         // Takes `strategy`, made with context(), to start with the others.
         Strategy& add_strategy(std::unique_ptr<Strategy> strategy) {
-            return *_strategies.emplace_back(std::move(strategy));
+            return _node.add_strategy(std::move(strategy));
         }
 
         // What a strategy of this backtest is made with.
         [[nodiscard]]
         Context context() noexcept {
-            return Context{.data = _data, .bus = _bus, .execution = _execution, .instruments = _instruments, .clock = _clock};
+            return _node.context();
         }
 
         // ---- Running ------------------------------------------------------------------------
@@ -160,8 +162,10 @@ namespace scoof::sim {
         // Replays the data, as above, and starts the strategies at the start, and stops them at
         // the end. Once: the sources are spent.
         BacktestResult run() {
-            static_cast<void>(_data.start());
-            static_cast<void>(_execution.start());
+            // The venues are ready as soon as started, so the engines start together; they
+            // refuse only if run again, when there is no data left to replay.
+            static_cast<void>(_node.start_data());
+            static_cast<void>(_node.start_execution());
 
             BacktestResult result;
             bool started = false;
@@ -169,9 +173,7 @@ namespace scoof::sim {
                 _clock.advance_to(at);
                 result.start = _clock.now();
                 started = true;
-                for (const auto& strategy: _strategies) {
-                    strategy->start();
-                }
+                static_cast<void>(_node.start_strategies());
             };
 
             std::vector<std::optional<Data>> heads;
@@ -208,11 +210,7 @@ namespace scoof::sim {
                 _clock.advance_to(*_config.end);
             }
 
-            for (const auto& strategy: _strategies) {
-                strategy->stop();
-            }
-            static_cast<void>(_execution.stop());
-            static_cast<void>(_data.stop());
+            static_cast<void>(_node.stop());
             result.end = _clock.now();
             collect(result);
             return result;
@@ -227,28 +225,28 @@ namespace scoof::sim {
 
         [[nodiscard]]
         Engine& data() noexcept {
-            return _data;
+            return _node.data();
         }
 
         [[nodiscard]]
         Bus& bus() noexcept {
-            return _bus;
+            return _node.bus();
         }
 
         [[nodiscard]]
         ExecutionEngine& execution() noexcept {
-            return _execution;
+            return _node.execution();
         }
 
         // Null without a risk configuration.
         [[nodiscard]]
         RiskEngine* risk() noexcept {
-            return _risk ? &*_risk : nullptr;
+            return _node.risk();
         }
 
         [[nodiscard]]
         const Instruments& instruments() const noexcept {
-            return _instruments;
+            return _node.instruments();
         }
 
     private:
@@ -264,26 +262,11 @@ namespace scoof::sim {
             }, item);
             _history->record(item);
             if (publish) {
-                static_cast<void>(_data.process(item));
+                static_cast<void>(_node.data().process(item));
             }
         }
 
-        [[nodiscard]]
-        std::optional<Price<>> reference_price(const InstrumentId& instrument) const {
-            if constexpr (one_of<QuoteTick, Ts...>) {
-                if (const QuoteTick* quote = _data.template last<QuoteTick>(instrument.value())) {
-                    return (quote->bid() + quote->ask()) / 2;
-                }
-            }
-            if constexpr (one_of<TradeTick, Ts...>) {
-                if (const TradeTick* trade = _data.template last<TradeTick>(instrument.value())) {
-                    return trade->price();
-                }
-            }
-            return std::nullopt;
-        }
-
-        void collect(BacktestResult& result) const {
+        void collect(BacktestResult& result) {
             result.fills = _fills;
             for (const auto& [id, position]: _positions) {
                 result.positions.push_back(position);
@@ -297,27 +280,21 @@ namespace scoof::sim {
                 }
                 result.venues.push_back(std::move(kept));
             }
-            result.execution = _execution.stats();
-            if (_risk) {
-                result.risk = _risk->stats();
+            result.execution = _node.execution().stats();
+            if (const RiskEngine* risk = _node.risk()) {
+                result.risk = risk->stats();
             }
         }
 
-        // In the order they are made, and gone in reverse: the strategies before the engines
-        // they hold on to.
-        Instruments _instruments;
+        // The clock before the node, whose engines keep time by it.
         BacktestConfig _config;
         ManualClock _clock;
-        Bus _bus;
-        Engine _data;
-        ExecutionEngine _execution;
-        std::optional<RiskEngine> _risk;
+        Node<Ts...> _node;
         BacktestDataClient<Ts...>* _history = nullptr; // the data engine's
         std::vector<SimulatedExchange*> _venues;       // the execution engine's
         std::vector<std::unique_ptr<DataSource<Ts...>>> _sources;
         std::vector<OrderFilled> _fills;
         std::map<std::string, Position> _positions; // by instrument id
         ExecutionEngine::Listening _listening;
-        std::vector<std::unique_ptr<Strategy>> _strategies;
     };
 }

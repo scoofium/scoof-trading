@@ -32,7 +32,7 @@ namespace scoof::live::okx {
         return std::ranges::count(inst_id, '-') == 2 ? scoof::okx::InstType::Futures : scoof::okx::InstType::Spot;
     }
 
-    // OKX, for a LiveNode: its market data and its trading, live or on its demo, which has a
+    // OKX, for a Node run live: its market data and its trading, live or on its demo, which has a
     // market of its own; it has no testnet. Instruments are engine ids, as "BTC-USDT-SWAP.OKX":
     // only their types are loaded, with linear contracts sized in the base currency.
     //
@@ -58,7 +58,14 @@ namespace scoof::live::okx {
         }
 
         [[nodiscard]]
-        std::expected<void, std::string> attach(Node& node, const std::span<const InstrumentId> instruments, const VenueSettings& settings, VenueEvents events) override {
+        const ExecutionClientStats* stats() const noexcept override {
+            return _execution ? &_execution->stats() : nullptr;
+        }
+
+    protected:
+        [[nodiscard]]
+        std::expected<void, std::string> attach_configured(Node& node, const std::span<const InstrumentId> instruments, const VenueSettings& settings,
+                                                           VenueEvents events) override {
             if (_execution != nullptr) {
                 return std::unexpected(std::string("okx is attached already"));
             }
@@ -103,11 +110,6 @@ namespace scoof::live::okx {
                 return std::unexpected(std::string("the engines refused an OKX client: is one there already?"));
             }
             return {};
-        }
-
-        [[nodiscard]]
-        const ExecutionClientStats* stats() const noexcept override {
-            return _execution ? &_execution->stats() : nullptr;
         }
 
     private:
