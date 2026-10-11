@@ -5,7 +5,7 @@
 #include "robot/setup/WholeNumber.h"
 
 namespace scoof::robot {
-    std::expected<RobotOptions, OptionError> parse_options(const std::span<const std::string_view> args, const StrategyRegistry& strategies) {
+    std::expected<RobotOptions, OptionError> parse_options(const std::span<const std::string_view> args) {
         RobotOptions options;
         for (std::size_t i = 0; i < args.size(); ++i) {
             const std::string_view arg = args[i];
@@ -25,7 +25,7 @@ namespace scoof::robot {
                 options.cancel_foreign_orders = true;
                 continue;
             }
-            const auto strategy = take_strategy_option(args, i, options.strategy, strategies);
+            const auto strategy = take_strategy_option(args, i, options.strategy);
             if (!strategy) {
                 return std::unexpected(strategy.error());
             }

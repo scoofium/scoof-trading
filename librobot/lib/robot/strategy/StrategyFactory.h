@@ -14,18 +14,18 @@
 #include "robot/strategy/StrategyValues.h"
 
 namespace scoof::robot {
-    // A strategy the robot can run, as a StrategyRegistry offers it by name: the options of its
-    // own, what it needs for given values of them, and what makes it. Everything about a
+    // A strategy the robot can run, as a StrategyRegistry offers it by name: the parameters of
+    // its own, what it needs for given values of them, and what makes it. Everything about a
     // strategy is here: what it trades, how much, and the limits it is held to are options of
-    // its own like any other, so that neither the option parsers, the plan, nor what sets a
-    // node up know any strategy, or what one trades.
+    // its own like any other, so that neither the strategy file's reader, the plan, nor what
+    // sets a node up know any strategy, or what one trades.
     struct StrategyFactory final {
-        std::string_view name;  // for --strategy, as "emacross"
+        std::string_view name;  // the "strategy" of a strategy file, as "emacross"
         std::string_view about; // in a line, for the usage
         std::vector<StrategyParam> params;
 
         // What running it with `values` takes; why not, for a value that is not what its option
-        // takes, or values that do not go together. `values` are resolved: every option of its
+        // takes, or values that do not go together. `values` are resolved: every parameter of its
         // is among them, at its fallback if not given; see resolve().
         std::function<std::expected<StrategyNeeds, OptionError>(const StrategyValues& values)> needs;
 
@@ -44,7 +44,7 @@ namespace scoof::robot {
             return nullptr;
         }
 
-        // `given` with every option of its not among them set: an instrument option to
+        // `given` with every parameter of its not among them set: an instrument to
         // `default_instrument`, if there is one, and the others to their fallbacks.
         [[nodiscard]]
         StrategyValues resolve(StrategyValues given, const std::string_view default_instrument) const {

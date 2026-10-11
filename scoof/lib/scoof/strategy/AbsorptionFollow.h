@@ -56,8 +56,9 @@ namespace scoof::strategies {
         std::optional<TimerId> _timer;       // of the hold, while in
     };
 
-    // AbsorptionFollow as the robot offers it, "absorption": --instrument, the program's by
-    // default, --qty, --window and --hold in seconds, --ratio, and --kept in percent. It asks
+    // AbsorptionFollow as the robot offers it, "absorption", with its parameters in a strategy file:
+    // "instrument", the program's by default, "qty", "window" and "hold" in seconds, "ratio",
+    // and "kept" in percent. It asks
     // for risk limits of its size: it never holds more, nor sends more at once.
     [[nodiscard]]
     StrategyFactory absorption_follow_factory();

@@ -7,6 +7,8 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <format>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -21,11 +23,11 @@
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
 #include "robot/backtest/BacktestRunner.h"
-#include "robot/live/RobotOptions.h"
 #include "robot/report/RecordingReporter.h"
 #include "robot/report/ReportLevel.h"
 #include "robot/setup/OptionErrc.h"
 #include "robot/setup/Setup.h"
+#include "robot/setup/StrategyFile.h"
 #include "robot/setup/StrategyOptions.h"
 #include "robot/strategy/StrategyRegistry.h"
 #include "scoof/strategy/BuiltinStrategies.h"
@@ -85,18 +87,32 @@ TEST(EmaCrossFactoryTest, TheRobotComesWithItFirst) {
     EXPECT_TRUE(builtin.first()->param("instrument")->instrument);
 }
 
-TEST(EmaCrossFactoryTest, ItsOptionsReachItFromTheCommandLine) {
-    const auto options = scoof::robot::parse_options(
-        std::to_array<std::string_view>({"--instrument", "ETH-USDT-SWAP.OKX", "--qty", "0.01", "--fast", "5", "--slow", "30", "--bars", "5-MINUTE", "--venue-bars"}),
-        builtin_strategies());
+TEST(EmaCrossFactoryTest, ItsParametersReachItFromAStrategyFile) {
+    const auto options = scoof::robot::parse_strategy_json(R"({
+        "strategy": "emacross",
+        "params": {"instrument": "ETH-USDT-SWAP.OKX", "qty": 0.01, "fast": 5, "slow": 30, "bars": "5-MINUTE", "venue-bars": true}
+    })");
     ASSERT_TRUE(options) << options.error().detail;
-    const auto plan = scoof::robot::plan_of(options->strategy, "BTCUSDT-LINEAR.BYBIT", builtin_strategies());
+    const auto plan = scoof::robot::plan_of(*options, "BTCUSDT-LINEAR.BYBIT", builtin_strategies());
     ASSERT_TRUE(plan) << plan.error().detail;
     ASSERT_EQ(plan->instruments.size(), 1u);
     EXPECT_EQ(plan->instruments[0].value(), "ETH-USDT-SWAP.OKX");
     EXPECT_EQ(*plan->params.find("fast"), "5");
     EXPECT_EQ(*plan->params.find("bars"), "5-MINUTE");
     EXPECT_TRUE(plan->venue_bars);
+    // The size as it was written: a hundredth, at two decimals.
+    EXPECT_EQ(plan->risk.limits.max_position_quantity, Quantity<>(1, 2));
+}
+
+TEST(BuiltinStrategiesTest, TheStrategyFilesShippedAreOnesTheRobotRuns) {
+    for (const std::string_view name: {"emacross", "absorption"}) {
+        const auto options = scoof::robot::read_strategy_file(std::filesystem::path(SCOOF_CONFIG_DIR) / std::format("{}.json", name));
+        ASSERT_TRUE(options) << options.error().detail;
+        EXPECT_EQ(options->strategy, name);
+        const auto plan = scoof::robot::plan_of(*options, PERP, builtin_strategies());
+        ASSERT_TRUE(plan) << name << ": " << plan.error().detail;
+        EXPECT_EQ(plan->strategy, builtin_strategies().find(name));
+    }
 }
 
 TEST(EmaCrossFactoryTest, ItAsksForTheProgramsInstrumentAndLimitsOfItsSize) {
@@ -122,15 +138,15 @@ TEST(EmaCrossFactoryTest, WhatItCannotTradeIsSaid) {
     EXPECT_EQ(plan_of({{"instrument", "nowhere"}}).error().detail, "nowhere is no instrument id");
     EXPECT_EQ(plan_of({{"qty", "0"}}).error().detail, "0 is no quantity");
     EXPECT_EQ(plan_of({{"qty", "lots"}}).error().detail, "lots is no quantity");
-    EXPECT_EQ(plan_of({{"fast", "nine"}}).error().detail, "--fast nine: a period of bars");
-    EXPECT_EQ(plan_of({{"fast", "0"}}).error().detail, "--fast 0: a period of bars");
+    EXPECT_EQ(plan_of({{"fast", "nine"}}).error().detail, "\"fast\": nine is no period of bars");
+    EXPECT_EQ(plan_of({{"fast", "0"}}).error().detail, "\"fast\": 0 is no period of bars");
     EXPECT_EQ(plan_of({{"fast", "5"}, {"slow", "5"}}).error().detail, "the slow period, 5, must be longer than the fast one, 5");
     EXPECT_EQ(plan_of({{"fast", "21"}}).error().detail, "the slow period, 21, must be longer than the fast one, 21");
 
     EXPECT_EQ(plan_of({{"instrument", "nowhere"}}).error().errc, OptionErrc::invalid_value);
     EXPECT_EQ(plan_of({{"fast", "5"}, {"slow", "5"}}).error().errc, OptionErrc::conflict);
     // A program with no instrument of its own must be given one.
-    EXPECT_EQ(scoof::robot::plan_of({}, "", builtin_strategies()).error().detail, "--instrument: which instrument to trade");
+    EXPECT_EQ(scoof::robot::plan_of({}, "", builtin_strategies()).error().detail, "\"instrument\": which instrument to trade");
 }
 
 TEST(EmaCrossFactoryTest, ABacktestOfItTradesTheCrossoversWithinItsLimits) {

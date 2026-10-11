@@ -11,7 +11,6 @@
 
 #include "robot/setup/OptionError.h"
 #include "robot/setup/StrategyOptions.h"
-#include "robot/strategy/StrategyRegistry.h"
 
 namespace scoof::robot {
     // What the robot is asked to backtest, from its command line: what to trade, as the live
@@ -44,11 +43,11 @@ namespace scoof::robot {
     // The options, for a program's usage after its own name; the strategies' are the
     // registry's to list, see StrategyRegistry::usage().
     inline constexpr std::string_view BACKTEST_USAGE =
-        "  [--trades FILE ...] [--books FILE ...] [--strategy NAME] [the strategy's options] [--verbose]\n"
+        "  [--trades FILE ...] [--books FILE ...] [--config FILE] [--verbose]\n"
         "  [--instruments FILE ...] [--base CCY] [--quote CCY] [--price-precision N] [--size-precision N]\n"
         "  [--deposit AMOUNT] [--maker-fee-ppm N] [--taker-fee-ppm N] [--latency-ms N] [--slippage-ticks N]\n"
-        "  the strategy's options are the live robot's, and mean the same; there are no venue's bars, only those\n"
-        "  built from the trades\n"
+        "  --config: the strategy and its parameters, a JSON file, the same the live robot takes; without it, the\n"
+        "         first strategy at its fallbacks. There are no venue's bars, only those built from the trades\n"
         "  --trades: Parquet files of one instrument's trades, every row taken as the strategy's instrument's\n"
         "  --books: Parquet files of its order book's updates; the book is replayed, and its best bid and ask\n"
         "         become the quotes orders are filled against, so that the spread is paid; without any, a\n"
@@ -61,10 +60,10 @@ namespace scoof::robot {
         "  defaults: --quote USDT --price-precision 2 --size-precision 3 --deposit 10000 --maker-fee-ppm 200\n"
         "            --taker-fee-ppm 550 --latency-ms 0 --slippage-ticks 0; fees are millionths of a fill's notional";
 
-    // The options `args` give, the program's name not among them, --strategy and the options of
-    // the strategies of `strategies` among them, as given. Why not, for an argument it does not
-    // know, a value missing or not a number, no file of trades or books, or saved instruments together
-    // with options that make one.
+    // The options `args` give, the program's name not among them, the strategy and its
+    // parameters as the file --config names has them. Why not, for an argument it does not
+    // know, a value missing or not a number, a strategy file that cannot be read, no file of
+    // trades or books, or saved instruments together with options that make one.
     [[nodiscard]]
-    std::expected<BacktestOptions, OptionError> parse_backtest_options(std::span<const std::string_view> args, const StrategyRegistry& strategies);
+    std::expected<BacktestOptions, OptionError> parse_backtest_options(std::span<const std::string_view> args);
 }

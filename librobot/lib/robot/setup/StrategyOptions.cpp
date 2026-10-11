@@ -1,30 +1,25 @@
 #include "robot/setup/StrategyOptions.h"
 
-#include <format>
+#include <utility>
 
-#include "robot/strategy/StrategyParam.h"
+#include "robot/setup/StrategyFile.h"
 
 namespace scoof::robot {
-    std::expected<bool, OptionError> take_strategy_option(const std::span<const std::string_view> args, std::size_t& i, StrategyOptions& options,
-                                                          const StrategyRegistry& strategies) {
-        const std::string_view arg = args[i];
-        const StrategyParam* own = arg.starts_with("--") ? strategies.param(arg.substr(2)) : nullptr;
-        if (arg != "--strategy" && own == nullptr) {
+    std::expected<bool, OptionError> take_strategy_option(const std::span<const std::string_view> args, std::size_t& i, StrategyOptions& options) {
+        if (args[i] != "--config") {
             return false;
         }
-        if (own != nullptr && own->flag) {
-            options.params.set(own->name, "true");
-            return true;
-        }
         if (i + 1 == args.size()) {
-            return std::unexpected(OptionError{OptionErrc::missing_value, std::format("{} needs a value", arg)});
+            return std::unexpected(OptionError{OptionErrc::missing_value, "--config needs the strategy's JSON file"});
         }
-        const std::string_view value = args[++i];
-        if (own != nullptr) {
-            options.params.set(own->name, value);
-        } else {
-            options.strategy = std::string(value);
+        if (options.strategy || !options.params.given().empty()) {
+            return std::unexpected(OptionError{OptionErrc::conflict, "--config is given twice: one strategy is run"});
         }
+        auto read = read_strategy_file(args[++i]);
+        if (!read) {
+            return std::unexpected(std::move(read.error()));
+        }
+        options = std::move(*read);
         return true;
     }
 }

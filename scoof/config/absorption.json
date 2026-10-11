@@ -1,0 +1,10 @@
+{
+  "strategy": "absorption",
+  "params": {
+    "qty": 0.1,
+    "window": 10,
+    "ratio": 3,
+    "kept": 50,
+    "hold": 60
+  }
+}

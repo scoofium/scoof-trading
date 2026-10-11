@@ -103,7 +103,7 @@ namespace scoof::strategies {
             const std::string_view text = text_of(values, name);
             const auto period = robot::whole_number<std::size_t>(text);
             if (!period || *period == 0) {
-                return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("--{} {}: a period of bars", name, text)});
+                return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("\"{}\": {} is no period of bars", name, text)});
             }
             return *period;
         }
@@ -114,7 +114,7 @@ namespace scoof::strategies {
             const std::string_view id = text_of(values, "instrument");
             const auto instrument = InstrumentId::from(id);
             if (!instrument) {
-                return std::unexpected(OptionError{OptionErrc::invalid_value, id.empty() ? std::string("--instrument: which instrument to trade") : std::format("{} is no instrument id", id)});
+                return std::unexpected(OptionError{OptionErrc::invalid_value, id.empty() ? std::string("\"instrument\": which instrument to trade") : std::format("{} is no instrument id", id)});
             }
             const std::string_view size = text_of(values, "qty");
             const auto qty = protocol::parse_decimal(size);

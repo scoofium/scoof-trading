@@ -33,37 +33,25 @@ TEST(StrategyRegistryTest, OffersItsStrategiesByNameTheFirstByDefault) {
     EXPECT_FALSE(again.add(idle_factory())); // one of a name
 }
 
-TEST(StrategyRegistryTest, KnowsEveryStrategysOptionsAndWhichAreFlags) {
-    const StrategyRegistry registry = two_strategies();
-    ASSERT_NE(registry.param("lots"), nullptr);
-    EXPECT_FALSE(registry.param("lots")->flag);
-    ASSERT_NE(registry.param("venue-bars"), nullptr);
-    EXPECT_TRUE(registry.param("venue-bars")->flag);
-    ASSERT_NE(registry.param("pause"), nullptr); // another strategy's
-    EXPECT_EQ(registry.param("venue"), nullptr);
-}
-
-TEST(StrategyRegistryTest, AnOptionCannotBeAFlagOfOneStrategyAndTakeAValueOfAnother) {
+TEST(StrategyRegistryTest, StrategiesMayShareAParametersName) {
+    // Each strategy reads its own: nothing tells the names apart but the strategy asked for.
     StrategyRegistry registry = two_strategies();
-    StrategyFactory clashing = idle_factory();
-    clashing.name = "clashing";
-    clashing.params = {{.name = "venue-bars", .fallback = "1", .help = "how many"}};
-    EXPECT_FALSE(registry.add(clashing));
-    EXPECT_EQ(registry.find("clashing"), nullptr);
-
-    // The same option of the same kind is shared.
     StrategyFactory sharing = idle_factory();
     sharing.name = "sharing";
-    sharing.params = {{.name = "lots", .fallback = "1", .help = "how many"}};
+    sharing.params = {{.name = "lots", .fallback = "1", .help = "how many"}, {.name = "venue-bars", .fallback = "1", .help = "how many bars"}};
     EXPECT_TRUE(registry.add(sharing));
+    ASSERT_NE(registry.find("sharing"), nullptr);
+    EXPECT_FALSE(registry.find("sharing")->param("venue-bars")->flag);
+    EXPECT_TRUE(registry.find("buyandhold")->param("venue-bars")->flag);
 }
 
-TEST(StrategyRegistryTest, ItsUsageListsEachStrategysOptions) {
+TEST(StrategyRegistryTest, ItsUsageListsEachStrategysParameters) {
     const std::string usage = two_strategies().usage();
     EXPECT_NE(usage.find("buyandhold: buys once and holds"), std::string::npos);
-    EXPECT_NE(usage.find("--instrument ID  what it buys (default: the program's)"), std::string::npos);
-    EXPECT_NE(usage.find("--lots VALUE  thousandths bought (default 500)"), std::string::npos);
-    EXPECT_NE(usage.find("--venue-bars  needs the venue's bars"), std::string::npos);
+    // As a strategy file names them, with what each is when not given.
+    EXPECT_NE(usage.find("\"instrument\": the program's unless given  what it buys"), std::string::npos);
+    EXPECT_NE(usage.find("\"lots\": 500  thousandths bought"), std::string::npos);
+    EXPECT_NE(usage.find("\"venue-bars\": false  needs the venue's bars"), std::string::npos);
     EXPECT_NE(usage.find("idle: does nothing"), std::string::npos);
 }
 

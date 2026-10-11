@@ -117,11 +117,13 @@ int main(const int argc, char** argv) {
                            "  side, price, quantity); {} is traded unless another instrument is given\n"
                            "  saved instruments are read of Bybit and OKX, e.g.\n"
                            "         curl 'https://api.bybit.com/v5/market/instruments-info?category=linear&limit=1000' > linear.json\n"
-                           "         curl 'https://www.okx.com/api/v5/public/instruments?instType=SWAP' > swap.json\n{}",
+                           "         curl 'https://www.okx.com/api/v5/public/instruments?instType=SWAP' > swap.json\n"
+                           "  strategy files: scoof/config/ has one of each strategy, as\n"
+                           "          {{\"strategy\": \"emacross\", \"params\": {{\"qty\": 0.001, \"fast\": 9, \"slow\": 21}}}}\n{}",
                            scoof::robot::BACKTEST_USAGE, DEFAULT_INSTRUMENT, strategies.usage());
     };
     const std::vector<std::string_view> args(argv + 1, argv + argc);
-    const auto options = scoof::robot::parse_backtest_options(args, strategies);
+    const auto options = scoof::robot::parse_backtest_options(args);
     if (!options) {
         std::println(stderr, "error: {}\n{}", options.error().detail, usage());
         return 2;

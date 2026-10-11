@@ -6,7 +6,6 @@
 #include <vector>
 
 #include "robot/strategy/StrategyFactory.h"
-#include "robot/strategy/StrategyParam.h"
 
 namespace scoof::robot {
     // The strategies a program offers, by name. The first added is the one run when none is
@@ -14,9 +13,7 @@ namespace scoof::robot {
     // as the registry lives.
     class StrategyRegistry final {
     public:
-        // Takes `factory`; false, taking nothing, if one of its name is there already, or if
-        // an option of its is a flag where another strategy's of that name takes a value, or
-        // the other way: an argument must read the same whichever strategy is asked for.
+        // Takes `factory`; false, taking nothing, if one of its name is there already.
         bool add(StrategyFactory factory);
 
         // Null for a name it has not.
@@ -29,16 +26,12 @@ namespace scoof::robot {
             return _factories.empty() ? nullptr : _factories.front().get();
         }
 
-        // The option `name` of any of its strategies, to tell whether an argument is a
-        // strategy's and whether it takes a value; null if none has it.
-        [[nodiscard]]
-        const StrategyParam* param(std::string_view name) const noexcept;
-
         // Its names, as "emacross, other", for an error to list.
         [[nodiscard]]
         std::string names() const;
 
-        // Each strategy with its options and their fallbacks, a line each, for a program's usage.
+        // Each strategy with its parameters and their fallbacks, as a strategy file names them, a
+        // line each, for a program's usage.
         [[nodiscard]]
         std::string usage() const;
 

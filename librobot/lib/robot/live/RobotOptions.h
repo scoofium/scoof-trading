@@ -11,7 +11,6 @@
 #include "adapter/common/Environment.h"
 #include "robot/setup/OptionError.h"
 #include "robot/setup/StrategyOptions.h"
-#include "robot/strategy/StrategyRegistry.h"
 
 namespace scoof::robot {
     using adapter::Environment;
@@ -33,14 +32,15 @@ namespace scoof::robot {
     // registry's to list, see StrategyRegistry::usage().
     inline constexpr std::string_view USAGE =
         "  [--venue NAME] [--env demo|testnet|mainnet] [--confirm-mainnet] [--cancel-foreign-orders]\n"
-        "  [--strategy NAME] [the strategy's options] [--seconds N] [--quiet]\n"
+        "  [--config FILE] [--seconds N] [--quiet]\n"
+        "  --config: the strategy and its parameters, a JSON file; without it, the first strategy at its fallbacks\n"
         "  defaults: --venue bybit --env demo, until stopped\n"
         "  --quiet leaves out what happens all the time, each bar a strategy takes";
 
-    // The options `args` give, the program's name not among them, --strategy and the options of
-    // the strategies of `strategies` among them, as given: what they are worth is told when
-    // the plan is made of them. Why not, for an argument it does not know, or a value missing
-    // or not a number.
+    // The options `args` give, the program's name not among them, the strategy and its
+    // parameters as the file --config names has them: what they are worth is told when the
+    // plan is made of them. Why not, for an argument it does not know, a value missing or not
+    // a number, or a strategy file that cannot be read.
     [[nodiscard]]
-    std::expected<RobotOptions, OptionError> parse_options(std::span<const std::string_view> args, const StrategyRegistry& strategies);
+    std::expected<RobotOptions, OptionError> parse_options(std::span<const std::string_view> args);
 }

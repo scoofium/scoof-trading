@@ -9,30 +9,33 @@
 
 #include "robot/backtest/BacktestOptions.h"
 #include "robot/setup/OptionErrc.h"
-#include "robot/strategy/StrategyRegistry.h"
-#include "support/test_strategies.h"
 
 namespace {
     using scoof::robot::OptionErrc;
-    using scoof::robot::StrategyRegistry;
+    using scoof::robot::parse_backtest_options;
 
     template<std::size_t N>
     auto parse(const std::array<std::string_view, N>& args) {
-        static const StrategyRegistry registry = scoof::robot::test::two_strategies();
-        return scoof::robot::parse_backtest_options(args, registry);
+        return parse_backtest_options(args);
     }
 }
 
-TEST(BacktestOptionsTest, TheStrategysOptionsAreTakenAsTheLiveRobotTakesThem) {
-    const auto options = parse(std::to_array<std::string_view>({"--trades", "a.parquet", "--strategy", "buyandhold", "--lots", "10", "--venue-bars"}));
+TEST(BacktestOptionsTest, AFileOfTradesIsEnough) {
+    const auto options = parse(std::to_array<std::string_view>({"--trades", "a.parquet"}));
     ASSERT_TRUE(options) << options.error().detail;
     EXPECT_EQ(options->trades, std::vector<std::string>{"a.parquet"});
-    EXPECT_EQ(options->strategy.strategy, "buyandhold");
-    EXPECT_EQ(*options->strategy.params.find("lots"), "10");
-    EXPECT_EQ(*options->strategy.params.find("venue-bars"), "true"); // refused when run, not when read
+    EXPECT_FALSE(options->strategy.strategy);              // the first the program offers
+    EXPECT_TRUE(options->strategy.params.given().empty()); // at their fallbacks
     EXPECT_EQ(options->taker_fee_ppm, 550);
     EXPECT_FALSE(options->verbose);
     EXPECT_TRUE(options->instruments.empty()); // the instrument is made of the options
+}
+
+TEST(BacktestOptionsTest, AStrategysParametersAreNoOptionsOfTheCommandLine) {
+    // They are a strategy file's, which --config names, the same the live robot takes.
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--trades", "a.parquet", "--strategy", "emacross"})).error().errc, OptionErrc::unknown_option);
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--trades", "a.parquet", "--fast", "5"})).error().errc, OptionErrc::unknown_option);
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--trades", "a.parquet", "--config", "/no/such/strategy.json"})).error().errc, OptionErrc::unreadable_file);
 }
 
 TEST(BacktestOptionsTest, SavedInstrumentsAreGivenInPlaceOfMakingOne) {
@@ -77,13 +80,13 @@ TEST(BacktestOptionsTest, EveryOptionIsTaken) {
 }
 
 TEST(BacktestOptionsTest, WhatIsAskedWrongIsSaid) {
-    EXPECT_EQ(scoof::robot::parse_backtest_options({}, StrategyRegistry()).error().detail, "no file of trades or order books: give one with --trades or --books");
+    EXPECT_EQ(parse_backtest_options({}).error().detail, "no file of trades or order books: give one with --trades or --books");
     EXPECT_EQ(parse(std::to_array<std::string_view>({"--venue", "bybit"})).error().detail, "--venue: no such option");
     EXPECT_EQ(parse(std::to_array<std::string_view>({"--trades"})).error().detail, "--trades needs a value, or is no option");
     EXPECT_EQ(parse(std::to_array<std::string_view>({"--price-precision", "-1"})).error().detail, "--price-precision -1: a number, not below zero");
     EXPECT_EQ(parse(std::to_array<std::string_view>({"--taker-fee-ppm", "low"})).error().detail, "--taker-fee-ppm low: millionths of the notional");
     EXPECT_EQ(parse(std::to_array<std::string_view>({"--latency-ms", "-1"})).error().detail, "--latency-ms -1: a number of milliseconds");
 
-    EXPECT_EQ(scoof::robot::parse_backtest_options({}, StrategyRegistry()).error().errc, OptionErrc::missing_option);
+    EXPECT_EQ(parse_backtest_options({}).error().errc, OptionErrc::missing_option);
     EXPECT_EQ(parse(std::to_array<std::string_view>({"--venue", "bybit"})).error().errc, OptionErrc::unknown_option);
 }

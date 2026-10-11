@@ -50,11 +50,13 @@ int main(const int argc, char** argv) {
     const scoof::robot::StrategyRegistry& strategies = scoof::strategies::builtin_strategies();
     const auto usage = [&] {
         return std::format("usage: scoof_robot [options]\n{}\n  venues: bybit, okx, each with an instrument of its own traded by default,\n"
-                           "          BTCUSDT-LINEAR.BYBIT and BTC-USDT-SWAP.OKX\n{}",
+                           "          BTCUSDT-LINEAR.BYBIT and BTC-USDT-SWAP.OKX\n"
+                           "  strategy files: scoof/config/ has one of each strategy, as\n"
+                           "          {{\"strategy\": \"emacross\", \"params\": {{\"qty\": 0.001, \"fast\": 9, \"slow\": 21}}}}\n{}",
                            scoof::robot::USAGE, strategies.usage());
     };
     const std::vector<std::string_view> args(argv + 1, argv + argc);
-    const auto options = scoof::robot::parse_options(args, strategies);
+    const auto options = scoof::robot::parse_options(args);
     if (!options) {
         std::println(stderr, "error: {}\n{}", options.error().detail, usage());
         return 2;

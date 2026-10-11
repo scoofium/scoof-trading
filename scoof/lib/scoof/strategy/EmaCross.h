@@ -52,9 +52,9 @@ namespace scoof::strategies {
     };
 
     // EmaCross as the robot offers it, "emacross". Everything it is made with is an option of
-    // its own: --instrument, the program's by default, --qty, --bars, --venue-bars for the
-    // venue's own bars instead of those built from the trades, and its periods, --fast and
-    // --slow, bars each, the slow longer than the fast. It asks for risk limits of its size:
+    // its own, in a strategy file: "instrument", the program's by default, "qty", "bars",
+    // "venue-bars" for the venue's own bars instead of those built from the trades, and its
+    // periods, "fast" and "slow", bars each, the slow longer than the fast. It asks for risk limits of its size:
     // an order flips the position at most, and a few a minute.
     [[nodiscard]]
     StrategyFactory ema_cross_factory();

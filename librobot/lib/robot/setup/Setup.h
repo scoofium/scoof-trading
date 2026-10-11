@@ -13,9 +13,10 @@
 
 namespace scoof::robot {
     // The plan `options` ask for: the strategy they name, of `strategies`, which must outlive
-    // the plan, with its options resolved, an instrument option not given being
+    // the plan, with its parameters resolved, an instrument not given being
     // `default_instrument`, the program's, if there is one. Why not: a strategy there is none
-    // of, an option given that is another strategy's, or what the strategy says of its own.
+    // of, a parameter given that the strategy has not, one that should be true or false and
+    // is not, or what the strategy says of its own.
     [[nodiscard]]
     std::expected<TradingPlan, OptionError> plan_of(const StrategyOptions& options, std::string_view default_instrument, const StrategyRegistry& strategies);
 

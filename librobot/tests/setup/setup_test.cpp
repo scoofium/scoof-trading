@@ -19,6 +19,7 @@
 #include "robot/report/ReportLevel.h"
 #include "robot/setup/OptionErrc.h"
 #include "robot/setup/Setup.h"
+#include "robot/setup/StrategyFile.h"
 #include "robot/setup/StrategyOptions.h"
 #include "robot/strategy/StrategyRegistry.h"
 #include "sim/backtest/Backtest.h"
@@ -33,50 +34,17 @@ namespace {
     using scoof::robot::ReportLevel;
     using scoof::robot::StrategyOptions;
     using scoof::robot::StrategyRegistry;
-    using scoof::robot::take_strategy_option;
     using scoof::robot::test::PERP;
     using scoof::robot::test::two_strategies;
     using scoof::robot::Backtest;
     using scoof::robot::SimVenue;
 
-    // The options of `args`, every one of which must be a strategy's.
-    template<std::size_t N>
-    StrategyOptions taken(const std::array<std::string_view, N>& args, const StrategyRegistry& registry) {
-        StrategyOptions options;
-        for (std::size_t i = 0; i < args.size(); ++i) {
-            const auto took = take_strategy_option(args, i, options, registry);
-            EXPECT_TRUE(took && *took) << args[i];
-        }
-        return options;
+    // What a strategy file of `json` asks for.
+    StrategyOptions asked_by(const std::string_view json) {
+        const auto options = scoof::robot::parse_strategy_json(json);
+        EXPECT_TRUE(options) << (options ? "" : options.error().detail);
+        return options.value_or(StrategyOptions{});
     }
-}
-
-TEST(StrategyOptionsTest, TakesTheStrategyAndAnyStrategysOptions) {
-    const StrategyRegistry registry = two_strategies();
-    const StrategyOptions options = taken(std::to_array<std::string_view>({"--lots", "20", "--strategy", "buyandhold", "--venue-bars", "--pause", "3"}), registry);
-    EXPECT_EQ(options.strategy, "buyandhold");
-    EXPECT_EQ(*options.params.find("lots"), "20");
-    EXPECT_EQ(*options.params.find("venue-bars"), "true"); // a flag takes no value
-    EXPECT_EQ(*options.params.find("pause"), "3");         // another strategy's: told when the plan is made
-    EXPECT_EQ(options.params.find("label"), nullptr);      // not given
-}
-
-TEST(StrategyOptionsTest, LeavesWhatIsNoStrategysAndSaysAValueMissing) {
-    const StrategyRegistry registry = two_strategies();
-    StrategyOptions options;
-    const std::array<std::string_view, 2> other{"--venue", "bybit"};
-    std::size_t i = 0;
-    const auto left = take_strategy_option(other, i, options, registry);
-    ASSERT_TRUE(left);
-    EXPECT_FALSE(*left);
-    EXPECT_EQ(i, 0u); // nothing taken
-
-    const std::array<std::string_view, 1> missing{"--lots"};
-    i = 0;
-    const auto refused = take_strategy_option(missing, i, options, registry);
-    ASSERT_FALSE(refused);
-    EXPECT_EQ(refused.error().errc, OptionErrc::missing_value);
-    EXPECT_EQ(refused.error().detail, "--lots needs a value");
 }
 
 TEST(RobotSetupTest, ThePlanIsTheStrategysToSay) {
@@ -90,7 +58,7 @@ TEST(RobotSetupTest, ThePlanIsTheStrategysToSay) {
     EXPECT_EQ(plan->risk.limits.max_position_quantity, Quantity<>(500, 3));
     EXPECT_FALSE(plan->venue_bars);
 
-    const auto asked = plan_of(taken(std::to_array<std::string_view>({"--instrument", "BTC-PERP.SIM", "--lots", "20", "--venue-bars"}), registry), PERP, registry);
+    const auto asked = plan_of(asked_by(R"({"params": {"instrument": "BTC-PERP.SIM", "lots": 20, "venue-bars": true}})"), PERP, registry);
     ASSERT_TRUE(asked) << asked.error().detail;
     EXPECT_EQ(asked->instruments[0].value(), "BTC-PERP.SIM");
     EXPECT_EQ(asked->risk.limits.max_order_quantity, Quantity<>(20, 3));
@@ -108,23 +76,29 @@ TEST(RobotSetupTest, WhatCannotBeRunIsSaid) {
     const auto unknown = plan_of({.strategy = "martingale"}, PERP, registry);
     ASSERT_FALSE(unknown);
     EXPECT_EQ(unknown.error().errc, OptionErrc::invalid_value);
-    EXPECT_EQ(unknown.error().detail, "--strategy martingale: one of buyandhold, idle");
+    EXPECT_EQ(unknown.error().detail, "strategy \"martingale\": one of buyandhold, idle");
 
-    // An option of another strategy than the one asked for.
-    const auto foreign = plan_of(taken(std::to_array<std::string_view>({"--strategy", "idle", "--lots", "5"}), registry), PERP, registry);
+    // A parameter of another strategy than the one asked for.
+    const auto foreign = plan_of(asked_by(R"({"strategy": "idle", "params": {"lots": 5}})"), PERP, registry);
     ASSERT_FALSE(foreign);
     EXPECT_EQ(foreign.error().errc, OptionErrc::conflict);
-    EXPECT_EQ(foreign.error().detail, "--lots is no option of the strategy idle");
+    EXPECT_EQ(foreign.error().detail, "\"lots\" is no parameter of the strategy idle");
+
+    // One that should be true or false, and is not.
+    const auto flag = plan_of(asked_by(R"({"params": {"venue-bars": "yes"}})"), PERP, registry);
+    ASSERT_FALSE(flag);
+    EXPECT_EQ(flag.error().errc, OptionErrc::invalid_value);
+    EXPECT_EQ(flag.error().detail, "\"venue-bars\": yes is neither true nor false");
 
     // What the strategy itself refuses, in its own words.
-    EXPECT_EQ(plan_of(taken(std::to_array<std::string_view>({"--lots", "0"}), registry), PERP, registry).error().detail, "--lots 0: 1 to 5000");
+    EXPECT_EQ(plan_of(asked_by(R"({"params": {"lots": 0}})"), PERP, registry).error().detail, "\"lots\": 0 is not 1 to 5000");
     EXPECT_EQ(plan_of({}, "", registry).error().detail, " is no instrument id"); // no instrument given, and the program has none
     EXPECT_EQ(plan_of({}, PERP, StrategyRegistry()).error().errc, OptionErrc::invalid_value); // no strategy at all
 }
 
 TEST(RobotSetupTest, ANodeSetUpRunsThePlansStrategyWithinItsLimits) {
     const StrategyRegistry registry = two_strategies();
-    const auto plan = plan_of(taken(std::to_array<std::string_view>({"--label", "mine"}), registry), PERP, registry);
+    const auto plan = plan_of(asked_by(R"({"params": {"label": "mine"}})"), PERP, registry);
     ASSERT_TRUE(plan) << plan.error().detail;
 
     RecordingReporter said;

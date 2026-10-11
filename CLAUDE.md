@@ -114,14 +114,17 @@ a folder named for the library with its sources and headers), `tests/`, and opti
     again in `robot/live/RobotVenue.h`, `robot/backtest/BacktestTypes.h` and a program's
     venues; lists that differ do not compile where they meet.
   - `robot/strategy/`: the `StrategyRegistry` that offers strategies by name. A strategy is a
-    `StrategyFactory`: its name, the options of its own (`StrategyParam`: a value, a flag, or
-    an instrument that falls back to the program's), `needs()`, which checks their values and
-    says what running it takes (`StrategyNeeds`: its instruments, its risk limits, whether it
-    wants the venue's bars), and `make()`. What a strategy trades, how much, and the limits
-    it is held to are its own to say: nothing here assumes one instrument or one size.
-  - `robot/setup/`: `StrategyOptions` (`--strategy`, and any option a registered strategy
-    declares, kept as text in `StrategyValues`), and `Setup.h`: `plan_of()` makes the
-    `TradingPlan` (the strategy, its resolved options, and its needs), `set_up()` attaches a
+    `StrategyFactory`: its name, the parameters of its own (`StrategyParam`: a value, a true
+    or false, or an instrument that falls back to the program's), `needs()`, which checks
+    their values and says what running it takes (`StrategyNeeds`: its instruments, its risk
+    limits, whether it wants the venue's bars), and `make()`. What a strategy trades, how
+    much, and the limits it is held to are its own to say: nothing here assumes one instrument
+    or one size.
+  - `robot/setup/`: the strategy and its parameters come from a JSON file, never the command
+    line: `--config FILE` names it, `StrategyFile.h` reads it (`{"strategy": ..., "params":
+    {...}}`, values kept as text in `StrategyValues`, numbers as written) into
+    `StrategyOptions`, the same file live and for a backtest. `Setup.h`: `plan_of()` makes the
+    `TradingPlan` (the strategy, its resolved parameters, and its needs), `set_up()` attaches a
     `Venue` to a `Node` for the plan's instruments and adds the strategy. Both runners go
     through these, so what should be the same live and in a backtest goes there.
   - `robot/report/`: the `Reporter` everything speaks through, at three levels (`detail` for
@@ -143,7 +146,8 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   the quotes of the book's top, through `indicator::Absorption`), both on `PositionHolder`,
   the base of a strategy that holds one size of one instrument, long, short or none; and
   `BuiltinStrategies.cpp`, the registry the programs offer: a new strategy is written there
-  and added there, and nowhere else. The
+  and added there, and nowhere else. `scoof/config/` has a strategy file of each, which a
+  test keeps runnable. The
   programs are all that know the venues: `app/main.cpp` links `live_bybit` and `live_okx` and
   gives each its name and default instrument; `app/backtest_main.cpp` links the adapters, reads
   saved instrument lists with the venues' `InstrumentLoader::read_saved()`, and knows the

@@ -1,0 +1,10 @@
+{
+  "strategy": "emacross",
+  "params": {
+    "qty": 0.001,
+    "bars": "1-MINUTE",
+    "fast": 9,
+    "slow": 21,
+    "venue-bars": false
+  }
+}

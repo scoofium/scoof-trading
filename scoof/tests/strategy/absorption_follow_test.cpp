@@ -176,12 +176,12 @@ TEST(AbsorptionFollowTest, TheRobotOffersItAfterEmaCross) {
 
 TEST(AbsorptionFollowTest, WhatItCannotTradeIsSaid) {
     EXPECT_EQ(plan_of({{"qty", "0"}}).error().detail, "0 is no quantity");
-    EXPECT_EQ(plan_of({{"ratio", "0"}}).error().detail, "--ratio 0: how many times what a level shows, above zero");
+    EXPECT_EQ(plan_of({{"ratio", "0"}}).error().detail, "\"ratio\": 0 is not how many times what a level shows, above zero");
     EXPECT_EQ(plan_of({{"ratio", "much"}}).error().errc, OptionErrc::invalid_value);
-    EXPECT_EQ(plan_of({{"window", "0"}}).error().detail, "--window 0: seconds of flow counted, at least 1");
-    EXPECT_EQ(plan_of({{"hold", "soon"}}).error().detail, "--hold soon: seconds a position is held, at least 1");
-    EXPECT_EQ(plan_of({{"kept", "150"}}).error().detail, "--kept 150: a percentage, 0 to 100");
-    EXPECT_EQ(plan_of({{"fast", "5"}}).error().detail, "--fast is no option of the strategy absorption");
+    EXPECT_EQ(plan_of({{"window", "0"}}).error().detail, "\"window\": 0 is not seconds of flow counted, at least 1");
+    EXPECT_EQ(plan_of({{"hold", "soon"}}).error().detail, "\"hold\": soon is not seconds a position is held, at least 1");
+    EXPECT_EQ(plan_of({{"kept", "150"}}).error().detail, "\"kept\": 150 is not a percentage, 0 to 100");
+    EXPECT_EQ(plan_of({{"fast", "5"}}).error().detail, "\"fast\" is no parameter of the strategy absorption");
     EXPECT_TRUE(plan_of({{"ratio", "1.5"}, {"kept", "0"}}));
 }
 

@@ -5,17 +5,22 @@
 
 #include "robot/strategy/StrategyFactory.h"
 #include "robot/strategy/StrategyNeeds.h"
+#include "robot/strategy/StrategyParam.h"
 #include "robot/strategy/StrategyValues.h"
 
 namespace scoof::robot {
     std::expected<TradingPlan, OptionError> plan_of(const StrategyOptions& options, const std::string_view default_instrument, const StrategyRegistry& strategies) {
         const StrategyFactory* strategy = options.strategy ? strategies.find(*options.strategy) : strategies.first();
         if (strategy == nullptr) {
-            return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("--strategy {}: one of {}", options.strategy.value_or(""), strategies.names())});
+            return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("strategy \"{}\": one of {}", options.strategy.value_or(""), strategies.names())});
         }
         for (const auto& [name, value]: options.params.given()) {
-            if (strategy->param(name) == nullptr) {
-                return std::unexpected(OptionError{OptionErrc::conflict, std::format("--{} is no option of the strategy {}", name, strategy->name)});
+            const StrategyParam* own = strategy->param(name);
+            if (own == nullptr) {
+                return std::unexpected(OptionError{OptionErrc::conflict, std::format("\"{}\" is no parameter of the strategy {}", name, strategy->name)});
+            }
+            if (own->flag && value != "true" && value != "false") {
+                return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("\"{}\": {} is neither true nor false", name, value)});
             }
         }
         StrategyValues values = strategy->resolve(options.params, default_instrument);

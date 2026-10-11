@@ -89,9 +89,9 @@ namespace scoof::robot::test {
         bool _bought = false;
     };
 
-    // "buyandhold": --instrument, the program's by default; --lots, thousandths bought, 500 by
-    // default and at most 5000; --label, what it calls itself; --venue-bars, a flag that says
-    // it needs the venue's bars. It asks to be held to its size.
+    // "buyandhold": "instrument", the program's by default; "lots", thousandths bought, 500 by
+    // default and at most 5000; "label", what it calls itself; "venue-bars", true if it needs
+    // the venue's bars. It asks to be held to its size.
     inline StrategyFactory buy_and_hold_factory() {
         return StrategyFactory{
             .name = "buyandhold",
@@ -107,7 +107,7 @@ namespace scoof::robot::test {
                 }
                 const auto lots = whole_number<std::uint64_t>(*values.find("lots"));
                 if (!lots || *lots == 0 || *lots > 5000) {
-                    return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("--lots {}: 1 to 5000", *values.find("lots"))});
+                    return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("\"lots\": {} is not 1 to 5000", *values.find("lots"))});
                 }
                 return StrategyNeeds{.instruments = {*instrument},
                                      .risk = {.limits = {.max_order_quantity = Quantity<>(*lots, 3), .max_position_quantity = Quantity<>(*lots, 3)}},
@@ -127,7 +127,7 @@ namespace scoof::robot::test {
             RobotStrategy("idle", context) {}
     };
 
-    // "idle": no instrument, no limits; --pause, a number it does nothing with.
+    // "idle": no instrument, no limits; "pause", a number it does nothing with.
     inline StrategyFactory idle_factory() {
         return StrategyFactory{
             .name = "idle",

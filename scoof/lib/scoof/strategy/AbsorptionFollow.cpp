@@ -137,7 +137,7 @@ namespace scoof::strategies {
             const std::string_view text = text_of(values, name);
             const auto number = robot::whole_number<std::uint32_t>(text);
             if (!number || *number < least) {
-                return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("--{} {}: {}", name, text, what)});
+                return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("\"{}\": {} is not {}", name, text, what)});
             }
             return *number;
         }
@@ -146,7 +146,7 @@ namespace scoof::strategies {
             const std::string_view id = text_of(values, "instrument");
             const auto instrument = InstrumentId::from(id);
             if (!instrument) {
-                return std::unexpected(OptionError{OptionErrc::invalid_value, id.empty() ? std::string("--instrument: which instrument to trade") : std::format("{} is no instrument id", id)});
+                return std::unexpected(OptionError{OptionErrc::invalid_value, id.empty() ? std::string("\"instrument\": which instrument to trade") : std::format("{} is no instrument id", id)});
             }
             const std::string_view size = text_of(values, "qty");
             const auto qty = protocol::parse_decimal(size);
@@ -156,7 +156,7 @@ namespace scoof::strategies {
             const std::string_view times = text_of(values, "ratio");
             const auto ratio = protocol::parse_decimal(times);
             if (!ratio || ratio->raw() <= 0) {
-                return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("--ratio {}: how many times what a level shows, above zero", times)});
+                return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("\"ratio\": {} is not how many times what a level shows, above zero", times)});
             }
             const auto window = number_of(values, "window", 1, "seconds of flow counted, at least 1");
             const auto hold = number_of(values, "hold", 1, "seconds a position is held, at least 1");
@@ -165,7 +165,7 @@ namespace scoof::strategies {
                 return std::unexpected(!window ? window.error() : !hold ? hold.error() : kept.error());
             }
             if (*kept > 100) {
-                return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("--kept {}: a percentage, 0 to 100", *kept)});
+                return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("\"kept\": {} is not a percentage, 0 to 100", *kept)});
             }
             double times_shown = static_cast<double>(ratio->raw());
             for (auto digits = ratio->precision(); digits > 0; --digits) {

@@ -6,7 +6,7 @@
 #include "robot/setup/WholeNumber.h"
 
 namespace scoof::robot {
-    std::expected<BacktestOptions, OptionError> parse_backtest_options(const std::span<const std::string_view> args, const StrategyRegistry& strategies) {
+    std::expected<BacktestOptions, OptionError> parse_backtest_options(const std::span<const std::string_view> args) {
         BacktestOptions options;
         std::string_view made; // an option given that makes the instrument, when none is saved
         for (std::size_t i = 0; i < args.size(); ++i) {
@@ -19,7 +19,7 @@ namespace scoof::robot {
                 options.verbose = true;
                 continue;
             }
-            const auto strategy = take_strategy_option(args, i, options.strategy, strategies);
+            const auto strategy = take_strategy_option(args, i, options.strategy);
             if (!strategy) {
                 return std::unexpected(strategy.error());
             }
