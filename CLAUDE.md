@@ -94,8 +94,10 @@ include root), `tests/`, and optionally `bench/` and `examples/`. Dependencies, 
   the venue: `configure()` gives it the environment, API key and events, then `attach()` adds
   its clients to the `LiveNode`'s `node()`. `BybitVenue` and `OkxVenue` make the HTTPS clients
   and both of the engine's clients for the instruments asked for.
-- **libsim** (`sim`): backtesting with `OrderMatcher`, `SimulatedExchange`, and `Backtest`
-  replaying data through the engines on a `ManualClock`. `SimVenue` is the engine's `Venue`
+- **libsim** (`sim`): backtesting, by folder under `lib/sim/`: `matching/` (`OrderMatcher`),
+  `exchange/` (`SimulatedExchange`), `account/` (`SimAccount`), `data/` (the `DataSource`s
+  replayed, `BacktestDataClient`) and `backtest/` (`Backtest`, its config and result), which
+  replays data through the engines on a `ManualClock`. `SimVenue` is the engine's `Venue`
   for a simulated one, attached to a backtest's `node()` as a real venue is to a live one. Kept
   separate so live builds never link it.
 - **liboutput** (`output`, standard library only): asynchronous writers on their own thread, and
@@ -127,6 +129,23 @@ Conventions visible across the code:
 - Errors are returned as `std::expected`; exceptions only for a few low-level invariant failures.
   The error is a type of its own, an enum or a struct of an `errc` and a `detail` for people
   (`VenueError`, `StoreError`), never a bare `std::string`.
+- A library's sources are grouped in folders by what they are about, under its include root,
+  and included by their path from it (`"live/venue/Venue.h"`, `"common/stream/Backoff.h"`),
+  a source's own header too:
+  - libmodel: `tick/`, `bar/`, `book/`, `order/` (its events in `order/event/`), `position/`,
+    `instrument/`, `domain/`, `account/`.
+  - libconnect: `https/` (`message/`, `error/`), `ws/` (`error/`), `tls/`.
+  - libprotocol, per venue: `enums/`, `msg/`, `parser/`, `trade/` (the order requests).
+  - libadapter: `common/` (`stream/`, `feed/`, `history/`, `instrument/`, `execution/`,
+    `rest/`), and per venue `feed/`, `instrument/`, `execution/`, `rest/`.
+  - liblive: `live/node/`, `live/venue/`, `live/execution/`, `live/data/`, then the venues.
+  - liboutput: `output/writer/`, `output/sink/`, `output/record/`. libstore: `store/columns/`.
+  libprotocol and libadapter both have `bybit/` and `okx/` under their include roots, so a new
+  folder or header in one must not repeat a path of the other.
+- Tests mirror the folders of what they test (`tests/feed/market_feed_test.cpp` for
+  `lib/.../feed/MarketFeed.h`), with the helpers they share in `tests/support/`, included as
+  `"support/<helper>.h"`. libadapter's are shared with liblive's tests through
+  `adapter_test_support`, libconnect's through `connect_test_support`.
 - One type a header, named after it, small ones too (`NodeStage.h`, `RateLimit.h`); a header
   that needs several includes them. Types nested in a class stay with it, and so does a
   specialization made for a type (its `DataTraits`, `std::hash` or `std::formatter`). Functions

@@ -16,8 +16,8 @@
 #include <vector>
 
 #include "bybit/Endpoints.h"
-#include "bybit/InstrumentLoader.h"
-#include "bybit/Symbology.h"
+#include "bybit/instrument/InstrumentLoader.h"
+#include "bybit/instrument/Symbology.h"
 #include "https/HttpsClient.h"
 #include "io/IOContext.h"
 

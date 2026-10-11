@@ -14,12 +14,12 @@
 file(GLOB_RECURSE COMMON_HEADERS CONFIGURE_DEPENDS lib/common/*.h)
 
 add_library(adapter_common STATIC
-        lib/common/Backoff.cpp
-        lib/common/ExecutionTrackerBase.cpp
-        lib/common/RestFetch.cpp
-        lib/common/StreamConnection.cpp
         lib/common/details/BarSubscriptions.cpp
         lib/common/details/ListLoader.cpp
+        lib/common/execution/ExecutionTrackerBase.cpp
+        lib/common/rest/RestFetch.cpp
+        lib/common/stream/Backoff.cpp
+        lib/common/stream/StreamConnection.cpp
 )
 target_sources(adapter_common PUBLIC
         FILE_SET HEADERS

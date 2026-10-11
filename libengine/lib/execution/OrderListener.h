@@ -3,7 +3,7 @@
 #include <functional>
 
 #include "order/Order.h"
-#include "order/OrderEvent.h"
+#include "order/event/OrderEvent.h"
 #include "position/Position.h"
 
 namespace scoof {

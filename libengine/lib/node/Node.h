@@ -11,8 +11,6 @@
 #include <vector>
 
 #include "DataTraits.h"
-#include "QuoteTick.h"
-#include "TradeTick.h"
 #include "TypePack.h"
 #include "bar/Bar.h"
 #include "data/DataClient.h"
@@ -30,6 +28,8 @@
 #include "risk/RiskEngine.h"
 #include "strategy/Strategy.h"
 #include "strategy/StrategyContext.h"
+#include "tick/QuoteTick.h"
+#include "tick/TradeTick.h"
 #include "time/Clock.h"
 
 namespace scoof {

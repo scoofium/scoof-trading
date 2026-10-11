@@ -18,11 +18,11 @@
 #include <variant>
 #include <vector>
 
-#include "common/StreamConnection.h"
+#include "common/stream/StreamConnection.h"
 #include "io/IOContext.h"
 #include "io/Timer.h"
-#include "okx/StreamKind.h"
-#include "okx/Streams.h"
+#include "okx/feed/StreamKind.h"
+#include "okx/feed/Streams.h"
 #include "okx/parser/WSParser.h"
 
 namespace {

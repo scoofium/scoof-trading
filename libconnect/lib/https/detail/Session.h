@@ -14,13 +14,13 @@
 #include <boost/beast/http.hpp>
 #include <boost/beast/ssl.hpp>
 
-#include "https/HttpMethod.h"
 #include "https/HttpsEndpoint.h"
 #include "https/HttpsHandler.h"
 #include "https/HttpsOptions.h"
-#include "https/HttpsRequest.h"
-#include "https/HttpsResult.h"
-#include "https/HttpsStage.h"
+#include "https/error/HttpsStage.h"
+#include "https/message/HttpMethod.h"
+#include "https/message/HttpsRequest.h"
+#include "https/message/HttpsResult.h"
 #include "io/detail/ContextImpl.h"
 
 namespace scoof::https::detail {

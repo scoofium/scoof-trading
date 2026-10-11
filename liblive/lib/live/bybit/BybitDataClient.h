@@ -2,9 +2,9 @@
 
 #include <utility>
 
-#include "bybit/MarketFeed.h"
-#include "bybit/Symbology.h"
-#include "live/FeedDataClient.h"
+#include "bybit/feed/MarketFeed.h"
+#include "bybit/instrument/Symbology.h"
+#include "live/data/FeedDataClient.h"
 
 namespace scoof::live::bybit {
     // The engine's client of Bybit's market data, its id and venue "BYBIT"; see FeedDataClient.

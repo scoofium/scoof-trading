@@ -1,7 +1,7 @@
 #pragma once
 
-#include "store/TimeUnit.h"
-#include "store/TradeColumns.h"
+#include "store/columns/TimeUnit.h"
+#include "store/columns/TradeColumns.h"
 
 // The columns of Binance trades as data/ records them, one file per symbol and hour: the
 // exchange's trade time in milliseconds, the recorder's receive time in nanoseconds, the bare

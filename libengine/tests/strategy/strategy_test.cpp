@@ -11,19 +11,19 @@
 #include <string_view>
 #include <vector>
 
-#include "AggressorSide.h"
-#include "QuoteTick.h"
-#include "TradeTick.h"
 #include "bar/Bar.h"
 #include "bar/BarType.h"
 #include "data/DataEngine.h"
 #include "data/InternalBars.h"
-#include "indicator/Sma.h"
-#include "indicator/Inputs.h"
 #include "execution/ExecutionEngine.h"
+#include "indicator/Inputs.h"
+#include "indicator/Sma.h"
 #include "risk/RiskEngine.h"
 #include "strategy/Strategy.h"
 #include "support/execution_support.h"
+#include "tick/AggressorSide.h"
+#include "tick/QuoteTick.h"
+#include "tick/TradeTick.h"
 #include "time/ManualClock.h"
 
 namespace {

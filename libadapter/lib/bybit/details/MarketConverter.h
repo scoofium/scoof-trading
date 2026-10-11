@@ -3,14 +3,14 @@
 #include <chrono>
 #include <optional>
 
-#include "QuoteTick.h"
-#include "TradeTick.h"
 #include "bar/Bar.h"
 #include "bybit/msg/Kline.h"
 #include "bybit/msg/KlineHistory.h"
 #include "bybit/msg/OrderBookLevel.h"
 #include "bybit/msg/PublicTrade.h"
 #include "instrument/InstrumentSpec.h"
+#include "tick/QuoteTick.h"
+#include "tick/TradeTick.h"
 
 namespace scoof::adapter::bybit::details {
     // Bybit's market data as the model's, with every price and size at the instrument's

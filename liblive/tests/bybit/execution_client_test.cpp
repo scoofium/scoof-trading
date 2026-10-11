@@ -19,13 +19,13 @@
 
 #include "WsTestServer.h"
 #include "bybit/Endpoints.h"
-#include "bybit/SignedRest.h"
-#include "bybit/TradeRequests.h"
-#include "common/adapter_test_utils.h"
+#include "bybit/rest/SignedRest.h"
+#include "bybit/trade/TradeRequests.h"
 #include "execution/ExecutionEngine.h"
 #include "instrument/CryptoPerpetual.h"
 #include "instrument/CurrencyPair.h"
 #include "live/bybit/BybitExecutionClient.h"
+#include "support/adapter_test_utils.h"
 #include "time/ManualClock.h"
 
 namespace {

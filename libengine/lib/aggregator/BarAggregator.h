@@ -5,14 +5,14 @@
 #include <optional>
 #include <utility>
 
-#include "QuoteTick.h"
-#include "TradeTick.h"
 #include "aggregator/BarBuilder.h"
 #include "bar/Bar.h"
 #include "bar/BarType.h"
 #include "decimal/FixedValue.h"
 #include "domain/Price.h"
 #include "domain/Quantity.h"
+#include "tick/QuoteTick.h"
+#include "tick/TradeTick.h"
 
 namespace scoof {
     // Receives each bar an aggregator closes.

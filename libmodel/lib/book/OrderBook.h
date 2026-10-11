@@ -10,7 +10,6 @@
 #include <type_traits>
 #include <vector>
 
-#include "QuoteTick.h"
 #include "book/BookAction.h"
 #include "book/BookError.h"
 #include "book/BookLevel.h"
@@ -23,6 +22,7 @@
 #include "domain/Price.h"
 #include "domain/Quantity.h"
 #include "instrument/InstrumentSpec.h"
+#include "tick/QuoteTick.h"
 
 namespace scoof {
     // An instrument's order book by price level (market by price), kept up to date by applying

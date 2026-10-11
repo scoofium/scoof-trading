@@ -14,13 +14,13 @@ add_library(protocol STATIC
         lib/bybit/details/PrivateReaders.cpp
         lib/bybit/details/RestReaders.cpp
         lib/bybit/Requests.cpp
-        lib/bybit/TradeRequests.cpp
+        lib/bybit/trade/TradeRequests.cpp
         lib/okx/parser/WSParser.cpp
         lib/okx/parser/RestParser.cpp
         lib/okx/details/PublicReaders.cpp
         lib/okx/details/PrivateReaders.cpp
         lib/okx/Requests.cpp
-        lib/okx/TradeRequests.cpp
+        lib/okx/trade/TradeRequests.cpp
 )
 
 target_sources(protocol PUBLIC

@@ -15,8 +15,8 @@
 #include <gtest/gtest.h>
 
 #include "ws/WSClient.h"
+#include "ws/error/WSError.h"
 #include "ws_test_utils.h"
-#include "ws/WSError.h"
 
 namespace {
     using scoof::ws::WSEndpoint;

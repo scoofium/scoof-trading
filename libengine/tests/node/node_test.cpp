@@ -10,12 +10,12 @@
 #include <string_view>
 #include <vector>
 
-#include "QuoteTick.h"
-#include "TradeTick.h"
 #include "data/ComponentState.h"
 #include "node/Node.h"
 #include "risk/RiskConfig.h"
 #include "support/execution_support.h"
+#include "tick/QuoteTick.h"
+#include "tick/TradeTick.h"
 #include "time/ManualClock.h"
 
 namespace {

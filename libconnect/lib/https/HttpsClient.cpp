@@ -5,7 +5,7 @@
 #include <boost/asio/post.hpp>
 
 #include "detail/Session.h"
-#include "HttpsError.h"
+#include "https/error/HttpsError.h"
 #include "io/detail/ContextImpl.h"
 #include "tls/TlsCache.h"
 #include "tls/TlsSetupError.h"

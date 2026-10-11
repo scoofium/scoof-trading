@@ -13,9 +13,9 @@
 #include <print>
 #include <string>
 
-#include "TradeTick.h"
 #include "binance_trades.h"
 #include "store/TradeReader.h"
+#include "tick/TradeTick.h"
 
 namespace {
     using scoof::AggressorSide;

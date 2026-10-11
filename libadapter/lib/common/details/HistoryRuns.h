@@ -11,11 +11,11 @@
 #include <utility>
 #include <vector>
 
-#include "TradeTick.h"
-#include "common/HistoryError.h"
-#include "common/HistoryOutcome.h"
-#include "common/HistoryQuery.h"
 #include "common/details/RestResponse.h"
+#include "common/history/HistoryError.h"
+#include "common/history/HistoryOutcome.h"
+#include "common/history/HistoryQuery.h"
+#include "tick/TradeTick.h"
 
 namespace scoof::adapter::details {
     [[nodiscard]]

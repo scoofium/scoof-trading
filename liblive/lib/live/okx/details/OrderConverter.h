@@ -5,10 +5,10 @@
 #include <string_view>
 
 #include "instrument/Instrument.h"
-#include "live/OrderConversionError.h"
-#include "okx/ContractSizes.h"
-#include "okx/TradeRequests.h"
+#include "live/execution/OrderConversionError.h"
 #include "okx/enums/TradeMode.h"
+#include "okx/instrument/ContractSizes.h"
+#include "okx/trade/TradeRequests.h"
 #include "order/ModifyOrder.h"
 #include "order/Order.h"
 

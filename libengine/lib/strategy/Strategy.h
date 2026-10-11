@@ -18,8 +18,6 @@
 #include <variant>
 #include <vector>
 
-#include "QuoteTick.h"
-#include "TradeTick.h"
 #include "TypePack.h"
 #include "bar/Bar.h"
 #include "bar/BarType.h"
@@ -39,6 +37,8 @@
 #include "str/CString.h"
 #include "strategy/HistoryRange.h"
 #include "strategy/StrategyContext.h"
+#include "tick/QuoteTick.h"
+#include "tick/TradeTick.h"
 #include "time/Clock.h"
 
 namespace scoof {

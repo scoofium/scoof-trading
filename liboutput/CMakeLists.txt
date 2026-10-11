@@ -5,10 +5,10 @@ file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS lib/*.h)
 list(FILTER HEADERS EXCLUDE REGEX "/details/")
 
 add_library(output STATIC
-        lib/output/AsyncWriter.cpp
-        lib/output/RecordReader.cpp
-        lib/output/RecordWriter.cpp
-        lib/output/Sinks.cpp
+        lib/output/record/RecordReader.cpp
+        lib/output/record/RecordWriter.cpp
+        lib/output/sink/Sinks.cpp
+        lib/output/writer/AsyncWriter.cpp
 )
 target_sources(output PUBLIC
         FILE_SET HEADERS

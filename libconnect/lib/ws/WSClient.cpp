@@ -5,10 +5,10 @@
 #include <boost/asio/post.hpp>
 
 #include "detail/Session.h"
-#include "WSError.h"
 #include "io/detail/ContextImpl.h"
 #include "tls/TlsCache.h"
 #include "tls/TlsSetupError.h"
+#include "ws/error/WSError.h"
 
 namespace scoof::ws {
     namespace asio = boost::asio;

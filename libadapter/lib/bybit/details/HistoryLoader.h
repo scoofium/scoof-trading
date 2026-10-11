@@ -4,16 +4,16 @@
 #include <memory>
 #include <string>
 
-#include "TradeTick.h"
 #include "bar/Bar.h"
 #include "bybit/enums/Category.h"
 #include "bybit/enums/KlineInterval.h"
 #include "common/Clock.h"
-#include "common/HistoryOutcome.h"
-#include "common/HistoryQuery.h"
-#include "common/RestFetch.h"
 #include "common/details/HistoryRuns.h"
+#include "common/history/HistoryOutcome.h"
+#include "common/history/HistoryQuery.h"
+#include "common/rest/RestFetch.h"
 #include "instrument/Instruments.h"
+#include "tick/TradeTick.h"
 
 namespace scoof::adapter::bybit::details {
     // Fetches history over Bybit's REST API: klines as bars, recent trades as trade ticks. A

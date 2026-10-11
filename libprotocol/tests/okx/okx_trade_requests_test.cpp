@@ -3,7 +3,7 @@
 #include <chrono>
 
 #include "okx/Endpoints.h"
-#include "okx/TradeRequests.h"
+#include "okx/trade/TradeRequests.h"
 
 namespace okx = scoof::okx;
 using scoof::protocol::Decimal;

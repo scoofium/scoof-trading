@@ -2,7 +2,7 @@
 
 #include <optional>
 
-#include "bybit/Symbology.h"
+#include "bybit/instrument/Symbology.h"
 #include "common/details/Decimals.h"
 #include "instrument/InstrumentSpec.h"
 

@@ -14,7 +14,7 @@
 #include <parquet/arrow/reader.h>
 
 #include "store/StoreError.h"
-#include "store/TimeUnit.h"
+#include "store/columns/TimeUnit.h"
 #include "store/details/ColumnKind.h"
 
 namespace scoof::store::details {

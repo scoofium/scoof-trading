@@ -15,9 +15,9 @@
 #include <variant>
 #include <vector>
 
-#include "bybit/Streams.h"
+#include "bybit/feed/Streams.h"
 #include "bybit/parser/WSParser.h"
-#include "common/StreamConnection.h"
+#include "common/stream/StreamConnection.h"
 #include "io/IOContext.h"
 
 namespace {

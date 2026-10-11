@@ -14,9 +14,9 @@
 #include <thread>
 #include <vector>
 
-#include "output/AsyncWriter.h"
-#include "output/FileSink.h"
-#include "output/RecordWriter.h"
+#include "output/record/RecordWriter.h"
+#include "output/sink/FileSink.h"
+#include "output/writer/AsyncWriter.h"
 
 namespace {
     using Clock = std::chrono::steady_clock;

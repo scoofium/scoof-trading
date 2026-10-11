@@ -1,12 +1,12 @@
 #pragma once
 
-#include "QuoteTick.h"
-#include "TradeTick.h"
 #include "bar/Bar.h"
 #include "node/Node.h"
 #include "node/Venue.h"
 #include "strategy/Strategy.h"
 #include "strategy/StrategyContext.h"
+#include "tick/QuoteTick.h"
+#include "tick/TradeTick.h"
 
 namespace scoof::robot {
     // The market data the robot's strategies take: quotes, which the risk engine values orders

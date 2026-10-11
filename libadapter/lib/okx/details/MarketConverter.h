@@ -4,14 +4,14 @@
 #include <optional>
 #include <string_view>
 
-#include "QuoteTick.h"
-#include "TradeTick.h"
 #include "bar/Bar.h"
 #include "instrument/InstrumentSpec.h"
-#include "okx/ContractSizes.h"
+#include "okx/instrument/ContractSizes.h"
 #include "okx/msg/Book.h"
 #include "okx/msg/Candle.h"
 #include "okx/msg/Trade.h"
+#include "tick/QuoteTick.h"
+#include "tick/TradeTick.h"
 
 namespace scoof::adapter::okx::details {
     // OKX's market data as the model's, with every price and size at the instrument's

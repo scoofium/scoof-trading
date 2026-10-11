@@ -9,15 +9,15 @@
 #include <string_view>
 #include <vector>
 
-#include "bybit/PrivateFeed.h"
+#include "bybit/feed/PrivateFeed.h"
 #include "bybit/parser/RestParser.h"
-#include "common/RestFetch.h"
+#include "common/rest/RestFetch.h"
 #include "instrument/Instruments.h"
 #include "io/IOContext.h"
 #include "io/Timer.h"
-#include "live/RestExecutionClient.h"
 #include "live/bybit/ExecutionClientConfig.h"
 #include "live/bybit/QueryError.h"
+#include "live/execution/RestExecutionClient.h"
 
 namespace scoof::live::bybit {
     // The engine's client of Bybit's trading, its id and venue "BYBIT": it places, amends and

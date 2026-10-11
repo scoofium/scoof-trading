@@ -12,7 +12,7 @@
 #include "domain/Identifier.h"
 #include "instrument/Instrument.h"
 #include "order/Order.h"
-#include "order/OrderEvent.h"
+#include "order/event/OrderEvent.h"
 #include "position/PositionSnapshot.h"
 
 namespace scoof::adapter::bybit::details {

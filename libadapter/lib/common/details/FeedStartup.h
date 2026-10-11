@@ -5,8 +5,8 @@
 #include <functional>
 #include <utility>
 
-#include "common/Backoff.h"
-#include "common/InstrumentLoadSummary.h"
+#include "common/instrument/InstrumentLoadSummary.h"
+#include "common/stream/Backoff.h"
 #include "io/IOContext.h"
 #include "io/Timer.h"
 

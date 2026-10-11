@@ -15,9 +15,9 @@
 #include "WsTestServer.h"
 #include "book/OrderBook.h"
 #include "bybit/Endpoints.h"
-#include "common/adapter_test_utils.h"
 #include "data/DataEngine.h"
 #include "live/bybit/BybitDataClient.h"
+#include "support/adapter_test_utils.h"
 
 namespace {
     namespace api = scoof::bybit;

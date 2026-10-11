@@ -8,15 +8,15 @@ add_library(connect STATIC
         lib/tls/TlsContext.cpp
         lib/ws/WSClient.cpp
         lib/ws/WSConnection.cpp
-        lib/ws/WSError.cpp
+        lib/ws/error/WSError.cpp
         lib/ws/detail/FrameQueue.cpp
         lib/ws/detail/Outbox.cpp
         lib/ws/detail/Session.cpp
         lib/ws/detail/StagingQueue.cpp
         lib/https/HttpsClient.cpp
         lib/https/HttpsConnection.cpp
-        lib/https/HttpsError.cpp
-        lib/https/HttpsResponse.cpp
+        lib/https/error/HttpsError.cpp
+        lib/https/message/HttpsResponse.cpp
         lib/https/detail/Session.cpp
         ${CA_BUNDLE_SOURCE}
 )

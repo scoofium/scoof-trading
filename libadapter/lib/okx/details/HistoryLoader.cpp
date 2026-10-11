@@ -8,8 +8,8 @@
 #include <vector>
 
 #include "okx/Endpoints.h"
-#include "okx/Symbology.h"
 #include "okx/details/MarketConverter.h"
+#include "okx/instrument/Symbology.h"
 #include "okx/parser/RestParser.h"
 
 namespace scoof::adapter::okx::details {

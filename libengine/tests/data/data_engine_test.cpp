@@ -12,10 +12,10 @@
 #include <vector>
 
 #include "Message.h"
-#include "QuoteTick.h"
 #include "book/OrderBook.h"
 #include "book/OrderBookDeltas.h"
 #include "data/DataEngine.h"
+#include "tick/QuoteTick.h"
 
 using namespace std::chrono_literals;
 using std::chrono::milliseconds;

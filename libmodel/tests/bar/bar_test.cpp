@@ -9,10 +9,10 @@
 #include <variant>
 #include <vector>
 
-#include "QuoteTick.h"
-#include "TradeTick.h"
 #include "bar/Bar.h"
 #include "bar/BarType.h"
+#include "tick/QuoteTick.h"
+#include "tick/TradeTick.h"
 
 namespace {
     using scoof::AggregationSource;

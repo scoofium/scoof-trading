@@ -10,15 +10,15 @@
 #include <string_view>
 #include <vector>
 
-#include "AggressorSide.h"
-#include "QuoteTick.h"
-#include "TradeTick.h"
 #include "bar/Bar.h"
-#include "data/InternalBars.h"
 #include "data/DataEngine.h"
-#include "indicator/Sma.h"
+#include "data/InternalBars.h"
 #include "indicator/IndicatorBinding.h"
 #include "indicator/Inputs.h"
+#include "indicator/Sma.h"
+#include "tick/AggressorSide.h"
+#include "tick/QuoteTick.h"
+#include "tick/TradeTick.h"
 #include "time/ManualClock.h"
 
 namespace {

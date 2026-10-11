@@ -17,13 +17,13 @@
 #include <string_view>
 
 #include "book/OrderBook.h"
-#include "common/RestFetch.h"
+#include "common/rest/RestFetch.h"
 #include "https/HttpsClient.h"
 #include "io/IOContext.h"
 #include "io/Timer.h"
 #include "okx/Endpoints.h"
-#include "okx/MarketFeed.h"
-#include "okx/Symbology.h"
+#include "okx/feed/MarketFeed.h"
+#include "okx/instrument/Symbology.h"
 
 namespace {
     namespace api = scoof::okx;

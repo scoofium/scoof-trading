@@ -8,8 +8,8 @@
 #include <vector>
 
 #include "bybit/Endpoints.h"
-#include "bybit/Symbology.h"
 #include "bybit/details/MarketConverter.h"
+#include "bybit/instrument/Symbology.h"
 #include "bybit/parser/RestParser.h"
 
 namespace scoof::adapter::bybit::details {

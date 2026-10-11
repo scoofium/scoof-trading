@@ -1,13 +1,13 @@
 #pragma once
 
-#include "common/RestFetch.h"
+#include "common/rest/RestFetch.h"
 #include "domain/Currencies.h"
 #include "instrument/Instruments.h"
 #include "io/IOContext.h"
-#include "live/RestExecutionClient.h"
+#include "live/execution/RestExecutionClient.h"
 #include "live/okx/ExecutionClientConfig.h"
-#include "okx/ContractSizes.h"
-#include "okx/PrivateFeed.h"
+#include "okx/feed/PrivateFeed.h"
+#include "okx/instrument/ContractSizes.h"
 #include "okx/parser/RestParser.h"
 
 namespace scoof::live::okx {

@@ -7,7 +7,7 @@
 #include <utility>
 
 #include "common/ParseError.h"
-#include "https/HttpsResult.h"
+#include "https/message/HttpsResult.h"
 
 namespace scoof::adapter::details {
     // Why a REST response is not usable, as one of `Errc`'s request_failed, http_error,

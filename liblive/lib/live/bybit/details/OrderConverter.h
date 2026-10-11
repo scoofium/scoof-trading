@@ -4,9 +4,9 @@
 #include <string>
 #include <string_view>
 
-#include "bybit/BybitSymbol.h"
-#include "live/OrderConversionError.h"
-#include "bybit/TradeRequests.h"
+#include "bybit/instrument/BybitSymbol.h"
+#include "bybit/trade/TradeRequests.h"
+#include "live/execution/OrderConversionError.h"
 #include "order/ModifyOrder.h"
 #include "order/Order.h"
 

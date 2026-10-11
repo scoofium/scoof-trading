@@ -3,8 +3,8 @@
 #include <functional>
 #include <string_view>
 
-#include "WSCloseInfo.h"
 #include "WSConnection.h"
+#include "ws/error/WSCloseInfo.h"
 
 namespace scoof::ws {
     struct WSCallbacks final {

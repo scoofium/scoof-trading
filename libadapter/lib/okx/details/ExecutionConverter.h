@@ -9,11 +9,11 @@
 #include "domain/Currencies.h"
 #include "domain/Identifier.h"
 #include "instrument/Instrument.h"
-#include "okx/ContractSizes.h"
+#include "okx/instrument/ContractSizes.h"
 #include "okx/msg/Order.h"
 #include "okx/msg/Position.h"
-#include "order/OrderFilled.h"
 #include "order/OrderParams.h"
+#include "order/event/OrderFilled.h"
 #include "position/PositionSnapshot.h"
 
 namespace scoof::adapter::okx::details {

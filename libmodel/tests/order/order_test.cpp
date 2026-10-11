@@ -11,7 +11,7 @@
 #include "domain/Identifier.h"
 #include "instrument/InstrumentSpec.h"
 #include "order/Order.h"
-#include "order/OrderEvent.h"
+#include "order/event/OrderEvent.h"
 
 namespace {
     using scoof::ClientOrderId;

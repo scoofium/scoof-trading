@@ -5,15 +5,15 @@
 #include <memory>
 #include <string>
 
-#include "TradeTick.h"
 #include "bar/Bar.h"
 #include "common/Clock.h"
-#include "common/HistoryOutcome.h"
-#include "common/HistoryQuery.h"
-#include "common/RestFetch.h"
 #include "common/details/HistoryRuns.h"
+#include "common/history/HistoryOutcome.h"
+#include "common/history/HistoryQuery.h"
+#include "common/rest/RestFetch.h"
 #include "instrument/Instruments.h"
-#include "okx/ContractSizes.h"
+#include "okx/instrument/ContractSizes.h"
+#include "tick/TradeTick.h"
 
 namespace scoof::adapter::okx::details {
     // Fetches history over OKX's REST API: candles as bars, recent trades as trade ticks. A

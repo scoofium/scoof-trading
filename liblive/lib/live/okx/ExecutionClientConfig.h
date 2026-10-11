@@ -1,8 +1,8 @@
 #pragma once
 
-#include "live/ExecutionClientCallbacks.h"
-#include "okx/PrivateFeedConfig.h"
+#include "live/execution/ExecutionClientCallbacks.h"
 #include "okx/enums/TradeMode.h"
+#include "okx/feed/PrivateFeedConfig.h"
 #include "okx/msg/Account.h"
 
 namespace scoof::live::okx {

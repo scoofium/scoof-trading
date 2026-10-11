@@ -7,10 +7,10 @@
 #include <string>
 #include <string_view>
 
-#include "common/InstrumentLoadErrc.h"
-#include "common/InstrumentLoadSummary.h"
-#include "common/RestFetch.h"
 #include "common/details/RestResponse.h"
+#include "common/instrument/InstrumentLoadErrc.h"
+#include "common/instrument/InstrumentLoadSummary.h"
+#include "common/rest/RestFetch.h"
 
 namespace scoof::adapter::details {
     // Loads a venue's instrument lists over REST, one after another, each page by page; what

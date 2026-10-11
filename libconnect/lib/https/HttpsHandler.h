@@ -2,7 +2,7 @@
 
 #include <functional>
 
-#include "HttpsResult.h"
+#include "https/message/HttpsResult.h"
 
 namespace scoof::https {
     class HttpsConnection;

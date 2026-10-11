@@ -18,13 +18,13 @@
 #include "backtest_robot/BacktestRunner.h"
 #include "backtest_robot/BacktestVenue.h"
 #include "backtest_robot/InstrumentsError.h"
-#include "bybit/InstrumentLoader.h"
-#include "bybit/Symbology.h"
-#include "common/SavedInstrumentsError.h"
+#include "bybit/instrument/InstrumentLoader.h"
+#include "bybit/instrument/Symbology.h"
+#include "common/instrument/SavedInstrumentsError.h"
 #include "domain/Currencies.h"
-#include "okx/ContractSizes.h"
-#include "okx/InstrumentLoader.h"
-#include "okx/Symbology.h"
+#include "okx/instrument/ContractSizes.h"
+#include "okx/instrument/InstrumentLoader.h"
+#include "okx/instrument/Symbology.h"
 
 namespace {
     using scoof::InstrumentId;

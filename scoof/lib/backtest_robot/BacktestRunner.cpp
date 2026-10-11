@@ -12,21 +12,21 @@
 #include <utility>
 #include <vector>
 
-#include "QuoteTick.h"
-#include "TradeTick.h"
 #include "bar/Bar.h"
 #include "common/DecimalText.h"
 #include "domain/Currency.h"
 #include "domain/Money.h"
 #include "instrument/CryptoPerpetual.h"
 #include "instrument/InstrumentSpec.h"
-#include "sim/Backtest.h"
-#include "sim/DataSource.h"
-#include "sim/ReaderSource.h"
-#include "sim/SimVenue.h"
-#include "store/TimeUnit.h"
-#include "store/TradeColumns.h"
+#include "sim/backtest/Backtest.h"
+#include "sim/backtest/SimVenue.h"
+#include "sim/data/DataSource.h"
+#include "sim/data/ReaderSource.h"
 #include "store/TradeReader.h"
+#include "store/columns/TimeUnit.h"
+#include "store/columns/TradeColumns.h"
+#include "tick/QuoteTick.h"
+#include "tick/TradeTick.h"
 
 namespace scoof::robot {
     namespace {

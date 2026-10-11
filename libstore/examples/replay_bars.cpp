@@ -12,17 +12,17 @@
 #include <string>
 #include <utility>
 
-#include "QuoteTick.h"
-#include "TradeTick.h"
 #include "bar/Bar.h"
 #include "binance_trades.h"
 #include "domain/Currency.h"
 #include "instrument/CurrencyPair.h"
 #include "instrument/Instruments.h"
-#include "sim/Backtest.h"
-#include "sim/DataSource.h"
-#include "sim/ReaderSource.h"
+#include "sim/backtest/Backtest.h"
+#include "sim/data/DataSource.h"
+#include "sim/data/ReaderSource.h"
 #include "store/TradeReader.h"
+#include "tick/QuoteTick.h"
+#include "tick/TradeTick.h"
 
 namespace {
     using scoof::Bar;

@@ -3,16 +3,16 @@
 #include <memory>
 #include <string_view>
 
-#include "QuoteTick.h"
-#include "TradeTick.h"
 #include "bar/Bar.h"
-#include "live/LiveNode.h"
-#include "live/Venue.h"
-#include "live/VenueCredentials.h"
+#include "live/node/LiveNode.h"
+#include "live/venue/Venue.h"
+#include "live/venue/VenueCredentials.h"
+#include "tick/QuoteTick.h"
+#include "tick/TradeTick.h"
 
 namespace scoof::robot {
     // What runs the robot's Node live, and a real venue it can trade on, with what it is traded
-    // on with; see live/LiveNode.h and live/Venue.h.
+    // on with; see live/node/LiveNode.h and live/venue/Venue.h.
     using LiveNode = live::LiveNode<QuoteTick, TradeTick, Bar>;
     using LiveVenue = live::Venue<QuoteTick, TradeTick, Bar>;
     using live::Environment;

@@ -17,7 +17,7 @@
 
 #include "book/OrderBook.h"
 #include "bybit/Endpoints.h"
-#include "common/RestFetch.h"
+#include "common/rest/RestFetch.h"
 #include "data/DataEngine.h"
 #include "https/HttpsClient.h"
 #include "io/IOContext.h"

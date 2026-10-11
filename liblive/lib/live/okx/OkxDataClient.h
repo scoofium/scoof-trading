@@ -2,10 +2,10 @@
 
 #include <utility>
 
-#include "live/FeedDataClient.h"
-#include "okx/ContractSizes.h"
-#include "okx/MarketFeed.h"
-#include "okx/Symbology.h"
+#include "live/data/FeedDataClient.h"
+#include "okx/feed/MarketFeed.h"
+#include "okx/instrument/ContractSizes.h"
+#include "okx/instrument/Symbology.h"
 
 namespace scoof::live::okx {
     // The engine's client of OKX's market data, its id and venue "OKX"; see FeedDataClient.

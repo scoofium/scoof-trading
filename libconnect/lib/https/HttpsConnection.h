@@ -1,7 +1,7 @@
 #pragma once
 
 #include "HttpsHandler.h"
-#include "HttpsRequest.h"
+#include "https/message/HttpsRequest.h"
 
 namespace scoof::https {
     namespace detail {

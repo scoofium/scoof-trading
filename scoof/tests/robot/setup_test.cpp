@@ -13,9 +13,6 @@
 #include <string_view>
 #include <vector>
 
-#include "AggressorSide.h"
-#include "QuoteTick.h"
-#include "TradeTick.h"
 #include "backtest_robot/BacktestOptions.h"
 #include "backtest_robot/BacktestRunner.h"
 #include "backtest_robot/BacktestVenue.h"
@@ -24,8 +21,11 @@
 #include "instrument/CryptoPerpetual.h"
 #include "robot/Setup.h"
 #include "robot/StrategyOptions.h"
-#include "sim/Backtest.h"
-#include "sim/SimVenue.h"
+#include "sim/backtest/Backtest.h"
+#include "sim/backtest/SimVenue.h"
+#include "tick/AggressorSide.h"
+#include "tick/QuoteTick.h"
+#include "tick/TradeTick.h"
 
 namespace {
     using scoof::Price;

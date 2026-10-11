@@ -12,8 +12,6 @@
 #include <unordered_set>
 #include <vector>
 
-#include "QuoteTick.h"
-#include "TradeTick.h"
 #include "aggregator/BarAggregatorFactory.h"
 #include "aggregator/BarBuilder.h"
 #include "bar/Bar.h"
@@ -21,6 +19,8 @@
 #include "bar/BarType.h"
 #include "data/DataEngine.h"
 #include "domain/InstrumentId.h"
+#include "tick/QuoteTick.h"
+#include "tick/TradeTick.h"
 
 namespace {
     using namespace std::chrono_literals;

@@ -6,7 +6,7 @@
 
 #include "decimal/FixedValue.h"
 #include "store/StoreError.h"
-#include "store/TradeColumns.h"
+#include "store/columns/TradeColumns.h"
 #include "store/details/ParquetRows.h"
 
 namespace scoof::store::details {

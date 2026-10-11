@@ -2,7 +2,7 @@
 
 #include "common/details/Decimals.h"
 #include "instrument/InstrumentSpec.h"
-#include "okx/Symbology.h"
+#include "okx/instrument/Symbology.h"
 
 namespace scoof::adapter::okx::details {
     namespace api = scoof::okx;

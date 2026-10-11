@@ -7,14 +7,14 @@
 #include <memory>
 #include <vector>
 
-#include "QuoteTick.h"
-#include "TradeTick.h"
 #include "bar/Bar.h"
 #include "bar/BarType.h"
 #include "instrument/CryptoPerpetual.h"
 #include "instrument/Instruments.h"
-#include "sim/Backtest.h"
+#include "sim/backtest/Backtest.h"
 #include "strategy/EmaCross.h"
+#include "tick/QuoteTick.h"
+#include "tick/TradeTick.h"
 
 namespace {
     using scoof::Bar;

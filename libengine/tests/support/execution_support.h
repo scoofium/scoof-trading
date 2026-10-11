@@ -24,8 +24,8 @@
 #include "instrument/CryptoPerpetual.h"
 #include "instrument/Instruments.h"
 #include "order/Order.h"
-#include "order/OrderEvent.h"
 #include "order/OrderParams.h"
+#include "order/event/OrderEvent.h"
 
 namespace scoof::test {
     using namespace std::chrono_literals;

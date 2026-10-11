@@ -10,10 +10,11 @@
 # What every venue's clients share: the engine's Clock on the event loop, its DataClient over a
 # venue's market feed, its ExecutionClient over a venue's REST API and private feed, and the
 # LiveNode that runs the engines and the strategies on them.
-file(GLOB COMMON_HEADERS CONFIGURE_DEPENDS lib/live/*.h)
+# Its own folders only: live/bybit and live/okx are the venues' libraries.
+file(GLOB COMMON_HEADERS CONFIGURE_DEPENDS lib/live/data/*.h lib/live/execution/*.h lib/live/node/*.h lib/live/venue/*.h)
 
 add_library(live_common STATIC
-        lib/live/RestExecutionClient.cpp
+        lib/live/execution/RestExecutionClient.cpp
 )
 target_sources(live_common PUBLIC
         FILE_SET HEADERS

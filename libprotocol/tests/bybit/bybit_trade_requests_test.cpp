@@ -3,7 +3,7 @@
 #include <chrono>
 
 #include "bybit/Endpoints.h"
-#include "bybit/TradeRequests.h"
+#include "bybit/trade/TradeRequests.h"
 
 namespace bybit = scoof::bybit;
 using scoof::protocol::Decimal;

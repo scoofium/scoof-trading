@@ -11,13 +11,13 @@
 #include <vector>
 
 #include "bybit/Environment.h"
-#include "bybit/Symbology.h"
-#include "common/RestFetch.h"
+#include "bybit/instrument/Symbology.h"
+#include "common/rest/RestFetch.h"
 #include "https/HttpsClient.h"
 #include "io/IOContext.h"
-#include "live/Venue.h"
 #include "live/bybit/BybitDataClient.h"
 #include "live/bybit/BybitExecutionClient.h"
+#include "live/venue/Venue.h"
 
 namespace scoof::live::bybit {
     // Bybit, for a Node run live: its market data and its trading, in each of its environments; demo

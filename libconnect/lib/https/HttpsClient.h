@@ -8,8 +8,8 @@
 #include "HttpsEndpoint.h"
 #include "HttpsHandler.h"
 #include "HttpsOptions.h"
-#include "HttpsRequest.h"
-#include "HttpsResult.h"
+#include "https/message/HttpsRequest.h"
+#include "https/message/HttpsResult.h"
 #include "io/IOContext.h"
 #include "io/detail/SessionHandle.h"
 

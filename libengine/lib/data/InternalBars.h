@@ -9,8 +9,6 @@
 #include <string_view>
 #include <unordered_map>
 
-#include "QuoteTick.h"
-#include "TradeTick.h"
 #include "TypePack.h"
 #include "aggregator/BarAggregatorFactory.h"
 #include "bar/Bar.h"
@@ -18,6 +16,8 @@
 #include "data/DataClient.h"
 #include "data/DataEngine.h"
 #include "str/CString.h"
+#include "tick/QuoteTick.h"
+#include "tick/TradeTick.h"
 #include "time/Clock.h"
 
 namespace scoof {

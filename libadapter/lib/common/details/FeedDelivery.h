@@ -4,7 +4,7 @@
 #include <functional>
 #include <optional>
 
-#include "common/MarketFeedStats.h"
+#include "common/feed/MarketFeedStats.h"
 
 namespace scoof::adapter::details {
     // Hands `data`, converted from a venue's, to `callback`, counting it in `delivered`; or

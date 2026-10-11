@@ -9,7 +9,7 @@
 #include <boost/asio/post.hpp>
 
 #include "net/detail/Endpoints.h"
-#include "ws/WSError.h"
+#include "ws/error/WSError.h"
 
 namespace scoof::ws::detail {
     namespace asio = boost::asio;

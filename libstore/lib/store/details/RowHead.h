@@ -5,9 +5,9 @@
 #include <format>
 
 #include "domain/InstrumentId.h"
-#include "store/InstrumentSource.h"
 #include "store/StoreError.h"
-#include "store/TimeColumns.h"
+#include "store/columns/InstrumentSource.h"
+#include "store/columns/TimeColumns.h"
 #include "store/details/ColumnList.h"
 #include "store/details/CommonColumns.h"
 #include "store/details/ParquetRows.h"

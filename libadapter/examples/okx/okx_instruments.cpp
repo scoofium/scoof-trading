@@ -20,8 +20,8 @@
 #include "https/HttpsClient.h"
 #include "io/IOContext.h"
 #include "okx/Endpoints.h"
-#include "okx/InstrumentLoader.h"
-#include "okx/Symbology.h"
+#include "okx/instrument/InstrumentLoader.h"
+#include "okx/instrument/Symbology.h"
 
 namespace {
     namespace api = scoof::okx;

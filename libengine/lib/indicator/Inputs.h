@@ -1,10 +1,10 @@
 #pragma once
 
-#include "QuoteTick.h"
-#include "TradeTick.h"
 #include "bar/Bar.h"
 #include "domain/Price.h"
 #include "indicator/Indicator.h"
+#include "tick/QuoteTick.h"
+#include "tick/TradeTick.h"
 
 // What indicators read of the model's data: projections from a bar, quote or trade to an
 // indicator's Input, for IndicatorBinding and chain(). Those of doubles suit the averaging

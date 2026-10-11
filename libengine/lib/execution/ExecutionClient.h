@@ -5,7 +5,7 @@
 
 #include "order/ModifyOrder.h"
 #include "order/Order.h"
-#include "order/OrderEvent.h"
+#include "order/event/OrderEvent.h"
 #include "position/PositionSnapshot.h"
 #include "str/CString.h"
 

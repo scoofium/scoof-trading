@@ -19,14 +19,14 @@
 #include <vector>
 
 #include "WsTestServer.h"
-#include "common/adapter_test_utils.h"
 #include "execution/ExecutionEngine.h"
 #include "live/okx/OkxExecutionClient.h"
 #include "okx/Endpoints.h"
-#include "okx/InstrumentLoader.h"
-#include "okx/SignedRest.h"
-#include "okx/TradeRequests.h"
-#include "okx/okx_test_data.h"
+#include "okx/instrument/InstrumentLoader.h"
+#include "okx/rest/SignedRest.h"
+#include "okx/trade/TradeRequests.h"
+#include "support/adapter_test_utils.h"
+#include "support/okx_test_data.h"
 #include "time/ManualClock.h"
 
 namespace {

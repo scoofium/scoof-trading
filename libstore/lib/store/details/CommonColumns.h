@@ -2,8 +2,8 @@
 
 #include <cstddef>
 
-#include "store/InstrumentSource.h"
-#include "store/TimeColumns.h"
+#include "store/columns/InstrumentSource.h"
+#include "store/columns/TimeColumns.h"
 #include "store/details/ColumnList.h"
 
 namespace scoof::store::details {

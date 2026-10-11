@@ -19,12 +19,12 @@
 #include "domain/Quantity.h"
 #include "instrument/InstrumentSpec.h"
 #include "order/OrderError.h"
-#include "order/OrderEvent.h"
 #include "order/OrderParams.h"
 #include "order/OrderSide.h"
 #include "order/OrderStatus.h"
 #include "order/OrderType.h"
 #include "order/TimeInForce.h"
+#include "order/event/OrderEvent.h"
 
 namespace scoof {
     // An order on an instrument, as of the events applied to it: its terms, its status, and

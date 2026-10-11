@@ -1,13 +1,14 @@
 file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS lib/*.h)
 
-# Backtesting: the simulated venues that work orders against past market data (OrderMatcher,
-# SimulatedExchange, with its account), and the Backtest that replays that data through the
-# engines to the strategies on a ManualClock. Apart from libengine, so that what runs live never
-# links it.
+# Backtesting, by folder under lib/sim: the matching of orders against past market data
+# (matching/), the simulated venue that works them (exchange/) with its account (account/), the
+# sources of the data replayed (data/), and the Backtest that replays it through the engines to
+# the strategies on a ManualClock (backtest/). Apart from libengine, so that what runs live
+# never links it.
 add_library(sim STATIC
-        lib/sim/OrderMatcher.cpp
-        lib/sim/SimAccount.cpp
-        lib/sim/SimulatedExchange.cpp
+        lib/sim/account/SimAccount.cpp
+        lib/sim/exchange/SimulatedExchange.cpp
+        lib/sim/matching/OrderMatcher.cpp
 )
 target_sources(sim PUBLIC
         FILE_SET HEADERS

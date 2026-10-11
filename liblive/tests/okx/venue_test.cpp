@@ -8,12 +8,12 @@
 #include <string>
 #include <string_view>
 
-#include "QuoteTick.h"
-#include "TradeTick.h"
 #include "bar/Bar.h"
 #include "io/IOContext.h"
-#include "live/LiveNode.h"
+#include "live/node/LiveNode.h"
 #include "live/okx/OkxVenue.h"
+#include "tick/QuoteTick.h"
+#include "tick/TradeTick.h"
 
 namespace {
     using scoof::live::Environment;

@@ -11,15 +11,15 @@
 #include <utility>
 #include <vector>
 
-#include "common/RestFetch.h"
+#include "common/rest/RestFetch.h"
 #include "https/HttpsClient.h"
 #include "io/IOContext.h"
-#include "live/Venue.h"
 #include "live/okx/OkxDataClient.h"
 #include "live/okx/OkxExecutionClient.h"
-#include "okx/ContractSizes.h"
+#include "live/venue/Venue.h"
 #include "okx/Endpoints.h"
-#include "okx/Symbology.h"
+#include "okx/instrument/ContractSizes.h"
+#include "okx/instrument/Symbology.h"
 
 namespace scoof::live::okx {
     // The type of OKX's `inst_id`: a swap ends in "-SWAP", a future in its delivery date, as
