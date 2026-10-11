@@ -2,8 +2,8 @@
   "strategy": "absorption",
   "params": {
     "qty": 0.1,
-    "window": 10,
-    "ratio": 3,
+    "window": 60,
+    "ratio": 6,
     "kept": 50,
     "hold": 60,
     "wait": 10,

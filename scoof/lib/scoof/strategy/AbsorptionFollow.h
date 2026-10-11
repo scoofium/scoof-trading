@@ -1,7 +1,10 @@
 #pragma once
 
 #include <chrono>
+#include <cstdint>
 #include <optional>
+#include <string_view>
+#include <utility>
 
 #include "engine/indicator/Absorption.h"
 #include "engine/indicator/AbsorptionSide.h"
@@ -28,8 +31,10 @@ namespace scoof::strategies {
     //
     // It enters by joining the level that absorbs, never across the spread: a post-only limit
     // order at its price, which waits its turn there, for a maker's fee and no spread paid. That
-    // order is withdrawn if the level gives way first, or if it is not filled within `wait`; its
-    // first fill is the position, whatever of the order is left being withdrawn.
+    // order is withdrawn if it is not filled within `wait`, and for nothing else: a level's
+    // best price comes and goes many times a second, and an order taken back each time is
+    // never there to be filled. Its first fill is the position, whatever of the order is left
+    // being withdrawn.
     //
     // It leaves as it came, with an order that rests: the position offered at the best ask, or
     // bid for at the best bid, post-only, so that no spread is paid and a maker's fee is. That
@@ -50,40 +55,50 @@ namespace scoof::strategies {
         void on_order_event(const Order& order, const OrderEvent& event) override;
 
     private:
-        // Enters, or leaves, as the indicator now tells.
+        // Where it is: out of the market, with its entry order resting, in a position, with the
+        // order that takes it out resting, or due a market order that does.
+        enum class Stage: std::uint8_t { Out, Joining, In, Leaving, Closing };
+
+        // Does what its stage has it do on the indicator's new value.
         void act();
 
         // Whether `side` is absorbing, as the terms have it.
         [[nodiscard]]
         bool absorbing(const indicator::AbsorptionSide& side) const noexcept;
 
-        // Joins `side`'s level, which absorbs, with a post-only limit order: in once it is filled.
-        void join(int direction, const indicator::AbsorptionSide& side);
+        // On to `stage`, the timer of the one before forgotten.
+        void move_to(Stage stage);
+
+        // Joins the level `at`, which absorbs, with a post-only limit order: in once it is filled.
+        void join(int side, const indicator::AbsorptionSide& at);
+        // Offers the position at the other side's best, or closes it at once without `exit_wait`.
         void leave(std::string_view why);
-        // Offers the position at the other side's best, to wait `exit_wait` there; false if
-        // no such order went.
+        // Closes the position with a market order, now, or with the next tick if it cannot go.
+        void close();
+        // Asks for its resting order back, its time being up, saying `why`. Its cancelling
+        // tells what is next.
+        void take_back(std::string_view why);
+        // Its resting order is no more, without having done all it was for.
+        void ended();
+
+        // A timer `delay` on, kept to be canceled if the stage ends first.
+        template<typename F>
         [[nodiscard]]
-        bool offer_out();
-        // Out with a market order, now, or with the next tick if it cannot be sent.
-        void take_out();
-        // Out of the position: free to follow the next level.
-        void left();
-        // Takes its entry order back, not filled.
-        void withdraw(std::string_view why);
-        // In a position of `direction`, at the level it followed: to be held `hold` at most.
-        void entered(int direction);
-        void forget_timer();
+        TimerId at_time(const std::chrono::milliseconds delay, F run) {
+            return at(now() + delay, [this, run = std::move(run)] {
+                _timer.reset();
+                run();
+            });
+        }
 
         AbsorptionTerms _terms;
         indicator::Absorption _absorption;
-        int _direction = 0;                  // 1 long, -1 short, 0 out
-        int _joining = 0;                    // 1 or -1 while an entry order rests, for that side
-        bool _leaving = false;               // while the order that takes it out rests
-        bool _out_due = false;               // a market order is to take it out, and has not gone yet
-        Price<> _level{0, 0};                // the level followed, while in or joining
-        std::optional<Price<>> _last_bid;    // the levels entered at last, not to enter there again at once
+        Stage _stage = Stage::Out;
+        int _side = 0;                     // 1 with the bid, -1 with the ask, unless out
+        Price<> _level{0, 0};              // the level followed, unless out
+        std::optional<Price<>> _last_bid;  // the levels entered at last, not to enter there again at once
         std::optional<Price<>> _last_ask;
-        std::optional<TimerId> _timer;       // of the hold, while in; of the wait, while joining or leaving
+        std::optional<TimerId> _timer;     // of its stage: the wait to get in, the hold, the wait to get out
     };
 
     // AbsorptionFollow as the robot offers it, "absorption", with its parameters in a strategy file:

@@ -304,17 +304,19 @@ TEST(AbsorptionFollowTest, AnOrderNotFilledInTimeIsWithdrawn) {
     EXPECT_TRUE(said.said(ReportLevel::info, "stopping: 0 orders canceled, flat")); // nothing was left resting
 }
 
-TEST(AbsorptionFollowTest, AnOrderIsWithdrawnWhenItsLevelGivesWay) {
+TEST(AbsorptionFollowTest, AnOrderStaysWhenItsLevelGivesWayUntilItsTimeIsUp) {
     Market market = selling_absorbed();
-    // The bid it joined is pulled before anything trades into it; selling at the next bid
-    // then finds no order of its.
-    market.book(3200ms, {level(BookSide::Bid, 10000, 0)}).trade(3500ms, AggressorSide::Seller, 9999, 60);
+    // The bid it joined is pulled before anything trades into it, and nothing trades after: its
+    // order stays the four seconds it was given, and no less.
+    market.book(3200ms, {level(BookSide::Bid, 10000, 0)}).book(3300ms, {level(BookSide::Bid, 9999, 12)}).book(20s, {level(BookSide::Ask, 10002, 15)});
     RecordingReporter said;
-    const auto result = run(market, said);
+    const auto result = run(market, said, {{"wait", "4"}});
 
     EXPECT_TRUE(result.fills.empty());
-    EXPECT_TRUE(said.said(ReportLevel::info, "not entering: the level gave way before it was filled"));
-    EXPECT_FALSE(said.said(ReportLevel::info, "not filled in time"));
+    EXPECT_FALSE(said.said(ReportLevel::info, "gave way"));
+    EXPECT_TRUE(said.said(ReportLevel::info, "not entering: not filled in time"));
+    ASSERT_EQ(result.venues.size(), 1u);
+    EXPECT_EQ(result.venues[0].stats.orders, 1u);
 }
 
 TEST(AbsorptionFollowTest, JoinsAnAskThatAbsorbsToGoShort) {

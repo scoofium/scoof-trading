@@ -46,10 +46,7 @@ namespace scoof::strategies {
     void AbsorptionFollow::on_stop() {
         // Its timer goes with the strategy's others; the base closes the position.
         _timer.reset();
-        _direction = 0;
-        _joining = 0;
-        _leaving = false;
-        _out_due = false;
+        _stage = Stage::Out;
         PositionHolder::on_stop();
     }
 
@@ -72,87 +69,33 @@ namespace scoof::strategies {
             return;
         }
         const indicator::AbsorptionValue& flow = _absorption.value();
-        if (_joining != 0) {
-            // No reason to stand at a level that is no longer the one that absorbed.
-            if (_joining > 0 ? flow.bid.level < _level : flow.ask.level > _level) {
-                withdraw("the level gave way before it was filled");
+        const bool gave_way = _side > 0 ? flow.bid.level < _level : flow.ask.level > _level;
+        switch (_stage) {
+            case Stage::Out: {
+                // The side that took more of what it showed, if both absorb at once.
+                const bool bid = absorbing(flow.bid) && _last_bid != flow.bid.level;
+                const bool ask = absorbing(flow.ask) && _last_ask != flow.ask.level;
+                if (bid && (!ask || flow.bid.ratio() >= flow.ask.ratio())) {
+                    join(1, flow.bid);
+                } else if (ask) {
+                    join(-1, flow.ask);
+                }
+                return;
             }
-            return;
-        }
-        if (_leaving) {
-            return; // its order rests: filled, or out of time, it tells
-        }
-        if (_out_due) {
-            return take_out();
-        }
-        if (_direction > 0 && flow.bid.level < _level) {
-            return leave("the bid it followed gave way");
-        }
-        if (_direction < 0 && flow.ask.level > _level) {
-            return leave("the ask it followed gave way");
-        }
-        if (_direction != 0) {
-            return;
-        }
-        // The side that took more of what it showed, if both absorb at once.
-        const bool bid = absorbing(flow.bid) && _last_bid != flow.bid.level;
-        const bool ask = absorbing(flow.ask) && _last_ask != flow.ask.level;
-        if (bid && (!ask || flow.bid.ratio() >= flow.ask.ratio())) {
-            join(1, flow.bid);
-        } else if (ask) {
-            join(-1, flow.ask);
+            case Stage::In:
+                if (gave_way) {
+                    leave(_side > 0 ? "the bid it followed gave way" : "the ask it followed gave way");
+                }
+                return;
+            case Stage::Joining:
+            case Stage::Leaving:
+                return; // its order rests: filled, or out of time, it tells
+            case Stage::Closing:
+                return close(); // the market order that could not go before
         }
     }
 
-    void AbsorptionFollow::join(const int direction, const indicator::AbsorptionSide& side) {
-        reporter().info("{} {} absorbed {:.3f} into {:.3f} shown ({:.1f}x), {:.0f}% kept", direction > 0 ? "bid" : "ask", side.level, side.absorbed, side.shown, side.ratio(),
-                        100.0 * side.refilled / side.absorbed);
-        // Tried once a level, whether or not the order went: a level that cannot be traded now
-        // is not asked again with every tick.
-        (direction > 0 ? _last_bid : _last_ask) = side.level;
-        if (!open_orders().empty()) {
-            reporter().info("  an order is still open; not joining");
-            return;
-        }
-        // Set before the order goes: what becomes of it may be told from inside the call.
-        _joining = direction;
-        _level = side.level;
-        reporter().info("  joining the {} at {} with {}", direction > 0 ? "bid" : "ask", side.level, qty());
-        const auto placed = limit(instrument(), direction > 0 ? OrderSide::Buy : OrderSide::Sell, qty(), side.level, TimeInForce::GoodTillCancel, true);
-        if (!placed) {
-            reporter().error("  the order was not submitted: execution engine error {}", static_cast<int>(placed.error()));
-            _joining = 0;
-            return;
-        }
-        if (_joining != 0) {
-            // Still waiting: neither filled nor refused at once.
-            _timer = at(now() + _terms.wait, [this] {
-                _timer.reset();
-                withdraw("not filled in time");
-            });
-        }
-    }
-
-    void AbsorptionFollow::withdraw(const std::string_view why) {
-        reporter().info("not entering: {}", why);
-        forget_timer();
-        // Its cancelling tells it is out; with nothing to cancel, it is out already.
-        if (cancel_all(instrument()) == 0) {
-            _joining = 0;
-        }
-    }
-
-    void AbsorptionFollow::entered(const int direction) {
-        _direction = direction;
-        _joining = 0;
-        forget_timer();
-        _timer = at(now() + _terms.hold, [this] {
-            _timer.reset();
-            leave("held long enough");
-        });
-    }
-
-    void AbsorptionFollow::forget_timer() {
+    void AbsorptionFollow::move_to(const Stage stage) {
         if (_timer) {
             // It fired, if it is not there to cancel.
             if (!cancel_timer(*_timer)) {
@@ -160,88 +103,98 @@ namespace scoof::strategies {
             }
             _timer.reset();
         }
+        _stage = stage;
     }
 
-    void AbsorptionFollow::on_order_event(const Order& order, const OrderEvent& event) {
-        PositionHolder::on_order_event(order, event);
-        // The order that takes it out is the one of its that only reduces while it leaves; what
-        // is left of an entry order may still be told of then.
-        if (_leaving && order.reduce_only()) {
-            if (std::holds_alternative<OrderFilled>(event)) {
-                if (!order.is_open()) {
-                    left(); // all of it: a part leaves the rest waiting on
-                }
-            } else if (std::holds_alternative<OrderRejected>(event) || std::holds_alternative<OrderCanceled>(event) || std::holds_alternative<OrderExpired>(event)) {
-                // Refused, as one that would trade at once is, or taken back when its time was
-                // up: the market takes out what it left.
-                _leaving = false;
-                forget_timer();
-                take_out();
-            }
+    void AbsorptionFollow::join(const int side, const indicator::AbsorptionSide& at) {
+        reporter().info("{} {} absorbed {:.3f} into {:.3f} shown ({:.1f}x), {:.0f}% kept", side > 0 ? "bid" : "ask", at.level, at.absorbed, at.shown, at.ratio(),
+                        100.0 * at.refilled / at.absorbed);
+        // Tried once a level, whether or not the order went: a level that cannot be traded now
+        // is not asked again with every tick.
+        (side > 0 ? _last_bid : _last_ask) = at.level;
+        if (!open_orders().empty()) {
+            reporter().info("  an order is still open; not joining");
             return;
         }
-        if (_joining == 0) {
-            return; // a market order that leaves a position: the position tells of it
+        // Before the order goes: what becomes of it may be told from inside the call.
+        move_to(Stage::Joining);
+        _side = side;
+        _level = at.level;
+        reporter().info("  joining the {} at {} with {}", side > 0 ? "bid" : "ask", at.level, qty());
+        const auto placed = limit(instrument(), side > 0 ? OrderSide::Buy : OrderSide::Sell, qty(), at.level, TimeInForce::GoodTillCancel, true);
+        if (!placed) {
+            reporter().error("  the order was not submitted: execution engine error {}", static_cast<int>(placed.error()));
+            return move_to(Stage::Out);
         }
-        // The one order there is while joining is the entry.
-        if (std::holds_alternative<OrderFilled>(event)) {
-            const int direction = _joining;
-            entered(direction);
-            // One fill is the position: what the order has left is not waited for.
-            if (order.is_open() && !cancel(order.client_order_id())) {
-                reporter().error("  what is left of the entry order could not be withdrawn");
-            }
-        } else if (std::holds_alternative<OrderRejected>(event) || std::holds_alternative<OrderCanceled>(event) || std::holds_alternative<OrderExpired>(event)) {
-            _joining = 0;
-            forget_timer();
+        if (_stage == Stage::Joining) {
+            _timer = at_time(_terms.wait, [this] { take_back("not entering: not filled in time"); });
         }
     }
 
     void AbsorptionFollow::leave(const std::string_view why) {
         reporter().info("leaving: {}", why);
-        forget_timer();
-        if (_terms.exit_wait.count() > 0 && offer_out()) {
-            return;
-        }
-        take_out();
-    }
-
-    bool AbsorptionFollow::offer_out() {
-        const indicator::AbsorptionValue& flow = _absorption.value();
-        // Set before the order goes: what becomes of it may be told from inside the call.
-        _leaving = true;
-        if (!rest_out(_direction > 0 ? flow.ask.level : flow.bid.level)) {
-            _leaving = false;
-            return false;
-        }
-        if (_leaving) {
-            // Still waiting: neither filled nor refused at once.
-            _timer = at(now() + _terms.exit_wait, [this] {
-                _timer.reset();
-                reporter().info("  not out in time: leaving at the market");
-                // Its cancelling tells the market order to go; with nothing to cancel, it goes now.
-                if (cancel_all(instrument()) == 0) {
-                    _leaving = false;
-                    take_out();
+        if (_terms.exit_wait.count() > 0) {
+            // Before the order goes, as when joining.
+            move_to(Stage::Leaving);
+            const indicator::AbsorptionValue& flow = _absorption.value();
+            if (rest_out(_side > 0 ? flow.ask.level : flow.bid.level)) {
+                if (_stage == Stage::Leaving) {
+                    _timer = at_time(_terms.exit_wait, [this] { take_back("  not out in time: leaving at the market"); });
                 }
-            });
+                return;
+            }
         }
-        return true;
+        close();
     }
 
-    void AbsorptionFollow::take_out() {
-        _out_due = true;
-        if (!hold(0)) {
-            return; // an order of its own is still open, or this one was denied: the next tick tries again
+    void AbsorptionFollow::close() {
+        move_to(Stage::Closing);
+        // Refused, with an order of its own still open or by the limits, the next tick tries again.
+        if (hold(0)) {
+            move_to(Stage::Out);
         }
-        left();
     }
 
-    void AbsorptionFollow::left() {
-        _direction = 0;
-        _leaving = false;
-        _out_due = false;
-        forget_timer();
+    void AbsorptionFollow::take_back(const std::string_view why) {
+        reporter().info("{}", why);
+        // Its cancelling tells what is next; with nothing to cancel, the order is gone already.
+        if (cancel_all(instrument()) == 0) {
+            ended();
+        }
+    }
+
+    void AbsorptionFollow::ended() {
+        if (_stage == Stage::Joining) {
+            move_to(Stage::Out);
+        } else if (_stage == Stage::Leaving) {
+            close(); // the market takes out what the order left
+        }
+    }
+
+    void AbsorptionFollow::on_order_event(const Order& order, const OrderEvent& event) {
+        PositionHolder::on_order_event(order, event);
+        const bool filled = std::holds_alternative<OrderFilled>(event);
+        const bool gone = std::holds_alternative<OrderRejected>(event) || std::holds_alternative<OrderCanceled>(event) || std::holds_alternative<OrderExpired>(event);
+        // The entry opens a position, the orders out only reduce one: that tells them apart
+        // when one is still told of while the other rests.
+        if (_stage == Stage::Joining && !order.reduce_only()) {
+            if (filled) {
+                // One fill is the position, held `hold` at most: what the order has left is not waited for.
+                move_to(Stage::In);
+                _timer = at_time(_terms.hold, [this] { leave("held long enough"); });
+                if (order.is_open() && !cancel(order.client_order_id())) {
+                    reporter().error("  what is left of the entry order could not be withdrawn");
+                }
+            } else if (gone) {
+                ended();
+            }
+        } else if (_stage == Stage::Leaving && order.reduce_only()) {
+            if (filled && !order.is_open()) {
+                move_to(Stage::Out); // all of it: a part leaves the rest waiting on
+            } else if (gone) {
+                ended();
+            }
+        }
     }
 
     namespace {

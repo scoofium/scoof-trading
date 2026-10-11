@@ -54,6 +54,8 @@ namespace scoof::strategies {
                 _reporter.info("  order {} filled {} at {}", order.client_order_id().value(), concrete.last_quantity, concrete.last_price);
             } else if constexpr (std::is_same_v<E, OrderRejected>) {
                 _reporter.info("  order {} rejected: {}", order.client_order_id().value(), concrete.reason);
+            } else if constexpr (std::is_same_v<E, OrderCanceled>) {
+                _reporter.info("  order {} canceled", order.client_order_id().value());
             } else if constexpr (std::is_same_v<E, OrderAccepted>) {
                 _reporter.info("  order {} accepted as {}", order.client_order_id().value(), concrete.venue_order_id.value());
             }
