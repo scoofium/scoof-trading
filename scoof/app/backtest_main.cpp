@@ -1,6 +1,6 @@
 // The robot's backtest: the strategy scoof_robot trades live, set up the same way, run over
 // files of past trades on a simulated venue, as robot::run_backtest() describes. See
-// scoof/backtest_robot/BacktestOptions.h for the options.
+// robot/backtest/BacktestOptions.h for the options.
 //
 // It connects to no venue, but reads the venues' saved instrument lists as their loaders do,
 // so that the instrument backtested is the one traded live.
@@ -21,13 +21,18 @@
 #include "adapter/okx/instrument/InstrumentLoader.h"
 #include "adapter/okx/instrument/Symbology.h"
 #include "model/domain/Currencies.h"
-#include "scoof/backtest_robot/BacktestOptions.h"
-#include "scoof/backtest_robot/BacktestRunner.h"
-#include "scoof/backtest_robot/BacktestVenue.h"
-#include "scoof/backtest_robot/InstrumentsError.h"
-#include "scoof/report/ConsoleReporter.h"
-#include "scoof/report/ReportLevel.h"
+#include "model/instrument/InstrumentSpec.h"
+#include "robot/backtest/BacktestInputs.h"
+#include "robot/backtest/BacktestOptions.h"
+#include "robot/backtest/BacktestRunner.h"
+#include "robot/backtest/BacktestVenue.h"
+#include "robot/backtest/InstrumentsError.h"
+#include "robot/report/ConsoleReporter.h"
+#include "robot/report/ReportLevel.h"
+#include "robot/strategy/StrategyRegistry.h"
 #include "scoof/strategy/BuiltinStrategies.h"
+#include "store/columns/TimeUnit.h"
+#include "store/columns/TradeColumns.h"
 
 namespace {
     using scoof::InstrumentId;
@@ -39,6 +44,26 @@ namespace {
     // A saved response a venue's loader could not read, as the backtest says it.
     InstrumentsError not_a_list(const scoof::adapter::SavedInstrumentsError& error) {
         return InstrumentsError{InstrumentsErrc::invalid_response, std::format("file {}: {}", error.response + 1, error.detail)};
+    }
+
+    // The instrument backtested unless another is given: that of the recordings in data/.
+    constexpr std::string_view DEFAULT_INSTRUMENT = "SOLUSDT-PERP.BINANCE";
+
+    // The columns of trades as data/ records them: the exchange's trade time in milliseconds,
+    // the recorder's receive time in nanoseconds, prices and quantities as text, and
+    // is_buyer_maker for the aggressor. Every row is taken as the instrument's, whatever
+    // symbol it names: a file holds one instrument's trades.
+    scoof::store::TradeColumns recorded_trades(const scoof::InstrumentSpec& spec) {
+        scoof::store::TradeColumns columns;
+        columns.instrument.id = spec.id();
+        columns.time.ts_event = "trade_time";
+        columns.time.ts_init = "received_time";
+        columns.time.ts_init_unit = scoof::store::TimeUnit::nanoseconds;
+        columns.size = "quantity";
+        columns.buyer_maker = "is_buyer_maker";
+        columns.price_precision = spec.price_precision();
+        columns.size_precision = spec.size_precision();
+        return columns;
     }
 
     // Bybit's saved pages are read as of the category the instrument's id names.
@@ -66,14 +91,24 @@ namespace {
 }
 
 int main(const int argc, char** argv) {
+    // The strategies this program offers, and what it says when asked wrong.
+    const scoof::robot::StrategyRegistry& strategies = scoof::strategies::builtin_strategies();
+    const auto usage = [&] {
+        return std::format("usage: scoof_backtest [options]\n{}\n  the files are laid out as data/ records trades (trade_time, received_time, price, quantity,\n"
+                           "  is_buyer_maker, trade_id); {} is traded unless another instrument is given\n"
+                           "  saved instruments are read of Bybit and OKX, e.g.\n"
+                           "         curl 'https://api.bybit.com/v5/market/instruments-info?category=linear&limit=1000' > linear.json\n"
+                           "         curl 'https://www.okx.com/api/v5/public/instruments?instType=SWAP' > swap.json\n{}",
+                           scoof::robot::BACKTEST_USAGE, DEFAULT_INSTRUMENT, strategies.usage());
+    };
     const std::vector<std::string_view> args(argv + 1, argv + argc);
-    const auto options = scoof::robot::parse_backtest_options(args);
+    const auto options = scoof::robot::parse_backtest_options(args, strategies);
     if (!options) {
-        std::println(stderr, "error: {}\n{}\n{}", options.error().detail, scoof::robot::BACKTEST_USAGE, scoof::robot::builtin_strategies().usage());
+        std::println(stderr, "error: {}\n{}", options.error().detail, usage());
         return 2;
     }
     if (options->help) {
-        std::println("{}\n{}", scoof::robot::BACKTEST_USAGE, scoof::robot::builtin_strategies().usage());
+        std::println("{}", usage());
         return 0;
     }
     // The venues whose saved instruments this program reads: the only place that knows them.
@@ -81,7 +116,8 @@ int main(const int argc, char** argv) {
         scoof::robot::BacktestVenue{.venue = "BYBIT", .read = read_bybit},
         scoof::robot::BacktestVenue{.venue = "OKX", .read = read_okx},
     };
+    const scoof::robot::BacktestInputs inputs{.default_instrument = DEFAULT_INSTRUMENT, .trade_columns = recorded_trades, .venues = venues};
     // What the backtest and its strategy say goes to the console: every bar only with --verbose.
     scoof::robot::ConsoleReporter reporter(options->verbose ? scoof::robot::ReportLevel::detail : scoof::robot::ReportLevel::info);
-    return scoof::robot::run_backtest(*options, venues, reporter);
+    return scoof::robot::run_backtest(*options, inputs, reporter, strategies);
 }

@@ -1,11 +1,12 @@
 // The trading robot: a strategy, venue-independent, run live on the venue asked for, as
 // robot::run_robot() describes. Demo trading by default; real money only with
-// --confirm-mainnet. See scoof/live_robot/RobotOptions.h for the options.
+// --confirm-mainnet. See robot/live/RobotOptions.h for the options.
 //
 // The API key is read from the environment, never the command line, which other users see:
 //   bybit: BYBIT_API_KEY, BYBIT_API_SECRET
 //   okx:   OKX_API_KEY, OKX_API_SECRET, OKX_API_PASSPHRASE
 
+#include <format>
 #include <memory>
 #include <optional>
 #include <print>
@@ -15,11 +16,12 @@
 #include "io/IOContext.h"
 #include "live/bybit/BybitVenue.h"
 #include "live/okx/OkxVenue.h"
-#include "scoof/live_robot/RobotOptions.h"
-#include "scoof/live_robot/RobotRunner.h"
-#include "scoof/live_robot/RobotVenue.h"
-#include "scoof/report/ConsoleReporter.h"
-#include "scoof/report/ReportLevel.h"
+#include "robot/live/RobotOptions.h"
+#include "robot/live/RobotRunner.h"
+#include "robot/live/RobotVenue.h"
+#include "robot/report/ConsoleReporter.h"
+#include "robot/report/ReportLevel.h"
+#include "robot/strategy/StrategyRegistry.h"
 #include "scoof/strategy/BuiltinStrategies.h"
 
 namespace {
@@ -43,14 +45,21 @@ namespace {
 }
 
 int main(const int argc, char** argv) {
+    // The strategies this program offers, and what it says when asked wrong.
+    const scoof::robot::StrategyRegistry& strategies = scoof::strategies::builtin_strategies();
+    const auto usage = [&] {
+        return std::format("usage: scoof_robot [options]\n{}\n  venues: bybit, okx, each with an instrument of its own traded by default,\n"
+                           "          BTCUSDT-LINEAR.BYBIT and BTC-USDT-SWAP.OKX\n{}",
+                           scoof::robot::USAGE, strategies.usage());
+    };
     const std::vector<std::string_view> args(argv + 1, argv + argc);
-    const auto options = scoof::robot::parse_options(args);
+    const auto options = scoof::robot::parse_options(args, strategies);
     if (!options) {
-        std::println(stderr, "error: {}\n{}\n{}", options.error().detail, scoof::robot::USAGE, scoof::robot::builtin_strategies().usage());
+        std::println(stderr, "error: {}\n{}", options.error().detail, usage());
         return 2;
     }
     if (options->help) {
-        std::println("{}\n{}", scoof::robot::USAGE, scoof::robot::builtin_strategies().usage());
+        std::println("{}", usage());
         return 0;
     }
 
@@ -58,10 +67,10 @@ int main(const int argc, char** argv) {
     const scoof::io::IOContext context;
     const auto venue = make_venue(options->venue, context);
     if (!venue) {
-        std::println(stderr, "error: no venue {}: bybit or okx\n{}\n{}", options->venue, scoof::robot::USAGE, scoof::robot::builtin_strategies().usage());
+        std::println(stderr, "error: no venue {}: bybit or okx\n{}", options->venue, usage());
         return 2;
     }
     // What the robot and its strategy say goes to the console: every bar too, unless --quiet.
     scoof::robot::ConsoleReporter reporter(options->quiet ? scoof::robot::ReportLevel::info : scoof::robot::ReportLevel::detail);
-    return scoof::robot::run_robot(context, *venue, *options, reporter);
+    return scoof::robot::run_robot(context, *venue, *options, reporter, strategies);
 }

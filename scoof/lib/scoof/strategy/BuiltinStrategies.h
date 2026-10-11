@@ -1,10 +1,10 @@
 #pragma once
 
-#include "scoof/strategy/StrategyRegistry.h"
+#include "robot/strategy/StrategyRegistry.h"
 
-namespace scoof::robot {
-    // The strategies the robot comes with, EmaCross first: what the programs offer unless given
-    // a registry of their own. A new strategy is added here, and nowhere else.
+namespace scoof::strategies {
+    // The strategies this robot comes with, EmaCross first: what its programs offer. A new
+    // strategy is added here, and nowhere else.
     [[nodiscard]]
-    const StrategyRegistry& builtin_strategies();
+    const robot::StrategyRegistry& builtin_strategies();
 }

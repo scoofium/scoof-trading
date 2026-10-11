@@ -1,0 +1,9 @@
+# With strategies of the tests' own (support/test_strategies.h): the robot knows none.
+add_test_executable(robot_reporter_test             report/reporter_test.cpp      LIBS robot)
+add_test_executable(robot_registry_test             strategy/registry_test.cpp    LIBS robot)
+# On a backtest's node and a simulated venue.
+add_test_executable(robot_setup_test                setup/setup_test.cpp          LIBS robot sim)
+add_test_executable(robot_options_test              live/options_test.cpp         LIBS robot_live)
+add_test_executable(robot_backtest_options_test     backtest/options_test.cpp     LIBS robot_backtest)
+add_test_executable(robot_backtest_instruments_test backtest/instruments_test.cpp LIBS robot_backtest)
+add_test_executable(robot_backtest_runner_test      backtest/runner_test.cpp      LIBS robot_backtest)

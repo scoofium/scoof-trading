@@ -1,0 +1,65 @@
+# What runs strategies, whatever they are and whatever trades them: the registry that offers
+# strategies by name, each with options of its own; the plan made of a command line, and what
+# sets a Node up to run it on a Venue, the same live and in a backtest; and the Reporter all of
+# it speaks through, so that nothing here prints. It knows no strategy and no venue: a program
+# gives it both.
+#
+# Three libraries, so that a live program never links the simulation, nor a backtest the venues.
+
+# The robot itself: reporting, the strategies' registry, and the setup.
+file(GLOB ROBOT_HEADERS CONFIGURE_DEPENDS lib/robot/*.h lib/robot/report/*.h lib/robot/setup/*.h lib/robot/strategy/*.h)
+
+add_library(robot STATIC
+        lib/robot/report/ConsoleReporter.cpp
+        lib/robot/setup/Setup.cpp
+        lib/robot/setup/StrategyOptions.cpp
+        lib/robot/strategy/StrategyRegistry.cpp
+)
+target_sources(robot PUBLIC
+        FILE_SET HEADERS
+        BASE_DIRS lib
+        FILES ${ROBOT_HEADERS}
+)
+target_compile_features(robot PUBLIC cxx_std_23)
+target_include_directories(robot PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib)
+target_link_libraries(robot PUBLIC engine model)
+
+strict_build_mode(robot)
+
+# Running it live: on a LiveNode, through a real venue, until told to stop.
+file(GLOB LIVE_HEADERS CONFIGURE_DEPENDS lib/robot/live/*.h)
+
+add_library(robot_live STATIC
+        lib/robot/live/RobotOptions.cpp
+        lib/robot/live/RobotRunner.cpp
+)
+target_sources(robot_live PUBLIC
+        FILE_SET HEADERS
+        BASE_DIRS lib
+        FILES ${LIVE_HEADERS}
+)
+target_link_libraries(robot_live PUBLIC robot live_common)
+
+strict_build_mode(robot_live)
+
+# Running it in a backtest: over files of past trades, on a simulated venue. libstore is public:
+# a program says how its files are laid out in libstore's terms. libprotocol for its decimal
+# parsing, which reads the amount deposited.
+file(GLOB BACKTEST_HEADERS CONFIGURE_DEPENDS lib/robot/backtest/*.h)
+
+add_library(robot_backtest STATIC
+        lib/robot/backtest/BacktestOptions.cpp
+        lib/robot/backtest/BacktestRunner.cpp
+)
+target_sources(robot_backtest PUBLIC
+        FILE_SET HEADERS
+        BASE_DIRS lib
+        FILES ${BACKTEST_HEADERS}
+)
+target_link_libraries(robot_backtest PUBLIC robot sim store PRIVATE protocol)
+
+strict_build_mode(robot_backtest)
+
+if (BUILD_TESTING)
+    add_subdirectory(tests)
+endif ()

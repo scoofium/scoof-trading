@@ -13,8 +13,8 @@
 #include "model/instrument/Instruments.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
-#include "scoof/report/RecordingReporter.h"
-#include "scoof/report/ReportLevel.h"
+#include "robot/report/RecordingReporter.h"
+#include "robot/report/ReportLevel.h"
 #include "scoof/strategy/EmaCross.h"
 #include "sim/backtest/Backtest.h"
 
@@ -67,8 +67,8 @@ TEST(EmaCrossTest, HoldsLongAboveAndShortBelowThenClosesOnStopping) {
         minute(data, static_cast<int>(i), closes[i]);
     }
     backtest.add_data(std::move(data));
-    auto& strategy = backtest.add_strategy(std::make_unique<scoof::robot::EmaCross>(backtest.context(), said, PERP, Quantity<>(1, 3), "1-MINUTE", 2, 3));
-    EXPECT_EQ(static_cast<scoof::robot::EmaCross&>(strategy).bar_type(), "BTC-PERP.SIM-1-MINUTE-LAST-EXTERNAL");
+    auto& strategy = backtest.add_strategy(std::make_unique<scoof::strategies::EmaCross>(backtest.context(), said, PERP, Quantity<>(1, 3), "1-MINUTE", 2, 3));
+    EXPECT_EQ(static_cast<scoof::strategies::EmaCross&>(strategy).bar_type(), "BTC-PERP.SIM-1-MINUTE-LAST-EXTERNAL");
 
     const auto result = backtest.run();
 
@@ -103,7 +103,7 @@ TEST(EmaCrossTest, AnInstrumentNotLoadedIsNotTraded) {
         minute(data, i, 100 + i);
     }
     backtest.add_data(std::move(data));
-    backtest.add_strategy(std::make_unique<scoof::robot::EmaCross>(backtest.context(), said, *scoof::InstrumentId::from("ETH-PERP.SIM"), Quantity<>(1, 3), "1-MINUTE", 2, 3));
+    backtest.add_strategy(std::make_unique<scoof::strategies::EmaCross>(backtest.context(), said, *scoof::InstrumentId::from("ETH-PERP.SIM"), Quantity<>(1, 3), "1-MINUTE", 2, 3));
     EXPECT_TRUE(backtest.run().fills.empty());
     // It says why it does not trade, and nothing of bars it never took.
     EXPECT_TRUE(said.said(ReportLevel::error, "ETH-PERP.SIM: not loaded"));

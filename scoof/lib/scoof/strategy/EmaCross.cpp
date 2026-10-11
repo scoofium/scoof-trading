@@ -7,15 +7,20 @@
 #include <format>
 #include <memory>
 #include <span>
+#include <string>
+#include <string_view>
 #include <type_traits>
 #include <variant>
 
 #include "engine/indicator/Inputs.h"
-#include "scoof/robot/OptionError.h"
-#include "scoof/robot/TradingPlan.h"
-#include "scoof/robot/WholeNumber.h"
+#include "engine/risk/RateLimit.h"
+#include "protocol/common/DecimalText.h"
+#include "robot/setup/OptionError.h"
+#include "robot/setup/WholeNumber.h"
+#include "robot/strategy/StrategyNeeds.h"
+#include "robot/strategy/StrategyValues.h"
 
-namespace scoof::robot {
+namespace scoof::strategies {
     namespace {
         std::string timestamp(const std::chrono::milliseconds time) {
             return std::format("{:%F %T}", std::chrono::floor<std::chrono::seconds>(std::chrono::sys_time<std::chrono::milliseconds>(time)));
@@ -129,7 +134,7 @@ namespace scoof::robot {
         }
         const auto side = delta > 0 ? OrderSide::Buy : OrderSide::Sell;
         const Quantity<> size(static_cast<FixedValue>(delta > 0 ? delta : -delta), _qty.precision());
-        _reporter.info("  {} {} to go {}", side == OrderSide::Buy ? "buying" : "selling", size, direction > 0 ? "long" : "short");
+        _reporter.info("  {} {} to go {}", to_string(side), size, direction > 0 ? "long" : "short");
         report(market(_instrument, side, size));
     }
 
@@ -140,45 +145,105 @@ namespace scoof::robot {
     }
 
     namespace {
+        using robot::OptionErrc;
+        using robot::OptionError;
+        using robot::StrategyNeeds;
+        using robot::StrategyValues;
+        using namespace std::chrono_literals;
+
+        // What an EmaCross is made with, as its options say.
+        struct Terms final {
+            InstrumentId instrument;
+            Quantity<> qty;
+            std::string bars;
+            AggregationSource source = AggregationSource::Internal;
+            std::size_t fast = 0;
+            std::size_t slow = 0;
+        };
+
+        // The value of the option `name`; empty if it is not among `values`, which resolved
+        // values never leave it.
+        std::string_view text_of(const StrategyValues& values, const std::string_view name) {
+            const std::string* text = values.find(name);
+            return text != nullptr ? std::string_view(*text) : std::string_view();
+        }
+
         // A period of bars: a whole number above zero.
-        std::expected<std::size_t, OptionError> period_of(const StrategyFactory& factory, const StrategyValues& values, const std::string_view name) {
-            const std::string_view text = factory.value(values, name);
-            const auto period = whole_number<std::size_t>(text);
+        std::expected<std::size_t, OptionError> period_of(const StrategyValues& values, const std::string_view name) {
+            const std::string_view text = text_of(values, name);
+            const auto period = robot::whole_number<std::size_t>(text);
             if (!period || *period == 0) {
                 return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("--{} {}: a period of bars", name, text)});
             }
             return *period;
         }
-    }
 
-    StrategyFactory ema_cross_factory() {
-        StrategyFactory factory{
-            .name = "emacross",
-            .about = "long while a fast EMA of the bars' closes is above a slow one, short while below",
-            .params = {{.name = "fast", .fallback = "9", .help = "the fast average's period, in bars"},
-                       {.name = "slow", .fallback = "21", .help = "the slow average's period, in bars, longer than the fast"}},
-            .check = {},
-            .make = {},
-        };
-        // Both read their options through a copy of the factory's own declaration of them.
-        const StrategyFactory declared = factory;
-        factory.check = [declared](const StrategyValues& values) -> std::expected<void, OptionError> {
-            const auto fast = period_of(declared, values, "fast");
-            const auto slow = period_of(declared, values, "slow");
+        // The terms `values` give; why not, for what is no instrument id, no quantity above
+        // zero, no period, or a slow period no longer than the fast.
+        std::expected<Terms, OptionError> terms_of(const StrategyValues& values) {
+            const std::string_view id = text_of(values, "instrument");
+            const auto instrument = InstrumentId::from(id);
+            if (!instrument) {
+                return std::unexpected(OptionError{OptionErrc::invalid_value, id.empty() ? std::string("--instrument: which instrument to trade") : std::format("{} is no instrument id", id)});
+            }
+            const std::string_view size = text_of(values, "qty");
+            const auto qty = protocol::parse_decimal(size);
+            if (!qty || qty->raw() <= 0) {
+                return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("{} is no quantity", size)});
+            }
+            const auto fast = period_of(values, "fast");
+            const auto slow = period_of(values, "slow");
             if (!fast || !slow) {
                 return std::unexpected(fast ? slow.error() : fast.error());
             }
             if (*slow <= *fast) {
                 return std::unexpected(OptionError{OptionErrc::conflict, std::format("the slow period, {}, must be longer than the fast one, {}", *slow, *fast)});
             }
-            return {};
+            return Terms{
+                .instrument = *instrument,
+                .qty = Quantity<>(static_cast<FixedValue>(qty->raw()), qty->precision()),
+                .bars = std::string(text_of(values, "bars")),
+                .source = text_of(values, "venue-bars") == "true" ? AggregationSource::External : AggregationSource::Internal,
+                .fast = *fast,
+                .slow = *slow,
+            };
+        }
+    }
+
+    StrategyFactory ema_cross_factory() {
+        return StrategyFactory{
+            .name = "emacross",
+            .about = "long while a fast EMA of the bars' closes is above a slow one, short while below",
+            .params = {{.name = "instrument", .fallback = "", .help = "the instrument traded, an engine instrument id", .instrument = true},
+                       {.name = "qty", .fallback = "0.001", .help = "the position held, long or short"},
+                       {.name = "bars", .fallback = "1-MINUTE", .help = "the bars the averages are of, without their price type"},
+                       {.name = "venue-bars", .fallback = "false", .help = "the venue's own bars, with history to warm up from, not those built from the trades", .flag = true},
+                       {.name = "fast", .fallback = "9", .help = "the fast average's period, in bars"},
+                       {.name = "slow", .fallback = "21", .help = "the slow average's period, in bars, longer than the fast"}},
+            .needs = [](const StrategyValues& values) -> std::expected<StrategyNeeds, OptionError> {
+                const auto terms = terms_of(values);
+                if (!terms) {
+                    return std::unexpected(terms.error());
+                }
+                // Held to its size: an order flips the position at most, and a few a minute.
+                return StrategyNeeds{
+                    .instruments = {terms->instrument},
+                    .risk = {.limits = {.max_order_quantity = Quantity<>(2 * terms->qty.raw(), terms->qty.precision()), .max_position_quantity = terms->qty,
+                                        .max_open_orders = 2},
+                             .submit_rate = RateLimit{.count = 10, .interval = 1min}},
+                    .venue_bars = terms->source == AggregationSource::External,
+                };
+            },
+            .make = [](const RobotContext context, const StrategyValues& values, Reporter& reporter) -> std::unique_ptr<RobotStrategy> {
+                // needs() let the values pass, so they are terms; were they not, there is no
+                // strategy to make of them.
+                const auto terms = terms_of(values);
+                if (!terms) {
+                    reporter.error("emacross: {}", terms.error().detail);
+                    return nullptr;
+                }
+                return std::make_unique<EmaCross>(context, reporter, terms->instrument, terms->qty, terms->bars, terms->fast, terms->slow, terms->source);
+            },
         };
-        factory.make = [declared](const RobotContext context, const TradingPlan& plan, const StrategyValues& values, Reporter& reporter) {
-            // check() let the values pass, so both periods are there.
-            const std::size_t fast = period_of(declared, values, "fast").value_or(1);
-            const std::size_t slow = period_of(declared, values, "slow").value_or(2);
-            return std::unique_ptr<RobotStrategy>(std::make_unique<EmaCross>(context, reporter, plan.instrument, plan.qty, plan.bars, fast, slow, plan.bar_source));
-        };
-        return factory;
     }
 }

@@ -1,0 +1,63 @@
+#pragma once
+
+#include <chrono>
+#include <cstdint>
+#include <expected>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "robot/setup/OptionError.h"
+#include "robot/setup/StrategyOptions.h"
+#include "robot/strategy/StrategyRegistry.h"
+
+namespace scoof::robot {
+    // What the robot is asked to backtest, from its command line: what to trade, as the live
+    // robot is asked too, the files of past trades to trade it over, and the venue simulated.
+    struct BacktestOptions final {
+        StrategyOptions strategy{};
+        std::vector<std::string> trades{}; // Parquet files of the one instrument's trades, each in time order
+        // The venue's instruments request, as answered and saved: the instrument is then the
+        // venue's own, as the live robot loads it. One file a page.
+        std::vector<std::string> instruments{};
+        // Without those, the instrument is made here: a linear perpetual, settled in its quote
+        // currency, at these precisions.
+        std::optional<std::string> base{}; // what the symbol has before the quote currency if not given
+        std::string quote = "USDT";
+        std::uint32_t price_precision = 2;
+        std::uint32_t size_precision = 3;
+        // The simulated venue's account and terms.
+        std::string deposit = "10000"; // of the currency the instrument settles in
+        std::int64_t maker_fee_ppm = 200;
+        std::int64_t taker_fee_ppm = 550;
+        std::chrono::milliseconds latency{0};
+        std::uint32_t slippage_ticks = 0;
+        bool verbose = false; // with the details: each bar the strategy takes
+        bool help = false;
+    };
+
+    // The options, for a program's usage after its own name; the strategies' are the
+    // registry's to list, see StrategyRegistry::usage().
+    inline constexpr std::string_view BACKTEST_USAGE =
+        "  --trades FILE [--trades FILE ...] [--strategy NAME] [the strategy's options] [--verbose]\n"
+        "  [--instruments FILE ...] [--base CCY] [--quote CCY] [--price-precision N] [--size-precision N]\n"
+        "  [--deposit AMOUNT] [--maker-fee-ppm N] [--taker-fee-ppm N] [--latency-ms N] [--slippage-ticks N]\n"
+        "  the strategy's options are the live robot's, and mean the same; there are no venue's bars, only those\n"
+        "  built from the trades\n"
+        "  --trades: Parquet files of one instrument's trades, every row taken as the strategy's instrument's\n"
+        "  --instruments: the venue's instruments request as saved, the instrument then being the venue's own;\n"
+        "         one --instruments a page; without any, the instrument is a linear perpetual made of --base,\n"
+        "         --quote and the precisions\n"
+        "  --verbose says what happens all the time too, each bar a strategy takes\n"
+        "  defaults: --quote USDT --price-precision 2 --size-precision 3 --deposit 10000 --maker-fee-ppm 200\n"
+        "            --taker-fee-ppm 550 --latency-ms 0 --slippage-ticks 0; fees are millionths of a fill's notional";
+
+    // The options `args` give, the program's name not among them, --strategy and the options of
+    // the strategies of `strategies` among them, as given. Why not, for an argument it does not
+    // know, a value missing or not a number, no file of trades, or saved instruments together
+    // with options that make one.
+    [[nodiscard]]
+    std::expected<BacktestOptions, OptionError> parse_backtest_options(std::span<const std::string_view> args, const StrategyRegistry& strategies);
+}

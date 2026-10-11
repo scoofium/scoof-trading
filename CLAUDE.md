@@ -103,32 +103,41 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   separate so live builds never link it.
 - **liboutput** (`output`, standard library only): asynchronous writers on their own thread, and
   record files that strategies dump for replay.
-- **scoof**: the trading robot, on the libraries, in three libraries so that the live program
-  never links the simulation, nor the backtest the venues. `scoof` holds what knows no venue
-  and not what runs it:
-  - `scoof/strategy/`: the strategies, and the `StrategyRegistry` that offers them by name.
-    A strategy is a `StrategyFactory`: its name, the options of its own (`StrategyParam`),
-    what checks their values and what makes it. Adding a strategy is writing its factory and
-    adding it in `BuiltinStrategies.cpp`: the option parsers, the plan and the setup name none.
-  - `scoof/robot/`: `StrategyOptions`, the command-line options that mean the same live and in
-    a backtest (`--strategy`, and any option a registered strategy declares, kept as text in
-    `StrategyValues`), and `Setup.h`, which makes a `TradingPlan` of them, its risk limits, and
-    sets a `Node` up on a `Venue` (`plan_of()`, `risk_limits()`, `set_up()`). Both runners go
+- **librobot** (`robot`, `robot_live`, `robot_backtest`, namespace `scoof::robot`): what runs
+  strategies, knowing no strategy and no venue; a program gives it both. Three libraries, so
+  that a live program never links the simulation, nor a backtest the venues.
+  - `robot/strategy/`: the `StrategyRegistry` that offers strategies by name. A strategy is a
+    `StrategyFactory`: its name, the options of its own (`StrategyParam`: a value, a flag, or
+    an instrument that falls back to the program's), `needs()`, which checks their values and
+    says what running it takes (`StrategyNeeds`: its instruments, its risk limits, whether it
+    wants the venue's bars), and `make()`. What a strategy trades, how much, and the limits
+    it is held to are its own to say: nothing here assumes one instrument or one size.
+  - `robot/setup/`: `StrategyOptions` (`--strategy`, and any option a registered strategy
+    declares, kept as text in `StrategyValues`), and `Setup.h`: `plan_of()` makes the
+    `TradingPlan` (the strategy, its resolved options, and its needs), `set_up()` attaches a
+    `Venue` to a `Node` for the plan's instruments and adds the strategy. Both runners go
     through these, so what should be the same live and in a backtest goes there.
-  - `scoof/report/`: the `Reporter` everything in the robot speaks through, at three levels
-    (`detail` for what happens all the time, such as each bar; `info`; `error`). Nothing in
-    these libraries prints: a program gives a `ConsoleReporter`, a test a `RecordingReporter`.
+  - `robot/report/`: the `Reporter` everything speaks through, at three levels (`detail` for
+    what happens all the time, such as each bar; `info`; `error`). Nothing in librobot or in
+    a strategy prints: a program gives a `ConsoleReporter`, a test a `RecordingReporter`.
+  - `robot/live/` (`robot_live`): options, API key, shutdown, on a `LiveNode` through a
+    `live::Venue` the program gives (`RobotVenue`: its name and default instrument).
+  - `robot/backtest/` (`robot_backtest`): `run_plan()` over any data sources on a `SimVenue`,
+    which the tests use, `report()` for the summary, and `run_backtest()`, which reads
+    Parquet files of one instrument's trades. The program says what is its to know in
+    `BacktestInputs`: its default instrument, how its files are laid out, and the venues whose
+    saved instrument lists it can read (`BacktestVenue`). The instrument is the venue's own,
+    from a saved instruments response (`--instruments`), or else made of the options.
 
-  `scoof_live` (`scoof/live_robot/`, program `scoof_robot`) runs it on a `LiveNode` through
-  liblive's venues: options, API key, shutdown; only `app/main.cpp` knows the venues, and links
-  `live_bybit` and `live_okx`, giving each its name and default instrument
-  (`robot::RobotVenue`). `scoof_backtesting` (`scoof/backtest_robot/`, program
-  `scoof_backtest`) runs it in a `sim::Backtest` on a `SimVenue`: `run_plan()` over any data
-  sources, which the tests use, `report()` for the summary, and `run_backtest()`, which reads
-  Parquet files of trades in the layout of `data/`. Its instrument is the venue's own, read
-  from a saved instruments response (`--instruments`) by the venue's
-  `InstrumentLoader::read_saved()`, or else made of its options; only `app/backtest_main.cpp`
-  knows the venues whose responses it reads (`robot::BacktestVenue`), and links their adapters.
+  Its tests bring strategies of their own (`tests/support/test_strategies.h`).
+- **scoof** (`scoof`, programs `scoof_robot` and `scoof_backtest`, namespace
+  `scoof::strategies`): the robot this repository ships, on librobot. `scoof/strategy/` holds
+  its strategies, e.g. `EmaCross` with its factory, and `BuiltinStrategies.cpp`, the registry
+  the programs offer: a new strategy is written there and added there, and nowhere else. The
+  programs are all that know the venues: `app/main.cpp` links `live_bybit` and `live_okx` and
+  gives each its name and default instrument; `app/backtest_main.cpp` links the adapters, reads
+  saved instrument lists with the venues' `InstrumentLoader::read_saved()`, and knows the
+  layout of the recordings in `data/`.
 - **libstore** (`store`, optional): `TradeReader`/`QuoteReader` read Parquet files row by row
   into model ticks, with the columns described by `TradeColumns`/`QuoteColumns`. Arrow is
   private to it (`details/ParquetRows`). `sim::ReaderSource` turns a reader into a backtest
@@ -143,7 +152,8 @@ Conventions visible across the code:
 - Every library's headers are under a folder of its own name in its `lib/`, the include root,
   so an include says which library it is of: `"engine/data/DataEngine.h"`,
   `"model/order/Order.h"`, `"tools/str/CString.h"`, `"protocol/bybit/msg/Kline.h"`,
-  `"adapter/bybit/feed/MarketFeed.h"`, `"connect/ws/WSClient.h"`, `"scoof/robot/Setup.h"`; and
+  `"adapter/bybit/feed/MarketFeed.h"`, `"connect/ws/WSClient.h"`, `"robot/setup/Setup.h"`,
+  `"scoof/strategy/EmaCross.h"`; and
   `io/`, `live/`, `sim/`, `store/`, `output/` likewise. A source includes its own header that
   way too. Namespaces are not the prefixes: libprotocol's venues are `scoof::bybit`.
 - Under that, sources are grouped in folders by what they are about:
