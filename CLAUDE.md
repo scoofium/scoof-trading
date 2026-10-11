@@ -128,7 +128,9 @@ Conventions visible across the code:
   The error is a type of its own, an enum or a struct of an `errc` and a `detail` for people
   (`VenueError`, `StoreError`), never a bare `std::string`.
 - One type a header, named after it, small ones too (`NodeStage.h`, `RateLimit.h`); a header
-  that needs several includes them. Types nested in a class stay with it.
+  that needs several includes them. Types nested in a class stay with it, and so does a
+  specialization made for a type (its `DataTraits`, `std::hash` or `std::formatter`). Functions
+  and aliases over several types keep a header of their own (`TradeRequests.h`, `DataCommands.h`).
 - Tables keyed by names, ids or topics are `CStringMap` (`libtools/lib/str/CStringMap.h`): looked up
   by `std::string_view` without building a key.
 - `details/` (or `detail/`) directories are private to their library and filtered out of its

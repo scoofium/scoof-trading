@@ -15,15 +15,9 @@
 #include "instrument/InstrumentSpec.h"
 #include "order/OrderFilled.h"
 #include "position/Position.h"
+#include "sim/BalanceChange.h"
 
 namespace scoof::sim {
-    // A balance as it stood after a change: a deposit, a fill's profit, or its commission.
-    struct BalanceChange final {
-        std::chrono::milliseconds ts{};
-        std::string currency;
-        Money<> balance;
-    };
-
     // The account a simulated venue keeps: balances per currency, at their currencies'
     // precisions, and positions, net per instrument. A fill's realized profit goes to the
     // currency the instrument settles in, and its commission comes out of the one it was charged

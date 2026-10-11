@@ -9,8 +9,8 @@
 #include "bar/Bar.h"
 #include "instrument/InstrumentSpec.h"
 #include "okx/ContractSizes.h"
+#include "okx/msg/Book.h"
 #include "okx/msg/Candle.h"
-#include "okx/msg/OrderBook.h"
 #include "okx/msg/Trade.h"
 
 namespace scoof::adapter::okx::details {

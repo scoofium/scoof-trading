@@ -2,10 +2,8 @@
 
 #include <chrono>
 #include <cstddef>
-#include <cstdint>
 #include <functional>
 #include <memory>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -22,30 +20,12 @@
 #include "io/IOContext.h"
 #include "io/Timer.h"
 #include "live/ExecutionClientStats.h"
+#include "live/LookUp.h"
 #include "live/OrderRequest.h"
+#include "live/OrderRequestFailure.h"
+#include "live/RequestAnswer.h"
 
 namespace scoof::live {
-    // What a venue's answer to a request about an order came to.
-    struct RequestAnswer final {
-        enum class Outcome: std::uint8_t {
-            taken,
-            refused,
-            unknown, // the venue may have acted on it
-        };
-
-        Outcome outcome = Outcome::unknown;
-        std::string reason{};             // why, unless taken
-        std::string venue_order_id{};     // of a placed order, if the answer says
-        std::optional<std::chrono::milliseconds> ts{}; // when the venue answered, if it says
-    };
-
-    // What asking the venue about an order came to.
-    enum class LookUp: std::uint8_t {
-        found,  // the venue has it; what it says of it is applied
-        absent, // the venue has no such order
-        failed, // no answer, or none to go by
-    };
-
     // What every venue's execution client shares: it sends orders by the venue's REST API, and
     // passes the engine what becomes of them from the venue's private feed, whose tracker it
     // tracks them in. The venue's client builds and signs the requests, and reads the answers.

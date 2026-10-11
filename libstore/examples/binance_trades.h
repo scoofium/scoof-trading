@@ -1,10 +1,12 @@
 #pragma once
 
+#include "store/TimeUnit.h"
+#include "store/TradeColumns.h"
+
 // The columns of Binance trades as data/ records them, one file per symbol and hour: the
 // exchange's trade time in milliseconds, the recorder's receive time in nanoseconds, the bare
 // symbol, prices and quantities as text, and is_buyer_maker for the aggressor.
 
-#include "store/Columns.h"
 
 namespace scoof::store::examples {
     // SOLUSDT's precisions: prices in cents, quantities in thousandths.

@@ -6,7 +6,7 @@
 
 #include "str/DynSize.h"
 #include "str/details/BaseStringStatic.h"
-#include "str/details/RawString.h"
+#include "str/details/RawBuffer.h"
 
 namespace scoof::details {
     // An immutable string of any length; CString<> adds what has to compare CStrings. Up to 14

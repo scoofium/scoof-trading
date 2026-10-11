@@ -2,8 +2,11 @@
 
 #include <utility>
 
+#include "store/details/ColumnList.h"
+#include "store/details/CommonColumns.h"
 #include "store/details/Fields.h"
 #include "store/details/ParquetRows.h"
+#include "store/details/RowHead.h"
 
 namespace scoof::store {
     namespace {

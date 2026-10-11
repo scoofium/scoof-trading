@@ -1,11 +1,9 @@
 #pragma once
 
-#include <chrono>
 #include <cstdint>
 #include <deque>
 #include <functional>
 #include <map>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -16,7 +14,6 @@
 #include "domain/Currency.h"
 #include "domain/Identifier.h"
 #include "domain/InstrumentId.h"
-#include "domain/Money.h"
 #include "domain/Quantity.h"
 #include "execution/ExecutionEngine.h"
 #include "instrument/Instruments.h"
@@ -24,8 +21,11 @@
 #include "order/Order.h"
 #include "order/OrderEvent.h"
 #include "order/OrderSide.h"
+#include "sim/Fees.h"
 #include "sim/OrderMatcher.h"
 #include "sim/SimAccount.h"
+#include "sim/SimulatedExchangeConfig.h"
+#include "sim/SimulatedExchangeStats.h"
 #include "time/Clock.h"
 
 namespace scoof::sim {
@@ -33,37 +33,6 @@ namespace scoof::sim {
     // a derivative's settlement currency, a pair's quote currency.
     [[nodiscard]]
     const Currency& settlement_of(const Instrument& instrument);
-
-    // What a venue charges, in millionths of a fill's notional: 550 is 0.055%. Below zero is a
-    // rebate.
-    struct Fees final {
-        std::int64_t maker_ppm = 0;
-        std::int64_t taker_ppm = 0;
-    };
-
-    // What an account starts with.
-    struct Deposit final {
-        Currency currency;
-        Money<> amount;
-    };
-
-    struct SimulatedExchangeConfig final {
-        // From when a command is sent to when the venue acts on it; the venue answers at once.
-        std::chrono::milliseconds latency{0};
-        MatchingOptions matching{};
-        Fees fees{};                                       // of each instrument not in instrument_fees
-        std::unordered_map<InstrumentId, Fees> instrument_fees{}; // in place of `fees`
-        std::vector<Deposit> deposits{};
-    };
-
-    // What a simulated venue has done, for monitoring.
-    struct SimulatedExchangeStats final {
-        std::uint64_t orders = 0;            // submits it acted on
-        std::uint64_t rejected = 0;          // of those
-        std::uint64_t fills = 0;
-        std::uint64_t modifies_refused = 0;  // modifies it kept the order's terms through
-        std::uint64_t cancels_too_late = 0;  // of orders no longer working
-    };
 
     // A venue in a backtest: the ExecutionClient of its venue's instruments, which works their
     // orders in OrderMatchers against the market data process() is given, and reports what

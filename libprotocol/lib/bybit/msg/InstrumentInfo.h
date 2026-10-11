@@ -3,9 +3,7 @@
 #include <chrono>
 #include <optional>
 #include <string>
-#include <vector>
 
-#include "bybit/enums/Category.h"
 #include "bybit/enums/ContractType.h"
 #include "bybit/enums/InstrumentStatus.h"
 #include "bybit/enums/OptionType.h"
@@ -51,13 +49,5 @@ namespace scoof::bybit {
         std::optional<std::chrono::minutes> funding_interval;   // perpetuals
         std::optional<protocol::Decimal> upper_funding_rate;
         std::optional<protocol::Decimal> lower_funding_rate;
-    };
-
-    // One page of instruments. Spot answers with all of them at once; the other categories page,
-    // and the next page is requested with next_page_cursor, see instruments_info_target().
-    struct InstrumentsPage final {
-        Category category = Category::Linear;
-        std::vector<InstrumentInfo> instruments;
-        std::string next_page_cursor; // empty on the last page
     };
 }

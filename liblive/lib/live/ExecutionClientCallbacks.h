@@ -6,6 +6,7 @@
 #include "common/PrivateFeedCallbacks.h"
 #include "live/AccountSync.h"
 #include "live/OrderRequest.h"
+#include "live/OrderRequestFailure.h"
 
 namespace scoof::live {
     // What a venue's execution client tells besides what it passes the engine, on the loop's

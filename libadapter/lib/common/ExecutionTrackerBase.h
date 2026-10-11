@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "common/ExecutionTrackerStats.h"
+#include "common/details/ExecutionSkip.h"
 #include "common/details/InstrumentConversion.h"
 #include "domain/Identifier.h"
 #include "domain/InstrumentId.h"

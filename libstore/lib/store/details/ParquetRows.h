@@ -13,18 +13,11 @@
 #include <arrow/record_batch.h>
 #include <parquet/arrow/reader.h>
 
-#include "store/Columns.h"
 #include "store/StoreError.h"
+#include "store/TimeUnit.h"
+#include "store/details/ColumnKind.h"
 
 namespace scoof::store::details {
-    // What a column's values are read as, which decides the Arrow types it may hold.
-    enum class ColumnKind: std::uint8_t {
-        time,    // TIMESTAMP, or integers in TimeColumns::integer_unit
-        decimal, // decimals, strings, floating point or integers, as decimal text
-        text,    // strings, or integers as their digits
-        flag,    // booleans
-    };
-
     // The rows of a Parquet file, one at a time, of the columns asked for only, read a record
     // batch at a time, so that files of any size take the memory of one batch. What the
     // readers of each kind of row share; Arrow stays behind it.

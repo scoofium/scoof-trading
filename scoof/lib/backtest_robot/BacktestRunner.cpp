@@ -22,8 +22,10 @@
 #include "instrument/InstrumentSpec.h"
 #include "sim/Backtest.h"
 #include "sim/DataSource.h"
+#include "sim/ReaderSource.h"
 #include "sim/SimVenue.h"
-#include "store/Columns.h"
+#include "store/TimeUnit.h"
+#include "store/TradeColumns.h"
 #include "store/TradeReader.h"
 
 namespace scoof::robot {

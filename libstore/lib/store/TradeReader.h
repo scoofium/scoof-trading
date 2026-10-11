@@ -9,8 +9,8 @@
 #include <optional>
 
 #include "TradeTick.h"
-#include "store/Columns.h"
 #include "store/StoreError.h"
+#include "store/TradeColumns.h"
 
 namespace scoof::store {
     namespace details {

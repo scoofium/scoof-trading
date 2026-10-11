@@ -4,6 +4,7 @@
 #include <expected>
 #include <string_view>
 
+#include "bybit/enums/Category.h"
 #include "bybit/msg/InstrumentInfo.h"
 #include "common/details/InstrumentConversion.h"
 #include "domain/Currencies.h"

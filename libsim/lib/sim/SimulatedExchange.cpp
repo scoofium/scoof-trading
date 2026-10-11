@@ -1,3 +1,4 @@
+#include "sim/Deposit.h"
 #include "sim/SimulatedExchange.h"
 
 #include <algorithm>

@@ -13,6 +13,7 @@
 #include "TradeTick.h"
 #include "parquet_files.h"
 #include "sim/DataSource.h"
+#include "sim/ReaderSource.h"
 #include "store/QuoteReader.h"
 #include "store/TradeReader.h"
 

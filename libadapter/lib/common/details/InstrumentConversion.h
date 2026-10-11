@@ -1,32 +1,16 @@
 #pragma once
 
-#include <cstdint>
 #include <expected>
 #include <optional>
 #include <span>
 #include <string_view>
 
+#include "common/details/SkipReason.h"
 #include "decimal/FixedValue.h"
 #include "domain/Currencies.h"
 #include "instrument/Instrument.h"
 
 namespace scoof::adapter::details {
-    // Why an instrument a venue lists is not converted.
-    enum class SkipReason: std::uint8_t {
-        unsupported, // what the model has no type for yet, such as options
-        closed,      // no longer trading
-        invalid,     // limits or currencies the model rejects, e.g. a tick size of zero
-    };
-
-    // Why a venue's order, fill or position is not converted.
-    enum class ExecutionSkip: std::uint8_t {
-        not_a_trade, // an execution that pays funding, or settles or delivers a contract
-        no_fill,     // an order update that reports no fill: none of it to convert to one
-        unsupported, // what the model has no form for: options, hedge-mode positions, and spot
-                     // market buys, which venues size in the quote currency
-        invalid,     // values that do not fit the instrument, or ids that do not fit the model's
-    };
-
     // The precision given to a currency first met in an instrument list, which does not say;
     // enough for every amount the venues send.
     inline constexpr FixedPrecision DEFAULT_CURRENCY_PRECISION = 8;

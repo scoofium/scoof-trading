@@ -4,7 +4,6 @@
 #include <cstdint>
 #include <optional>
 #include <string>
-#include <vector>
 
 #include "bybit/enums/Side.h"
 #include "bybit/enums/TickDirection.h"
@@ -21,11 +20,5 @@ namespace scoof::bybit {
         std::string trade_id;
         bool block_trade = false;
         std::uint64_t seq = 0; // cross sequence; 0 if absent
-    };
-
-    // A push of topic "publicTrade.<symbol>", oldest trade first.
-    struct PublicTrades final {
-        std::chrono::milliseconds ts{};
-        std::vector<PublicTrade> trades;
     };
 }

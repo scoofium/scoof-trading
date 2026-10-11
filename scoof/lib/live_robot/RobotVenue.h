@@ -8,6 +8,7 @@
 #include "bar/Bar.h"
 #include "live/LiveNode.h"
 #include "live/Venue.h"
+#include "live/VenueCredentials.h"
 
 namespace scoof::robot {
     // What runs the robot's Node live, and a real venue it can trade on, with what it is traded

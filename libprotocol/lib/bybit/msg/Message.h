@@ -5,10 +5,12 @@
 #include "bybit/msg/Execution.h"
 #include "bybit/msg/Kline.h"
 #include "bybit/OpResponse.h"
+#include "bybit/msg/KlineUpdate.h"
 #include "bybit/msg/Order.h"
-#include "bybit/msg/OrderBook.h"
+#include "bybit/msg/OrderBookUpdate.h"
 #include "bybit/msg/Position.h"
 #include "bybit/msg/PublicTrade.h"
+#include "bybit/msg/PublicTrades.h"
 #include "bybit/msg/Ticker.h"
 #include "bybit/msg/Wallet.h"
 

@@ -7,6 +7,7 @@
 #include "bybit/msg/Execution.h"
 #include "bybit/msg/Order.h"
 #include "bybit/msg/Position.h"
+#include "common/details/ExecutionSkip.h"
 #include "common/details/InstrumentConversion.h"
 #include "domain/Identifier.h"
 #include "instrument/Instrument.h"

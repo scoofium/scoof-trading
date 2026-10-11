@@ -2,10 +2,13 @@
 
 // Internal to the parser: reads the "result" of one REST endpoint.
 
-#include "bybit/msg/AccountPages.h"
+#include "bybit/msg/ExecutionsPage.h"
 #include "bybit/msg/InstrumentInfo.h"
+#include "bybit/msg/InstrumentsPage.h"
 #include "bybit/msg/KlineHistory.h"
 #include "bybit/msg/OrderAck.h"
+#include "bybit/msg/OrdersPage.h"
+#include "bybit/msg/PositionsPage.h"
 #include "bybit/msg/RecentTrades.h"
 #include "bybit/msg/ServerTime.h"
 #include "details/JsonFields.h"

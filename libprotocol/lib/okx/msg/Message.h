@@ -3,10 +3,11 @@
 #include <variant>
 
 #include "okx/msg/Account.h"
+#include "okx/msg/BookUpdate.h"
 #include "okx/msg/Candle.h"
+#include "okx/msg/CandleUpdate.h"
 #include "okx/msg/Event.h"
 #include "okx/msg/Order.h"
-#include "okx/msg/OrderBook.h"
 #include "okx/msg/Pong.h"
 #include "okx/msg/Position.h"
 #include "okx/msg/Ticker.h"

@@ -19,18 +19,9 @@
 #include <vector>
 
 #include "Config.h"
+#include "hive/HiveLimits.h"
 
 namespace scoof {
-    /// Minimum and maximum element capacity of a Hive block, as std::hive_limits.
-    struct HiveLimits {
-        std::size_t min;
-        std::size_t max;
-
-        constexpr HiveLimits(const std::size_t minimum, const std::size_t maximum) noexcept:
-            min(minimum),
-            max(maximum) {}
-    };
-
     namespace detail {
         template<typename R, typename T>
         concept container_compatible_range = std::ranges::input_range<R> && std::convertible_to<std::ranges::range_reference_t<R>, T>;

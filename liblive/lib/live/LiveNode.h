@@ -5,36 +5,24 @@
 #include <cstddef>
 #include <functional>
 #include <memory>
-#include <optional>
 #include <utility>
 
 #include "DataTraits.h"
 #include "data/DataClient.h"
 #include "data/DataEngine.h"
-#include "data/DataEngineConfig.h"
 #include "domain/Currencies.h"
 #include "execution/ExecutionEngine.h"
 #include "instrument/Instruments.h"
 #include "io/IOContext.h"
 #include "io/Timer.h"
+#include "live/LiveNodeConfig.h"
 #include "live/LoopClock.h"
 #include "node/Node.h"
-#include "risk/RiskConfig.h"
 #include "risk/RiskEngine.h"
 #include "strategy/Strategy.h"
 #include "strategy/StrategyContext.h"
 
 namespace scoof::live {
-    struct LiveNodeConfig final {
-        // The risk engine's, if there is to be one: for live trading, there should. It values
-        // orders at the last quote's mid, else the last trade's price, so subscribe to one of
-        // them for each instrument traded.
-        std::optional<RiskConfig> risk{};
-        DataEngineConfig data{};
-        // How often it looks, after start(), whether the clients are ready.
-        std::chrono::milliseconds ready_poll = std::chrono::milliseconds(100);
-    };
-
     // Runs strategies live: a Node, of the engines and the strategies, with the venues' clients
     // on one event loop, with the system's time. The live counterpart of sim::Backtest, which
     // runs the same Node, so the same strategy classes run in both, made with context().

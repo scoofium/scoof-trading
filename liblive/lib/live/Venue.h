@@ -2,20 +2,18 @@
 
 #include <chrono>
 #include <expected>
-#include <functional>
 #include <optional>
 #include <span>
-#include <string>
-#include <string_view>
 #include <utility>
 
 #include "DataTraits.h"
 #include "common/Environment.h"
 #include "domain/InstrumentId.h"
-#include "live/AccountSync.h"
 #include "live/ExecutionClientCallbacks.h"
 #include "live/ExecutionClientStats.h"
-#include "live/OrderRequest.h"
+#include "live/VenueEvents.h"
+#include "live/VenueKeyVariables.h"
+#include "live/VenueSettings.h"
 #include "node/Node.h"
 #include "node/Venue.h"
 #include "node/VenueError.h"
@@ -24,40 +22,6 @@
 namespace scoof::live {
     // Which of a venue's systems is traded on: mainnet, testnet or demo.
     using adapter::Environment;
-
-    // An API key, as read from the environment variables a venue names.
-    struct VenueCredentials final {
-        std::string key{};
-        std::string secret{};
-        std::string passphrase{}; // for a venue whose keys have one
-    };
-
-    // The environment variables a venue's API key is read from; `passphrase` is empty for a
-    // venue whose keys have none.
-    struct VenueKeyVariables final {
-        std::string_view key;
-        std::string_view secret;
-        std::string_view passphrase{};
-    };
-
-    // How a venue is traded on.
-    struct VenueSettings final {
-        Environment environment = Environment::demo;
-        VenueCredentials credentials{};
-        // Cancel the open orders its client did not place, when it syncs the account.
-        bool cancel_foreign_orders = false;
-    };
-
-    // What a venue's clients tell, whatever the venue, on the loop's thread. A venue whose
-    // clients do not do something never tells it: one that does not sync the account, say.
-    struct VenueEvents final {
-        std::function<void()> on_logged_in{};
-        std::function<void(std::string_view reason)> on_login_failed{};
-        std::function<void(std::chrono::milliseconds retry_in)> on_disconnected{};
-        std::function<void(const OrderRequestFailure& failure)> on_request_failed{};
-        std::function<void(const AccountSync& sync)> on_synced{};
-        std::function<void(std::string_view reason)> on_sync_failed{};
-    };
 
     // An execution client's callbacks of a venue whose balances are `Balances`, telling `events`.
     template<typename Balances>

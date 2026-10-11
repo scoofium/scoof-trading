@@ -24,7 +24,7 @@
 #include "okx/InstrumentLoader.h"
 #include "okx/MarketFeedConfig.h"
 #include "okx/StreamKind.h"
-#include "okx/msg/OrderBook.h"
+#include "okx/msg/BookUpdate.h"
 
 namespace scoof::adapter::okx {
     namespace details {

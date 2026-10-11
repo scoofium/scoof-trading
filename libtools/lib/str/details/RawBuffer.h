@@ -1,86 +1,17 @@
 #pragma once
 
-#include <algorithm>
-#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <limits>
 #include <memory>
-#include <new>
 #include <stdexcept>
 
+#include "str/details/LargeString.h"
+#include "str/details/SmallString.h"
+#include "str/details/StringControlBlock.h"
+
 namespace scoof::details {
-    // The heap block of a long string: this count, then the characters and a terminating NUL.
-    // Shared by every copy of the string, which is immutable, and freed with the last one. The
-    // size is kept by each holder (LargeString), so reading it never touches the block.
-    class StringControlBlock final {
-    public:
-        // Throws std::bad_alloc, as any allocation does.
-        [[nodiscard]]
-        static StringControlBlock* create(const char* data, const std::size_t size) {
-            void* const raw = ::operator new(sizeof(StringControlBlock) + size + 1);
-            auto* const block = ::new (raw) StringControlBlock;
-            char* const chars = chars_of(block);
-            std::copy_n(data, size, chars);
-            chars[size] = '\0';
-            return block;
-        }
-
-        void retain() noexcept {
-            // Only another holder can be copying it, and that holder keeps it alive meanwhile.
-            _count.fetch_add(1, std::memory_order_relaxed);
-        }
-
-        // Frees the block when this was the last holder.
-        void release() noexcept {
-            // acq_rel: the last holder must see every other holder's reads finished before it frees.
-            if (_count.fetch_sub(1, std::memory_order_acq_rel) == 1) {
-                this->~StringControlBlock();
-                ::operator delete(this);
-            }
-        }
-
-        [[nodiscard]]
-        static const char* payload(const StringControlBlock* block) noexcept {
-            return reinterpret_cast<const char*>(block + 1);
-        }
-
-    private:
-        StringControlBlock() noexcept = default;
-
-        [[nodiscard]]
-        static char* chars_of(StringControlBlock* block) noexcept {
-            return reinterpret_cast<char*>(block + 1);
-        }
-
-        std::atomic<std::size_t> _count{1};
-    };
-
-    // A string of up to CAPACITY characters, stored inline with its NUL.
-    struct SmallString final {
-        static constexpr std::size_t CAPACITY = 14;
-
-        constexpr SmallString() noexcept = default;
-
-        constexpr SmallString(const char* data, const std::size_t size) noexcept:
-            size(static_cast<std::uint8_t>(size)) {
-            std::copy_n(data, size, chars);
-            chars[size] = '\0';
-        }
-
-        std::uint8_t size{}; // never LargeString::TAG
-        char chars[CAPACITY + 1]{};
-    };
-
-    struct LargeString final {
-        static constexpr std::uint8_t TAG = 0xff;
-
-        std::uint8_t tag = TAG;
-        std::uint32_t size{}; // in what would be padding, so the size is read without the block
-        StringControlBlock* block{};
-    };
-
     // An immutable string in 16 bytes: up to SmallString::CAPACITY characters inline, else a
     // pointer to a heap block shared, with an atomic count, by every copy. Copying a long string
     // costs one atomic increment, and copies may live on different threads.

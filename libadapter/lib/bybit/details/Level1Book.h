@@ -3,7 +3,9 @@
 #include <optional>
 #include <vector>
 
-#include "bybit/msg/OrderBook.h"
+#include "bybit/msg/OrderBookLevel.h"
+#include "bybit/msg/OrderBookUpdate.h"
+
 
 namespace scoof::adapter::bybit::details {
     // The best bid and ask of a symbol, from the pushes of its depth-1 book ("orderbook.1."):

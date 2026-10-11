@@ -21,6 +21,7 @@
 #include "instrument/Instruments.h"
 #include "sim/Backtest.h"
 #include "sim/DataSource.h"
+#include "sim/ReaderSource.h"
 #include "store/TradeReader.h"
 
 namespace {

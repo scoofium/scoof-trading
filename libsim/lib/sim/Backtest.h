@@ -2,8 +2,6 @@
 
 #include <chrono>
 #include <cstddef>
-#include <cstdint>
-#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -17,60 +15,26 @@
 #include "DataTraits.h"
 #include "QuoteTick.h"
 #include "TradeTick.h"
-#include "bar/Bar.h"
-#include "bus/MessageBus.h"
 #include "data/DataEngine.h"
-#include "data/DataEngineConfig.h"
-#include "domain/InstrumentId.h"
-#include "domain/Money.h"
-#include "domain/Price.h"
 #include "execution/ExecutionEngine.h"
 #include "instrument/Instruments.h"
 #include "node/Node.h"
 #include "order/OrderEvent.h"
 #include "order/OrderFilled.h"
 #include "position/Position.h"
-#include "risk/RiskConfig.h"
 #include "risk/RiskEngine.h"
+#include "sim/BacktestConfig.h"
 #include "sim/BacktestDataClient.h"
+#include "sim/BacktestResult.h"
 #include "sim/DataSource.h"
 #include "sim/SimulatedExchange.h"
+#include "sim/VectorSource.h"
+#include "sim/VenueResult.h"
 #include "strategy/Strategy.h"
 #include "strategy/StrategyContext.h"
 #include "time/ManualClock.h"
 
 namespace scoof::sim {
-    struct BacktestConfig final {
-        // When the strategies start: the data before it only warms up the venues and the
-        // history requests are answered from. At the first item's time if not given.
-        std::optional<std::chrono::milliseconds> start{};
-        // Data after it is not replayed; the clock runs on to it, firing the timers due.
-        std::optional<std::chrono::milliseconds> end{};
-        // The risk engine's, if there is to be one. It values orders at the last quote's mid,
-        // else the last trade's price.
-        std::optional<RiskConfig> risk{};
-        DataEngineConfig data{};
-    };
-
-    // What one venue's account came to.
-    struct VenueResult final {
-        std::string venue;
-        std::map<std::string, Money<>, std::less<>> balances;      // at the end, per currency
-        std::map<std::string, Money<>, std::less<>> max_drawdowns; // per currency
-        SimulatedExchangeStats stats;
-    };
-
-    struct BacktestResult final {
-        std::uint64_t items = 0;           // replayed
-        std::chrono::milliseconds start{}; // when the strategies started
-        std::chrono::milliseconds end{};   // the clock's time when they stopped
-        std::vector<OrderFilled> fills;    // every fill, in order
-        std::vector<Position> positions;   // as each instrument's was left, by instrument id
-        std::vector<VenueResult> venues;   // in the order added
-        ExecutionStats execution{};
-        std::optional<RiskStats> risk{};
-    };
-
     // Runs strategies over past market data, as they would have run live: the same strategies,
     // on the same Node of engines as live::LiveNode runs, but on a ManualClock that the data
     // moves, and with SimulatedExchanges for venues.

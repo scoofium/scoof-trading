@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cstddef>
-#include <cstdint>
 #include <expected>
 #include <optional>
 #include <variant>
@@ -13,56 +12,16 @@
 #include "domain/Price.h"
 #include "domain/Quantity.h"
 #include "instrument/InstrumentSpec.h"
-#include "order/LiquiditySide.h"
 #include "order/OrderSide.h"
 #include "order/OrderType.h"
-#include "order/TimeInForce.h"
+#include "sim/MatchCancel.h"
+#include "sim/MatchFill.h"
 #include "sim/MatchRefusal.h"
+#include "sim/MatchTrigger.h"
+#include "sim/MatchingOptions.h"
+#include "sim/WorkingOrder.h"
 
 namespace scoof::sim {
-    // How the matcher fills where the data leaves it a choice.
-    struct MatchingOptions final {
-        // Whether a resting limit order fills on a trade at its price, as well as on one through
-        // it; up to the trade's size. Off by default: a trade at the price says nothing of where
-        // the order stood in the queue.
-        bool fill_on_touch = false;
-        // Ticks a market order pays beyond the top of the book, for the levels its size would
-        // take: the book is not known past the top. A marketable limit order pays them too, up
-        // to its price.
-        std::uint32_t slippage_ticks = 0;
-    };
-
-    // An order as the matcher works it: what of it is still to fill, at what terms.
-    struct WorkingOrder final {
-        ClientOrderId id;
-        OrderSide side = OrderSide::Buy;
-        OrderType type = OrderType::Market;
-        Quantity<> leaves;
-        std::optional<Price<>> price{};
-        std::optional<Price<>> trigger_price{};
-        TimeInForce time_in_force = TimeInForce::GoodTillCancel;
-        bool post_only = false;
-        bool triggered = false; // a stop order working as a market or limit order
-    };
-
-    // Part or all of an order traded.
-    struct MatchFill final {
-        ClientOrderId id;
-        Quantity<> quantity;
-        Price<> price;
-        LiquiditySide liquidity = LiquiditySide::Taker;
-    };
-
-    // A stop order's trigger price was reached.
-    struct MatchTrigger final {
-        ClientOrderId id;
-    };
-
-    // What an immediate-or-cancel or fill-or-kill order could not fill at once, canceled.
-    struct MatchCancel final {
-        ClientOrderId id;
-    };
-
     using MatchEvent = std::variant<MatchFill, MatchTrigger, MatchCancel>;
 
     // Works the orders of one instrument against its top of book and its trades, as a venue

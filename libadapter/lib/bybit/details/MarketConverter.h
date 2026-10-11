@@ -8,7 +8,7 @@
 #include "bar/Bar.h"
 #include "bybit/msg/Kline.h"
 #include "bybit/msg/KlineHistory.h"
-#include "bybit/msg/OrderBook.h"
+#include "bybit/msg/OrderBookLevel.h"
 #include "bybit/msg/PublicTrade.h"
 #include "instrument/InstrumentSpec.h"
 

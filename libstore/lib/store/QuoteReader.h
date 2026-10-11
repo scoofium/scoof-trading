@@ -9,7 +9,7 @@
 #include <optional>
 
 #include "QuoteTick.h"
-#include "store/Columns.h"
+#include "store/QuoteColumns.h"
 #include "store/StoreError.h"
 
 namespace scoof::store {
