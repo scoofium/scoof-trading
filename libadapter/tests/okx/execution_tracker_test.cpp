@@ -122,14 +122,13 @@ namespace {
     class OkxExecutionTrackerTest: public testing::Test {
     protected:
         OkxExecutionTrackerTest() {
-            const auto answer = [](const std::string& target) {
-                if (target == api::instruments_target(api::InstType::Spot)) {
-                    return std::string(data::SPOT_INSTRUMENTS);
-                }
-                return std::string(data::SWAP_INSTRUMENTS);
+            const auto answer = [](const std::string& target) -> std::string_view {
+                return target == api::instruments_target(api::InstType::Spot) ? data::SPOT_INSTRUMENTS : data::SWAP_INSTRUMENTS;
             };
             scoof::adapter::okx::InstrumentLoader loader(
-                [&](std::string target, scoof::adapter::FetchHandler handler) { handler(scoof::https::HttpsResponse{.status = 200, .body = answer(target)}); },
+                [&](std::string target, scoof::adapter::FetchHandler handler) {
+                    handler(scoof::https::HttpsResponse{.status = 200, .body = std::string(answer(target))});
+                },
                 instruments, currencies, sizes);
             const std::array types{api::InstType::Spot, api::InstType::Swap};
             loader.load(types, [](auto outcome) { EXPECT_TRUE(outcome); });

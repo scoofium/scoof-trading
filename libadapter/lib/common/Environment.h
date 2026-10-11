@@ -20,14 +20,11 @@ namespace scoof::adapter {
     [[nodiscard]]
     constexpr std::string_view to_string(const Environment environment) noexcept {
         switch (environment) {
-            case Environment::mainnet:
-                return "mainnet";
-            case Environment::testnet:
-                return "testnet";
-            case Environment::demo:
-                return "demo";
+            case Environment::mainnet: return "mainnet";
+            case Environment::testnet: return "testnet";
+            case Environment::demo: return "demo";
+            default: return "?";
         }
-        return "?";
     }
 
     // The environment named `name`, as to_string() writes it.

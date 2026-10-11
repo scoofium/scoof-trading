@@ -30,9 +30,11 @@ namespace scoof::adapter::okx {
         // The events `order` moved its order through, applied, in order, its fill among them;
         // nothing for what is not converted. A rejection, which the "orders" channel does not
         // send, comes with the answer to the request: apply() it.
+        [[nodiscard]]
         std::vector<OrderEvent> on_order(const scoof::okx::Order& order, std::chrono::milliseconds ts_init);
 
         // OKX's view of a position; seeds the tracker's when it has none.
+        [[nodiscard]]
         std::optional<PositionSnapshot> on_position(const scoof::okx::Position& position, std::chrono::milliseconds ts_init);
 
     private:
