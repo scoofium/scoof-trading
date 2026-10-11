@@ -60,7 +60,8 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   ticks, bars, order books and deltas, orders, fills, positions. Nothing runs here.
 - **libengine** (`engine`, header-only, templated over the market-data types): message bus,
   `DataEngine` with its cache and `DataClient`s, bar aggregators, clocks (live and
-  `ManualClock`), indicators bound to the bus, `ExecutionEngine`, `RiskEngine` (pre-trade
+  `ManualClock`), indicators bound to the bus (and order flow ones, such as `Absorption`, which a
+  strategy feeds its trades and quotes as `FlowEvent`s), `ExecutionEngine`, `RiskEngine` (pre-trade
   checks, trading state), the `Strategy` base, and `Node` (`engine/node/Node.h`): the engines, risk and
   strategies wired the one way, with `InternalBars` when bars are among its types, started in
   three steps (data, execution, strategies) by what runs it, each only once the clients of the

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/indicator/FlowEvent.h"
 #include "engine/indicator/Indicator.h"
 #include "model/bar/Bar.h"
 #include "model/domain/Price.h"
@@ -8,7 +9,8 @@
 
 // What indicators read of the model's data: projections from a bar, quote or trade to an
 // indicator's Input, for IndicatorBinding and chain(). Those of doubles suit the averaging
-// indicators; those of prices, which stay exact, Highest and Lowest.
+// indicators; those of prices, which stay exact, Highest and Lowest; flow() the order flow
+// indicators, which take trades and quotes alike.
 namespace scoof::indicator::input {
     [[nodiscard]]
     inline double close(const Bar& bar) noexcept {
@@ -71,5 +73,17 @@ namespace scoof::indicator::input {
     [[nodiscard]]
     inline double price(const TradeTick& trade) noexcept {
         return to_double(trade.price());
+    }
+
+    // A trade, as an order flow indicator takes it.
+    [[nodiscard]]
+    inline FlowEvent flow(const TradeTick& trade) noexcept {
+        return FlowEvent::trade(trade.price(), to_double(trade.size()), trade.aggressor(), trade.ts_event());
+    }
+
+    // The top of the book a quote tells, as an order flow indicator takes it.
+    [[nodiscard]]
+    inline FlowEvent flow(const QuoteTick& quote) noexcept {
+        return FlowEvent::quote(quote.bid(), to_double(quote.bid_size()), quote.ask(), to_double(quote.ask_size()), quote.ts_event());
     }
 }
