@@ -152,8 +152,8 @@ a folder named for the library with its sources and headers), `tests/`, and opti
 - **scoof** (`scoof`, programs `scoof_robot` and `scoof_backtest`, namespace
   `scoof::strategies`): the robot this repository ships, on librobot. `scoof/strategy/` holds
   its strategies, each with its factory: `EmaCross` (bars) and `AbsorptionFollow` (trades and
-  the quotes of the book's top, through `indicator::Absorption`; it enters by joining the
-  absorbing level with a post-only limit order, never across the spread), both on `PositionHolder`,
+  the quotes of the book's top, through `indicator::Absorption`; in and out with market
+  orders), both on `PositionHolder`,
   the base of a strategy that holds one size of one instrument, long, short or none; and
   `BuiltinStrategies.cpp`, the registry the programs offer: a new strategy is written there
   and added there, and nowhere else. `scoof/config/` has a strategy file of each, which a

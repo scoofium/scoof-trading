@@ -7,7 +7,6 @@
 
 #include "model/instrument/Instruments.h"
 #include "model/order/OrderSide.h"
-#include "model/order/TimeInForce.h"
 #include "model/position/PositionSide.h"
 
 namespace scoof::strategies {
@@ -89,25 +88,6 @@ namespace scoof::strategies {
         const Quantity<> size(static_cast<FixedValue>(delta > 0 ? delta : -delta), _qty.precision());
         _reporter.info("  {} {} to go {}", to_string(side), size, direction > 0 ? "long" : direction < 0 ? "short" : "flat");
         return submitted(market(_instrument, side, size, direction == 0));
-    }
-
-    bool PositionHolder::rest_out(const Price<> price) {
-        const Position* held = position(_instrument);
-        if (held == nullptr || held->side() == PositionSide::Flat) {
-            return false;
-        }
-        if (!open_orders().empty()) {
-            _reporter.info("  an order is still open; holding");
-            return false;
-        }
-        const auto size = spec_of(*context().instruments.find(_instrument)).make_quantity(held->quantity());
-        if (!size) {
-            _reporter.error("  the position {} does not fit the size step; not trading", held->quantity());
-            return false;
-        }
-        const auto side = held->side() == PositionSide::Long ? OrderSide::Sell : OrderSide::Buy;
-        _reporter.info("  {} {} at {} to go flat", side == OrderSide::Sell ? "offering" : "bidding for", *size, price);
-        return submitted(limit(_instrument, side, *size, price, TimeInForce::GoodTillCancel, true, true));
     }
 
     bool PositionHolder::submitted(const OrderResult& result) {

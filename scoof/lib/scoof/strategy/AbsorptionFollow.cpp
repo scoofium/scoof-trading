@@ -6,12 +6,9 @@
 #include <memory>
 #include <string>
 #include <string_view>
-#include <variant>
 
 #include "engine/indicator/Inputs.h"
 #include "engine/risk/RateLimit.h"
-#include "model/order/OrderSide.h"
-#include "model/order/TimeInForce.h"
 #include "protocol/common/DecimalText.h"
 #include "robot/setup/OptionError.h"
 #include "robot/setup/WholeNumber.h"
@@ -35,18 +32,13 @@ namespace scoof::strategies {
         reporter().info("trading {} of {} with whoever absorbs {:.1f} times what a level shows within {}, keeping {:.0f}% of it; held {} at most", qty(),
                         instrument().value(), _terms.ratio, std::chrono::duration_cast<std::chrono::seconds>(_terms.window), 100.0 * _terms.kept,
                         std::chrono::duration_cast<std::chrono::seconds>(_terms.hold));
-        reporter().info("entering by joining the level, an order waiting {} at most", std::chrono::duration_cast<std::chrono::seconds>(_terms.wait));
-        if (_terms.exit_wait.count() > 0) {
-            reporter().info("leaving by an order at the other side's best, waiting {} at most before the market", std::chrono::duration_cast<std::chrono::seconds>(_terms.exit_wait));
-        } else {
-            reporter().info("leaving with a market order");
-        }
     }
 
     void AbsorptionFollow::on_stop() {
         // Its timer goes with the strategy's others; the base closes the position.
         _timer.reset();
-        _stage = Stage::Out;
+        _side = 0;
+        _leaving = false;
         PositionHolder::on_stop();
     }
 
@@ -69,131 +61,66 @@ namespace scoof::strategies {
             return;
         }
         const indicator::AbsorptionValue& flow = _absorption.value();
-        const bool gave_way = _side > 0 ? flow.bid.level < _level : flow.ask.level > _level;
-        switch (_stage) {
-            case Stage::Out: {
-                // The side that took more of what it showed, if both absorb at once.
-                const bool bid = absorbing(flow.bid) && _last_bid != flow.bid.level;
-                const bool ask = absorbing(flow.ask) && _last_ask != flow.ask.level;
-                if (bid && (!ask || flow.bid.ratio() >= flow.ask.ratio())) {
-                    join(1, flow.bid);
-                } else if (ask) {
-                    join(-1, flow.ask);
-                }
-                return;
-            }
-            case Stage::In:
-                if (gave_way) {
-                    leave(_side > 0 ? "the bid it followed gave way" : "the ask it followed gave way");
-                }
-                return;
-            case Stage::Joining:
-            case Stage::Leaving:
-                return; // its order rests: filled, or out of time, it tells
-            case Stage::Closing:
-                return close(); // the market order that could not go before
+        if (_leaving) {
+            return close();
+        }
+        if (_side > 0 && flow.bid.level < _level) {
+            return leave("the bid it followed gave way");
+        }
+        if (_side < 0 && flow.ask.level > _level) {
+            return leave("the ask it followed gave way");
+        }
+        if (_side != 0) {
+            return;
+        }
+        // The side that took more of what it showed, if both absorb at once.
+        const bool bid = absorbing(flow.bid) && _last_bid != flow.bid.level;
+        const bool ask = absorbing(flow.ask) && _last_ask != flow.ask.level;
+        if (bid && (!ask || flow.bid.ratio() >= flow.ask.ratio())) {
+            enter(1, flow.bid);
+        } else if (ask) {
+            enter(-1, flow.ask);
         }
     }
 
-    void AbsorptionFollow::move_to(const Stage stage) {
+    void AbsorptionFollow::enter(const int side, const indicator::AbsorptionSide& at) {
+        reporter().info("{} {} absorbed {:.3f} into {:.3f} shown ({:.1f}x), {:.0f}% kept", side > 0 ? "bid" : "ask", at.level, at.absorbed, at.shown, at.ratio(),
+                        100.0 * at.refilled / at.absorbed);
+        // Tried once a level, whether or not the order went: a level that cannot be traded now
+        // is not asked again with every tick.
+        (side > 0 ? _last_bid : _last_ask) = at.level;
+        if (!hold(side)) {
+            return;
+        }
+        _side = side;
+        _level = at.level;
+        _timer = this->at(now() + _terms.hold, [this] {
+            _timer.reset();
+            leave("held long enough");
+        });
+    }
+
+    void AbsorptionFollow::leave(const std::string_view why) {
+        reporter().info("leaving: {}", why);
+        forget_timer();
+        close();
+    }
+
+    void AbsorptionFollow::close() {
+        // Refused, with an order of its own still open or by the limits, the next tick tries again.
+        _leaving = !hold(0);
+        if (!_leaving) {
+            _side = 0;
+        }
+    }
+
+    void AbsorptionFollow::forget_timer() {
         if (_timer) {
             // It fired, if it is not there to cancel.
             if (!cancel_timer(*_timer)) {
                 reporter().detail("  the timer had fired already");
             }
             _timer.reset();
-        }
-        _stage = stage;
-    }
-
-    void AbsorptionFollow::join(const int side, const indicator::AbsorptionSide& at) {
-        reporter().info("{} {} absorbed {:.3f} into {:.3f} shown ({:.1f}x), {:.0f}% kept", side > 0 ? "bid" : "ask", at.level, at.absorbed, at.shown, at.ratio(),
-                        100.0 * at.refilled / at.absorbed);
-        // Tried once a level, whether or not the order went: a level that cannot be traded now
-        // is not asked again with every tick.
-        (side > 0 ? _last_bid : _last_ask) = at.level;
-        if (!open_orders().empty()) {
-            reporter().info("  an order is still open; not joining");
-            return;
-        }
-        // Before the order goes: what becomes of it may be told from inside the call.
-        move_to(Stage::Joining);
-        _side = side;
-        _level = at.level;
-        reporter().info("  joining the {} at {} with {}", side > 0 ? "bid" : "ask", at.level, qty());
-        const auto placed = limit(instrument(), side > 0 ? OrderSide::Buy : OrderSide::Sell, qty(), at.level, TimeInForce::GoodTillCancel, true);
-        if (!placed) {
-            reporter().error("  the order was not submitted: execution engine error {}", static_cast<int>(placed.error()));
-            return move_to(Stage::Out);
-        }
-        if (_stage == Stage::Joining) {
-            _timer = at_time(_terms.wait, [this] { take_back("not entering: not filled in time"); });
-        }
-    }
-
-    void AbsorptionFollow::leave(const std::string_view why) {
-        reporter().info("leaving: {}", why);
-        if (_terms.exit_wait.count() > 0) {
-            // Before the order goes, as when joining.
-            move_to(Stage::Leaving);
-            const indicator::AbsorptionValue& flow = _absorption.value();
-            if (rest_out(_side > 0 ? flow.ask.level : flow.bid.level)) {
-                if (_stage == Stage::Leaving) {
-                    _timer = at_time(_terms.exit_wait, [this] { take_back("  not out in time: leaving at the market"); });
-                }
-                return;
-            }
-        }
-        close();
-    }
-
-    void AbsorptionFollow::close() {
-        move_to(Stage::Closing);
-        // Refused, with an order of its own still open or by the limits, the next tick tries again.
-        if (hold(0)) {
-            move_to(Stage::Out);
-        }
-    }
-
-    void AbsorptionFollow::take_back(const std::string_view why) {
-        reporter().info("{}", why);
-        // Its cancelling tells what is next; with nothing to cancel, the order is gone already.
-        if (cancel_all(instrument()) == 0) {
-            ended();
-        }
-    }
-
-    void AbsorptionFollow::ended() {
-        if (_stage == Stage::Joining) {
-            move_to(Stage::Out);
-        } else if (_stage == Stage::Leaving) {
-            close(); // the market takes out what the order left
-        }
-    }
-
-    void AbsorptionFollow::on_order_event(const Order& order, const OrderEvent& event) {
-        PositionHolder::on_order_event(order, event);
-        const bool filled = std::holds_alternative<OrderFilled>(event);
-        const bool gone = std::holds_alternative<OrderRejected>(event) || std::holds_alternative<OrderCanceled>(event) || std::holds_alternative<OrderExpired>(event);
-        // The entry opens a position, the orders out only reduce one: that tells them apart
-        // when one is still told of while the other rests.
-        if (_stage == Stage::Joining && !order.reduce_only()) {
-            if (filled) {
-                // One fill is the position, held `hold` at most: what the order has left is not waited for.
-                move_to(Stage::In);
-                _timer = at_time(_terms.hold, [this] { leave("held long enough"); });
-                if (order.is_open() && !cancel(order.client_order_id())) {
-                    reporter().error("  what is left of the entry order could not be withdrawn");
-                }
-            } else if (gone) {
-                ended();
-            }
-        } else if (_stage == Stage::Leaving && order.reduce_only()) {
-            if (filled && !order.is_open()) {
-                move_to(Stage::Out); // all of it: a part leaves the rest waiting on
-            } else if (gone) {
-                ended();
-            }
         }
     }
 
@@ -247,10 +174,8 @@ namespace scoof::strategies {
             const auto window = number_of(values, "window", 1, "seconds of flow counted, at least 1");
             const auto hold = number_of(values, "hold", 1, "seconds a position is held, at least 1");
             const auto kept = number_of(values, "kept", 0, "a percentage, 0 to 100");
-            const auto wait = number_of(values, "wait", 1, "seconds an entry order waits, at least 1");
-            const auto exit_wait = number_of(values, "exit-wait", 0, "seconds the order that takes it out waits, or 0 for a market order");
-            if (!window || !hold || !kept || !wait || !exit_wait) {
-                return std::unexpected(!window ? window.error() : !hold ? hold.error() : !kept ? kept.error() : !wait ? wait.error() : exit_wait.error());
+            if (!window || !hold || !kept) {
+                return std::unexpected(!window ? window.error() : !hold ? hold.error() : kept.error());
             }
             if (*kept > 100) {
                 return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("\"kept\": {} is not a percentage, 0 to 100", *kept)});
@@ -265,9 +190,7 @@ namespace scoof::strategies {
                 .terms = {.window = std::chrono::seconds(*window),
                           .ratio = times_shown,
                           .kept = *kept / 100.0,
-                          .hold = std::chrono::seconds(*hold),
-                          .wait = std::chrono::seconds(*wait),
-                          .exit_wait = std::chrono::seconds(*exit_wait)},
+                          .hold = std::chrono::seconds(*hold)},
             };
         }
     }
@@ -275,15 +198,13 @@ namespace scoof::strategies {
     StrategyFactory absorption_follow_factory() {
         return StrategyFactory{
             .name = "absorption",
-            .about = "joins the best bid when it absorbs selling, to go long, and the best ask when it absorbs buying, to go short, and leaves by an order at the other side; needs quotes of the book's top",
+            .about = "goes long when the best bid absorbs selling, and short when the best ask absorbs buying, with market orders; needs quotes of the book's top",
             .params = {{.name = "instrument", .fallback = "", .help = "the instrument traded, an engine instrument id", .instrument = true},
                        {.name = "qty", .fallback = "0.001", .help = "the position held, long or short"},
                        {.name = "window", .fallback = "10", .help = "seconds of flow counted"},
                        {.name = "ratio", .fallback = "3", .help = "times what a level showed it must take to be followed"},
                        {.name = "kept", .fallback = "50", .help = "percent of that the level must not have lost"},
-                       {.name = "hold", .fallback = "60", .help = "seconds a position is held, unless its level gives way first"},
-                       {.name = "wait", .fallback = "10", .help = "seconds its entry order waits at the level to be filled"},
-                       {.name = "exit-wait", .fallback = "5", .help = "seconds the order that takes it out waits at the other side's best before a market order does; 0 for that at once"}},
+                       {.name = "hold", .fallback = "60", .help = "seconds a position is held, unless its level gives way first"}},
             .needs = [](const StrategyValues& values) -> std::expected<StrategyNeeds, OptionError> {
                 const auto made = made_of(values);
                 if (!made) {
