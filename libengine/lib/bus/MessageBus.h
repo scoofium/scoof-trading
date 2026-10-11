@@ -13,7 +13,9 @@
 #include <variant>
 #include <vector>
 
-#include "bus/Handles.h"
+#include "bus/Endpoint.h"
+#include "bus/Topic.h"
+#include "bus/details/Resolution.h"
 #include "hive/Hive.h"
 #include "hive/MultiHive.h"
 #include "str/CString.h"

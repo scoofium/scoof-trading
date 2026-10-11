@@ -49,10 +49,10 @@ namespace scoof::live::bybit {
 
     protected:
         [[nodiscard]]
-        std::expected<void, std::string> attach_configured(Node& node, const std::span<const InstrumentId> instruments, const VenueSettings& settings,
+        std::expected<void, VenueError> attach_configured(Node& node, const std::span<const InstrumentId> instruments, const VenueSettings& settings,
                                                            VenueEvents events) override {
             if (_execution != nullptr) {
-                return std::unexpected(std::string("bybit is attached already"));
+                return std::unexpected(VenueError{VenueErrc::already_attached, "bybit is attached already"});
             }
             adapter::bybit::MarketFeedConfig market_config;
             market_config.environment = settings.environment;
@@ -62,7 +62,7 @@ namespace scoof::live::bybit {
             for (const InstrumentId& instrument: instruments) {
                 const auto symbol = adapter::bybit::bybit_symbol(instrument);
                 if (!symbol) {
-                    return std::unexpected(std::format("{} is no Bybit instrument id, as BTCUSDT-LINEAR.BYBIT", instrument.value()));
+                    return std::unexpected(VenueError{VenueErrc::unknown_instrument, std::format("{} is no Bybit instrument id, as BTCUSDT-LINEAR.BYBIT", instrument.value())});
                 }
                 if (!std::ranges::contains(market_config.categories, symbol->category)) {
                     market_config.categories.push_back(symbol->category);
@@ -71,7 +71,7 @@ namespace scoof::live::bybit {
             auto market = https::HttpsClient::create(_context, {.host = std::string(adapter::bybit::market_rest_host(settings.environment))});
             auto trading = https::HttpsClient::create(_context, {.host = std::string(adapter::bybit::rest_host(settings.environment))});
             if (!market || !trading) {
-                return std::unexpected(std::format("HTTPS: {}", (market ? trading.error() : market.error()).message()));
+                return std::unexpected(VenueError{VenueErrc::setup_failed, std::format("HTTPS: {}", (market ? trading.error() : market.error()).message())});
             }
             _market_http.emplace(std::move(*market));
             _trading_http.emplace(std::move(*trading));
@@ -86,7 +86,7 @@ namespace scoof::live::bybit {
             _execution = node.add_execution_client(std::make_unique<BybitExecutionClient>(_context, adapter::send_with(*_trading_http), node.instruments(), std::move(config),
                                                                                           client_callbacks<scoof::bybit::Wallet>(std::move(events))));
             if (data == nullptr || _execution == nullptr) {
-                return std::unexpected(std::string("the engines refused a Bybit client: is one there already?"));
+                return std::unexpected(VenueError{VenueErrc::client_refused, "the engines refused a Bybit client: is one there already?"});
             }
             return {};
         }

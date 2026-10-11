@@ -37,18 +37,11 @@
 #include "order/TimeInForce.h"
 #include "position/Position.h"
 #include "str/CString.h"
+#include "strategy/HistoryRange.h"
 #include "strategy/StrategyContext.h"
 #include "time/Clock.h"
 
 namespace scoof {
-    // Which past data a Strategy asks for: what falls from `start` to `end`, both included, and
-    // of that the newest `limit`.
-    struct HistoryRange final {
-        std::optional<std::chrono::milliseconds> start{};
-        std::optional<std::chrono::milliseconds> end{};
-        std::optional<std::size_t> limit{};
-    };
-
     // The base of a trading strategy: subclass it, override the hooks it needs, and do the work
     // through the protected calls. Everything happens on the engine's thread, one call at a time.
     //

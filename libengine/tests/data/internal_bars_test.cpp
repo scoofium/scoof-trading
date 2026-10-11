@@ -16,7 +16,7 @@
 #include "bar/Bar.h"
 #include "data/InternalBars.h"
 #include "data/DataEngine.h"
-#include "indicator/Averages.h"
+#include "indicator/Sma.h"
 #include "indicator/IndicatorBinding.h"
 #include "indicator/Inputs.h"
 #include "time/ManualClock.h"

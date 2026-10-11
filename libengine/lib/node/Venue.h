@@ -2,11 +2,11 @@
 
 #include <expected>
 #include <span>
-#include <string>
 
 #include "DataTraits.h"
 #include "domain/InstrumentId.h"
 #include "node/Node.h"
+#include "node/VenueError.h"
 
 namespace scoof {
     // A venue a Node of `Ts` can trade on: what it takes to connect the node to it, the same
@@ -25,6 +25,6 @@ namespace scoof {
         // one of its own, and its execution client. Once only; why not, if it cannot: an
         // instrument of another venue, say.
         [[nodiscard]]
-        virtual std::expected<void, std::string> attach(Node& node, std::span<const InstrumentId> instruments) = 0;
+        virtual std::expected<void, VenueError> attach(Node& node, std::span<const InstrumentId> instruments) = 0;
     };
 }

@@ -3,21 +3,11 @@
 #include <cstdint>
 #include <optional>
 
+#include "indicator/Cross.h"
 #include "indicator/Indicator.h"
+#include "indicator/Pair.h"
 
 namespace scoof::indicator {
-    // Which way one series crossed another.
-    enum class Cross: std::uint8_t {
-        Above, // the first went from below the second to above it
-        Below, // the first went from above the second to below it
-    };
-
-    // A pair of values to compare, such as a fast and a slow average.
-    struct Pair final {
-        double first = 0.0;
-        double second = 0.0;
-    };
-
     // When the first of a pair of series crosses the second: an event, given by value() for
     // the update that made it and none for the others. Touching the second and going back is
     // no cross: the first must end on the other side of where it last was apart from it.

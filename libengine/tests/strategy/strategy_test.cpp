@@ -18,7 +18,7 @@
 #include "bar/BarType.h"
 #include "data/DataEngine.h"
 #include "data/InternalBars.h"
-#include "indicator/Averages.h"
+#include "indicator/Sma.h"
 #include "indicator/Inputs.h"
 #include "execution/ExecutionEngine.h"
 #include "risk/RiskEngine.h"

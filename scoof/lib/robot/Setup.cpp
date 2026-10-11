@@ -42,7 +42,7 @@ namespace scoof::robot {
 
     std::expected<void, std::string> set_up(Node& node, Venue& venue, const TradingPlan& plan) {
         if (const auto attached = venue.attach(node, std::array{plan.instrument}); !attached) {
-            return attached;
+            return std::unexpected(attached.error().detail);
         }
         node.add_strategy(std::make_unique<EmaCross>(node.context(), plan.instrument, plan.qty, plan.bars, plan.fast, plan.slow, plan.bar_source));
         return {};

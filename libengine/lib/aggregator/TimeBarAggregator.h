@@ -5,14 +5,9 @@
 #include <utility>
 
 #include "aggregator/BarAggregator.h"
+#include "aggregator/TimeBarOptions.h"
 
 namespace scoof {
-    struct TimeBarOptions {
-        // Whether a span without updates still makes a bar, flat at the last close, as
-        // NautilusTrader does by default; otherwise such spans are skipped.
-        bool build_with_no_updates = true;
-    };
-
     // Closes a bar at the end of each span of the bar type's interval, stamped with that end.
     // Spans are aligned to the epoch: 1-MINUTE bars close on whole minutes, 1-DAY bars at
     // midnight UTC. A span closes when an update at or past its end arrives, or when on_time()

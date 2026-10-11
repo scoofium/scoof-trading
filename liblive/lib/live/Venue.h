@@ -18,6 +18,7 @@
 #include "live/OrderRequest.h"
 #include "node/Node.h"
 #include "node/Venue.h"
+#include "node/VenueError.h"
 #include "ws/WSCloseInfo.h"
 
 namespace scoof::live {
@@ -106,9 +107,9 @@ namespace scoof::live {
         // client, as configured. Once only; why not, if it cannot: not configured, an
         // instrument of another venue, or an environment it has not.
         [[nodiscard]]
-        std::expected<void, std::string> attach(Node& node, const std::span<const InstrumentId> instruments) final {
+        std::expected<void, VenueError> attach(Node& node, const std::span<const InstrumentId> instruments) final {
             if (!_settings) {
-                return std::unexpected(std::string("the venue is not configured: its environment and API key are not known"));
+                return std::unexpected(VenueError{VenueErrc::not_configured, "the venue is not configured: its environment and API key are not known"});
             }
             return attach_configured(node, instruments, *_settings, _events);
         }
@@ -120,7 +121,7 @@ namespace scoof::live {
     protected:
         // attach(), with what configure() was given.
         [[nodiscard]]
-        virtual std::expected<void, std::string> attach_configured(Node& node, std::span<const InstrumentId> instruments, const VenueSettings& settings,
+        virtual std::expected<void, VenueError> attach_configured(Node& node, std::span<const InstrumentId> instruments, const VenueSettings& settings,
                                                                    VenueEvents events) = 0;
 
     private:

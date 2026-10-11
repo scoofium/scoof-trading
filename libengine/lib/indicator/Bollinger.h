@@ -3,20 +3,11 @@
 #include <cmath>
 #include <cstddef>
 
+#include "indicator/BandsValue.h"
 #include "indicator/Indicator.h"
-#include "indicator/details/Windows.h"
+#include "indicator/details/RollingStats.h"
 
 namespace scoof::indicator {
-    // Bollinger bands: the simple moving average, and `width` standard deviations above and
-    // below it.
-    struct BandsValue final {
-        double upper = 0.0;
-        double middle = 0.0;
-        double lower = 0.0;
-
-        friend constexpr bool operator==(const BandsValue&, const BandsValue&) noexcept = default;
-    };
-
     // The bands of the last `period` inputs, the deviation of the population, as John
     // Bollinger takes it, e.g. Bollinger(20, 2.0).
     class Bollinger final {

@@ -64,10 +64,10 @@ namespace scoof::live::okx {
 
     protected:
         [[nodiscard]]
-        std::expected<void, std::string> attach_configured(Node& node, const std::span<const InstrumentId> instruments, const VenueSettings& settings,
+        std::expected<void, VenueError> attach_configured(Node& node, const std::span<const InstrumentId> instruments, const VenueSettings& settings,
                                                            VenueEvents events) override {
             if (_execution != nullptr) {
-                return std::unexpected(std::string("okx is attached already"));
+                return std::unexpected(VenueError{VenueErrc::already_attached, "okx is attached already"});
             }
             adapter::okx::MarketFeedConfig market_config;
             market_config.demo = settings.environment == Environment::demo;
@@ -77,22 +77,22 @@ namespace scoof::live::okx {
             for (const InstrumentId& instrument: instruments) {
                 const auto inst_id = adapter::okx::inst_id(instrument);
                 if (!inst_id) {
-                    return std::unexpected(std::format("{} is no OKX instrument id, as BTC-USDT-SWAP.OKX", instrument.value()));
+                    return std::unexpected(VenueError{VenueErrc::unknown_instrument, std::format("{} is no OKX instrument id, as BTC-USDT-SWAP.OKX", instrument.value())});
                 }
                 if (const auto type = inst_type_of(*inst_id); !std::ranges::contains(market_config.inst_types, type)) {
                     market_config.inst_types.push_back(type);
                 }
             }
             if (!supports(settings.environment)) {
-                return std::unexpected(std::string("OKX has no testnet, only its demo"));
+                return std::unexpected(VenueError{VenueErrc::unsupported, "OKX has no testnet, only its demo"});
             }
             if (settings.cancel_foreign_orders) {
-                return std::unexpected(std::string("OKX's client does not sync the account's open orders, so cannot cancel those it did not place"));
+                return std::unexpected(VenueError{VenueErrc::unsupported, "OKX's client does not sync the account's open orders, so cannot cancel those it did not place"});
             }
             auto market = https::HttpsClient::create(_context, {.host = std::string(scoof::okx::REST_HOST)});
             auto trading = https::HttpsClient::create(_context, {.host = std::string(scoof::okx::REST_HOST)});
             if (!market || !trading) {
-                return std::unexpected(std::format("HTTPS: {}", (market ? trading.error() : market.error()).message()));
+                return std::unexpected(VenueError{VenueErrc::setup_failed, std::format("HTTPS: {}", (market ? trading.error() : market.error()).message())});
             }
             _market_http.emplace(std::move(*market));
             _trading_http.emplace(std::move(*trading));
@@ -107,7 +107,7 @@ namespace scoof::live::okx {
                                                                                         _contract_sizes, std::move(config),
                                                                                         client_callbacks<scoof::okx::Account>(std::move(events))));
             if (data == nullptr || _execution == nullptr) {
-                return std::unexpected(std::string("the engines refused an OKX client: is one there already?"));
+                return std::unexpected(VenueError{VenueErrc::client_refused, "the engines refused an OKX client: is one there already?"});
             }
             return {};
         }

@@ -5,7 +5,7 @@
 
 #include "domain/Price.h"
 #include "indicator/Indicator.h"
-#include "indicator/details/Windows.h"
+#include "indicator/details/RollingBest.h"
 
 namespace scoof::indicator {
     // The best of the last `period` prices, exact, as `Better` orders them; see Highest and

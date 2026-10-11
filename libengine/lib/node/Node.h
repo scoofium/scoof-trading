@@ -24,6 +24,8 @@
 #include "domain/Price.h"
 #include "execution/ExecutionEngine.h"
 #include "instrument/Instruments.h"
+#include "node/NodeConfig.h"
+#include "node/NodeStage.h"
 #include "risk/RiskConfig.h"
 #include "risk/RiskEngine.h"
 #include "strategy/Strategy.h"
@@ -31,21 +33,6 @@
 #include "time/Clock.h"
 
 namespace scoof {
-    struct NodeConfig final {
-        // The risk engine's, if there is to be one. It values orders at the last quote's mid,
-        // else the last trade's price, so subscribe to one of them for each instrument traded.
-        std::optional<RiskConfig> risk{};
-        DataEngineConfig data{};
-    };
-
-    // How far a Node has started: each step needs the one before.
-    enum class NodeStage: std::uint8_t {
-        Stopped,    // nothing runs: not started yet, or stopped
-        Data,       // the data engine and its clients
-        Execution,  // and the execution engine and its clients
-        Strategies, // and the strategies
-    };
-
     // The engines and the strategies on them, wired the one way they are whatever runs them:
     // the bus, the data engine, the execution engine, the risk engine if configured, the
     // registries of instruments and currencies, and the strategies, made with context(); with

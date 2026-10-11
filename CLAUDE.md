@@ -125,6 +125,10 @@ Conventions visible across the code:
 
 - Namespace `scoof`, with `scoof::<venue>`, `scoof::adapter::<venue>`, `scoof::live::<venue>`, `scoof::ws`, etc.
 - Errors are returned as `std::expected`; exceptions only for a few low-level invariant failures.
+  The error is a type of its own, an enum or a struct of an `errc` and a `detail` for people
+  (`VenueError`, `StoreError`), never a bare `std::string`.
+- One type a header, named after it, small ones too (`NodeStage.h`, `RateLimit.h`); a header
+  that needs several includes them. Types nested in a class stay with it.
 - Tables keyed by names, ids or topics are `CStringMap` (`libtools/lib/str/CStringMap.h`): looked up
   by `std::string_view` without building a key.
 - `details/` (or `detail/`) directories are private to their library and filtered out of its

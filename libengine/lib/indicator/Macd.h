@@ -2,20 +2,11 @@
 
 #include <cstddef>
 
-#include "indicator/Averages.h"
+#include "indicator/Ema.h"
 #include "indicator/Indicator.h"
+#include "indicator/MacdValue.h"
 
 namespace scoof::indicator {
-    // The moving average convergence divergence: the fast EMA less the slow one, its signal
-    // line, an EMA of it, and the histogram, the MACD less its signal.
-    struct MacdValue final {
-        double macd = 0.0;
-        double signal = 0.0;
-        double histogram = 0.0;
-
-        friend constexpr bool operator==(const MacdValue&, const MacdValue&) noexcept = default;
-    };
-
     // MACD of a fast and a slow EMA of the inputs, e.g. Macd(12, 26, 9). Both EMAs start at
     // the first input; the signal line starts once the slow one is ready, and is ready after
     // `signal` MACD values more: slow + signal - 1 inputs in all.

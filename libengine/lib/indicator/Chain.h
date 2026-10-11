@@ -5,17 +5,10 @@
 #include <type_traits>
 #include <utility>
 
+#include "indicator/Identity.h"
 #include "indicator/Indicator.h"
 
 namespace scoof::indicator {
-    // Passes a value on as it is.
-    struct Identity final {
-        template<typename T>
-        constexpr const T& operator()(const T& value) const noexcept {
-            return value;
-        }
-    };
-
     // Whether `Project` turns `First`'s value into `Second`'s input.
     template<typename First, typename Project, typename Second>
     concept Chainable = Indicator<First> && Indicator<Second> && std::invocable<const Project&, const typename First::Output&>

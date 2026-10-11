@@ -99,21 +99,23 @@ TEST(SimVenueTest, RefusesWhatItCannotTrade) {
 
     const auto elsewhere = venue.attach(backtest.node(), std::array{*InstrumentId::from("BTC-USDT-SWAP.OKX")});
     ASSERT_FALSE(elsewhere);
-    EXPECT_NE(elsewhere.error().find("no instrument of BYBIT"), std::string::npos);
+    EXPECT_EQ(elsewhere.error().errc, scoof::VenueErrc::unknown_instrument);
+    EXPECT_NE(elsewhere.error().detail.find("no instrument of BYBIT"), std::string::npos);
 
     const auto unknown = venue.attach(backtest.node(), std::array{*InstrumentId::from("ETHUSDT-LINEAR.BYBIT")});
     ASSERT_FALSE(unknown);
-    EXPECT_NE(unknown.error().find("not among the backtest's instruments"), std::string::npos);
+    EXPECT_EQ(unknown.error().errc, scoof::VenueErrc::unknown_instrument);
+    EXPECT_NE(unknown.error().detail.find("not among the backtest's instruments"), std::string::npos);
 
     const auto foreign = venue.attach(other.node(), std::array{btc()});
     ASSERT_FALSE(foreign);
-    EXPECT_NE(foreign.error().find("another backtest"), std::string::npos);
+    EXPECT_EQ(foreign.error().errc, scoof::VenueErrc::foreign_node);
     EXPECT_EQ(venue.exchange(), nullptr);
 
     ASSERT_TRUE(venue.attach(backtest.node(), std::array{btc()}));
     const auto again = venue.attach(backtest.node(), std::array{btc()});
     ASSERT_FALSE(again);
-    EXPECT_NE(again.error().find("attached already"), std::string::npos);
+    EXPECT_EQ(again.error().errc, scoof::VenueErrc::already_attached);
 }
 
 TEST(SimVenueTest, TwoOfOneNameCannotBothAttach) {
@@ -121,6 +123,8 @@ TEST(SimVenueTest, TwoOfOneNameCannotBothAttach) {
     SimVenue first(backtest, "BYBIT");
     SimVenue second(backtest, "BYBIT");
     ASSERT_TRUE(first.attach(backtest.node(), std::array{btc()}));
-    EXPECT_FALSE(second.attach(backtest.node(), std::array{btc()}));
+    const auto refused = second.attach(backtest.node(), std::array{btc()});
+    ASSERT_FALSE(refused);
+    EXPECT_EQ(refused.error().errc, scoof::VenueErrc::client_refused);
     EXPECT_EQ(second.exchange(), nullptr);
 }

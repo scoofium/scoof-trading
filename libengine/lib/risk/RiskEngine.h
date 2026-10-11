@@ -30,29 +30,12 @@
 #include "position/Position.h"
 #include "risk/RiskConfig.h"
 #include "risk/RiskDenial.h"
+#include "risk/RiskListener.h"
+#include "risk/RiskStats.h"
 #include "risk/TradingState.h"
 #include "time/Clock.h"
 
 namespace scoof {
-    // What the risk engine has done, for monitoring.
-    struct RiskStats final {
-        std::uint64_t checked = 0;    // submits and modifies vetted
-        std::uint64_t denied = 0;     // of those
-        std::uint64_t loss_trips = 0; // times a loss limit made trading stricter
-        std::array<std::uint64_t, RISK_DENIALS> by_reason{};
-
-        [[nodiscard]]
-        std::uint64_t denials(const RiskDenial reason) const noexcept {
-            return by_reason[static_cast<std::size_t>(reason)];
-        }
-    };
-
-    // What the risk engine tells: each command it denies, and each change of the trading state.
-    struct RiskListener final {
-        std::function<void(const Order& order, RiskDenial reason)> on_denied{};
-        std::function<void(TradingState state)> on_state{};
-    };
-
     // The price an instrument is taken to trade at, to value orders that have none and to bound
     // the prices of those that have: the last mid or trade, say. Nothing when none is known.
     using ReferencePrices = std::function<std::optional<Price<>>(const InstrumentId& instrument)>;

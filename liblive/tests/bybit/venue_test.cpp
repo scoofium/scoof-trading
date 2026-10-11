@@ -29,7 +29,7 @@ namespace {
     }
 
     // Configures `venue` with `settings`, then attaches it to `node`'s engines.
-    std::expected<void, std::string> attach(Venue& venue, Node& node, const std::span<const scoof::InstrumentId> instruments, const VenueSettings& settings) {
+    std::expected<void, scoof::VenueError> attach(Venue& venue, Node& node, const std::span<const scoof::InstrumentId> instruments, const VenueSettings& settings) {
         venue.configure(settings);
         return venue.attach(node.node(), instruments);
     }
@@ -46,14 +46,17 @@ TEST(BybitVenueTest, AttachesBothClientsForItsInstruments) {
     Node node(context);
     const auto refused = attach(venue, node, std::array{id("BTCUSDT-LINEAR.BYBIT"), id("BTC-USDT-SWAP.OKX")}, DEMO);
     ASSERT_FALSE(refused);
-    EXPECT_NE(refused.error().find("no Bybit instrument"), std::string::npos);
+    EXPECT_EQ(refused.error().errc, scoof::VenueErrc::unknown_instrument);
+    EXPECT_NE(refused.error().detail.find("no Bybit instrument"), std::string::npos);
     EXPECT_EQ(node.clients_awaited(), 0u);
 
     const std::array traded{id("BTCUSDT-LINEAR.BYBIT"), id("ETHUSDT-LINEAR.BYBIT"), id("BTCUSDT-SPOT.BYBIT")};
     ASSERT_TRUE(attach(venue, node, traded, DEMO));
     EXPECT_EQ(node.clients_awaited(), 2u); // market data and execution
     EXPECT_NE(venue.stats(), nullptr);
-    EXPECT_FALSE(attach(venue, node, traded, DEMO));
+    const auto again = attach(venue, node, traded, DEMO);
+    ASSERT_FALSE(again);
+    EXPECT_EQ(again.error().errc, scoof::VenueErrc::already_attached);
 }
 
 TEST(BybitVenueTest, AttachesWithoutInstrumentsToLoadItsDefaultLists) {
@@ -71,7 +74,7 @@ TEST(BybitVenueTest, MustBeConfiguredBeforeItAttaches) {
     const std::array traded{id("BTCUSDT-LINEAR.BYBIT")};
     const auto refused = venue.attach(node.node(), traded);
     ASSERT_FALSE(refused);
-    EXPECT_NE(refused.error().find("not configured"), std::string::npos);
+    EXPECT_EQ(refused.error().errc, scoof::VenueErrc::not_configured);
     EXPECT_EQ(node.clients_awaited(), 0u);
 
     venue.configure(DEMO);

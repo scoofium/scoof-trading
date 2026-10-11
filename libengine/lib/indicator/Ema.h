@@ -4,43 +4,8 @@
 #include <cstddef>
 
 #include "indicator/Indicator.h"
-#include "indicator/details/Windows.h"
 
 namespace scoof::indicator {
-    // The simple moving average: the mean of the last `period` inputs.
-    class Sma final {
-    public:
-        using Input = double;
-        using Output = double;
-
-        explicit Sma(const std::size_t period):
-            _stats(period) {}
-
-        void update(const double input) {
-            _stats.push(input);
-            _value = _stats.mean();
-        }
-
-        void reset() noexcept {
-            _stats.clear();
-            _value = 0.0;
-        }
-
-        [[nodiscard]]
-        bool ready() const noexcept {
-            return _stats.full();
-        }
-
-        [[nodiscard]]
-        const double& value() const noexcept {
-            return _value;
-        }
-
-    private:
-        details::RollingStats _stats;
-        double _value = 0.0;
-    };
-
     // The exponential moving average, of weight 2 / (period + 1) for each new input, started
     // from the simple average of the first `period` inputs, as TA-Lib does: ready from then on.
     class Ema final {
@@ -89,6 +54,5 @@ namespace scoof::indicator {
         double _value = 0.0;
     };
 
-    static_assert(Indicator<Sma>);
     static_assert(Indicator<Ema>);
 }

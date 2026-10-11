@@ -8,7 +8,7 @@
 #include "bar/AggregationSource.h"
 #include "domain/InstrumentId.h"
 #include "domain/Quantity.h"
-#include "indicator/Averages.h"
+#include "indicator/Ema.h"
 #include "robot/Robot.h"
 
 namespace scoof::robot {

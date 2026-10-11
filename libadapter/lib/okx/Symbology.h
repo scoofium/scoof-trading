@@ -5,12 +5,9 @@
 
 #include "bar/BarSpecification.h"
 #include "domain/InstrumentId.h"
-#include "okx/enums/InstType.h"
+
 
 namespace scoof::adapter::okx {
-    // OKX's API types, from libprotocol; `okx::` here is this adapter.
-    namespace api = scoof::okx;
-
     // The venue of every OKX instrument id.
     inline constexpr std::string_view VENUE = "OKX";
 

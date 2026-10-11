@@ -31,7 +31,7 @@ namespace {
     }
 
     // Configures `venue` with `settings`, then attaches it to `node`'s engines.
-    std::expected<void, std::string> attach(Venue& venue, Node& node, const std::span<const scoof::InstrumentId> instruments, const VenueSettings& settings) {
+    std::expected<void, scoof::VenueError> attach(Venue& venue, Node& node, const std::span<const scoof::InstrumentId> instruments, const VenueSettings& settings) {
         venue.configure(settings);
         return venue.attach(node.node(), instruments);
     }
@@ -52,13 +52,13 @@ TEST(OkxVenueTest, HasNoTestnetAndCannotCancelForeignOrders) {
 
     const std::array traded{id("BTC-USDT-SWAP.OKX"), id("BTC-USDT.OKX")};
     Node node(context);
-    EXPECT_FALSE(attach(venue, node, std::array{id("BTCUSDT-LINEAR.BYBIT")}, DEMO));
+    EXPECT_EQ(attach(venue, node, std::array{id("BTCUSDT-LINEAR.BYBIT")}, DEMO).error().errc, scoof::VenueErrc::unknown_instrument);
     VenueSettings testnet = DEMO;
     testnet.environment = Environment::testnet;
-    EXPECT_FALSE(attach(venue, node, traded, testnet));
+    EXPECT_EQ(attach(venue, node, traded, testnet).error().errc, scoof::VenueErrc::unsupported);
     VenueSettings canceling = DEMO;
     canceling.cancel_foreign_orders = true;
-    EXPECT_FALSE(attach(venue, node, traded, canceling));
+    EXPECT_EQ(attach(venue, node, traded, canceling).error().errc, scoof::VenueErrc::unsupported);
     EXPECT_EQ(node.clients_awaited(), 0u);
     EXPECT_EQ(venue.stats(), nullptr);
 
