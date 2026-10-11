@@ -17,12 +17,10 @@
 #include "DataTraits.h"
 #include "QuoteTick.h"
 #include "TradeTick.h"
-#include "TypePack.h"
 #include "bar/Bar.h"
 #include "bus/MessageBus.h"
 #include "data/DataEngine.h"
 #include "data/DataEngineConfig.h"
-#include "data/InternalBars.h"
 #include "domain/InstrumentId.h"
 #include "domain/Money.h"
 #include "domain/Price.h"
@@ -84,9 +82,9 @@ namespace scoof::sim {
     // strategies. So what a strategy does on seeing an item trades against the market as the
     // item left it, never before; and an order resting on the venue trades on what comes next.
     //
-    // The data engine's clients are a BacktestDataClient, the default, which answers history
-    // requests from the data replayed so far, and, with bars among Ts, InternalBars, which builds
-    // bars from the ticks.
+    // The data engine's clients are the node's InternalBars, with bars among Ts, which builds
+    // bars from the ticks, and a BacktestDataClient, the default, which answers history
+    // requests from the data replayed so far.
     template<MarketData... Ts>
     class Backtest final {
     public:
@@ -103,9 +101,6 @@ namespace scoof::sim {
             _history = history.get();
             static_cast<void>(_node.data().register_client(std::move(history)));
             static_cast<void>(_node.data().set_default_client(BacktestDataClient<Ts...>::ID));
-            if constexpr (one_of<Bar, Ts...>) {
-                static_cast<void>(_node.data().register_client(std::make_unique<InternalBars<Ts...>>(_node.data(), _node.bus(), _clock)));
-            }
             _listening = _node.execution().listen_all({
                 .on_event = [this](const Order& /*order*/, const OrderEvent& event) {
                     if (const auto* fill = std::get_if<OrderFilled>(&event)) {

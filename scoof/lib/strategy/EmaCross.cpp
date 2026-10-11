@@ -22,11 +22,11 @@ namespace scoof::robot {
     }
 
     EmaCross::EmaCross(const RobotContext context, const InstrumentId instrument, const Quantity<> qty, const std::string_view bars, const std::size_t fast,
-                       const std::size_t slow):
+                       const std::size_t slow, const AggregationSource source):
         RobotStrategy("emacross", context),
         _instrument(instrument),
         _wanted_qty(qty),
-        _bar_type(std::format("{}-{}-LAST-EXTERNAL", instrument.value(), bars)),
+        _bar_type(std::format("{}-{}-LAST-{}", instrument.value(), bars, source == AggregationSource::Internal ? "INTERNAL" : "EXTERNAL")),
         _fast_period(fast),
         _slow_period(slow) {}
 

@@ -14,9 +14,11 @@
 #include "QuoteTick.h"
 #include "TradeTick.h"
 #include "TypePack.h"
+#include "bar/Bar.h"
 #include "data/DataClient.h"
 #include "data/DataEngine.h"
 #include "data/DataEngineConfig.h"
+#include "data/InternalBars.h"
 #include "domain/Currencies.h"
 #include "domain/InstrumentId.h"
 #include "domain/Price.h"
@@ -46,7 +48,8 @@ namespace scoof {
 
     // The engines and the strategies on them, wired the one way they are whatever runs them:
     // the bus, the data engine, the execution engine, the risk engine if configured, the
-    // registries of instruments and currencies, and the strategies, made with context(). What
+    // registries of instruments and currencies, and the strategies, made with context(); with
+    // bars among `Ts`, InternalBars too, which builds a strategy's bars from the ticks. What
     // runs it gives the clock, has the venues add their clients (Venue::attach()), and takes
     // each step of starting when it is due: live, on an event loop, as the clients get ready
     // (live::LiveNode); in a backtest, as the data replayed reaches the start (sim::Backtest).
@@ -85,6 +88,10 @@ namespace scoof {
             _instruments(std::move(instruments)),
             _data(_bus, _config.data),
             _execution(_instruments, _clock) {
+            if constexpr (one_of<Bar, Ts...>) {
+                // The first client of its id, so the engine takes it.
+                static_cast<void>(_data.register_client(std::make_unique<InternalBars<Ts...>>(_data, _bus, _clock)));
+            }
             if (_config.risk) {
                 _risk.emplace(_execution, _instruments, _clock, *_config.risk, [this](const InstrumentId& instrument) { return reference_price(instrument); });
             }

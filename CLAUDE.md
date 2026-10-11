@@ -61,8 +61,9 @@ include root), `tests/`, and optionally `bench/` and `examples/`. Dependencies, 
   `DataEngine` with its cache and `DataClient`s, bar aggregators, clocks (live and
   `ManualClock`), indicators bound to the bus, `ExecutionEngine`, `RiskEngine` (pre-trade
   checks, trading state), the `Strategy` base, and `Node` (`node/Node.h`): the engines, risk and
-  strategies wired the one way, started in three steps (data, execution, strategies) by what
-  runs it, each only once the clients of the step before are ready. `live::LiveNode` and
+  strategies wired the one way, with `InternalBars` when bars are among its types, started in
+  three steps (data, execution, strategies) by what runs it, each only once the clients of the
+  step before are ready. `live::LiveNode` and
   `sim::Backtest` are both drivers of a `Node`, so wiring that should be the same live and in a
   backtest goes there, not in either. `Venue<Ts...>` (`node/Venue.h`) is what connects a `Node`
   to a venue, real or simulated: `attach(node, instruments)` adds the venue's clients.
@@ -99,12 +100,19 @@ include root), `tests/`, and optionally `bench/` and `examples/`. Dependencies, 
   separate so live builds never link it.
 - **liboutput** (`output`, standard library only): asynchronous writers on their own thread, and
   record files that strategies dump for replay.
-- **scoof** (`scoof`, program `scoof_robot`): the trading robot, on the libraries. `scoof` holds
-  what knows no venue: strategies (`lib/strategy/`, e.g. `EmaCross`, which also runs in a
-  `sim::Backtest`) and the runner (`lib/robot/`: options, risk limits, `LiveNode`, shutdown),
-  reaching venues only through liblive's `Venue`. Only `app/main.cpp` knows the venues, and
-  links `live_bybit` and `live_okx`: it gives each its name and default instrument
-  (`robot::RobotVenue`).
+- **scoof**: the trading robot, on the libraries, in three libraries so that the live program
+  never links the simulation, nor the backtest the venues. `scoof` holds what knows no venue
+  and not what runs it: strategies (`lib/strategy/`, e.g. `EmaCross`) and the setup
+  (`lib/robot/`): `StrategyOptions`, the command-line options that mean the same live and in a
+  backtest, and `Setup.h`, which makes a `TradingPlan` of them, its risk limits, and sets a
+  `Node` up on a `Venue` (`plan_of()`, `risk_limits()`, `set_up()`). Both runners go through
+  these, so what should be the same live and in a backtest goes there. `scoof_live`
+  (`lib/live_robot/`, program `scoof_robot`) runs it on a `LiveNode` through liblive's venues:
+  options, API key, shutdown; only `app/main.cpp` knows the venues, and links `live_bybit` and
+  `live_okx`, giving each its name and default instrument (`robot::RobotVenue`).
+  `scoof_backtesting` (`lib/backtest_robot/`, program `scoof_backtest`) runs it in a
+  `sim::Backtest` on a `SimVenue`, over Parquet files of trades in the layout of `data/`, with
+  an instrument made of its options.
 - **libstore** (`store`, optional): `TradeReader`/`QuoteReader` read Parquet files row by row
   into model ticks, with the columns described by `TradeColumns`/`QuoteColumns`. Arrow is
   private to it (`details/ParquetRows`). `sim::ReaderSource` turns a reader into a backtest

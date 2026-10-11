@@ -1,0 +1,154 @@
+// The setup the live robot and its backtest share: the plan made of the options, its risk
+// limits, and a node set up to trade it, here a backtest's on a simulated venue, with the
+// instrument the backtest makes of its options.
+
+#include <gtest/gtest.h>
+
+#include <chrono>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "AggressorSide.h"
+#include "QuoteTick.h"
+#include "TradeTick.h"
+#include "backtest_robot/BacktestOptions.h"
+#include "backtest_robot/BacktestRunner.h"
+#include "bar/AggregationSource.h"
+#include "bar/Bar.h"
+#include "instrument/CryptoPerpetual.h"
+#include "robot/Setup.h"
+#include "robot/StrategyOptions.h"
+#include "sim/Backtest.h"
+#include "sim/SimVenue.h"
+
+namespace {
+    using scoof::Price;
+    using scoof::Quantity;
+    using scoof::robot::BacktestOptions;
+    using scoof::robot::StrategyOptions;
+    using scoof::robot::plan_of;
+    using Backtest = scoof::sim::Backtest<scoof::QuoteTick, scoof::TradeTick, scoof::Bar>;
+    using SimVenue = scoof::sim::SimVenue<scoof::QuoteTick, scoof::TradeTick, scoof::Bar>;
+    using namespace std::chrono_literals;
+
+    constexpr std::string_view PERP = "SOLUSDT-PERP.BINANCE";
+
+    // A trade of PERP a minute, at each of `prices`, in cents: one bar of its own each, closed
+    // by the next minute's trade.
+    std::vector<Backtest::Data> a_trade_a_minute(const std::vector<std::int64_t>& prices) {
+        std::vector<Backtest::Data> out;
+        for (std::size_t i = 0; i < prices.size(); ++i) {
+            const auto at = std::chrono::minutes(i) + 1s;
+            out.emplace_back(*scoof::TradeTick::from(*scoof::InstrumentId::from(PERP), Price<>(prices[i], 2), Quantity<>(1000, 3), scoof::AggressorSide::Buyer,
+                                                     std::to_string(i), at, at));
+        }
+        return out;
+    }
+}
+
+TEST(RobotSetupTest, ThePlanIsMadeOfTheOptions) {
+    const auto plan = plan_of({}, PERP);
+    ASSERT_TRUE(plan) << plan.error();
+    EXPECT_EQ(plan->instrument.value(), PERP);
+    EXPECT_EQ(plan->qty, Quantity<>(1, 3));
+    EXPECT_EQ(plan->bars, "1-MINUTE");
+    EXPECT_EQ(plan->bar_source, scoof::AggregationSource::Internal);
+    EXPECT_EQ(plan->fast, 9u);
+    EXPECT_EQ(plan->slow, 21u);
+
+    const auto asked = plan_of({.instrument = "BTC-USDT-SWAP.OKX", .qty = "0.25", .fast = 2, .slow = 3, .bars = "5-MINUTE", .venue_bars = true}, PERP);
+    ASSERT_TRUE(asked) << asked.error();
+    EXPECT_EQ(asked->instrument.value(), "BTC-USDT-SWAP.OKX");
+    EXPECT_EQ(asked->qty, Quantity<>(25, 2));
+    EXPECT_EQ(asked->bar_source, scoof::AggregationSource::External);
+}
+
+TEST(RobotSetupTest, WhatCannotBeTradedIsSaid) {
+    EXPECT_EQ(plan_of({.instrument = "nowhere"}, PERP).error(), "nowhere is no instrument id");
+    EXPECT_EQ(plan_of({.qty = "0"}, PERP).error(), "0 is no quantity");
+    EXPECT_EQ(plan_of({.qty = "lots"}, PERP).error(), "lots is no quantity");
+    EXPECT_EQ(plan_of({.fast = 5, .slow = 5}, PERP).error(), "the slow period, 5, must be longer than the fast one, 5");
+}
+
+TEST(RobotSetupTest, TheLimitsAreOfTheStrategysSize) {
+    const auto plan = plan_of({.qty = "0.5"}, PERP);
+    ASSERT_TRUE(plan);
+    const scoof::RiskConfig risk = scoof::robot::risk_limits(*plan);
+    EXPECT_EQ(risk.limits.max_position_quantity, Quantity<>(5, 1));
+    EXPECT_EQ(risk.limits.max_order_quantity, Quantity<>(10, 1)); // enough to flip the position
+    EXPECT_EQ(risk.limits.max_open_orders, 2u);
+    ASSERT_TRUE(risk.submit_rate);
+    EXPECT_EQ(risk.submit_rate->count, 10u);
+}
+
+TEST(RobotSetupTest, TheBacktestsInstrumentIsAPerpetualOfItsOptions) {
+    const auto plan = plan_of({}, PERP);
+    ASSERT_TRUE(plan);
+    const auto instruments = scoof::robot::backtest_instruments(*plan, {});
+    ASSERT_TRUE(instruments) << instruments.error();
+    const scoof::Instrument* instrument = instruments->find(PERP);
+    ASSERT_NE(instrument, nullptr);
+    EXPECT_EQ(scoof::spec_of(*instrument).price_precision(), 2);
+    EXPECT_EQ(scoof::spec_of(*instrument).size_precision(), 3);
+    const auto* perpetual = std::get_if<scoof::CryptoPerpetual>(instrument);
+    ASSERT_NE(perpetual, nullptr);
+    EXPECT_EQ(perpetual->base_currency().symbol(), "SOL");
+    EXPECT_EQ(perpetual->settlement_currency().symbol(), "USDT");
+
+    // A symbol that does not hold the quote currency needs its base given.
+    BacktestOptions euro;
+    euro.quote = "EUR";
+    EXPECT_FALSE(scoof::robot::backtest_instruments(*plan, euro));
+    euro.base = "SOL";
+    EXPECT_TRUE(scoof::robot::backtest_instruments(*plan, euro));
+
+    BacktestOptions fine;
+    fine.price_precision = 12;
+    EXPECT_FALSE(scoof::robot::backtest_instruments(*plan, fine));
+}
+
+TEST(RobotSetupTest, ANodeSetUpTradesThePlanWithinItsLimits) {
+    const StrategyOptions options{.qty = "0.5", .fast = 2, .slow = 3};
+    const auto plan = plan_of(options, PERP);
+    ASSERT_TRUE(plan) << plan.error();
+    auto instruments = scoof::robot::backtest_instruments(*plan, {});
+    ASSERT_TRUE(instruments) << instruments.error();
+
+    Backtest backtest(std::move(*instruments), {.risk = scoof::robot::risk_limits(*plan)});
+    SimVenue venue(backtest, "BINANCE");
+    ASSERT_TRUE(scoof::robot::set_up(backtest.node(), venue, *plan));
+    ASSERT_NE(venue.exchange(), nullptr);
+
+    // Rising, so that the fast average is above the slow once both are warm; then falling, so
+    // that it crosses below.
+    backtest.add_data(a_trade_a_minute({10000, 10100, 10200, 10300, 10200, 9900, 9600, 9300, 9000}));
+    const auto result = backtest.run();
+
+    // Long 0.5, flipped to short with an order of 1.0, the most the limits allow, and closed
+    // on stopping: all within the limits, so nothing denied.
+    ASSERT_EQ(result.fills.size(), 3u);
+    EXPECT_EQ(result.fills[0].side, scoof::OrderSide::Buy);
+    EXPECT_EQ(result.fills[0].last_quantity, Quantity<>(500, 3));
+    EXPECT_EQ(result.fills[1].side, scoof::OrderSide::Sell);
+    EXPECT_EQ(result.fills[1].last_quantity, Quantity<>(1000, 3));
+    EXPECT_EQ(result.fills[2].side, scoof::OrderSide::Buy);
+    ASSERT_TRUE(result.risk);
+    EXPECT_EQ(result.risk->checked, 3u);
+    EXPECT_EQ(result.risk->denied, 0u);
+    ASSERT_EQ(result.positions.size(), 1u);
+    EXPECT_EQ(result.positions[0].side(), scoof::PositionSide::Flat);
+}
+
+TEST(RobotSetupTest, AVenueThatRefusesIsSaidAndNoStrategyAdded) {
+    const auto plan = plan_of({}, PERP);
+    ASSERT_TRUE(plan);
+    auto instruments = scoof::robot::backtest_instruments(*plan, {});
+    ASSERT_TRUE(instruments);
+    Backtest backtest(std::move(*instruments));
+    SimVenue elsewhere(backtest, "OKX");
+    const auto refused = scoof::robot::set_up(backtest.node(), elsewhere, *plan);
+    ASSERT_FALSE(refused);
+    EXPECT_NE(refused.error().find("no instrument of OKX"), std::string::npos);
+    EXPECT_TRUE(backtest.run().fills.empty());
+}

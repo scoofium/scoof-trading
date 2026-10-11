@@ -1,6 +1,6 @@
 // The trading robot: a strategy, venue-independent, run live on the venue asked for, as
 // robot::run_robot() describes. Demo trading by default; real money only with
-// --confirm-mainnet. See robot/RobotOptions.h for the options.
+// --confirm-mainnet. See live_robot/RobotOptions.h for the options.
 //
 // The API key is read from the environment, never the command line, which other users see:
 //   bybit: BYBIT_API_KEY, BYBIT_API_SECRET
@@ -13,11 +13,11 @@
 #include <vector>
 
 #include "io/IOContext.h"
-#include "robot/RobotOptions.h"
-#include "robot/RobotRunner.h"
 #include "live/bybit/BybitVenue.h"
 #include "live/okx/OkxVenue.h"
-#include "robot/RobotVenue.h"
+#include "live_robot/RobotOptions.h"
+#include "live_robot/RobotRunner.h"
+#include "live_robot/RobotVenue.h"
 
 namespace {
     // The venues this program trades on, by name: the only place that knows them all.

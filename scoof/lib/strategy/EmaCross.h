@@ -5,6 +5,7 @@
 #include <string>
 #include <string_view>
 
+#include "bar/AggregationSource.h"
 #include "domain/InstrumentId.h"
 #include "domain/Quantity.h"
 #include "indicator/Averages.h"
@@ -16,13 +17,16 @@ namespace scoof::robot {
     // first once both averages are warm. It warms them from the latest bars, and closes its
     // position when it stops. An example of a strategy, not one to trade.
     //
-    // It knows nothing of the venue: the same strategy runs live on a Node and in a backtest.
+    // It knows nothing of the venue: the same strategy runs on a Node live and in a backtest.
     // It subscribes to the instrument's quotes too, for a risk engine to value its orders by.
     class EmaCross final: public RobotStrategy {
     public:
-        // `bars` is a bar specification without its price type, as "1-MINUTE": the venue's own
-        // bars of last prices. `slow` must be longer than `fast`.
-        EmaCross(RobotContext context, InstrumentId instrument, Quantity<> qty, std::string_view bars, std::size_t fast, std::size_t slow);
+        // `bars` is a bar specification without its price type, as "1-MINUTE": bars of last
+        // prices, the venue's own, or, with AggregationSource::Internal, those the engine builds
+        // from the instrument's trades, which have no history to warm up from. `slow` must be
+        // longer than `fast`.
+        EmaCross(RobotContext context, InstrumentId instrument, Quantity<> qty, std::string_view bars, std::size_t fast, std::size_t slow,
+                 AggregationSource source = AggregationSource::External);
 
         // The bar type it trades on, as "BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL".
         [[nodiscard]]

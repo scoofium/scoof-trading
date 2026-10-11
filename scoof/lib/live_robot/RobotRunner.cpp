@@ -3,19 +3,15 @@
 #include <chrono>
 #include <csignal>
 #include <cstdlib>
-#include <array>
 #include <format>
 #include <functional>
-#include <memory>
 #include <optional>
 #include <print>
 #include <string>
 #include <utility>
 
-#include "common/DecimalText.h"
 #include "io/Timer.h"
-#include "risk/RiskConfig.h"
-#include "strategy/EmaCross.h"
+#include "robot/Setup.h"
 
 namespace scoof::robot {
     namespace {
@@ -89,21 +85,12 @@ namespace scoof::robot {
             std::println(stderr, "error: {}", credentials.error());
             return 2;
         }
-        const std::string id = options.instrument.value_or(std::string(venue.default_instrument));
-        const auto instrument = InstrumentId::from(id);
-        const auto qty_decimal = protocol::parse_decimal(options.qty);
-        if (!instrument || !qty_decimal || qty_decimal->raw() <= 0) {
-            std::println(stderr, "error: {} is no instrument id, or {} no quantity", id, options.qty);
+        const auto plan = plan_of(options.strategy, venue.default_instrument);
+        if (!plan) {
+            std::println(stderr, "error: {}", plan.error());
             return 2;
         }
-        const Quantity<> qty(static_cast<FixedValue>(qty_decimal->raw()), qty_decimal->precision());
-
-        // Held to the strategy's size: an order flips the position at most, and a few a minute.
-        RiskConfig risk{
-            .limits = {.max_order_quantity = Quantity<>(2 * qty.raw(), qty.precision()), .max_position_quantity = qty, .max_open_orders = 2},
-            .submit_rate = RateLimit{.count = 10, .interval = 1min},
-        };
-        Node node(context, {.risk = std::move(risk)});
+        LiveNode node(context, {.risk = risk_limits(*plan)});
 
         // Stops the strategy, which closes its position, then lets its requests go out and ends.
         bool stopping = false;
@@ -122,11 +109,10 @@ namespace scoof::robot {
 
         const VenueSettings settings{.environment = options.environment, .credentials = std::move(*credentials), .cancel_foreign_orders = options.cancel_foreign_orders};
         venue.venue->configure(settings, printed_events(venue, options.environment, shutdown));
-        if (const auto attached = venue.venue->attach(node.node(), std::array{*instrument}); !attached) {
-            std::println(stderr, "error: {}", attached.error());
+        if (const auto ready = set_up(node.node(), *venue.venue, *plan); !ready) {
+            std::println(stderr, "error: {}", ready.error());
             return 2;
         }
-        node.add_strategy(std::make_unique<EmaCross>(node.context(), *instrument, qty, options.bars, options.fast, options.slow));
 
         auto signals = context.on_signals({SIGINT, SIGTERM}, [&](int) { shutdown(); });
         if (!signals) {
@@ -138,7 +124,7 @@ namespace scoof::robot {
             deadline = context.after(options.duration, shutdown);
         }
 
-        std::println("scoof_robot on {} {}, {} (Ctrl+C to stop)", venue.name, to_string(options.environment), instrument->value());
+        std::println("scoof_robot on {} {}, {} (Ctrl+C to stop)", venue.name, to_string(options.environment), plan->instrument.value());
         if (!node.start([] { std::println("ready: instruments loaded, logged in, account synced; strategy started"); })) {
             std::println(stderr, "error: the engines would not start");
             return 1;

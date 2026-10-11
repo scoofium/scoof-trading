@@ -1,23 +1,8 @@
 #include "RobotOptions.h"
 
-#include <charconv>
 #include <format>
-#include <system_error>
 
 namespace scoof::robot {
-    namespace {
-        // `text` as a whole number, all of it.
-        template<typename N>
-        std::optional<N> number(const std::string_view text) {
-            N value{};
-            const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-            if (error != std::errc{} || end != text.data() + text.size()) {
-                return std::nullopt;
-            }
-            return value;
-        }
-    }
-
     std::expected<RobotOptions, std::string> parse_options(const std::span<const std::string_view> args) {
         RobotOptions options;
         for (std::size_t i = 0; i < args.size(); ++i) {
@@ -34,6 +19,13 @@ namespace scoof::robot {
                 options.cancel_foreign_orders = true;
                 continue;
             }
+            const auto strategy = take_strategy_option(args, i, options.strategy);
+            if (!strategy) {
+                return std::unexpected(strategy.error());
+            }
+            if (*strategy) {
+                continue;
+            }
             if (i + 1 == args.size()) {
                 return std::unexpected(std::format("{} needs a value, or is no option", arg));
             }
@@ -46,20 +38,8 @@ namespace scoof::robot {
                     return std::unexpected(std::format("--env {}: demo, testnet or mainnet", value));
                 }
                 options.environment = *environment;
-            } else if (arg == "--instrument") {
-                options.instrument = std::string(value);
-            } else if (arg == "--qty") {
-                options.qty = value;
-            } else if (arg == "--bars") {
-                options.bars = value;
-            } else if (arg == "--fast" || arg == "--slow") {
-                const auto period = number<std::size_t>(value);
-                if (!period || *period == 0) {
-                    return std::unexpected(std::format("{} {}: a period of bars", arg, value));
-                }
-                (arg == "--fast" ? options.fast : options.slow) = *period;
             } else if (arg == "--seconds") {
-                const auto seconds = number<std::int64_t>(value);
+                const auto seconds = whole_number<std::int64_t>(value);
                 if (!seconds || *seconds < 0) {
                     return std::unexpected(std::format("--seconds {}: a number of seconds", value));
                 }
@@ -68,8 +48,8 @@ namespace scoof::robot {
                 return std::unexpected(std::format("{}: no such option", arg));
             }
         }
-        if (options.slow <= options.fast) {
-            return std::unexpected(std::format("the slow period, {}, must be longer than the fast one, {}", options.slow, options.fast));
+        if (const auto checked = check(options.strategy); !checked) {
+            return std::unexpected(checked.error());
         }
         return options;
     }

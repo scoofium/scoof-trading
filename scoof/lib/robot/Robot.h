@@ -3,23 +3,18 @@
 #include "QuoteTick.h"
 #include "TradeTick.h"
 #include "bar/Bar.h"
-#include "live/LiveNode.h"
-#include "live/Venue.h"
+#include "node/Node.h"
+#include "node/Venue.h"
 #include "strategy/Strategy.h"
 #include "strategy/StrategyContext.h"
 
 namespace scoof::robot {
     // The market data the robot's strategies take: quotes, which the risk engine values orders
-    // by, trades, and bars. The same types live, on a Node, and in a sim::Backtest of them.
-    using Node = live::LiveNode<QuoteTick, TradeTick, Bar>;
+    // by, trades, and bars. The same types live and in a backtest: both run a Node of them.
+    using Node = scoof::Node<QuoteTick, TradeTick, Bar>;
     using RobotStrategy = Strategy<QuoteTick, TradeTick, Bar>;
     using RobotContext = StrategyContext<QuoteTick, TradeTick, Bar>;
 
-    // A real venue the robot's Node can trade on, and what it is traded on with; see live/Venue.h.
-    using Venue = live::Venue<QuoteTick, TradeTick, Bar>;
-    using live::Environment;
-    using live::VenueCredentials;
-    using live::VenueEvents;
-    using live::VenueKeyVariables;
-    using live::VenueSettings;
+    // A venue the robot's Node can trade on, real or simulated; see node/Venue.h.
+    using Venue = scoof::Venue<QuoteTick, TradeTick, Bar>;
 }
