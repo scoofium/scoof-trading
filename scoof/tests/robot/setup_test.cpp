@@ -4,9 +4,13 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <chrono>
 #include <cstdint>
+#include <expected>
+#include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "AggressorSide.h"
@@ -14,6 +18,7 @@
 #include "TradeTick.h"
 #include "backtest_robot/BacktestOptions.h"
 #include "backtest_robot/BacktestRunner.h"
+#include "backtest_robot/BacktestVenue.h"
 #include "bar/AggregationSource.h"
 #include "bar/Bar.h"
 #include "instrument/CryptoPerpetual.h"
@@ -151,4 +156,51 @@ TEST(RobotSetupTest, AVenueThatRefusesIsSaidAndNoStrategyAdded) {
     ASSERT_FALSE(refused);
     EXPECT_NE(refused.error().find("no instrument of OKX"), std::string::npos);
     EXPECT_TRUE(backtest.run().fills.empty());
+}
+
+namespace {
+    // A venue whose saved response is an instrument id a line, each a perpetual at tenths and
+    // thousandths; "garbage" is not one of its responses.
+    std::expected<void, std::string> read_lines(const scoof::InstrumentId&, const std::span<const std::string_view> responses, scoof::Instruments& instruments) {
+        const auto usdt = *scoof::Currency::from(8, "USDT");
+        for (const std::string_view response: responses) {
+            if (response == "garbage") {
+                return std::unexpected(std::string("not an instrument list"));
+            }
+            const auto spec = *scoof::InstrumentSpec::from(*scoof::InstrumentId::from(response), Price<>(1, 1), Quantity<>(1, 3), Quantity<>(1, 3));
+            instruments.add(scoof::Instrument(*scoof::CryptoPerpetual::from(spec, *scoof::Currency::from(8, "BTC"), usdt, usdt, false)));
+        }
+        return {};
+    }
+
+    const std::array VENUES{scoof::robot::BacktestVenue{.venue = "BYBIT", .read = read_lines}};
+}
+
+TEST(RobotSetupTest, SavedInstrumentsAreReadByTheInstrumentsVenue) {
+    const auto plan = plan_of({.instrument = "BTCUSDT-LINEAR.BYBIT"}, PERP);
+    ASSERT_TRUE(plan);
+    const std::array<std::string_view, 2> responses{"ETHUSDT-LINEAR.BYBIT", "BTCUSDT-LINEAR.BYBIT"};
+    const auto instruments = scoof::robot::saved_instruments(*plan, responses, VENUES);
+    ASSERT_TRUE(instruments) << instruments.error();
+    const scoof::Instrument* instrument = instruments->find("BTCUSDT-LINEAR.BYBIT");
+    ASSERT_NE(instrument, nullptr);
+    EXPECT_EQ(scoof::spec_of(*instrument).price_precision(), 1); // the venue's, not the options'
+}
+
+TEST(RobotSetupTest, SavedInstrumentsThatCannotBeUsedAreSaid) {
+    const auto plan = plan_of({.instrument = "BTCUSDT-LINEAR.BYBIT"}, PERP);
+    ASSERT_TRUE(plan);
+
+    const std::array<std::string_view, 1> other{"ETHUSDT-LINEAR.BYBIT"};
+    const auto missing = scoof::robot::saved_instruments(*plan, other, VENUES);
+    ASSERT_FALSE(missing);
+    EXPECT_NE(missing.error().find("BTCUSDT-LINEAR.BYBIT is not among the saved instruments of BYBIT"), std::string::npos);
+
+    const std::array<std::string_view, 1> garbage{"garbage"};
+    EXPECT_EQ(scoof::robot::saved_instruments(*plan, garbage, VENUES).error(), "the saved instruments of BYBIT: not an instrument list");
+
+    // The default instrument is Binance's, whose lists this venue list does not read.
+    const auto binance = plan_of({}, PERP);
+    ASSERT_TRUE(binance);
+    EXPECT_NE(scoof::robot::saved_instruments(*binance, other, VENUES).error().find("no such venue"), std::string::npos);
 }

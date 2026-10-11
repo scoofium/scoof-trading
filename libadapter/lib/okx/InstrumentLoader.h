@@ -34,6 +34,14 @@ namespace scoof::adapter::okx {
         // to_instrument(). Not while loading().
         void load(std::span<const scoof::okx::InstType> types, Done done);
 
+        // Reads `lists`, the bodies of responses to the instruments request saved earlier, of
+        // whatever types, into the registries, as load() does those it fetches: for what runs
+        // without the venue, as a backtest. Why not, at the first that is not such a response,
+        // keeping what was read until then. It fetches nothing, so the loader needs no RestFetch
+        // for it.
+        [[nodiscard]]
+        std::expected<InstrumentLoadSummary, std::string> read_saved(std::span<const std::string_view> lists);
+
         [[nodiscard]]
         bool loading() const noexcept {
             return _lists.loading();

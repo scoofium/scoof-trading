@@ -28,6 +28,16 @@ namespace scoof::adapter::bybit {
         });
     }
 
+    std::expected<InstrumentLoadSummary, std::string> InstrumentLoader::read_saved(const api::Category category, const std::span<const std::string_view> pages) {
+        InstrumentLoadSummary summary;
+        for (const std::string_view page: pages) {
+            if (const auto cursor = read(category, page, summary); !cursor) {
+                return std::unexpected(cursor.error().detail);
+            }
+        }
+        return summary;
+    }
+
     adapter::details::ListLoader::PageOutcome InstrumentLoader::read(const api::Category category, const std::string_view body, InstrumentLoadSummary& summary) {
         const auto parsed = _parser.instruments(body);
         const auto page = adapter::details::response_of<InstrumentLoadErrc>(parsed, [](const auto& response) {

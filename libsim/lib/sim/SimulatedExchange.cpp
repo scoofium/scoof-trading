@@ -10,19 +10,17 @@
 #include "instrument/InstrumentSpec.h"
 
 namespace scoof::sim {
-    namespace {
-        // The currency a fill on `instrument` settles in: a derivative's settlement currency, a
-        // pair's quote currency.
-        const Currency& settlement_of(const Instrument& instrument) {
-            return std::visit([](const auto& kind) -> const Currency& {
-                if constexpr (requires { kind.settlement_currency(); }) {
-                    return kind.settlement_currency();
-                } else {
-                    return kind.quote_currency();
-                }
-            }, instrument);
-        }
+    const Currency& settlement_of(const Instrument& instrument) {
+        return std::visit([](const auto& kind) -> const Currency& {
+            if constexpr (requires { kind.settlement_currency(); }) {
+                return kind.settlement_currency();
+            } else {
+                return kind.quote_currency();
+            }
+        }, instrument);
+    }
 
+    namespace {
         // `ppm` millionths of `price` times `quantity`, at `currency`'s precision, rounded half
         // away from zero; zero if it does not fit.
         Money<> commission(const Price<> price, const Quantity<> quantity, const std::int64_t ppm, const Currency& currency) {

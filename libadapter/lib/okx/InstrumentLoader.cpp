@@ -31,6 +31,16 @@ namespace scoof::adapter::okx {
         });
     }
 
+    std::expected<InstrumentLoadSummary, std::string> InstrumentLoader::read_saved(const std::span<const std::string_view> lists) {
+        InstrumentLoadSummary summary;
+        for (const std::string_view list: lists) {
+            if (const auto read_list = read(list, summary); !read_list) {
+                return std::unexpected(read_list.error().detail);
+            }
+        }
+        return summary;
+    }
+
     adapter::details::ListLoader::PageOutcome InstrumentLoader::read(const std::string_view body, InstrumentLoadSummary& summary) {
         const auto parsed = _parser.instruments(body);
         const auto list = adapter::details::response_of<InstrumentLoadErrc>(parsed, [](const auto& response) {

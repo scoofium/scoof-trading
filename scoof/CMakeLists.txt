@@ -56,7 +56,7 @@ target_link_libraries(scoof_backtesting PUBLIC scoof sim PRIVATE store)
 strict_build_mode(scoof_backtesting)
 
 # The programs, as the examples are: not in builds without them. The live one links every
-# venue.
+# venue; the backtest only their adapters, for the loaders that read saved instrument lists.
 if (SCOOF_BUILD_EXAMPLES)
     add_executable(scoof_robot app/main.cpp)
     strict_build_mode(scoof_robot)
@@ -64,7 +64,7 @@ if (SCOOF_BUILD_EXAMPLES)
 
     add_executable(scoof_backtest app/backtest_main.cpp)
     strict_build_mode(scoof_backtest)
-    target_link_libraries(scoof_backtest PRIVATE scoof_backtesting)
+    target_link_libraries(scoof_backtest PRIVATE scoof_backtesting adapter_bybit adapter_okx)
 endif ()
 
 if (BUILD_TESTING)

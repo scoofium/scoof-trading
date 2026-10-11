@@ -29,6 +29,11 @@
 #include "time/Clock.h"
 
 namespace scoof::sim {
+    // The currency a fill on `instrument` settles in, and so what an account trading it holds:
+    // a derivative's settlement currency, a pair's quote currency.
+    [[nodiscard]]
+    const Currency& settlement_of(const Instrument& instrument);
+
     // What a venue charges, in millionths of a fill's notional: 550 is 0.055%. Below zero is a
     // rebate.
     struct Fees final {

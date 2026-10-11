@@ -34,6 +34,14 @@ namespace scoof::adapter::bybit {
         // model has no type for them yet. Not while loading().
         void load(std::span<const scoof::bybit::Category> categories, Done done);
 
+        // Reads `pages`, the bodies of responses to the instruments request of `category` saved
+        // earlier, into the registries, as load() does those it fetches: for what runs without
+        // the venue, as a backtest. Every page given is read, whatever cursor it ends with. Why
+        // not, at the first that is not such a response, keeping what was read until then. It
+        // fetches nothing, so the loader needs no RestFetch for it.
+        [[nodiscard]]
+        std::expected<InstrumentLoadSummary, std::string> read_saved(scoof::bybit::Category category, std::span<const std::string_view> pages);
+
         [[nodiscard]]
         bool loading() const noexcept {
             return _lists.loading();

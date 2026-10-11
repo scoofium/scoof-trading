@@ -201,3 +201,31 @@ TEST_F(InstrumentLoaderTest, NothingToLoadIsDoneAtOnce) {
     EXPECT_EQ(outcome->loaded, 0u);
     EXPECT_TRUE(fake.targets.empty());
 }
+
+TEST_F(InstrumentLoaderTest, ReadsSavedResponsesWithoutFetching) {
+    // The first page's cursor names a page not saved: every page given is read, and no other asked for.
+    const std::string first = page("linear", linear("BTCUSDT", "BTC") + "," + linear("ETHUSDT", "ETH"), "first%3DBTCUSDT");
+    const std::string second = page("linear", linear("SOLUSDT", "SOL"), "");
+    const std::array<std::string_view, 2> pages{first, second};
+
+    const auto summary = loader.read_saved(api::Category::Linear, pages);
+    ASSERT_TRUE(summary) << summary.error();
+    EXPECT_EQ(summary->loaded, 3u);
+    EXPECT_TRUE(fake.targets.empty());
+    EXPECT_NE(instruments.find_as<CryptoPerpetual>("SOLUSDT-LINEAR.BYBIT"), nullptr);
+    EXPECT_NE(currencies.find("SOL"), nullptr);
+}
+
+TEST_F(InstrumentLoaderTest, ASavedResponseThatIsNoInstrumentListIsRefused) {
+    const std::string good = page("linear", linear("BTCUSDT", "BTC"), "");
+    const std::array<std::string_view, 2> pages{good, "<html>blocked</html>"};
+    const auto refused = loader.read_saved(api::Category::Linear, pages);
+    ASSERT_FALSE(refused);
+    EXPECT_FALSE(refused.error().empty());
+    EXPECT_NE(instruments.find("BTCUSDT-LINEAR.BYBIT"), nullptr); // what was read until then is kept
+
+    const std::array<std::string_view, 1> rejected{R"({"retCode":10001,"retMsg":"params error","result":{},"retExtInfo":{},"time":1})"};
+    const auto error = loader.read_saved(api::Category::Linear, rejected);
+    ASSERT_FALSE(error);
+    EXPECT_NE(error.error().find("params error"), std::string::npos);
+}

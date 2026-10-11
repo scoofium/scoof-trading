@@ -1,8 +1,12 @@
 #include "BacktestRunner.h"
 
+#include <algorithm>
 #include <chrono>
 #include <format>
+#include <fstream>
+#include <iterator>
 #include <memory>
+#include <optional>
 #include <print>
 #include <string_view>
 #include <utility>
@@ -62,6 +66,33 @@ namespace scoof::robot {
             return base;
         }
 
+        // The whole of the file at `path`; nothing if it cannot be read.
+        std::optional<std::string> contents_of(const std::string& path) {
+            std::ifstream file(path, std::ios::binary);
+            if (!file) {
+                return std::nullopt;
+            }
+            std::string contents{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+            return file.bad() ? std::nullopt : std::optional(std::move(contents));
+        }
+
+        // The instruments the options ask for: the venue's own, of the files saved, or one made.
+        std::expected<Instruments, std::string> instruments_of(const TradingPlan& plan, const BacktestOptions& options, const std::span<const BacktestVenue> venues) {
+            if (options.instruments.empty()) {
+                return backtest_instruments(plan, options);
+            }
+            std::vector<std::string> bodies;
+            for (const std::string& path: options.instruments) {
+                auto body = contents_of(path);
+                if (!body) {
+                    return std::unexpected(std::format("{} cannot be read", path));
+                }
+                bodies.push_back(std::move(*body));
+            }
+            const std::vector<std::string_view> responses(bodies.begin(), bodies.end());
+            return saved_instruments(plan, responses, venues);
+        }
+
         std::string timestamp(const std::chrono::milliseconds time) {
             return std::format("{:%F %T}", std::chrono::floor<std::chrono::seconds>(std::chrono::sys_time<std::chrono::milliseconds>(time)));
         }
@@ -111,19 +142,39 @@ namespace scoof::robot {
         return instruments;
     }
 
-    int run_backtest(const BacktestOptions& options) {
+    std::expected<Instruments, std::string> saved_instruments(const TradingPlan& plan, const std::span<const std::string_view> responses,
+                                                              const std::span<const BacktestVenue> venues) {
+        const auto venue = std::ranges::find(venues, plan.instrument.venue(), &BacktestVenue::venue);
+        if (venue == venues.end()) {
+            return std::unexpected(std::format("the saved instruments of {} cannot be read here: no such venue", plan.instrument.venue()));
+        }
+        Instruments instruments;
+        if (const auto read = venue->read(plan.instrument, responses, instruments); !read) {
+            return std::unexpected(std::format("the saved instruments of {}: {}", venue->venue, read.error()));
+        }
+        if (instruments.find(plan.instrument) == nullptr) {
+            return std::unexpected(std::format("{} is not among the saved instruments of {}: is it trading, and its list the one saved?", plan.instrument.value(),
+                                               venue->venue));
+        }
+        return instruments;
+    }
+
+    int run_backtest(const BacktestOptions& options, const std::span<const BacktestVenue> venues) {
         const auto plan = plan_of(options.strategy, BACKTEST_INSTRUMENT);
         if (!plan) {
             std::println(stderr, "error: {}", plan.error());
             return 2;
         }
-        auto instruments = backtest_instruments(*plan, options);
+        auto instruments = instruments_of(*plan, options, venues);
         if (!instruments) {
             std::println(stderr, "error: {}", instruments.error());
             return 2;
         }
-        const InstrumentSpec spec = spec_of(*instruments->find(plan->instrument));
-        const Currency quote = *Currency::from(CURRENCY_PRECISION, options.quote);
+        const Instrument& instrument = *instruments->find(plan->instrument);
+        const InstrumentSpec spec = spec_of(instrument);
+        const Currency settlement = sim::settlement_of(instrument);
+        std::println("{}: prices at {}, sizes at {}, at least {}, settled in {}; {}", plan->instrument.value(), spec.price_increment(), spec.size_increment(),
+                     spec.min_quantity(), settlement.symbol(), options.instruments.empty() ? "made of the options" : "as its venue lists it");
         const auto deposit = protocol::parse_decimal(options.deposit);
         if (!deposit || deposit->raw() < 0) {
             std::println(stderr, "error: {} is no amount to deposit", options.deposit);
@@ -135,7 +186,7 @@ namespace scoof::robot {
                        {.latency = options.latency,
                         .matching = {.slippage_ticks = options.slippage_ticks},
                         .fees = {.maker_ppm = options.maker_fee_ppm, .taker_ppm = options.taker_fee_ppm},
-                        .deposits = {{.currency = quote, .amount = Money<>(deposit->raw(), deposit->precision())}}});
+                        .deposits = {{.currency = settlement, .amount = Money<>(deposit->raw(), deposit->precision())}}});
 
         // The backtest merges the files by time, so they may be given in any order.
         std::vector<const TradeSource*> sources;

@@ -111,8 +111,11 @@ include root), `tests/`, and optionally `bench/` and `examples/`. Dependencies, 
   options, API key, shutdown; only `app/main.cpp` knows the venues, and links `live_bybit` and
   `live_okx`, giving each its name and default instrument (`robot::RobotVenue`).
   `scoof_backtesting` (`lib/backtest_robot/`, program `scoof_backtest`) runs it in a
-  `sim::Backtest` on a `SimVenue`, over Parquet files of trades in the layout of `data/`, with
-  an instrument made of its options.
+  `sim::Backtest` on a `SimVenue`, over Parquet files of trades in the layout of `data/`. Its
+  instrument is the venue's own, read from a saved instruments response (`--instruments`) by
+  the venue's `InstrumentLoader::read_saved()`, or else made of its options; only
+  `app/backtest_main.cpp` knows the venues whose responses it reads (`robot::BacktestVenue`),
+  and links their adapters.
 - **libstore** (`store`, optional): `TradeReader`/`QuoteReader` read Parquet files row by row
   into model ticks, with the columns described by `TradeColumns`/`QuoteColumns`. Arrow is
   private to it (`details/ParquetRows`). `sim::ReaderSource` turns a reader into a backtest

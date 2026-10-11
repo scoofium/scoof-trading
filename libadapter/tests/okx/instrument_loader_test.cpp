@@ -149,3 +149,20 @@ TEST_F(OkxInstrumentLoaderTest, FailuresSayWhereAndWhy) {
     responses[api::instruments_target(api::InstType::Swap)] = ok("not json");
     EXPECT_EQ(load({api::InstType::Swap}).error().errc, InstrumentLoadErrc::invalid_response);
 }
+
+TEST_F(OkxInstrumentLoaderTest, ReadsSavedResponsesWithoutFetching) {
+    const std::array lists{data::SPOT_INSTRUMENTS, data::SWAP_INSTRUMENTS};
+    const auto summary = loader.read_saved(lists);
+    ASSERT_TRUE(summary) << summary.error();
+    EXPECT_GE(summary->loaded, 3u);
+    EXPECT_TRUE(targets.empty());
+    EXPECT_NE(instruments.find("BTC-USDT.OKX"), nullptr);
+    // A linear swap is sized in its base currency, as when loaded from OKX: a tenth of a 0.01 BTC contract.
+    EXPECT_EQ(find<scoof::CryptoPerpetual>("BTC-USDT-SWAP.OKX").spec().size_increment(), Quantity<>(1, 3));
+    EXPECT_TRUE(sizes.find("BTC-USDT-SWAP"));
+
+    const std::array<std::string_view, 1> rejected{R"({"code":"51000","msg":"Parameter instType error","data":[]})"};
+    const auto refused = loader.read_saved(rejected);
+    ASSERT_FALSE(refused);
+    EXPECT_NE(refused.error().find("Parameter instType error"), std::string::npos);
+}

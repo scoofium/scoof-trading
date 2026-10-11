@@ -28,6 +28,16 @@ TEST(BacktestOptionsTest, TheStrategysOptionsAreTheLiveRobots) {
     EXPECT_EQ(options->strategy.bars, "1-MINUTE");
     EXPECT_FALSE(options->strategy.venue_bars);
     EXPECT_EQ(options->taker_fee_ppm, 550);
+    EXPECT_TRUE(options->instruments.empty()); // the instrument is made of the options
+}
+
+TEST(BacktestOptionsTest, SavedInstrumentsAreGivenInPlaceOfMakingOne) {
+    const auto options = parse(std::to_array<std::string_view>({"--trades", "a.parquet", "--instruments", "one.json", "--instruments", "two.json"}));
+    ASSERT_TRUE(options) << options.error();
+    EXPECT_EQ(options->instruments, (std::vector<std::string>{"one.json", "two.json"}));
+
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--trades", "a.parquet", "--instruments", "one.json", "--price-precision", "1"})).error(),
+              "--price-precision makes an instrument, but --instruments gives the venue's own: one or the other");
 }
 
 TEST(BacktestOptionsTest, EveryOptionIsTaken) {

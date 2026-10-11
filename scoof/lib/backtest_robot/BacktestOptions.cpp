@@ -6,6 +6,7 @@
 namespace scoof::robot {
     std::expected<BacktestOptions, std::string> parse_backtest_options(const std::span<const std::string_view> args) {
         BacktestOptions options;
+        std::string_view made; // an option given that makes the instrument, when none is saved
         for (std::size_t i = 0; i < args.size(); ++i) {
             const std::string_view arg = args[i];
             if (arg == "--help" || arg == "-h") {
@@ -23,8 +24,13 @@ namespace scoof::robot {
                 return std::unexpected(std::format("{} needs a value, or is no option", arg));
             }
             const std::string_view value = args[++i];
+            if (arg == "--base" || arg == "--quote" || arg == "--price-precision" || arg == "--size-precision") {
+                made = arg;
+            }
             if (arg == "--trades") {
                 options.trades.emplace_back(value);
+            } else if (arg == "--instruments") {
+                options.instruments.emplace_back(value);
             } else if (arg == "--base") {
                 options.base = std::string(value);
             } else if (arg == "--quote") {
@@ -58,6 +64,9 @@ namespace scoof::robot {
         }
         if (options.strategy.venue_bars) {
             return std::unexpected(std::string("--venue-bars: a backtest has no venue's bars, only those built from the trades"));
+        }
+        if (!options.instruments.empty() && !made.empty()) {
+            return std::unexpected(std::format("{} makes an instrument, but --instruments gives the venue's own: one or the other", made));
         }
         if (options.trades.empty() && !options.help) {
             return std::unexpected(std::string("no file of trades: give one with --trades"));
