@@ -6,6 +6,7 @@
     "ratio": 3,
     "kept": 50,
     "hold": 60,
-    "wait": 10
+    "wait": 10,
+    "exit-wait": 5
   }
 }

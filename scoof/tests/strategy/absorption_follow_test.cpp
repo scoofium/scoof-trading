@@ -163,7 +163,7 @@ TEST(AbsorptionFollowTest, TheRobotOffersItAfterEmaCross) {
     const auto* factory = builtin_strategies().find("absorption");
     ASSERT_NE(factory, nullptr);
     EXPECT_NE(builtin_strategies().first(), factory);
-    for (const std::string_view option: {"instrument", "qty", "window", "ratio", "kept", "hold", "wait"}) {
+    for (const std::string_view option: {"instrument", "qty", "window", "ratio", "kept", "hold", "wait", "exit-wait"}) {
         EXPECT_NE(factory->param(option), nullptr) << option;
     }
 
@@ -174,6 +174,7 @@ TEST(AbsorptionFollowTest, TheRobotOffersItAfterEmaCross) {
     EXPECT_EQ(*plan->params.find("ratio"), "3");
     EXPECT_EQ(*plan->params.find("hold"), "60");
     EXPECT_EQ(*plan->params.find("wait"), "10");
+    EXPECT_EQ(*plan->params.find("exit-wait"), "5");
     EXPECT_EQ(plan->strategy->param("passive"), nullptr); // it always joins: there is no other way in
     EXPECT_FALSE(plan->venue_bars);
     // Held to its size: one position at a time, entered and left whole.
@@ -190,6 +191,8 @@ TEST(AbsorptionFollowTest, WhatItCannotTradeIsSaid) {
     EXPECT_EQ(plan_of({{"kept", "150"}}).error().detail, "\"kept\": 150 is not a percentage, 0 to 100");
     EXPECT_EQ(plan_of({{"fast", "5"}}).error().detail, "\"fast\" is no parameter of the strategy absorption");
     EXPECT_EQ(plan_of({{"wait", "0"}}).error().detail, "\"wait\": 0 is not seconds an entry order waits, at least 1");
+    EXPECT_EQ(plan_of({{"exit-wait", "-1"}}).error().detail, "\"exit-wait\": -1 is not seconds the order that takes it out waits, or 0 for a market order");
+    EXPECT_TRUE(plan_of({{"exit-wait", "0"}}));
     EXPECT_EQ(plan_of({{"passive", "true"}}).error().detail, "\"passive\" is no parameter of the strategy absorption");
     EXPECT_TRUE(plan_of({{"ratio", "1.5"}, {"kept", "0"}}));
 }
@@ -240,7 +243,7 @@ TEST(AbsorptionFollowTest, JoinsABidThatAbsorbsIsFilledInItsTurnAndLeavesWhenItG
     // fills it; then the bid goes.
     market.trade(3500ms, AggressorSide::Seller, 10000, 60).book(4s, {level(BookSide::Bid, 10000, 0)});
     RecordingReporter said;
-    const auto result = run(market, said);
+    const auto result = run(market, said, {{"exit-wait", "0"}}); // out with a market order
 
     ASSERT_EQ(result.fills.size(), 2u);
     EXPECT_EQ(result.fills[0].side, OrderSide::Buy);
@@ -267,7 +270,7 @@ TEST(AbsorptionFollowTest, AFirstFillIsThePositionHeldItsTimeAndNotEnteredThereA
     // has left; the market is last heard of at twenty seconds.
     market.trade(3500ms, AggressorSide::Seller, 10000, 49).trade(9s, AggressorSide::Seller, 10000, 90).book(20s, {level(BookSide::Ask, 10002, 15)});
     RecordingReporter said;
-    const auto result = run(market, said, {{"hold", "5"}});
+    const auto result = run(market, said, {{"hold", "5"}, {"exit-wait", "0"}});
 
     ASSERT_EQ(result.fills.size(), 2u);
     EXPECT_EQ(result.fills[0].last_quantity, Quantity<>(1000, 3)); // half of what it bid for
@@ -334,10 +337,56 @@ TEST(AbsorptionFollowTest, OnAVenueThatNeverFillsATouchItIsInOnlyWhenTradedThrou
     // the bid it joined is gone with that.
     market.trade(3500ms, AggressorSide::Seller, 10000, 60).trade(3800ms, AggressorSide::Seller, 9999, 5).book(4s, {level(BookSide::Bid, 10000, 0)});
     RecordingReporter said;
-    const auto result = run(market, said, {}, TouchFill::Never);
+    const auto result = run(market, said, {{"exit-wait", "0"}}, TouchFill::Never);
 
     ASSERT_EQ(result.fills.size(), 2u);
     EXPECT_EQ(result.fills[0].ts_event, 3800ms); // not at the touch
     EXPECT_EQ(result.fills[0].last_price, Price<>(10000, 2));
     EXPECT_EQ(result.fills[1].side, OrderSide::Sell);
+}
+
+TEST(AbsorptionFollowTest, LeavesByAnOrderAtTheOtherSideAsAMaker) {
+    Market market = selling_absorbed();
+    // In at 100.00 as before, and the bid goes. It offers its two at the ask of 100.01, behind
+    // the 40 there; buyers take 45, and it is out, the spread earned, not paid.
+    market.trade(3500ms, AggressorSide::Seller, 10000, 60).book(4s, {level(BookSide::Bid, 10000, 0)}).trade(5s, AggressorSide::Buyer, 10001, 45);
+    RecordingReporter said;
+    const auto result = run(market, said);
+
+    ASSERT_EQ(result.fills.size(), 2u);
+    EXPECT_EQ(result.fills[1].side, OrderSide::Sell);
+    EXPECT_EQ(result.fills[1].last_quantity, Quantity<>(2000, 3));
+    EXPECT_EQ(result.fills[1].last_price, Price<>(10001, 2));
+    EXPECT_EQ(result.fills[1].liquidity_side, LiquiditySide::Maker);
+    EXPECT_EQ(result.fills[1].ts_event, 5s);
+    ASSERT_EQ(result.positions.size(), 1u);
+    EXPECT_FALSE(result.positions[0].is_open());
+    ASSERT_EQ(result.venues.size(), 1u);
+    EXPECT_EQ(result.venues[0].stats.orders, 2u); // in and out: no market order was needed
+    EXPECT_TRUE(said.said(ReportLevel::info, "leaving: the bid it followed gave way"));
+    EXPECT_TRUE(said.said(ReportLevel::info, "offering 2.000 at 100.01 to go flat"));
+    EXPECT_FALSE(said.said(ReportLevel::info, "not out in time"));
+    EXPECT_TRUE(said.lines(ReportLevel::error).empty());
+}
+
+TEST(AbsorptionFollowTest, AnOfferNotTakenInTimeGivesWayToTheMarket) {
+    Market market = selling_absorbed();
+    // The same, but nobody buys at 100.01: after its three seconds there, it sells at the
+    // bid, which is 99.99 by then. The market is last heard of at twenty seconds.
+    market.trade(3500ms, AggressorSide::Seller, 10000, 60).book(4s, {level(BookSide::Bid, 10000, 0)}).book(20s, {level(BookSide::Ask, 10002, 15)});
+    RecordingReporter said;
+    const auto result = run(market, said, {{"exit-wait", "3"}});
+
+    ASSERT_EQ(result.fills.size(), 2u);
+    EXPECT_EQ(result.fills[1].side, OrderSide::Sell);
+    EXPECT_EQ(result.fills[1].last_price, Price<>(9999, 2));
+    EXPECT_EQ(result.fills[1].liquidity_side, LiquiditySide::Taker);
+    EXPECT_EQ(result.fills[1].ts_event, 7s); // three seconds from the offer
+    ASSERT_EQ(result.positions.size(), 1u);
+    EXPECT_FALSE(result.positions[0].is_open());
+    ASSERT_EQ(result.venues.size(), 1u);
+    EXPECT_EQ(result.venues[0].stats.orders, 3u); // the entry, the offer, the market order
+    EXPECT_TRUE(said.said(ReportLevel::info, "not out in time: leaving at the market"));
+    EXPECT_TRUE(said.said(ReportLevel::info, "stopping: 0 orders canceled, flat")); // the offer was taken back
+    EXPECT_TRUE(said.lines(ReportLevel::error).empty());
 }

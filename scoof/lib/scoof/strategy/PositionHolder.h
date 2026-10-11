@@ -3,6 +3,7 @@
 #include <string_view>
 
 #include "model/domain/InstrumentId.h"
+#include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
 #include "model/order/Order.h"
 #include "model/order/event/OrderEvent.h"
@@ -17,8 +18,8 @@ namespace scoof::strategies {
     using robot::RobotStrategy;
 
     // The base of a strategy that holds a position of one size in one instrument, long, short
-    // or none, and moves between them with market orders: what such strategies share, so that
-    // each is only its signal. It sizes itself at the instrument's size step, trades to the
+    // or none, and moves between them with market orders, or out of one with an order that
+    // rests: what such strategies share, so that each is only its signal. It sizes itself at the instrument's size step, trades to the
     // position asked for by hold(), says what becomes of its orders and its position, and
     // closes the position when it stops.
     //
@@ -37,6 +38,11 @@ namespace scoof::strategies {
         // while an order of its own is open, as it would trade on top of it: false then, and
         // if the order was not submitted.
         bool hold(int direction);
+
+        // Offers the whole position at `price`, to close it as a maker: a post-only order
+        // that only reduces, and rests until filled or canceled. False if there is no position,
+        // while an order of its own is open, and if the order was not submitted.
+        bool rest_out(Price<> price);
 
         // Cancels its orders and closes its position.
         void on_stop() override;
