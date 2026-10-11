@@ -31,7 +31,9 @@ namespace scoof::sim {
 
     void OrderMatcher::on_trade(const TradeTick& trade, std::vector<MatchEvent>& out) {
         const auto price = at_precision(trade.price());
-        if (!price) {
+        // A trade at no price, or of nothing, is none the market made: a gap in the data, which
+        // would else be a price every resting buy fills at and every sell stop is reached by.
+        if (!price || price->raw() <= 0 || trade.size().raw() == 0) {
             return;
         }
         _last = price;
@@ -167,11 +169,15 @@ namespace scoof::sim {
     }
 
     void OrderMatcher::on_market(const Tick& tick, std::vector<MatchEvent>& out) {
-        // Rebuilt from a moved copy, so that what an order does never disturbs the loop.
-        auto orders = std::move(_orders);
-        _orders.clear();
+        if (_orders.empty()) {
+            return; // most of the market's ticks, of a strategy with an order now and then
+        }
+        // Rebuilt from what they were, so that what an order does never disturbs the loop; in
+        // the same two vectors every time, so that neither is allocated again.
+        _worked.clear();
+        std::swap(_worked, _orders);
         FixedValue given = 0; // of a trade at their price, to the resting orders so far
-        for (auto& order: orders) {
+        for (auto& order: _worked) {
             if (!active(order)) {
                 if (!reached(order, tick)) {
                     _orders.push_back(std::move(order));
@@ -212,15 +218,25 @@ namespace scoof::sim {
             if (trade != limit || !tick.trade_size || tick.trade_size->raw() == 0) {
                 return std::nullopt;
             }
-            if (_options.touch == TouchFill::Always) {
-                return std::min(order.leaves, *tick.trade_size);
+            if (_options.touch == TouchFill::Never || !takes_from(tick.aggressor, order.side)) {
+                return std::nullopt;
             }
-            if (_options.touch != TouchFill::Queue || !order.ahead || !takes_from(tick.aggressor, order.side)) {
+            const FixedValue size = tick.trade_size->raw();
+            if (_options.touch == TouchFill::Always) {
+                // First in the queue, but of one trade: what the orders before it at the price
+                // had of it is not there for this one.
+                const FixedValue fill = std::min(order.leaves.raw(), size > given ? size - given : 0);
+                if (fill == 0) {
+                    return std::nullopt;
+                }
+                given += fill;
+                return Quantity<>(fill, order.leaves.precision());
+            }
+            if (!order.ahead) {
                 return std::nullopt;
             }
             // The trade takes what is ahead first; of what it has left, the orders that came
             // before this one at the price had theirs.
-            const FixedValue size = tick.trade_size->raw();
             const FixedValue passed = std::min(order.ahead->raw(), size);
             order.ahead = Quantity<>(order.ahead->raw() - passed, order.ahead->precision());
             const FixedValue left = size - passed;

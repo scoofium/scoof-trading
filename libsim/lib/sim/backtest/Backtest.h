@@ -155,7 +155,7 @@ namespace scoof::sim {
                 if (pick == heads.size()) {
                     break;
                 }
-                const Data item = std::move(*heads[pick]);
+                Data item = std::move(*heads[pick]);
                 heads[pick] = _sources[pick]->next();
                 const auto at = time_of(item);
                 if (_config.end && at > *_config.end) {
@@ -164,7 +164,7 @@ namespace scoof::sim {
                 if (!started && (!_config.start || at >= *_config.start)) {
                     start_strategies(_config.start.value_or(at));
                 }
-                replay(item, started);
+                replay(std::move(item), started);
                 ++result.items;
                 if (started) {
                     value_accounts(at);
@@ -218,7 +218,9 @@ namespace scoof::sim {
         }
 
     private:
-        void replay(const Data& item, const bool publish) {
+        // The history takes `item` over, and the strategies are given it from there, so that it
+        // is copied no more than the engine's cache does.
+        void replay(Data&& item, const bool publish) {
             _clock.advance_to(time_of(item));
             std::visit([&](const auto& typed) {
                 using T = std::decay_t<decltype(typed)>;
@@ -228,9 +230,9 @@ namespace scoof::sim {
                     }
                 }
             }, item);
-            _history->record(item);
+            const Data& kept = _history->record(std::move(item));
             if (publish) {
-                static_cast<void>(_node.data().process(item));
+                static_cast<void>(_node.data().process(kept));
             }
         }
 

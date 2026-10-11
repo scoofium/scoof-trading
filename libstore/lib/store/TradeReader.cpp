@@ -94,59 +94,68 @@ namespace scoof::store {
             return std::nullopt;
         };
 
-        const auto more = _rows->advance();
-        if (!more) {
-            return fail(more.error());
-        }
-        if (!*more) {
-            _rows.reset();
-            return std::nullopt;
-        }
-
-        const CommonColumns common{.ts_event = _at.ts_event, .ts_init = _at.ts_init, .instrument = _at.instrument};
-        const auto head = details::RowHead::read(*_rows, common, _columns.instrument, _columns.time, _last_event);
-        if (!head) {
-            return fail(head.error());
-        }
-        const auto price = details::fixed_at<Price<>>(*_rows, _at.price, _columns.price_precision);
-        if (!price) {
-            return fail(price.error());
-        }
-        const auto size = details::fixed_at<Quantity<>>(*_rows, _at.size, _columns.size_precision);
-        if (!size) {
-            return fail(size.error());
-        }
-
-        AggressorSide aggressor = AggressorSide::NoAggressor;
-        if (_at.aggressor != ColumnList::NONE && !_rows->is_null(_at.aggressor)) {
-            const auto text = _rows->text(_at.aggressor);
-            if (!text) {
-                return fail(text.error());
+        while (true) {
+            const auto more = _rows->advance();
+            if (!more) {
+                return fail(more.error());
             }
-            const auto side = aggressor_of(*text);
-            if (!side) {
-                return fail(_rows->error_at(_at.aggressor, StoreErrc::invalid_value, std::format("'{}' is not buy or sell", *text)));
+            if (!*more) {
+                _rows.reset();
+                return std::nullopt;
             }
-            aggressor = *side;
-        } else if (_at.buyer_maker != ColumnList::NONE && !_rows->is_null(_at.buyer_maker)) {
-            const auto buyer_maker = _rows->flag(_at.buyer_maker);
-            if (!buyer_maker) {
-                return fail(buyer_maker.error());
+
+            const CommonColumns common{.ts_event = _at.ts_event, .ts_init = _at.ts_init, .instrument = _at.instrument};
+            const auto head = details::RowHead::read(*_rows, common, _columns.instrument, _columns.time, _last_event);
+            if (!head) {
+                return fail(head.error());
             }
-            aggressor = *buyer_maker ? AggressorSide::Seller : AggressorSide::Buyer;
-        }
+            const auto price = details::fixed_at<Price<>>(*_rows, _at.price, _columns.price_precision);
+            if (!price) {
+                return fail(price.error());
+            }
+            const auto size = details::fixed_at<Quantity<>>(*_rows, _at.size, _columns.size_precision);
+            if (!size) {
+                return fail(size.error());
+            }
+            if (size->raw() == 0) {
+                // A trade of nothing is none: what a venue's stream puts where a trade it does
+                // not tell of took an id, as Binance's does. Its time still orders the rows.
+                _last_event = head->ts_event;
+                ++_skipped;
+                continue;
+            }
 
-        const auto trade_id = _rows->text(_at.trade_id);
-        if (!trade_id) {
-            return fail(trade_id.error());
-        }
-        auto trade = TradeTick::from(head->instrument, *price, *size, aggressor, *trade_id, head->ts_event, head->ts_init);
-        if (!trade) {
-            return fail(_rows->error_at(_at.trade_id, StoreErrc::invalid_value, std::format("'{}' is empty or longer than {}", *trade_id, TradeTick::MAX_TRADE_ID_LEN)));
-        }
+            AggressorSide aggressor = AggressorSide::NoAggressor;
+            if (_at.aggressor != ColumnList::NONE && !_rows->is_null(_at.aggressor)) {
+                const auto text = _rows->text(_at.aggressor);
+                if (!text) {
+                    return fail(text.error());
+                }
+                const auto side = aggressor_of(*text);
+                if (!side) {
+                    return fail(_rows->error_at(_at.aggressor, StoreErrc::invalid_value, std::format("'{}' is not buy or sell", *text)));
+                }
+                aggressor = *side;
+            } else if (_at.buyer_maker != ColumnList::NONE && !_rows->is_null(_at.buyer_maker)) {
+                const auto buyer_maker = _rows->flag(_at.buyer_maker);
+                if (!buyer_maker) {
+                    return fail(buyer_maker.error());
+                }
+                aggressor = *buyer_maker ? AggressorSide::Seller : AggressorSide::Buyer;
+            }
 
-        _last_event = head->ts_event;
-        ++_count;
-        return trade;
+            const auto trade_id = _rows->text(_at.trade_id);
+            if (!trade_id) {
+                return fail(trade_id.error());
+            }
+            auto trade = TradeTick::from(head->instrument, *price, *size, aggressor, *trade_id, head->ts_event, head->ts_init);
+            if (!trade) {
+                return fail(_rows->error_at(_at.trade_id, StoreErrc::invalid_value, std::format("'{}' is empty or longer than {}", *trade_id, TradeTick::MAX_TRADE_ID_LEN)));
+            }
+
+            _last_event = head->ts_event;
+            ++_count;
+            return trade;
+        }
     }
 }

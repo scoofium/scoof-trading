@@ -1,10 +1,9 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <deque>
-#include <map>
-#include <string>
 #include <string_view>
 #include <utility>
 #include <variant>
@@ -15,6 +14,8 @@
 #include "engine/data/RequestData.h"
 #include "model/DataTraits.h"
 #include "sim/data/DataSource.h"
+#include "tools/str/CString.h"
+#include "tools/str/CStringMap.h"
 
 namespace scoof::sim {
     // The data engine's client in a backtest. The backtest pushes the data it replays into the
@@ -42,7 +43,9 @@ namespace scoof::sim {
         void stop() override {}
 
         void reset() override {
-            _history.clear();
+            for (Kept& kept: _history) {
+                kept.clear();
+            }
         }
 
         void subscribe(const DataType<Ts...> /*type*/, const std::string_view /*key*/) override {}
@@ -52,7 +55,8 @@ namespace scoof::sim {
         // included, of those the newest `limit`, oldest first.
         void request(const DataRequestId id, const RequestData<Ts...>& request) override {
             std::vector<Data> answer;
-            if (const auto it = _history.find({request.type.index(), std::string(request.key.view())}); it != _history.end()) {
+            const Kept& kept = _history[request.type.index()];
+            if (const auto it = kept.find(request.key.view()); it != kept.end()) {
                 for (const Data& item: it->second) {
                     const auto at = time_of(item);
                     if ((!request.start || at >= *request.start) && (!request.end || at <= *request.end)) {
@@ -66,23 +70,32 @@ namespace scoof::sim {
             static_cast<void>(this->handle_response(id, answer));
         }
 
-        // Keeps `item`, replayed, for the requests to come.
-        void record(const Data& item) {
+        // Keeps `item`, replayed, for the requests to come, and gives it back as kept: taken
+        // over, not copied, an order book's update being as large as it is. What it gives is
+        // there until the next record() or reset(); `item` itself, untouched, when none is kept.
+        [[nodiscard]]
+        const Data& record(Data&& item) {
             if (_keep == 0) {
-                return;
+                return item;
             }
-            std::visit([&](const auto& typed) {
+            std::deque<Data>& items = std::visit([&](const auto& typed) -> std::deque<Data>& {
                 using T = std::decay_t<decltype(typed)>;
-                std::deque<Data>& kept = _history[{DataType<Ts...>::template of<T>().index(), std::string(DataTraits<T>::key(typed))}];
-                if (kept.size() == _keep) {
-                    kept.pop_front();
-                }
-                kept.push_back(item);
+                Kept& kept = _history[DataType<Ts...>::template of<T>().index()];
+                const auto& made = DataTraits<T>::key(typed); // a string of its own, of some types
+                const std::string_view key = made;
+                const auto it = kept.find(key);
+                return it != kept.end() ? it->second : kept.try_emplace(CString<>(key)).first->second;
             }, item);
+            if (items.size() == _keep) {
+                items.pop_front();
+            }
+            return items.emplace_back(std::move(item));
         }
 
     private:
         std::size_t _keep; // of each type and key
-        std::map<std::pair<std::size_t, std::string>, std::deque<Data>> _history; // by type index and key, in time order
+        using Kept = CStringMap<std::deque<Data>>; // a type's items by key, in time order
+
+        std::array<Kept, sizeof...(Ts)> _history; // by type index
     };
 }

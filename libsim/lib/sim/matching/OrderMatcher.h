@@ -57,7 +57,8 @@ namespace scoof::sim {
     // An order that changes its price, or grows, joins the back again.
     //
     // Orders are worked in the order they came: every order the market reaches fills. Prices
-    // and sizes must be at the instrument's precisions; the market's are taken at them. What
+    // and sizes must be at the instrument's precisions; the market's are taken at them, and a
+    // trade of no price, or of no size, is left out, as none the market made. What
     // happens comes out as MatchEvents, in order, appended to `out`. Not thread-safe.
     class OrderMatcher final {
     public:
@@ -187,5 +188,6 @@ namespace scoof::sim {
         std::optional<Quantity<>> _ask_size;
         std::optional<OrderBook> _book;      // if given its updates: what every price shows
         std::vector<WorkingOrder> _orders;   // in the order they came
+        std::vector<WorkingOrder> _worked;   // on_market()'s, between its calls only what it left
     };
 }

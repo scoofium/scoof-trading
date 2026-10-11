@@ -44,6 +44,7 @@ namespace scoof::robot {
         // How far a file was read: what its reader counted, and why it stopped early.
         struct FileRead final {
             std::uint64_t items = 0;
+            std::uint64_t skipped = 0; // rows the reader left out, of those it can
             std::optional<store::StoreError> error{};
         };
 
@@ -60,6 +61,9 @@ namespace scoof::robot {
             auto next() {
                 auto item = _reader.next();
                 _read->items = _reader.count();
+                if constexpr (requires { _reader.skipped(); }) {
+                    _read->skipped = _reader.skipped();
+                }
                 if (!item) {
                     _read->error = _reader.error();
                 }
@@ -318,6 +322,12 @@ namespace scoof::robot {
             const sim::BookQuoteStats& made = book_stats[i];
             reporter.info("{}: {} book updates, {} quotes made of them{}{}", paths[i], made.updates, made.quotes,
                           made.refused > 0 ? std::format(", {} updates out of turn", made.refused) : "", made.crossed > 0 ? std::format(", {} crossed books", made.crossed) : "");
+        }
+
+        for (std::size_t i = options.books.size(); i < reads.size(); ++i) {
+            if (reads[i].skipped != 0) {
+                reporter.info("{}: {} trades, {} rows of no size left out", paths[i], reads[i].items, reads[i].skipped);
+            }
         }
 
         int code = 0;

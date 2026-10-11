@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <cstdint>
 #include <format>
 #include <optional>
@@ -83,6 +84,15 @@ namespace {
             return described(out);
         }
 
+        // A trade by a seller, which takes from the bids; on_trade()'s are a buyer's.
+        Events on_sale(const std::int64_t price, const std::uint64_t size) {
+            static std::uint64_t next = 0;
+            std::vector<MatchEvent> out;
+            matcher.on_trade(*scoof::TradeTick::from(scoof::sim::test::btc(), Price<>(price, 1), Quantity<>(size, 3), scoof::AggressorSide::Seller, std::format("s{}", ++next),
+                                                     std::chrono::milliseconds(0), std::chrono::milliseconds(0)), out);
+            return described(out);
+        }
+
         static Events described(const std::vector<MatchEvent>& events) {
             Events out;
             for (const auto& event: events) {
@@ -151,10 +161,42 @@ TEST_F(OrderMatcherTest, FillingOnTouchTakesNoMoreThanTheTrade) {
     matcher = OrderMatcher(scoof::sim::test::btc_spec(), MatchingOptions{.touch = scoof::sim::TouchFill::Always});
     on_quote(1000, 1005);
     add(limit("b1", OrderSide::Buy, 1000, 995));
-    EXPECT_EQ(on_trade(995, 400), Events{"fill b1 400@995 maker"});
+    EXPECT_EQ(on_sale(995, 400), Events{"fill b1 400@995 maker"});
     EXPECT_EQ(matcher.find(*ClientOrderId::from("b1"))->leaves, Quantity<>(600, 3));
-    EXPECT_EQ(on_trade(995, 5000), Events{"fill b1 600@995 maker"});
+    EXPECT_EQ(on_sale(995, 5000), Events{"fill b1 600@995 maker"});
     EXPECT_EQ(matcher.size(), 0u);
+}
+
+TEST_F(OrderMatcherTest, OrdersOfOnePriceShareATradeThatTouchesThem) {
+    matcher = OrderMatcher(scoof::sim::test::btc_spec(), MatchingOptions{.touch = scoof::sim::TouchFill::Always});
+    on_quote(1000, 1005);
+    add(limit("b1", OrderSide::Buy, 300, 995));
+    add(limit("b2", OrderSide::Buy, 300, 995));
+    add(limit("b3", OrderSide::Buy, 300, 995));
+    // 500 traded, not 500 for each: the first whole, the second what is left, the third nothing.
+    EXPECT_EQ(on_sale(995, 500), (Events{"fill b1 300@995 maker", "fill b2 200@995 maker"}));
+    EXPECT_EQ(matcher.find(*ClientOrderId::from("b2"))->leaves, Quantity<>(100, 3));
+    EXPECT_EQ(matcher.find(*ClientOrderId::from("b3"))->leaves, Quantity<>(300, 3));
+}
+
+TEST_F(OrderMatcherTest, ATouchFillsOnlyTheSideTheTradeTookFrom) {
+    matcher = OrderMatcher(scoof::sim::test::btc_spec(), MatchingOptions{.touch = scoof::sim::TouchFill::Always});
+    on_quote(1000, 1005);
+    add(limit("b1", OrderSide::Buy, 1000, 995));
+    EXPECT_EQ(on_trade(995, 400), Events{}); // a buyer's, which took an offer there, not this bid
+    EXPECT_EQ(on_sale(995, 400), Events{"fill b1 400@995 maker"});
+}
+
+TEST_F(OrderMatcherTest, ATradeOfNoPriceOrNoSizeIsNoneAtAll) {
+    on_quote(1000, 1005);
+    add(limit("b1", OrderSide::Buy, 1000, 995));
+    EXPECT_EQ(add(make("down", OrderSide::Sell, OrderType::StopMarket, 1000, std::nullopt, 990)), Events{});
+    // Below every bid and every stop, were it a price: what a gap in the data looks like.
+    EXPECT_EQ(on_trade(0), Events{});
+    EXPECT_EQ(on_trade(0, 0), Events{});
+    EXPECT_EQ(on_trade(994, 0), Events{});
+    EXPECT_EQ(matcher.size(), 2u);
+    EXPECT_EQ(matcher.last(), std::nullopt);
 }
 
 TEST_F(OrderMatcherTest, ImmediateOrCancelAndFillOrKillCancelWhatCannotFillAtOnce) {

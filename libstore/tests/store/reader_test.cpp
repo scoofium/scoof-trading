@@ -368,6 +368,29 @@ TEST_F(StoreReaderTest, ReadingStopsAtABadRowAndSaysWhy) {
     EXPECT_EQ(side->errc, StoreErrc::invalid_value);
 }
 
+TEST_F(StoreReaderTest, RowsOfNoSizeAreNoTrades) {
+    // As Binance's stream has them, where a trade it does not tell of took an id.
+    write_parquet(path, {
+        {"ts_event", int64s({1, 2, 3, 4})},
+        {"price", strings({"0", "65000.1", "0", "65000.2"})},
+        {"size", strings({"0", "0.5", "0.000", "0.25"})},
+        {"side", strings({"buy", "buy", "sell", "sell"})},
+        {"trade_id", strings({"1", "2", "3", "4"})},
+    });
+
+    auto reader = TradeReader::open(path, btc_trades());
+    ASSERT_TRUE(reader) << reader.error().detail;
+    std::vector<std::string> ids;
+    while (const auto trade = reader->next()) {
+        ids.emplace_back(trade->trade_id());
+    }
+
+    EXPECT_EQ(ids, (std::vector<std::string>{"2", "4"}));
+    EXPECT_EQ(reader->count(), 2u);
+    EXPECT_EQ(reader->skipped(), 2u);
+    EXPECT_FALSE(reader->error());
+}
+
 TEST_F(StoreReaderTest, TimeGoingBackwardsStopsTheReading) {
     write_parquet(path, {
         {"ts_event", int64s({1, 5, 5, 4})},

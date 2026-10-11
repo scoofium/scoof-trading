@@ -13,8 +13,9 @@ namespace scoof::sim {
         // its price showed when it came to rest, and each trade there since moves it up; what
         // a trade has left after the queue fills it, in part if need be. See OrderMatcher.
         Queue,
-        // On every trade at its price, up to the trade's size, as if it stood first: the most
-        // an order could have got.
+        // On every trade at its price by an aggressor of the other side, up to the trade's
+        // size, as if it stood first: the most an order could have got. Orders of one price
+        // share a trade, in the order they came.
         Always,
     };
 }

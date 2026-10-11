@@ -19,7 +19,7 @@ namespace scoof::store {
 
     // Reads the trades of a Parquet file, a row at a time, as `columns` describes them, in the
     // order of the file's rows, which must be of ts_event, never decreasing: the order a
-    // backtest replays them in.
+    // backtest replays them in. A row of no size is no trade, and is left out.
     class TradeReader final {
     public:
         [[nodiscard]]
@@ -45,6 +45,12 @@ namespace scoof::store {
             return _count;
         }
 
+        // Rows left out so far, as of no size.
+        [[nodiscard]]
+        std::uint64_t skipped() const noexcept {
+            return _skipped;
+        }
+
     private:
         // Where each field's column is among those read.
         struct Positions final {
@@ -66,5 +72,6 @@ namespace scoof::store {
         std::optional<StoreError> _error;
         std::chrono::milliseconds _last_event{std::chrono::milliseconds::min()};
         std::uint64_t _count = 0;
+        std::uint64_t _skipped = 0;
     };
 }
