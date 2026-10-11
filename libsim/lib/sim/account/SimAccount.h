@@ -9,12 +9,12 @@
 #include <unordered_map>
 #include <vector>
 
-#include "domain/Currency.h"
-#include "domain/InstrumentId.h"
-#include "domain/Money.h"
-#include "instrument/InstrumentSpec.h"
-#include "order/event/OrderFilled.h"
-#include "position/Position.h"
+#include "model/domain/Currency.h"
+#include "model/domain/InstrumentId.h"
+#include "model/domain/Money.h"
+#include "model/instrument/InstrumentSpec.h"
+#include "model/order/event/OrderFilled.h"
+#include "model/position/Position.h"
 #include "sim/account/BalanceChange.h"
 
 namespace scoof::sim {

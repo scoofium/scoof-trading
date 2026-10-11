@@ -8,10 +8,10 @@
 #include <string_view>
 #include <vector>
 
-#include "execution/ExecutionEngine.h"
-#include "execution/PreTradeCheck.h"
+#include "engine/execution/ExecutionEngine.h"
+#include "engine/execution/PreTradeCheck.h"
+#include "engine/time/ManualClock.h"
 #include "support/execution_support.h"
-#include "time/ManualClock.h"
 
 namespace {
     using scoof::ExecutionEngine;

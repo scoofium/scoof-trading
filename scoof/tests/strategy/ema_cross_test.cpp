@@ -7,14 +7,16 @@
 #include <memory>
 #include <vector>
 
-#include "bar/Bar.h"
-#include "bar/BarType.h"
-#include "instrument/CryptoPerpetual.h"
-#include "instrument/Instruments.h"
+#include "model/bar/Bar.h"
+#include "model/bar/BarType.h"
+#include "model/instrument/CryptoPerpetual.h"
+#include "model/instrument/Instruments.h"
+#include "model/tick/QuoteTick.h"
+#include "model/tick/TradeTick.h"
+#include "scoof/report/RecordingReporter.h"
+#include "scoof/report/ReportLevel.h"
+#include "scoof/strategy/EmaCross.h"
 #include "sim/backtest/Backtest.h"
-#include "strategy/EmaCross.h"
-#include "tick/QuoteTick.h"
-#include "tick/TradeTick.h"
 
 namespace {
     using scoof::Bar;
@@ -22,6 +24,8 @@ namespace {
     using scoof::Quantity;
     using scoof::QuoteTick;
     using scoof::TradeTick;
+    using scoof::robot::RecordingReporter;
+    using scoof::robot::ReportLevel;
     using Backtest = scoof::sim::Backtest<QuoteTick, TradeTick, Bar>;
     using namespace std::chrono_literals;
 
@@ -51,6 +55,7 @@ namespace {
 }
 
 TEST(EmaCrossTest, HoldsLongAboveAndShortBelowThenClosesOnStopping) {
+    RecordingReporter said;
     Backtest backtest(instruments());
     ASSERT_NE(backtest.add_venue("SIM", {.deposits = {{.currency = usdt(), .amount = scoof::Money<>(100000, 0)}}}), nullptr);
 
@@ -62,7 +67,7 @@ TEST(EmaCrossTest, HoldsLongAboveAndShortBelowThenClosesOnStopping) {
         minute(data, static_cast<int>(i), closes[i]);
     }
     backtest.add_data(std::move(data));
-    auto& strategy = backtest.add_strategy(std::make_unique<scoof::robot::EmaCross>(backtest.context(), PERP, Quantity<>(1, 3), "1-MINUTE", 2, 3));
+    auto& strategy = backtest.add_strategy(std::make_unique<scoof::robot::EmaCross>(backtest.context(), said, PERP, Quantity<>(1, 3), "1-MINUTE", 2, 3));
     EXPECT_EQ(static_cast<scoof::robot::EmaCross&>(strategy).bar_type(), "BTC-PERP.SIM-1-MINUTE-LAST-EXTERNAL");
 
     const auto result = backtest.run();
@@ -79,9 +84,18 @@ TEST(EmaCrossTest, HoldsLongAboveAndShortBelowThenClosesOnStopping) {
     EXPECT_EQ(result.fills[2].last_quantity, Quantity<>(1, 3));
     ASSERT_EQ(result.positions.size(), 1u);
     EXPECT_EQ(result.positions[0].side(), scoof::PositionSide::Flat);
+
+    // A detail for each bar once both averages are warm, the third on: six of the eight. What
+    // it trades, and that it closes on stopping, is information; nothing went wrong.
+    EXPECT_EQ(said.lines(ReportLevel::detail).size(), 6u);
+    EXPECT_TRUE(said.said(ReportLevel::info, "buying 0.001 to go long"));
+    EXPECT_TRUE(said.said(ReportLevel::info, "selling 0.002 to go short"));
+    EXPECT_TRUE(said.said(ReportLevel::info, "stopping: 0 orders canceled, closing short 0.001"));
+    EXPECT_TRUE(said.lines(ReportLevel::error).empty());
 }
 
 TEST(EmaCrossTest, AnInstrumentNotLoadedIsNotTraded) {
+    RecordingReporter said;
     Backtest backtest(instruments());
     ASSERT_NE(backtest.add_venue("SIM"), nullptr);
     std::vector<Backtest::Data> data;
@@ -89,6 +103,9 @@ TEST(EmaCrossTest, AnInstrumentNotLoadedIsNotTraded) {
         minute(data, i, 100 + i);
     }
     backtest.add_data(std::move(data));
-    backtest.add_strategy(std::make_unique<scoof::robot::EmaCross>(backtest.context(), *scoof::InstrumentId::from("ETH-PERP.SIM"), Quantity<>(1, 3), "1-MINUTE", 2, 3));
+    backtest.add_strategy(std::make_unique<scoof::robot::EmaCross>(backtest.context(), said, *scoof::InstrumentId::from("ETH-PERP.SIM"), Quantity<>(1, 3), "1-MINUTE", 2, 3));
     EXPECT_TRUE(backtest.run().fills.empty());
+    // It says why it does not trade, and nothing of bars it never took.
+    EXPECT_TRUE(said.said(ReportLevel::error, "ETH-PERP.SIM: not loaded"));
+    EXPECT_TRUE(said.lines(ReportLevel::detail).empty());
 }

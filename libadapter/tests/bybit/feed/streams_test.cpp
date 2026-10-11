@@ -3,7 +3,7 @@
 #include <string>
 #include <vector>
 
-#include "bybit/feed/Streams.h"
+#include "adapter/bybit/feed/Streams.h"
 
 namespace api = scoof::bybit;
 using scoof::adapter::bybit::Environment;

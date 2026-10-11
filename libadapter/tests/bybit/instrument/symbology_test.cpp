@@ -2,7 +2,7 @@
 
 #include <string>
 
-#include "bybit/instrument/Symbology.h"
+#include "adapter/bybit/instrument/Symbology.h"
 
 namespace {
     namespace api = scoof::bybit;

@@ -6,9 +6,9 @@
 #include <utility>
 #include <variant>
 
-#include "decimal/details/MathUtils.h"
-#include "instrument/Instrument.h"
-#include "instrument/InstrumentSpec.h"
+#include "model/instrument/Instrument.h"
+#include "model/instrument/InstrumentSpec.h"
+#include "tools/decimal/details/MathUtils.h"
 
 namespace scoof::sim {
     const Currency& settlement_of(const Instrument& instrument) {

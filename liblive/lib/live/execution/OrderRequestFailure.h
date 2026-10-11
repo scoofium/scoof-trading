@@ -2,8 +2,8 @@
 
 #include <string>
 
-#include "domain/Identifier.h"
 #include "live/execution/OrderRequest.h"
+#include "model/domain/Identifier.h"
 
 namespace scoof::live {
     // A request about an order that came to nothing the order's events tell: a modify or cancel

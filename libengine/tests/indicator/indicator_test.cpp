@@ -8,19 +8,19 @@
 #include <span>
 #include <vector>
 
-#include "bar/Bar.h"
-#include "bar/BarType.h"
-#include "data/DataEngine.h"
-#include "indicator/Ema.h"
-#include "indicator/Sma.h"
-#include "indicator/Bollinger.h"
-#include "indicator/Chain.h"
-#include "indicator/Crossover.h"
-#include "indicator/Extremes.h"
-#include "indicator/IndicatorBinding.h"
-#include "indicator/Inputs.h"
-#include "indicator/Macd.h"
-#include "indicator/Rsi.h"
+#include "engine/data/DataEngine.h"
+#include "engine/indicator/Bollinger.h"
+#include "engine/indicator/Chain.h"
+#include "engine/indicator/Crossover.h"
+#include "engine/indicator/Ema.h"
+#include "engine/indicator/Extremes.h"
+#include "engine/indicator/IndicatorBinding.h"
+#include "engine/indicator/Inputs.h"
+#include "engine/indicator/Macd.h"
+#include "engine/indicator/Rsi.h"
+#include "engine/indicator/Sma.h"
+#include "model/bar/Bar.h"
+#include "model/bar/BarType.h"
 
 namespace {
     using namespace scoof::indicator;

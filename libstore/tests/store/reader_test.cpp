@@ -9,13 +9,13 @@
 #include <variant>
 #include <vector>
 
+#include "model/tick/QuoteTick.h"
+#include "model/tick/TradeTick.h"
 #include "sim/data/DataSource.h"
 #include "sim/data/ReaderSource.h"
 #include "store/QuoteReader.h"
 #include "store/TradeReader.h"
 #include "support/parquet_files.h"
-#include "tick/QuoteTick.h"
-#include "tick/TradeTick.h"
 
 namespace {
     using scoof::AggressorSide;

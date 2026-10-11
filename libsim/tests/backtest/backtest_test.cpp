@@ -10,12 +10,12 @@
 #include <variant>
 #include <vector>
 
-#include "bar/Bar.h"
+#include "engine/strategy/Strategy.h"
+#include "model/bar/Bar.h"
+#include "model/tick/QuoteTick.h"
+#include "model/tick/TradeTick.h"
 #include "sim/backtest/Backtest.h"
-#include "strategy/Strategy.h"
 #include "support/sim_test_support.h"
-#include "tick/QuoteTick.h"
-#include "tick/TradeTick.h"
 
 namespace {
     using scoof::Bar;

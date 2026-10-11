@@ -46,29 +46,30 @@ ctest --preset network                  # only the tests against the real exchan
   build output goes to logs under `_deps/arrow_build-prefix`, shown only on failure.
 - CI (`.github/workflows/ci.yml`) builds and tests `release`, `asan`, `usan` in an `ubuntu:26.04`
   container, and `msvc-release`, `msvc-debug` on `windows-latest`.
-- Compiler-specific attributes go through macros in `libtools/lib/Config.h` (`SCOOF_FLATTEN`,
+- Compiler-specific attributes go through macros in `libtools/lib/tools/Config.h` (`SCOOF_FLATTEN`,
   `SCOOF_NOINLINE`, `SCOOF_NO_UNIQUE_ADDRESS`): MSVC warns of unknown ones, and warnings are errors.
 
 ## Architecture
 
-Each `libX/` is one CMake library (some split per venue) with `lib/` (sources and headers, the
-include root), `tests/`, and optionally `bench/` and `examples/`. Dependencies, bottom up:
+Each `libX/` is one CMake library (some split per venue) with `lib/` (the include root, holding
+a folder named for the library with its sources and headers), `tests/`, and optionally
+`bench/` and `examples/`. Dependencies, bottom up:
 
-- **libtools** (`tools`, header-only): shared utilities, e.g. `str/CString.h`.
+- **libtools** (`tools`, header-only): shared utilities, e.g. `tools/str/CString.h`.
 - **libmodel** (`model`, header-only): the domain's values: prices, quantities, instruments,
   ticks, bars, order books and deltas, orders, fills, positions. Nothing runs here.
 - **libengine** (`engine`, header-only, templated over the market-data types): message bus,
   `DataEngine` with its cache and `DataClient`s, bar aggregators, clocks (live and
   `ManualClock`), indicators bound to the bus, `ExecutionEngine`, `RiskEngine` (pre-trade
-  checks, trading state), the `Strategy` base, and `Node` (`node/Node.h`): the engines, risk and
+  checks, trading state), the `Strategy` base, and `Node` (`engine/node/Node.h`): the engines, risk and
   strategies wired the one way, with `InternalBars` when bars are among its types, started in
   three steps (data, execution, strategies) by what runs it, each only once the clients of the
   step before are ready. `live::LiveNode` and
   `sim::Backtest` are both drivers of a `Node`, so wiring that should be the same live and in a
-  backtest goes there, not in either. `Venue<Ts...>` (`node/Venue.h`) is what connects a `Node`
+  backtest goes there, not in either. `Venue<Ts...>` (`engine/node/Venue.h`) is what connects a `Node`
   to a venue, real or simulated: `attach(node, instruments)` adds the venue's clients.
 - **libio** (`io`): the event loop and timers over Asio's `io_context`, kept private
-  (`detail/`) so Asio does not leak into users' headers.
+  (`io/details/`) so Asio does not leak into users' headers.
 - **libconnect** (`connect`): TLS, WebSocket and HTTPS clients over Boost.Beast and BoringSSL, on
   libio. `connect_test_support` provides a loopback WebSocket server and localhost certificate
   for tests of this and higher libraries.
@@ -79,7 +80,7 @@ include root), `tests/`, and optionally `bench/` and `examples/`. Dependencies, 
   callbacks. It handles reconnecting streams, instrument loading, history (`MarketFeed`),
   execution tracking and the private feeds (`PrivateFeed`: login, then the account's orders,
   fills, positions and balances). It does not depend on libengine. `adapter::Environment`
-  (`common/Environment.h`) names mainnet, testnet or demo trading; Bybit has all three, OKX no
+  (`adapter/common/Environment.h`) names mainnet, testnet or demo trading; Bybit has all three, OKX no
   testnet. One target per venue so an application links only what it
   trades.
 - **liblive** (`live_common`, `live_bybit`, `live_okx`, headers under `live/`, namespace
@@ -104,20 +105,30 @@ include root), `tests/`, and optionally `bench/` and `examples/`. Dependencies, 
   record files that strategies dump for replay.
 - **scoof**: the trading robot, on the libraries, in three libraries so that the live program
   never links the simulation, nor the backtest the venues. `scoof` holds what knows no venue
-  and not what runs it: strategies (`lib/strategy/`, e.g. `EmaCross`) and the setup
-  (`lib/robot/`): `StrategyOptions`, the command-line options that mean the same live and in a
-  backtest, and `Setup.h`, which makes a `TradingPlan` of them, its risk limits, and sets a
-  `Node` up on a `Venue` (`plan_of()`, `risk_limits()`, `set_up()`). Both runners go through
-  these, so what should be the same live and in a backtest goes there. `scoof_live`
-  (`lib/live_robot/`, program `scoof_robot`) runs it on a `LiveNode` through liblive's venues:
-  options, API key, shutdown; only `app/main.cpp` knows the venues, and links `live_bybit` and
-  `live_okx`, giving each its name and default instrument (`robot::RobotVenue`).
-  `scoof_backtesting` (`lib/backtest_robot/`, program `scoof_backtest`) runs it in a
-  `sim::Backtest` on a `SimVenue`, over Parquet files of trades in the layout of `data/`. Its
-  instrument is the venue's own, read from a saved instruments response (`--instruments`) by
-  the venue's `InstrumentLoader::read_saved()`, or else made of its options; only
-  `app/backtest_main.cpp` knows the venues whose responses it reads (`robot::BacktestVenue`),
-  and links their adapters.
+  and not what runs it:
+  - `scoof/strategy/`: the strategies, and the `StrategyRegistry` that offers them by name.
+    A strategy is a `StrategyFactory`: its name, the options of its own (`StrategyParam`),
+    what checks their values and what makes it. Adding a strategy is writing its factory and
+    adding it in `BuiltinStrategies.cpp`: the option parsers, the plan and the setup name none.
+  - `scoof/robot/`: `StrategyOptions`, the command-line options that mean the same live and in
+    a backtest (`--strategy`, and any option a registered strategy declares, kept as text in
+    `StrategyValues`), and `Setup.h`, which makes a `TradingPlan` of them, its risk limits, and
+    sets a `Node` up on a `Venue` (`plan_of()`, `risk_limits()`, `set_up()`). Both runners go
+    through these, so what should be the same live and in a backtest goes there.
+  - `scoof/report/`: the `Reporter` everything in the robot speaks through, at three levels
+    (`detail` for what happens all the time, such as each bar; `info`; `error`). Nothing in
+    these libraries prints: a program gives a `ConsoleReporter`, a test a `RecordingReporter`.
+
+  `scoof_live` (`scoof/live_robot/`, program `scoof_robot`) runs it on a `LiveNode` through
+  liblive's venues: options, API key, shutdown; only `app/main.cpp` knows the venues, and links
+  `live_bybit` and `live_okx`, giving each its name and default instrument
+  (`robot::RobotVenue`). `scoof_backtesting` (`scoof/backtest_robot/`, program
+  `scoof_backtest`) runs it in a `sim::Backtest` on a `SimVenue`: `run_plan()` over any data
+  sources, which the tests use, `report()` for the summary, and `run_backtest()`, which reads
+  Parquet files of trades in the layout of `data/`. Its instrument is the venue's own, read
+  from a saved instruments response (`--instruments`) by the venue's
+  `InstrumentLoader::read_saved()`, or else made of its options; only `app/backtest_main.cpp`
+  knows the venues whose responses it reads (`robot::BacktestVenue`), and links their adapters.
 - **libstore** (`store`, optional): `TradeReader`/`QuoteReader` read Parquet files row by row
   into model ticks, with the columns described by `TradeColumns`/`QuoteColumns`. Arrow is
   private to it (`details/ParquetRows`). `sim::ReaderSource` turns a reader into a backtest
@@ -129,19 +140,21 @@ Conventions visible across the code:
 - Errors are returned as `std::expected`; exceptions only for a few low-level invariant failures.
   The error is a type of its own, an enum or a struct of an `errc` and a `detail` for people
   (`VenueError`, `StoreError`), never a bare `std::string`.
-- A library's sources are grouped in folders by what they are about, under its include root,
-  and included by their path from it (`"live/venue/Venue.h"`, `"common/stream/Backoff.h"`),
-  a source's own header too:
-  - libmodel: `tick/`, `bar/`, `book/`, `order/` (its events in `order/event/`), `position/`,
+- Every library's headers are under a folder of its own name in its `lib/`, the include root,
+  so an include says which library it is of: `"engine/data/DataEngine.h"`,
+  `"model/order/Order.h"`, `"tools/str/CString.h"`, `"protocol/bybit/msg/Kline.h"`,
+  `"adapter/bybit/feed/MarketFeed.h"`, `"connect/ws/WSClient.h"`, `"scoof/robot/Setup.h"`; and
+  `io/`, `live/`, `sim/`, `store/`, `output/` likewise. A source includes its own header that
+  way too. Namespaces are not the prefixes: libprotocol's venues are `scoof::bybit`.
+- Under that, sources are grouped in folders by what they are about:
+  - model: `tick/`, `bar/`, `book/`, `order/` (its events in `order/event/`), `position/`,
     `instrument/`, `domain/`, `account/`.
-  - libconnect: `https/` (`message/`, `error/`), `ws/` (`error/`), `tls/`.
-  - libprotocol, per venue: `enums/`, `msg/`, `parser/`, `trade/` (the order requests).
-  - libadapter: `common/` (`stream/`, `feed/`, `history/`, `instrument/`, `execution/`,
-    `rest/`), and per venue `feed/`, `instrument/`, `execution/`, `rest/`.
-  - liblive: `live/node/`, `live/venue/`, `live/execution/`, `live/data/`, then the venues.
-  - liboutput: `output/writer/`, `output/sink/`, `output/record/`. libstore: `store/columns/`.
-  libprotocol and libadapter both have `bybit/` and `okx/` under their include roots, so a new
-  folder or header in one must not repeat a path of the other.
+  - connect: `https/` (`message/`, `error/`), `ws/` (`error/`), `tls/`.
+  - protocol, per venue: `enums/`, `msg/`, `parser/`, `trade/` (the order requests).
+  - adapter: `common/` (`stream/`, `feed/`, `history/`, `instrument/`, `execution/`, `rest/`),
+    and per venue `feed/`, `instrument/`, `execution/`, `rest/`.
+  - live: `node/`, `venue/`, `execution/`, `data/`, then the venues.
+  - output: `writer/`, `sink/`, `record/`. store: `columns/`. sim: see libsim above.
 - Tests mirror the folders of what they test (`tests/feed/market_feed_test.cpp` for
   `lib/.../feed/MarketFeed.h`), with the helpers they share in `tests/support/`, included as
   `"support/<helper>.h"`. libadapter's are shared with liblive's tests through
@@ -150,12 +163,12 @@ Conventions visible across the code:
   that needs several includes them. Types nested in a class stay with it, and so does a
   specialization made for a type (its `DataTraits`, `std::hash` or `std::formatter`). Functions
   and aliases over several types keep a header of their own (`TradeRequests.h`, `DataCommands.h`).
-- Tables keyed by names, ids or topics are `CStringMap` (`libtools/lib/str/CStringMap.h`): looked up
+- Tables keyed by names, ids or topics are `CStringMap` (`libtools/lib/tools/str/CStringMap.h`): looked up
   by `std::string_view` without building a key.
-- `details/` (or `detail/`) directories are private to their library and filtered out of its
-  exported header set. `libadapter/lib/common/details/` is the exception: venue headers use it.
+- `details/` directories are private to their library and filtered out of its exported header
+  set (libconnect and libengine export theirs). `libadapter/lib/adapter/common/details/` is the exception: venue headers use it.
 - A venue's library is one `add_venue_library()` call (`cmake/VenueLibrary.cmake`) in a
-  `CMakeLists.txt` in the venue's own source directory (`libadapter/lib/<venue>/`,
+  `CMakeLists.txt` in the venue's own source directory (`libadapter/lib/adapter/<venue>/`,
   `liblive/lib/live/<venue>/`), and its tests and examples have one in theirs
   (`tests/<venue>/`, `examples/<venue>/`): a new venue adds directories and the
   `add_subdirectory()` lines that reach them.

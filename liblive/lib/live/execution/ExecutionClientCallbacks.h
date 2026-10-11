@@ -3,7 +3,7 @@
 #include <functional>
 #include <string_view>
 
-#include "common/feed/PrivateFeedCallbacks.h"
+#include "adapter/common/feed/PrivateFeedCallbacks.h"
 #include "live/execution/AccountSync.h"
 #include "live/execution/OrderRequest.h"
 #include "live/execution/OrderRequestFailure.h"

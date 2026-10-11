@@ -3,14 +3,14 @@
 #include <string>
 #include <utility>
 
-#include "bybit/enums/Category.h"
-#include "okx/enums/BookDepth.h"
-#include "okx/enums/InstType.h"
+#include "protocol/bybit/enums/Category.h"
+#include "protocol/okx/enums/BookDepth.h"
+#include "protocol/okx/enums/InstType.h"
 
-#include "common/DecimalText.h"
-#include "details/Hmac.h"
-#include "details/JsonText.h"
-#include "details/JsonWriter.h"
+#include "protocol/common/DecimalText.h"
+#include "protocol/details/Hmac.h"
+#include "protocol/details/JsonText.h"
+#include "protocol/details/JsonWriter.h"
 
 namespace {
     using scoof::protocol::parse_decimal;

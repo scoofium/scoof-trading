@@ -4,7 +4,7 @@
 #include <unordered_map>
 #include <vector>
 
-#include "domain/InstrumentId.h"
+#include "model/domain/InstrumentId.h"
 #include "sim/exchange/Deposit.h"
 #include "sim/exchange/Fees.h"
 #include "sim/matching/OrderMatcher.h"

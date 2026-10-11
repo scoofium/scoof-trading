@@ -1,6 +1,6 @@
 // The robot's backtest: the strategy scoof_robot trades live, set up the same way, run over
 // files of past trades on a simulated venue, as robot::run_backtest() describes. See
-// backtest_robot/BacktestOptions.h for the options.
+// scoof/backtest_robot/BacktestOptions.h for the options.
 //
 // It connects to no venue, but reads the venues' saved instrument lists as their loaders do,
 // so that the instrument backtested is the one traded live.
@@ -14,17 +14,20 @@
 #include <string_view>
 #include <vector>
 
-#include "backtest_robot/BacktestOptions.h"
-#include "backtest_robot/BacktestRunner.h"
-#include "backtest_robot/BacktestVenue.h"
-#include "backtest_robot/InstrumentsError.h"
-#include "bybit/instrument/InstrumentLoader.h"
-#include "bybit/instrument/Symbology.h"
-#include "common/instrument/SavedInstrumentsError.h"
-#include "domain/Currencies.h"
-#include "okx/instrument/ContractSizes.h"
-#include "okx/instrument/InstrumentLoader.h"
-#include "okx/instrument/Symbology.h"
+#include "adapter/bybit/instrument/InstrumentLoader.h"
+#include "adapter/bybit/instrument/Symbology.h"
+#include "adapter/common/instrument/SavedInstrumentsError.h"
+#include "adapter/okx/instrument/ContractSizes.h"
+#include "adapter/okx/instrument/InstrumentLoader.h"
+#include "adapter/okx/instrument/Symbology.h"
+#include "model/domain/Currencies.h"
+#include "scoof/backtest_robot/BacktestOptions.h"
+#include "scoof/backtest_robot/BacktestRunner.h"
+#include "scoof/backtest_robot/BacktestVenue.h"
+#include "scoof/backtest_robot/InstrumentsError.h"
+#include "scoof/report/ConsoleReporter.h"
+#include "scoof/report/ReportLevel.h"
+#include "scoof/strategy/BuiltinStrategies.h"
 
 namespace {
     using scoof::InstrumentId;
@@ -66,11 +69,11 @@ int main(const int argc, char** argv) {
     const std::vector<std::string_view> args(argv + 1, argv + argc);
     const auto options = scoof::robot::parse_backtest_options(args);
     if (!options) {
-        std::println(stderr, "error: {}\n{}", options.error().detail, scoof::robot::BACKTEST_USAGE);
+        std::println(stderr, "error: {}\n{}\n{}", options.error().detail, scoof::robot::BACKTEST_USAGE, scoof::robot::builtin_strategies().usage());
         return 2;
     }
     if (options->help) {
-        std::println("{}", scoof::robot::BACKTEST_USAGE);
+        std::println("{}\n{}", scoof::robot::BACKTEST_USAGE, scoof::robot::builtin_strategies().usage());
         return 0;
     }
     // The venues whose saved instruments this program reads: the only place that knows them.
@@ -78,5 +81,7 @@ int main(const int argc, char** argv) {
         scoof::robot::BacktestVenue{.venue = "BYBIT", .read = read_bybit},
         scoof::robot::BacktestVenue{.venue = "OKX", .read = read_okx},
     };
-    return scoof::robot::run_backtest(*options, venues);
+    // What the backtest and its strategy say goes to the console: every bar only with --verbose.
+    scoof::robot::ConsoleReporter reporter(options->verbose ? scoof::robot::ReportLevel::detail : scoof::robot::ReportLevel::info);
+    return scoof::robot::run_backtest(*options, venues, reporter);
 }

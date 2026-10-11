@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-#include "decimal/Fixed.h"
+#include "tools/decimal/Fixed.h"
 
 // Fixed arithmetic against the raw std::uint64_t it wraps, which is the floor, and double, which
 // is what it replaces. Each benchmark runs over arrays of values rather than constants, so the

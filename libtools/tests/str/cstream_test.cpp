@@ -9,8 +9,8 @@
 #include <string_view>
 #include <vector>
 
-#include "decimal/Fixed.h"
-#include "str/CStream.h"
+#include "tools/decimal/Fixed.h"
+#include "tools/str/CStream.h"
 
 using scoof::CStream;
 using namespace std::string_view_literals;

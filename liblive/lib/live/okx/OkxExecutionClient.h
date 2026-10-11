@@ -1,14 +1,14 @@
 #pragma once
 
-#include "common/rest/RestFetch.h"
-#include "domain/Currencies.h"
-#include "instrument/Instruments.h"
+#include "adapter/common/rest/RestFetch.h"
+#include "adapter/okx/feed/PrivateFeed.h"
+#include "adapter/okx/instrument/ContractSizes.h"
 #include "io/IOContext.h"
 #include "live/execution/RestExecutionClient.h"
 #include "live/okx/ExecutionClientConfig.h"
-#include "okx/feed/PrivateFeed.h"
-#include "okx/instrument/ContractSizes.h"
-#include "okx/parser/RestParser.h"
+#include "model/domain/Currencies.h"
+#include "model/instrument/Instruments.h"
+#include "protocol/okx/parser/RestParser.h"
 
 namespace scoof::live::okx {
     // The engine's client of OKX's trading, its id and venue "OKX": it places, amends and

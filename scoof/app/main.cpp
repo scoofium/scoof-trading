@@ -1,6 +1,6 @@
 // The trading robot: a strategy, venue-independent, run live on the venue asked for, as
 // robot::run_robot() describes. Demo trading by default; real money only with
-// --confirm-mainnet. See live_robot/RobotOptions.h for the options.
+// --confirm-mainnet. See scoof/live_robot/RobotOptions.h for the options.
 //
 // The API key is read from the environment, never the command line, which other users see:
 //   bybit: BYBIT_API_KEY, BYBIT_API_SECRET
@@ -15,9 +15,12 @@
 #include "io/IOContext.h"
 #include "live/bybit/BybitVenue.h"
 #include "live/okx/OkxVenue.h"
-#include "live_robot/RobotOptions.h"
-#include "live_robot/RobotRunner.h"
-#include "live_robot/RobotVenue.h"
+#include "scoof/live_robot/RobotOptions.h"
+#include "scoof/live_robot/RobotRunner.h"
+#include "scoof/live_robot/RobotVenue.h"
+#include "scoof/report/ConsoleReporter.h"
+#include "scoof/report/ReportLevel.h"
+#include "scoof/strategy/BuiltinStrategies.h"
 
 namespace {
     // The venues this program trades on, by name: the only place that knows them all.
@@ -43,11 +46,11 @@ int main(const int argc, char** argv) {
     const std::vector<std::string_view> args(argv + 1, argv + argc);
     const auto options = scoof::robot::parse_options(args);
     if (!options) {
-        std::println(stderr, "error: {}\n{}", options.error().detail, scoof::robot::USAGE);
+        std::println(stderr, "error: {}\n{}\n{}", options.error().detail, scoof::robot::USAGE, scoof::robot::builtin_strategies().usage());
         return 2;
     }
     if (options->help) {
-        std::println("{}", scoof::robot::USAGE);
+        std::println("{}\n{}", scoof::robot::USAGE, scoof::robot::builtin_strategies().usage());
         return 0;
     }
 
@@ -55,8 +58,10 @@ int main(const int argc, char** argv) {
     const scoof::io::IOContext context;
     const auto venue = make_venue(options->venue, context);
     if (!venue) {
-        std::println(stderr, "error: no venue {}: bybit or okx\n{}", options->venue, scoof::robot::USAGE);
+        std::println(stderr, "error: no venue {}: bybit or okx\n{}\n{}", options->venue, scoof::robot::USAGE, scoof::robot::builtin_strategies().usage());
         return 2;
     }
-    return scoof::robot::run_robot(context, *venue, *options);
+    // What the robot and its strategy say goes to the console: every bar too, unless --quiet.
+    scoof::robot::ConsoleReporter reporter(options->quiet ? scoof::robot::ReportLevel::info : scoof::robot::ReportLevel::detail);
+    return scoof::robot::run_robot(context, *venue, *options, reporter);
 }

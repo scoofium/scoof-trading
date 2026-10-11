@@ -4,7 +4,7 @@
 #include <map>
 #include <string>
 
-#include "domain/Money.h"
+#include "model/domain/Money.h"
 #include "sim/exchange/SimulatedExchange.h"
 
 namespace scoof::sim {

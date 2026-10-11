@@ -3,7 +3,7 @@
 #include <chrono>
 #include <string>
 
-#include "domain/Money.h"
+#include "model/domain/Money.h"
 
 namespace scoof::sim {
     // A balance as it stood after a change: a deposit, a fill's profit, or its commission.

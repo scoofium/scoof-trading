@@ -13,24 +13,28 @@
 #include <string_view>
 #include <vector>
 
-#include "backtest_robot/BacktestOptions.h"
-#include "backtest_robot/BacktestRunner.h"
-#include "backtest_robot/BacktestVenue.h"
-#include "bar/AggregationSource.h"
-#include "bar/Bar.h"
-#include "instrument/CryptoPerpetual.h"
-#include "robot/Setup.h"
-#include "robot/StrategyOptions.h"
+#include "model/bar/AggregationSource.h"
+#include "model/bar/Bar.h"
+#include "model/instrument/CryptoPerpetual.h"
+#include "model/tick/AggressorSide.h"
+#include "model/tick/QuoteTick.h"
+#include "model/tick/TradeTick.h"
+#include "scoof/backtest_robot/BacktestOptions.h"
+#include "scoof/backtest_robot/BacktestRunner.h"
+#include "scoof/backtest_robot/BacktestVenue.h"
+#include "scoof/report/RecordingReporter.h"
+#include "scoof/report/ReportLevel.h"
+#include "scoof/robot/Setup.h"
+#include "scoof/robot/StrategyOptions.h"
 #include "sim/backtest/Backtest.h"
 #include "sim/backtest/SimVenue.h"
-#include "tick/AggressorSide.h"
-#include "tick/QuoteTick.h"
-#include "tick/TradeTick.h"
 
 namespace {
     using scoof::Price;
     using scoof::Quantity;
     using scoof::robot::BacktestOptions;
+    using scoof::robot::RecordingReporter;
+    using scoof::robot::ReportLevel;
     using scoof::robot::StrategyOptions;
     using scoof::robot::plan_of;
     using Backtest = scoof::sim::Backtest<scoof::QuoteTick, scoof::TradeTick, scoof::Bar>;
@@ -52,6 +56,15 @@ namespace {
     }
 }
 
+namespace {
+    // `options` with EmaCross's periods given.
+    StrategyOptions with_periods(StrategyOptions options, const std::string_view fast, const std::string_view slow) {
+        options.params.set("fast", fast);
+        options.params.set("slow", slow);
+        return options;
+    }
+}
+
 TEST(RobotSetupTest, ThePlanIsMadeOfTheOptions) {
     const auto plan = plan_of({}, PERP);
     ASSERT_TRUE(plan) << plan.error().detail;
@@ -59,23 +72,26 @@ TEST(RobotSetupTest, ThePlanIsMadeOfTheOptions) {
     EXPECT_EQ(plan->qty, Quantity<>(1, 3));
     EXPECT_EQ(plan->bars, "1-MINUTE");
     EXPECT_EQ(plan->bar_source, scoof::AggregationSource::Internal);
-    EXPECT_EQ(plan->fast, 9u);
-    EXPECT_EQ(plan->slow, 21u);
+    ASSERT_NE(plan->strategy, nullptr);
+    EXPECT_EQ(plan->strategy->name, "emacross"); // the registry's first
+    EXPECT_TRUE(plan->params.given().empty());
+    EXPECT_EQ(plan->strategy->value(plan->params, "slow"), "21"); // at its fallback
 
-    const auto asked = plan_of({.instrument = "BTC-USDT-SWAP.OKX", .qty = "0.25", .fast = 2, .slow = 3, .bars = "5-MINUTE", .venue_bars = true}, PERP);
+    const auto asked = plan_of(with_periods({.instrument = "BTC-USDT-SWAP.OKX", .qty = "0.25", .bars = "5-MINUTE", .venue_bars = true}, "2", "3"), PERP);
     ASSERT_TRUE(asked) << asked.error().detail;
     EXPECT_EQ(asked->instrument.value(), "BTC-USDT-SWAP.OKX");
     EXPECT_EQ(asked->qty, Quantity<>(25, 2));
     EXPECT_EQ(asked->bar_source, scoof::AggregationSource::External);
+    EXPECT_EQ(asked->strategy->value(asked->params, "slow"), "3");
 }
 
 TEST(RobotSetupTest, WhatCannotBeTradedIsSaid) {
     EXPECT_EQ(plan_of({.instrument = "nowhere"}, PERP).error().detail, "nowhere is no instrument id");
     EXPECT_EQ(plan_of({.qty = "0"}, PERP).error().detail, "0 is no quantity");
     EXPECT_EQ(plan_of({.qty = "lots"}, PERP).error().detail, "lots is no quantity");
-    EXPECT_EQ(plan_of({.fast = 5, .slow = 5}, PERP).error().detail, "the slow period, 5, must be longer than the fast one, 5");
+    EXPECT_EQ(plan_of(with_periods({}, "5", "5"), PERP).error().detail, "the slow period, 5, must be longer than the fast one, 5");
     EXPECT_EQ(plan_of({.instrument = "nowhere"}, PERP).error().errc, scoof::robot::OptionErrc::invalid_value);
-    EXPECT_EQ(plan_of({.fast = 5, .slow = 5}, PERP).error().errc, scoof::robot::OptionErrc::conflict);
+    EXPECT_EQ(plan_of(with_periods({}, "5", "5"), PERP).error().errc, scoof::robot::OptionErrc::conflict);
 }
 
 TEST(RobotSetupTest, TheLimitsAreOfTheStrategysSize) {
@@ -116,7 +132,8 @@ TEST(RobotSetupTest, TheBacktestsInstrumentIsAPerpetualOfItsOptions) {
 }
 
 TEST(RobotSetupTest, ANodeSetUpTradesThePlanWithinItsLimits) {
-    const StrategyOptions options{.qty = "0.5", .fast = 2, .slow = 3};
+    const StrategyOptions options = with_periods({.qty = "0.5"}, "2", "3");
+    RecordingReporter said;
     const auto plan = plan_of(options, PERP);
     ASSERT_TRUE(plan) << plan.error().detail;
     auto instruments = scoof::robot::backtest_instruments(*plan, {});
@@ -124,7 +141,7 @@ TEST(RobotSetupTest, ANodeSetUpTradesThePlanWithinItsLimits) {
 
     Backtest backtest(std::move(*instruments), {.risk = scoof::robot::risk_limits(*plan)});
     SimVenue venue(backtest, "BINANCE");
-    ASSERT_TRUE(scoof::robot::set_up(backtest.node(), venue, *plan));
+    ASSERT_TRUE(scoof::robot::set_up(backtest.node(), venue, *plan, said));
     ASSERT_NE(venue.exchange(), nullptr);
 
     // Rising, so that the fast average is above the slow once both are warm; then falling, so
@@ -145,19 +162,27 @@ TEST(RobotSetupTest, ANodeSetUpTradesThePlanWithinItsLimits) {
     EXPECT_EQ(result.risk->denied, 0u);
     ASSERT_EQ(result.positions.size(), 1u);
     EXPECT_EQ(result.positions[0].side(), scoof::PositionSide::Flat);
+
+    // The strategy spoke to the reporter it was set up with: a detail a bar once warm, and its
+    // trades as information.
+    EXPECT_FALSE(said.lines(ReportLevel::detail).empty());
+    EXPECT_TRUE(said.said(ReportLevel::info, "buying 0.500 to go long"));
+    EXPECT_TRUE(said.lines(ReportLevel::error).empty());
 }
 
 TEST(RobotSetupTest, AVenueThatRefusesIsSaidAndNoStrategyAdded) {
+    RecordingReporter said;
     const auto plan = plan_of({}, PERP);
     ASSERT_TRUE(plan);
     auto instruments = scoof::robot::backtest_instruments(*plan, {});
     ASSERT_TRUE(instruments);
     Backtest backtest(std::move(*instruments));
     SimVenue elsewhere(backtest, "OKX");
-    const auto refused = scoof::robot::set_up(backtest.node(), elsewhere, *plan);
+    const auto refused = scoof::robot::set_up(backtest.node(), elsewhere, *plan, said);
     ASSERT_FALSE(refused);
     EXPECT_EQ(refused.error().errc, scoof::VenueErrc::unknown_instrument); // the venue's own error, passed on
     EXPECT_TRUE(backtest.run().fills.empty());
+    EXPECT_TRUE(said.lines().empty());
 }
 
 namespace {

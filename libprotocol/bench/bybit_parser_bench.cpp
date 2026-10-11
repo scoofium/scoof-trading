@@ -2,7 +2,7 @@
 
 #include <string>
 
-#include "bybit/parser/WSParser.h"
+#include "protocol/bybit/parser/WSParser.h"
 
 namespace {
     // An order book delta of `levels` levels a side, as Bybit sends for orderbook.200.

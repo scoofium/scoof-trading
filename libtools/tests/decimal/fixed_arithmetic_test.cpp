@@ -6,7 +6,7 @@
 #include <optional>
 #include <type_traits>
 
-#include "decimal/Fixed.h"
+#include "tools/decimal/Fixed.h"
 
 namespace {
     using scoof::Fixed;

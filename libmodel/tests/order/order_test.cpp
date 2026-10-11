@@ -8,10 +8,10 @@
 #include <string>
 #include <string_view>
 
-#include "domain/Identifier.h"
-#include "instrument/InstrumentSpec.h"
-#include "order/Order.h"
-#include "order/event/OrderEvent.h"
+#include "model/domain/Identifier.h"
+#include "model/instrument/InstrumentSpec.h"
+#include "model/order/Order.h"
+#include "model/order/event/OrderEvent.h"
 
 namespace {
     using scoof::ClientOrderId;

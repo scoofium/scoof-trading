@@ -7,7 +7,7 @@
 #include <string_view>
 
 #include "common/protocol_test_utils.h"
-#include "bybit/parser/RestParser.h"
+#include "protocol/bybit/parser/RestParser.h"
 
 namespace {
     namespace bybit = scoof::bybit;

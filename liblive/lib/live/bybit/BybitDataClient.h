@@ -2,8 +2,8 @@
 
 #include <utility>
 
-#include "bybit/feed/MarketFeed.h"
-#include "bybit/instrument/Symbology.h"
+#include "adapter/bybit/feed/MarketFeed.h"
+#include "adapter/bybit/instrument/Symbology.h"
 #include "live/data/FeedDataClient.h"
 
 namespace scoof::live::bybit {

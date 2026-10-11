@@ -4,10 +4,10 @@
 #include <expected>
 #include <format>
 
-#include "decimal/FixedValue.h"
 #include "store/StoreError.h"
 #include "store/columns/TradeColumns.h"
 #include "store/details/ParquetRows.h"
+#include "tools/decimal/FixedValue.h"
 
 namespace scoof::store::details {
     // The current row's value in `column` as an F, a Fixed<> such as Price<> or Quantity<>, at

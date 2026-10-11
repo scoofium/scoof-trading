@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <variant>
 
-#include "bybit/details/InstrumentConverter.h"
+#include "adapter/bybit/details/InstrumentConverter.h"
 
 namespace {
     namespace api = scoof::bybit;

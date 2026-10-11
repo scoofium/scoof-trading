@@ -8,10 +8,10 @@
 #include <variant>
 #include <vector>
 
-#include "okx/Endpoints.h"
-#include "okx/execution/ExecutionTracker.h"
-#include "okx/instrument/InstrumentLoader.h"
-#include "okx/parser/WSParser.h"
+#include "adapter/okx/execution/ExecutionTracker.h"
+#include "adapter/okx/instrument/InstrumentLoader.h"
+#include "protocol/okx/Endpoints.h"
+#include "protocol/okx/parser/WSParser.h"
 #include "support/okx_test_data.h"
 
 namespace {

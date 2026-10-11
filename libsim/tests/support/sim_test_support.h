@@ -7,15 +7,15 @@
 #include <format>
 #include <string_view>
 
-#include "domain/Currency.h"
-#include "domain/InstrumentId.h"
-#include "domain/Price.h"
-#include "domain/Quantity.h"
-#include "instrument/CryptoPerpetual.h"
-#include "instrument/Instruments.h"
-#include "tick/AggressorSide.h"
-#include "tick/QuoteTick.h"
-#include "tick/TradeTick.h"
+#include "model/domain/Currency.h"
+#include "model/domain/InstrumentId.h"
+#include "model/domain/Price.h"
+#include "model/domain/Quantity.h"
+#include "model/instrument/CryptoPerpetual.h"
+#include "model/instrument/Instruments.h"
+#include "model/tick/AggressorSide.h"
+#include "model/tick/QuoteTick.h"
+#include "model/tick/TradeTick.h"
 
 namespace scoof::sim::test {
     inline constexpr std::string_view BTC_PERPETUAL = "BTCUSDT-LINEAR.BYBIT"; // prices at 0.1, sizes at 0.001; settles in USDT

@@ -3,7 +3,7 @@
 #include <optional>
 #include <string>
 
-#include "domain/InstrumentId.h"
+#include "model/domain/InstrumentId.h"
 
 namespace scoof::store {
     // Where a file's rows say what instrument they are of: the id given here, for a file of one

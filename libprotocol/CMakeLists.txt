@@ -6,21 +6,21 @@ list(FILTER HEADERS EXCLUDE REGEX "/details/")
 # Parsers and request builders for exchange protocols, without any IO: bytes in, messages out,
 # and messages in, bytes out. simdjson and BoringSSL stay private to the library.
 add_library(protocol STATIC
-        lib/details/Hmac.cpp
-        lib/common/ParseBuffers.cpp
-        lib/bybit/parser/WSParser.cpp
-        lib/bybit/parser/RestParser.cpp
-        lib/bybit/details/PublicReaders.cpp
-        lib/bybit/details/PrivateReaders.cpp
-        lib/bybit/details/RestReaders.cpp
-        lib/bybit/Requests.cpp
-        lib/bybit/trade/TradeRequests.cpp
-        lib/okx/parser/WSParser.cpp
-        lib/okx/parser/RestParser.cpp
-        lib/okx/details/PublicReaders.cpp
-        lib/okx/details/PrivateReaders.cpp
-        lib/okx/Requests.cpp
-        lib/okx/trade/TradeRequests.cpp
+        lib/protocol/details/Hmac.cpp
+        lib/protocol/common/ParseBuffers.cpp
+        lib/protocol/bybit/parser/WSParser.cpp
+        lib/protocol/bybit/parser/RestParser.cpp
+        lib/protocol/bybit/details/PublicReaders.cpp
+        lib/protocol/bybit/details/PrivateReaders.cpp
+        lib/protocol/bybit/details/RestReaders.cpp
+        lib/protocol/bybit/Requests.cpp
+        lib/protocol/bybit/trade/TradeRequests.cpp
+        lib/protocol/okx/parser/WSParser.cpp
+        lib/protocol/okx/parser/RestParser.cpp
+        lib/protocol/okx/details/PublicReaders.cpp
+        lib/protocol/okx/details/PrivateReaders.cpp
+        lib/protocol/okx/Requests.cpp
+        lib/protocol/okx/trade/TradeRequests.cpp
 )
 
 target_sources(protocol PUBLIC

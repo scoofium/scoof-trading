@@ -2,9 +2,9 @@
 
 #include <string>
 
-#include "decimal/FixedValue.h"
 #include "store/columns/InstrumentSource.h"
 #include "store/columns/TimeColumns.h"
+#include "tools/decimal/FixedValue.h"
 
 namespace scoof::store {
     // A file of best bid and ask quotes: one row per quote.

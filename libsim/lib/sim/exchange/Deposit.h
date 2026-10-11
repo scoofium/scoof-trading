@@ -1,7 +1,7 @@
 #pragma once
 
-#include "domain/Currency.h"
-#include "domain/Money.h"
+#include "model/domain/Currency.h"
+#include "model/domain/Money.h"
 
 namespace scoof::sim {
     // What an account starts with.

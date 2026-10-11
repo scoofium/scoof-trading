@@ -10,10 +10,10 @@
 #include <string_view>
 #include <vector>
 
-#include "execution/ExecutionEngine.h"
-#include "risk/RiskEngine.h"
+#include "engine/execution/ExecutionEngine.h"
+#include "engine/risk/RiskEngine.h"
+#include "engine/time/ManualClock.h"
 #include "support/execution_support.h"
-#include "time/ManualClock.h"
 
 namespace {
     using scoof::ExecutionEngine;

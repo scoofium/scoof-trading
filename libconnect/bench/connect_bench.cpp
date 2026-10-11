@@ -22,10 +22,10 @@
 #include <boost/beast/ssl.hpp>
 #include <boost/beast/websocket.hpp>
 
-#include "https/HttpsClient.h"
+#include "connect/https/HttpsClient.h"
+#include "connect/ws/WSClient.h"
 #include "io/IOContext.h"
 #include "tls_test_utils.h"
-#include "ws/WSClient.h"
 
 namespace {
     namespace asio = boost::asio;

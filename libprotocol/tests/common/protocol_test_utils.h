@@ -8,8 +8,8 @@
 
 #include <gtest/gtest.h>
 
-#include "common/DecimalText.h"
-#include "common/ParseError.h"
+#include "protocol/common/DecimalText.h"
+#include "protocol/common/ParseError.h"
 
 namespace scoof::protocol::test {
     inline void expect_decimal(const Decimal value, const std::int64_t raw, const unsigned precision) {

@@ -19,15 +19,15 @@
 #include <vector>
 
 #include "WsTestServer.h"
-#include "execution/ExecutionEngine.h"
+#include "adapter/okx/instrument/InstrumentLoader.h"
+#include "adapter/okx/rest/SignedRest.h"
+#include "engine/execution/ExecutionEngine.h"
+#include "engine/time/ManualClock.h"
 #include "live/okx/OkxExecutionClient.h"
-#include "okx/Endpoints.h"
-#include "okx/instrument/InstrumentLoader.h"
-#include "okx/rest/SignedRest.h"
-#include "okx/trade/TradeRequests.h"
+#include "protocol/okx/Endpoints.h"
+#include "protocol/okx/trade/TradeRequests.h"
 #include "support/adapter_test_utils.h"
 #include "support/okx_test_data.h"
-#include "time/ManualClock.h"
 
 namespace {
     namespace api = scoof::okx;

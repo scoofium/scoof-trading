@@ -4,7 +4,7 @@
 #include <expected>
 #include <format>
 
-#include "domain/InstrumentId.h"
+#include "model/domain/InstrumentId.h"
 #include "store/StoreError.h"
 #include "store/columns/InstrumentSource.h"
 #include "store/columns/TimeColumns.h"

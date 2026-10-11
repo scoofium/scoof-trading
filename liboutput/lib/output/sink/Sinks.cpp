@@ -1,6 +1,6 @@
 #include <cstdio>
 
-#include "details/File.h"
+#include "output/details/File.h"
 #include "output/sink/FileSink.h"
 #include "output/sink/StdoutSink.h"
 

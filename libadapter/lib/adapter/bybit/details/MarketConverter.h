@@ -1,0 +1,38 @@
+#pragma once
+
+#include <chrono>
+#include <optional>
+
+#include "model/bar/Bar.h"
+#include "model/instrument/InstrumentSpec.h"
+#include "model/tick/QuoteTick.h"
+#include "model/tick/TradeTick.h"
+#include "protocol/bybit/msg/Kline.h"
+#include "protocol/bybit/msg/KlineHistory.h"
+#include "protocol/bybit/msg/OrderBookLevel.h"
+#include "protocol/bybit/msg/PublicTrade.h"
+
+namespace scoof::adapter::bybit::details {
+    // Bybit's market data as the model's, with every price and size at the instrument's
+    // precision. Nothing for a value finer than the instrument allows, or a quantity below zero:
+    // data that does not fit the instrument as loaded, which the caller counts and drops.
+
+    [[nodiscard]]
+    std::optional<QuoteTick> to_quote(const InstrumentSpec& spec, const scoof::bybit::OrderBookLevel& bid, const scoof::bybit::OrderBookLevel& ask,
+                                      std::chrono::milliseconds ts_event, std::chrono::milliseconds ts_init);
+
+    // Bybit's side of a trade is the taker's, which is the aggressor.
+    [[nodiscard]]
+    std::optional<TradeTick> to_trade(const InstrumentSpec& spec, const scoof::bybit::PublicTrade& trade, std::chrono::milliseconds ts_init);
+
+    // A closed kline as a bar of `bar_type`, which must outlive it, as a Bar refers to its type;
+    // nothing for one still open. Its time is when it closed: the millisecond after its end.
+    [[nodiscard]]
+    std::optional<Bar> to_bar(const InstrumentSpec& spec, const BarType& bar_type, const scoof::bybit::Kline& kline, std::chrono::milliseconds ts_init);
+
+    // A kline from the REST API, which lasts `interval`, as a bar of `bar_type`, timed as above.
+    // Whether it has closed is the caller's to check: the REST API does not say.
+    [[nodiscard]]
+    std::optional<Bar> to_bar(const InstrumentSpec& spec, const BarType& bar_type, const scoof::bybit::HistoricalKline& kline, std::chrono::milliseconds interval,
+                              std::chrono::milliseconds ts_init);
+}

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/Environment.h"
+#include "adapter/common/Environment.h"
 #include "live/venue/VenueCredentials.h"
 
 namespace scoof::live {

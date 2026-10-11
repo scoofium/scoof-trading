@@ -8,13 +8,13 @@
 #include <string_view>
 #include <vector>
 
-#include "data/DataClient.h"
-#include "execution/ExecutionEngine.h"
+#include "engine/data/DataClient.h"
+#include "engine/execution/ExecutionEngine.h"
 #include "io/IOContext.h"
 #include "live/node/LiveNode.h"
+#include "model/tick/QuoteTick.h"
+#include "model/tick/TradeTick.h"
 #include "support/adapter_test_utils.h"
-#include "tick/QuoteTick.h"
-#include "tick/TradeTick.h"
 
 namespace {
     using scoof::QuoteTick;

@@ -6,7 +6,7 @@
 #include <thread>
 #include <vector>
 
-#include "details/SpscRing.h"
+#include "output/details/SpscRing.h"
 
 using scoof::output::details::SpscRing;
 

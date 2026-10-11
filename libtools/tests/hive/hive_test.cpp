@@ -21,8 +21,8 @@
 #include <hive>
 #endif
 
-#include "hive/Hive.h"
-#include "hive/MultiHive.h"
+#include "tools/hive/Hive.h"
+#include "tools/hive/MultiHive.h"
 
 using scoof::Hive;
 using scoof::HiveLimits;

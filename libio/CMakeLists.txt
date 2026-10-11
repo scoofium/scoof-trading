@@ -1,8 +1,8 @@
 # The event loop and its timers (Asio's io_context), which libconnect's clients and anything
-# else asynchronous run on. detail/ holds what the libraries built on it reach into, such as the
+# else asynchronous run on. details/ holds what the libraries built on it reach into, such as the
 # io_context itself, so it is not among the headers it exports.
 file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS lib/*.h)
-list(FILTER HEADERS EXCLUDE REGEX "/detail/")
+list(FILTER HEADERS EXCLUDE REGEX "/details/")
 
 add_library(io STATIC
         lib/io/IOContext.cpp

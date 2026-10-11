@@ -8,11 +8,11 @@
 #include <utility>
 #include <variant>
 
-#include "bybit/Endpoints.h"
-#include "bybit/instrument/Symbology.h"
-#include "bybit/rest/SignedRest.h"
-#include "bybit/trade/TradeRequests.h"
+#include "adapter/bybit/instrument/Symbology.h"
+#include "adapter/bybit/rest/SignedRest.h"
 #include "live/bybit/details/OrderConverter.h"
+#include "protocol/bybit/Endpoints.h"
+#include "protocol/bybit/trade/TradeRequests.h"
 
 namespace scoof::live::bybit {
     namespace {

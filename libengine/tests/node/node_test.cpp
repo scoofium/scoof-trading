@@ -10,13 +10,13 @@
 #include <string_view>
 #include <vector>
 
-#include "data/ComponentState.h"
-#include "node/Node.h"
-#include "risk/RiskConfig.h"
+#include "engine/data/ComponentState.h"
+#include "engine/node/Node.h"
+#include "engine/risk/RiskConfig.h"
+#include "engine/time/ManualClock.h"
+#include "model/tick/QuoteTick.h"
+#include "model/tick/TradeTick.h"
 #include "support/execution_support.h"
-#include "tick/QuoteTick.h"
-#include "tick/TradeTick.h"
-#include "time/ManualClock.h"
 
 namespace {
     using scoof::ComponentState;

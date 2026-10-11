@@ -2,14 +2,18 @@
 # what runs them; then what runs it, live and in a backtest, each a library of its own so that
 # the live program never links the simulation, nor the backtest the venues; then the programs.
 
-# The robot itself: its strategies, and setting a Node up to trade them on a Venue, the same
-# whatever runs the node.
-file(GLOB ROBOT_HEADERS CONFIGURE_DEPENDS lib/robot/*.h lib/strategy/*.h)
+# The robot itself: its strategies, offered by name through a registry, setting a Node up to
+# trade one on a Venue, the same whatever runs the node, and the Reporter all of it speaks
+# through, so that nothing here prints.
+file(GLOB ROBOT_HEADERS CONFIGURE_DEPENDS lib/scoof/report/*.h lib/scoof/robot/*.h lib/scoof/strategy/*.h)
 
 add_library(scoof STATIC
-        lib/robot/Setup.cpp
-        lib/robot/StrategyOptions.cpp
-        lib/strategy/EmaCross.cpp
+        lib/scoof/report/ConsoleReporter.cpp
+        lib/scoof/robot/Setup.cpp
+        lib/scoof/robot/StrategyOptions.cpp
+        lib/scoof/strategy/BuiltinStrategies.cpp
+        lib/scoof/strategy/EmaCross.cpp
+        lib/scoof/strategy/StrategyRegistry.cpp
 )
 target_sources(scoof PUBLIC
         FILE_SET HEADERS
@@ -24,11 +28,11 @@ target_link_libraries(scoof PUBLIC engine model protocol)
 strict_build_mode(scoof)
 
 # Running it live: on a LiveNode, through a real venue, until told to stop.
-file(GLOB LIVE_ROBOT_HEADERS CONFIGURE_DEPENDS lib/live_robot/*.h)
+file(GLOB LIVE_ROBOT_HEADERS CONFIGURE_DEPENDS lib/scoof/live_robot/*.h)
 
 add_library(scoof_live STATIC
-        lib/live_robot/RobotOptions.cpp
-        lib/live_robot/RobotRunner.cpp
+        lib/scoof/live_robot/RobotOptions.cpp
+        lib/scoof/live_robot/RobotRunner.cpp
 )
 target_sources(scoof_live PUBLIC
         FILE_SET HEADERS
@@ -40,11 +44,11 @@ target_link_libraries(scoof_live PUBLIC scoof live_common)
 strict_build_mode(scoof_live)
 
 # Running it in a backtest: over files of past trades, on a simulated venue.
-file(GLOB BACKTEST_ROBOT_HEADERS CONFIGURE_DEPENDS lib/backtest_robot/*.h)
+file(GLOB BACKTEST_ROBOT_HEADERS CONFIGURE_DEPENDS lib/scoof/backtest_robot/*.h)
 
 add_library(scoof_backtesting STATIC
-        lib/backtest_robot/BacktestOptions.cpp
-        lib/backtest_robot/BacktestRunner.cpp
+        lib/scoof/backtest_robot/BacktestOptions.cpp
+        lib/scoof/backtest_robot/BacktestRunner.cpp
 )
 target_sources(scoof_backtesting PUBLIC
         FILE_SET HEADERS

@@ -15,13 +15,13 @@
 #include <variant>
 #include <vector>
 
-#include "book/OrderBook.h"
-#include "bybit/Endpoints.h"
-#include "common/rest/RestFetch.h"
-#include "data/DataEngine.h"
-#include "https/HttpsClient.h"
+#include "adapter/common/rest/RestFetch.h"
+#include "connect/https/HttpsClient.h"
+#include "engine/data/DataEngine.h"
 #include "io/IOContext.h"
 #include "live/bybit/BybitDataClient.h"
+#include "model/book/OrderBook.h"
+#include "protocol/bybit/Endpoints.h"
 
 namespace {
     namespace api = scoof::bybit;

@@ -5,7 +5,7 @@
 #include <variant>
 
 #include "common/protocol_test_utils.h"
-#include "bybit/parser/WSParser.h"
+#include "protocol/bybit/parser/WSParser.h"
 
 namespace {
     namespace bybit = scoof::bybit;

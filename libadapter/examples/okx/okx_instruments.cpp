@@ -17,11 +17,11 @@
 #include <variant>
 #include <vector>
 
-#include "https/HttpsClient.h"
+#include "adapter/okx/instrument/InstrumentLoader.h"
+#include "adapter/okx/instrument/Symbology.h"
+#include "connect/https/HttpsClient.h"
 #include "io/IOContext.h"
-#include "okx/Endpoints.h"
-#include "okx/instrument/InstrumentLoader.h"
-#include "okx/instrument/Symbology.h"
+#include "protocol/okx/Endpoints.h"
 
 namespace {
     namespace api = scoof::okx;

@@ -4,7 +4,7 @@
 #include <chrono>
 #include <string_view>
 
-#include "live_robot/RobotOptions.h"
+#include "scoof/live_robot/RobotOptions.h"
 
 namespace {
     using scoof::robot::Environment;
@@ -24,8 +24,8 @@ TEST(RobotOptionsTest, NothingGivenIsBybitsDemo) {
     EXPECT_FALSE(options->confirm_mainnet);
     EXPECT_FALSE(options->cancel_foreign_orders);
     EXPECT_FALSE(options->strategy.instrument);
-    EXPECT_EQ(options->strategy.fast, 9u);
-    EXPECT_EQ(options->strategy.slow, 21u);
+    EXPECT_FALSE(options->strategy.strategy);           // the first the registry has
+    EXPECT_TRUE(options->strategy.params.given().empty()); // at its fallbacks
     EXPECT_FALSE(options->strategy.venue_bars); // bars built from the trades, as in a backtest
 }
 
@@ -40,12 +40,15 @@ TEST(RobotOptionsTest, EveryOptionIsTaken) {
     EXPECT_TRUE(options->cancel_foreign_orders);
     EXPECT_EQ(options->strategy.instrument, "ETH-USDT-SWAP.OKX");
     EXPECT_EQ(options->strategy.qty, "0.01");
-    EXPECT_EQ(options->strategy.fast, 5u);
-    EXPECT_EQ(options->strategy.slow, 30u);
+    ASSERT_NE(options->strategy.params.find("fast"), nullptr);
+    EXPECT_EQ(*options->strategy.params.find("fast"), "5");
+    EXPECT_EQ(*options->strategy.params.find("slow"), "30");
     EXPECT_EQ(options->strategy.bars, "5-MINUTE");
     EXPECT_EQ(options->duration, std::chrono::seconds(60));
     EXPECT_TRUE(parse(std::to_array<std::string_view>({"--help"}))->help);
     EXPECT_TRUE(parse(std::to_array<std::string_view>({"--venue-bars", "--seconds", "5"}))->strategy.venue_bars);
+    EXPECT_TRUE(parse(std::to_array<std::string_view>({"--quiet"}))->quiet);
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--strategy", "emacross"}))->strategy.strategy, "emacross");
 }
 
 TEST(RobotOptionsTest, WhatIsAskedWrongIsSaid) {
@@ -63,4 +66,9 @@ TEST(RobotOptionsTest, WhatIsAskedWrongIsSaid) {
     EXPECT_EQ(parse(std::to_array<std::string_view>({"--qty"})).error().errc, scoof::robot::OptionErrc::missing_value);
     EXPECT_EQ(parse(std::to_array<std::string_view>({"--fast", "nine"})).error().errc, scoof::robot::OptionErrc::invalid_value);
     EXPECT_EQ(parse(std::to_array<std::string_view>({"--fast", "21"})).error().errc, scoof::robot::OptionErrc::conflict);
+
+    const auto unknown = parse(std::to_array<std::string_view>({"--strategy", "martingale"}));
+    ASSERT_FALSE(unknown);
+    EXPECT_EQ(unknown.error().errc, scoof::robot::OptionErrc::invalid_value);
+    EXPECT_EQ(unknown.error().detail, "--strategy martingale: one of emacross");
 }

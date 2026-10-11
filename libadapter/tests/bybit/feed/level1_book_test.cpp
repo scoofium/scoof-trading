@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
 
-#include "bybit/details/Level1Book.h"
+#include "adapter/bybit/details/Level1Book.h"
 
 namespace {
     namespace api = scoof::bybit;

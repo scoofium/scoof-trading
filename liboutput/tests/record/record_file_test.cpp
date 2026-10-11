@@ -9,7 +9,7 @@
 #include <thread>
 #include <vector>
 
-#include "details/RecordFormat.h"
+#include "output/details/RecordFormat.h"
 #include "output/record/RecordReader.h"
 #include "output/record/RecordWriter.h"
 

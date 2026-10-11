@@ -7,10 +7,10 @@
 #include <string_view>
 #include <utility>
 
-#include "DataTraits.h"
-#include "domain/InstrumentId.h"
-#include "node/Venue.h"
-#include "node/VenueError.h"
+#include "engine/node/Venue.h"
+#include "engine/node/VenueError.h"
+#include "model/DataTraits.h"
+#include "model/domain/InstrumentId.h"
 #include "sim/backtest/Backtest.h"
 #include "sim/exchange/SimulatedExchange.h"
 

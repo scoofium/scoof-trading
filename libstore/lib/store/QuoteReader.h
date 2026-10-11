@@ -8,9 +8,9 @@
 #include <memory>
 #include <optional>
 
+#include "model/tick/QuoteTick.h"
 #include "store/StoreError.h"
 #include "store/columns/QuoteColumns.h"
-#include "tick/QuoteTick.h"
 
 namespace scoof::store {
     namespace details {

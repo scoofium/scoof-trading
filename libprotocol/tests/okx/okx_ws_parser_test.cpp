@@ -9,7 +9,7 @@
 #include <variant>
 
 #include "common/protocol_test_utils.h"
-#include "okx/parser/WSParser.h"
+#include "protocol/okx/parser/WSParser.h"
 
 namespace {
     namespace okx = scoof::okx;

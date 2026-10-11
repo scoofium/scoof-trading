@@ -18,12 +18,12 @@
 #include <variant>
 #include <vector>
 
-#include "common/stream/StreamConnection.h"
+#include "adapter/common/stream/StreamConnection.h"
+#include "adapter/okx/feed/StreamKind.h"
+#include "adapter/okx/feed/Streams.h"
 #include "io/IOContext.h"
 #include "io/Timer.h"
-#include "okx/feed/StreamKind.h"
-#include "okx/feed/Streams.h"
-#include "okx/parser/WSParser.h"
+#include "protocol/okx/parser/WSParser.h"
 
 namespace {
     namespace api = scoof::okx;

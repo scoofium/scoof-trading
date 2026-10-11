@@ -12,9 +12,9 @@
 #include <string_view>
 #include <vector>
 
-#include "book/OrderBook.h"
-#include "book/OrderBookDeltas.h"
-#include "domain/InstrumentId.h"
+#include "model/book/OrderBook.h"
+#include "model/book/OrderBookDeltas.h"
+#include "model/domain/InstrumentId.h"
 
 namespace {
     using scoof::BookAction;

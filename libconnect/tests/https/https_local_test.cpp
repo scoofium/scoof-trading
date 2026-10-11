@@ -29,7 +29,7 @@
 #include <boost/beast/http.hpp>
 #include <boost/beast/ssl.hpp>
 
-#include "https/HttpsClient.h"
+#include "connect/https/HttpsClient.h"
 #include "io/IOContext.h"
 #include "tls_test_utils.h"
 

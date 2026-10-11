@@ -3,8 +3,8 @@
 #include <chrono>
 #include <optional>
 
-#include "data/DataEngineConfig.h"
-#include "risk/RiskConfig.h"
+#include "engine/data/DataEngineConfig.h"
+#include "engine/risk/RiskConfig.h"
 
 namespace scoof::sim {
     struct BacktestConfig final {

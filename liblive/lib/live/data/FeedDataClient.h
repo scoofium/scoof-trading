@@ -4,14 +4,14 @@
 #include <utility>
 #include <vector>
 
-#include "TypePack.h"
-#include "bar/Bar.h"
-#include "book/OrderBookDeltas.h"
-#include "common/history/HistoryOutcome.h"
-#include "common/history/HistoryQuery.h"
-#include "data/DataClient.h"
-#include "tick/QuoteTick.h"
-#include "tick/TradeTick.h"
+#include "adapter/common/history/HistoryOutcome.h"
+#include "adapter/common/history/HistoryQuery.h"
+#include "engine/data/DataClient.h"
+#include "model/bar/Bar.h"
+#include "model/book/OrderBookDeltas.h"
+#include "model/tick/QuoteTick.h"
+#include "model/tick/TradeTick.h"
+#include "tools/TypePack.h"
 
 namespace scoof::live {
     // The engine's client of a venue's market data, for an engine with any of QuoteTick,

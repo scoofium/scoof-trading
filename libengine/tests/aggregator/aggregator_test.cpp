@@ -12,15 +12,15 @@
 #include <unordered_set>
 #include <vector>
 
-#include "aggregator/BarAggregatorFactory.h"
-#include "aggregator/BarBuilder.h"
-#include "bar/Bar.h"
-#include "bar/BarSpecification.h"
-#include "bar/BarType.h"
-#include "data/DataEngine.h"
-#include "domain/InstrumentId.h"
-#include "tick/QuoteTick.h"
-#include "tick/TradeTick.h"
+#include "engine/aggregator/BarAggregatorFactory.h"
+#include "engine/aggregator/BarBuilder.h"
+#include "engine/data/DataEngine.h"
+#include "model/bar/Bar.h"
+#include "model/bar/BarSpecification.h"
+#include "model/bar/BarType.h"
+#include "model/domain/InstrumentId.h"
+#include "model/tick/QuoteTick.h"
+#include "model/tick/TradeTick.h"
 
 namespace {
     using namespace std::chrono_literals;

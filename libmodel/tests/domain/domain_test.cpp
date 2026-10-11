@@ -10,11 +10,11 @@
 #include <optional>
 #include <type_traits>
 
-#include "bar/Bar.h"
-#include "domain/Money.h"
-#include "domain/Price.h"
-#include "domain/Quantity.h"
-#include "tick/QuoteTick.h"
+#include "model/bar/Bar.h"
+#include "model/domain/Money.h"
+#include "model/domain/Price.h"
+#include "model/domain/Quantity.h"
+#include "model/tick/QuoteTick.h"
 
 namespace {
     using scoof::DYNAMIC_PRECISION;

@@ -2,8 +2,8 @@
 
 #include <chrono>
 
-#include "bybit/Endpoints.h"
-#include "bybit/trade/TradeRequests.h"
+#include "protocol/bybit/Endpoints.h"
+#include "protocol/bybit/trade/TradeRequests.h"
 
 namespace bybit = scoof::bybit;
 using scoof::protocol::Decimal;

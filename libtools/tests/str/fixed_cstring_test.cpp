@@ -9,7 +9,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
-#include "str/CString.h"
+#include "tools/str/CString.h"
 
 using scoof::CString;
 

@@ -1,23 +1,23 @@
 include(CaBundle)
 
 file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS lib/*.h)
-ca_bundle_source(CA_BUNDLE_SOURCE lib/tls/NoCaBundle.cpp)
+ca_bundle_source(CA_BUNDLE_SOURCE lib/connect/tls/NoCaBundle.cpp)
 
 add_library(connect STATIC
-        lib/tls/TlsCache.cpp
-        lib/tls/TlsContext.cpp
-        lib/ws/WSClient.cpp
-        lib/ws/WSConnection.cpp
-        lib/ws/error/WSError.cpp
-        lib/ws/detail/FrameQueue.cpp
-        lib/ws/detail/Outbox.cpp
-        lib/ws/detail/Session.cpp
-        lib/ws/detail/StagingQueue.cpp
-        lib/https/HttpsClient.cpp
-        lib/https/HttpsConnection.cpp
-        lib/https/error/HttpsError.cpp
-        lib/https/message/HttpsResponse.cpp
-        lib/https/detail/Session.cpp
+        lib/connect/tls/TlsCache.cpp
+        lib/connect/tls/TlsContext.cpp
+        lib/connect/ws/WSClient.cpp
+        lib/connect/ws/WSConnection.cpp
+        lib/connect/ws/error/WSError.cpp
+        lib/connect/ws/details/FrameQueue.cpp
+        lib/connect/ws/details/Outbox.cpp
+        lib/connect/ws/details/Session.cpp
+        lib/connect/ws/details/StagingQueue.cpp
+        lib/connect/https/HttpsClient.cpp
+        lib/connect/https/HttpsConnection.cpp
+        lib/connect/https/error/HttpsError.cpp
+        lib/connect/https/message/HttpsResponse.cpp
+        lib/connect/https/details/Session.cpp
         ${CA_BUNDLE_SOURCE}
 )
 

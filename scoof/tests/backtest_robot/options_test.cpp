@@ -6,7 +6,7 @@
 #include <string_view>
 #include <vector>
 
-#include "backtest_robot/BacktestOptions.h"
+#include "scoof/backtest_robot/BacktestOptions.h"
 
 namespace {
     using scoof::robot::parse_backtest_options;
@@ -23,8 +23,8 @@ TEST(BacktestOptionsTest, TheStrategysOptionsAreTheLiveRobots) {
     EXPECT_EQ(options->trades, std::vector<std::string>{"a.parquet"});
     EXPECT_FALSE(options->strategy.instrument);
     EXPECT_EQ(options->strategy.qty, "0.001");
-    EXPECT_EQ(options->strategy.fast, 9u);
-    EXPECT_EQ(options->strategy.slow, 21u);
+    EXPECT_FALSE(options->strategy.strategy);           // the first the registry has
+    EXPECT_TRUE(options->strategy.params.given().empty()); // at its fallbacks
     EXPECT_EQ(options->strategy.bars, "1-MINUTE");
     EXPECT_FALSE(options->strategy.venue_bars);
     EXPECT_EQ(options->taker_fee_ppm, 550);
@@ -49,8 +49,9 @@ TEST(BacktestOptionsTest, EveryOptionIsTaken) {
     EXPECT_EQ(options->trades, (std::vector<std::string>{"a.parquet", "b.parquet"}));
     EXPECT_EQ(options->strategy.instrument, "BTC-USDT-SWAP.OKX");
     EXPECT_EQ(options->strategy.qty, "0.01");
-    EXPECT_EQ(options->strategy.fast, 5u);
-    EXPECT_EQ(options->strategy.slow, 30u);
+    ASSERT_NE(options->strategy.params.find("fast"), nullptr);
+    EXPECT_EQ(*options->strategy.params.find("fast"), "5");
+    EXPECT_EQ(*options->strategy.params.find("slow"), "30");
     EXPECT_EQ(options->strategy.bars, "5-MINUTE");
     EXPECT_EQ(options->base, "BTC");
     EXPECT_EQ(options->quote, "USDC");
@@ -62,6 +63,8 @@ TEST(BacktestOptionsTest, EveryOptionIsTaken) {
     EXPECT_EQ(options->latency, std::chrono::milliseconds(20));
     EXPECT_EQ(options->slippage_ticks, 2u);
     EXPECT_TRUE(parse(std::to_array<std::string_view>({"--help"}))->help);
+    EXPECT_FALSE(options->verbose);
+    EXPECT_TRUE(parse(std::to_array<std::string_view>({"--trades", "a.parquet", "--verbose"}))->verbose);
 }
 
 TEST(BacktestOptionsTest, WhatIsAskedWrongIsSaid) {

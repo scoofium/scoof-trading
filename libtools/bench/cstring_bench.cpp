@@ -11,7 +11,7 @@
 #include <utility>
 #include <vector>
 
-#include "str/CString.h"
+#include "tools/str/CString.h"
 
 // CString against std::string, at lengths around both small-string limits: CString<> keeps up to
 // 14 characters inline and libstdc++'s std::string 15. Each benchmark runs for

@@ -37,11 +37,11 @@
 #include <openssl/pem.h>
 #include <openssl/x509.h>
 
-#include "https/HttpsClient.h"
+#include "connect/https/HttpsClient.h"
+#include "connect/tls/CaBundle.h"
+#include "connect/tls/TlsCache.h"
+#include "connect/ws/WSClient.h"
 #include "io/IOContext.h"
-#include "ws/WSClient.h"
-#include "tls/CaBundle.h"
-#include "tls/TlsCache.h"
 #include "tls_test_utils.h"
 #include "ws_test_utils.h"
 

@@ -14,8 +14,8 @@
 #include <unordered_set>
 #include <vector>
 
-#include "str/CString.h"
-#include "str/details/StringHash.h"
+#include "tools/str/CString.h"
+#include "tools/str/details/StringHash.h"
 
 using scoof::CString;
 using scoof::details::StringHash;

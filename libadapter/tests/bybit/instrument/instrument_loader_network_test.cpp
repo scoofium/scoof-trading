@@ -8,9 +8,9 @@
 #include <expected>
 #include <optional>
 
-#include "bybit/Endpoints.h"
-#include "bybit/instrument/InstrumentLoader.h"
+#include "adapter/bybit/instrument/InstrumentLoader.h"
 #include "io/IOContext.h"
+#include "protocol/bybit/Endpoints.h"
 
 namespace {
     namespace api = scoof::bybit;

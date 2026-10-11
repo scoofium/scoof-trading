@@ -11,20 +11,20 @@
 #include <string_view>
 #include <vector>
 
-#include "bar/Bar.h"
-#include "bar/BarType.h"
-#include "data/DataEngine.h"
-#include "data/InternalBars.h"
-#include "execution/ExecutionEngine.h"
-#include "indicator/Inputs.h"
-#include "indicator/Sma.h"
-#include "risk/RiskEngine.h"
-#include "strategy/Strategy.h"
+#include "engine/data/DataEngine.h"
+#include "engine/data/InternalBars.h"
+#include "engine/execution/ExecutionEngine.h"
+#include "engine/indicator/Inputs.h"
+#include "engine/indicator/Sma.h"
+#include "engine/risk/RiskEngine.h"
+#include "engine/strategy/Strategy.h"
+#include "engine/time/ManualClock.h"
+#include "model/bar/Bar.h"
+#include "model/bar/BarType.h"
+#include "model/tick/AggressorSide.h"
+#include "model/tick/QuoteTick.h"
+#include "model/tick/TradeTick.h"
 #include "support/execution_support.h"
-#include "tick/AggressorSide.h"
-#include "tick/QuoteTick.h"
-#include "tick/TradeTick.h"
-#include "time/ManualClock.h"
 
 namespace {
     using scoof::Bar;

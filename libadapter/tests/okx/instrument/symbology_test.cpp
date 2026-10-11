@@ -2,7 +2,7 @@
 
 #include <string>
 
-#include "okx/instrument/Symbology.h"
+#include "adapter/okx/instrument/Symbology.h"
 
 namespace {
     using scoof::BarSpecification;

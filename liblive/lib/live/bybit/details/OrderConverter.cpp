@@ -4,7 +4,7 @@
 #include <limits>
 #include <optional>
 
-#include "common/details/Decimals.h"
+#include "adapter/common/details/Decimals.h"
 
 namespace scoof::live::bybit::details {
     namespace {

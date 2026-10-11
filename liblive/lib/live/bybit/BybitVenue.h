@@ -10,10 +10,10 @@
 #include <utility>
 #include <vector>
 
-#include "bybit/Environment.h"
-#include "bybit/instrument/Symbology.h"
-#include "common/rest/RestFetch.h"
-#include "https/HttpsClient.h"
+#include "adapter/bybit/Environment.h"
+#include "adapter/bybit/instrument/Symbology.h"
+#include "adapter/common/rest/RestFetch.h"
+#include "connect/https/HttpsClient.h"
 #include "io/IOContext.h"
 #include "live/bybit/BybitDataClient.h"
 #include "live/bybit/BybitExecutionClient.h"

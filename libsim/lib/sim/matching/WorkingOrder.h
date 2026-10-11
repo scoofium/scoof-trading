@@ -2,12 +2,12 @@
 
 #include <optional>
 
-#include "domain/Identifier.h"
-#include "domain/Price.h"
-#include "domain/Quantity.h"
-#include "order/OrderSide.h"
-#include "order/OrderType.h"
-#include "order/TimeInForce.h"
+#include "model/domain/Identifier.h"
+#include "model/domain/Price.h"
+#include "model/domain/Quantity.h"
+#include "model/order/OrderSide.h"
+#include "model/order/OrderType.h"
+#include "model/order/TimeInForce.h"
 
 namespace scoof::sim {
     // An order as the matcher works it: what of it is still to fill, at what terms.

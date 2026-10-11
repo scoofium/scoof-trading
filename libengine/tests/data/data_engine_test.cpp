@@ -11,11 +11,11 @@
 #include <utility>
 #include <vector>
 
-#include "Message.h"
-#include "book/OrderBook.h"
-#include "book/OrderBookDeltas.h"
-#include "data/DataEngine.h"
-#include "tick/QuoteTick.h"
+#include "engine/data/DataEngine.h"
+#include "model/Message.h"
+#include "model/book/OrderBook.h"
+#include "model/book/OrderBookDeltas.h"
+#include "model/tick/QuoteTick.h"
 
 using namespace std::chrono_literals;
 using std::chrono::milliseconds;

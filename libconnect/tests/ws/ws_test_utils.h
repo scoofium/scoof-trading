@@ -12,8 +12,8 @@
 #include <utility>
 #include <vector>
 
+#include "connect/ws/WSClient.h"
 #include "io/IOContext.h"
-#include "ws/WSClient.h"
 
 namespace scoof::ws::test {
     constexpr auto DEADLINE = std::chrono::seconds(30);

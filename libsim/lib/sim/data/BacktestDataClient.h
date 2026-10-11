@@ -9,10 +9,10 @@
 #include <variant>
 #include <vector>
 
-#include "DataTraits.h"
-#include "data/DataClient.h"
-#include "data/DataType.h"
-#include "data/RequestData.h"
+#include "engine/data/DataClient.h"
+#include "engine/data/DataType.h"
+#include "engine/data/RequestData.h"
+#include "model/DataTraits.h"
 #include "sim/data/DataSource.h"
 
 namespace scoof::sim {

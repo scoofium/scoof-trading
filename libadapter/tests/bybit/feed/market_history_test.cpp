@@ -10,8 +10,8 @@
 #include <utility>
 #include <vector>
 
-#include "bybit/Endpoints.h"
-#include "bybit/feed/MarketFeed.h"
+#include "adapter/bybit/feed/MarketFeed.h"
+#include "protocol/bybit/Endpoints.h"
 
 namespace {
     namespace api = scoof::bybit;

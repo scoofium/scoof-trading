@@ -3,7 +3,7 @@
 #include <format>
 #include <variant>
 
-#include "common/details/Decimals.h"
+#include "adapter/common/details/Decimals.h"
 
 namespace scoof::live::okx::details {
     namespace {

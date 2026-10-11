@@ -15,8 +15,8 @@
 #include <utility>
 #include <vector>
 
-#include "Config.h"
-#include "str/CString.h"
+#include "tools/Config.h"
+#include "tools/str/CString.h"
 
 using scoof::CString;
 using scoof::DYN_SIZE;

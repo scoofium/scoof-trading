@@ -5,11 +5,11 @@
 #include <format>
 #include <utility>
 
+#include "adapter/okx/instrument/Symbology.h"
+#include "adapter/okx/rest/SignedRest.h"
 #include "live/okx/details/OrderConverter.h"
-#include "okx/Endpoints.h"
-#include "okx/instrument/Symbology.h"
-#include "okx/rest/SignedRest.h"
-#include "okx/trade/TradeRequests.h"
+#include "protocol/okx/Endpoints.h"
+#include "protocol/okx/trade/TradeRequests.h"
 
 namespace scoof::live::okx {
     namespace {

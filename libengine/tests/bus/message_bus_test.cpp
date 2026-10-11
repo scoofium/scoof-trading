@@ -13,7 +13,7 @@
 #include <variant>
 #include <vector>
 
-#include "bus/MessageBus.h"
+#include "engine/bus/MessageBus.h"
 
 using Bus = scoof::MessageBus<std::string>;
 using MessageBus = Bus;

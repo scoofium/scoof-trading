@@ -7,10 +7,10 @@
 #include <optional>
 #include <variant>
 
-#include "bybit/feed/Streams.h"
-#include "bybit/parser/WSParser.h"
-#include "common/stream/StreamConnection.h"
+#include "adapter/bybit/feed/Streams.h"
+#include "adapter/common/stream/StreamConnection.h"
 #include "io/IOContext.h"
+#include "protocol/bybit/parser/WSParser.h"
 
 namespace api = scoof::bybit;
 using namespace std::chrono_literals;

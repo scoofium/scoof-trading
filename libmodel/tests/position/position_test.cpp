@@ -8,8 +8,8 @@
 #include <string>
 #include <vector>
 
-#include "domain/Identifier.h"
-#include "position/Position.h"
+#include "model/domain/Identifier.h"
+#include "model/position/Position.h"
 
 namespace {
     using scoof::Commission;

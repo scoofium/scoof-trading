@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <utility>
 
-#include "details/SpscRing.h"
+#include "output/details/SpscRing.h"
 
 #ifdef _WIN32
 #define NOMINMAX

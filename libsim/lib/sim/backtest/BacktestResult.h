@@ -5,9 +5,9 @@
 #include <optional>
 #include <vector>
 
-#include "order/event/OrderFilled.h"
-#include "position/Position.h"
-#include "risk/RiskEngine.h"
+#include "engine/risk/RiskEngine.h"
+#include "model/order/event/OrderFilled.h"
+#include "model/position/Position.h"
 #include "sim/backtest/VenueResult.h"
 
 namespace scoof::sim {

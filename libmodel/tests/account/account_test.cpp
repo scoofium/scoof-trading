@@ -7,10 +7,10 @@
 #include <optional>
 #include <string_view>
 
-#include "account/AccountBalance.h"
-#include "decimal/DynamicPrecision.h"
-#include "domain/Currency.h"
-#include "domain/Money.h"
+#include "model/account/AccountBalance.h"
+#include "model/domain/Currency.h"
+#include "model/domain/Money.h"
+#include "tools/decimal/DynamicPrecision.h"
 
 namespace {
     using scoof::AccountBalance;

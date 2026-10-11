@@ -3,7 +3,7 @@
 #include <chrono>
 #include <vector>
 
-#include "common/stream/Backoff.h"
+#include "adapter/common/stream/Backoff.h"
 
 namespace {
     using scoof::adapter::Backoff;

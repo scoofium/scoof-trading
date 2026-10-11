@@ -3,10 +3,10 @@
 #include <chrono>
 #include <vector>
 
-#include "bybit/feed/PrivateFeedConfig.h"
-#include "bybit/msg/Wallet.h"
-#include "bybit/trade/TradeRequests.h"
+#include "adapter/bybit/feed/PrivateFeedConfig.h"
 #include "live/execution/ExecutionClientCallbacks.h"
+#include "protocol/bybit/msg/Wallet.h"
+#include "protocol/bybit/trade/TradeRequests.h"
 
 namespace scoof::live::bybit {
     struct ExecutionClientConfig final {

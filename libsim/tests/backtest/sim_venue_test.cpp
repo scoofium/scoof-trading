@@ -10,15 +10,15 @@
 #include <string>
 #include <vector>
 
-#include "domain/InstrumentId.h"
-#include "domain/Money.h"
-#include "domain/Quantity.h"
-#include "node/Venue.h"
+#include "engine/node/Venue.h"
+#include "model/domain/InstrumentId.h"
+#include "model/domain/Money.h"
+#include "model/domain/Quantity.h"
+#include "model/tick/QuoteTick.h"
+#include "model/tick/TradeTick.h"
 #include "sim/backtest/Backtest.h"
 #include "sim/backtest/SimVenue.h"
 #include "support/sim_test_support.h"
-#include "tick/QuoteTick.h"
-#include "tick/TradeTick.h"
 
 namespace {
     using scoof::InstrumentId;

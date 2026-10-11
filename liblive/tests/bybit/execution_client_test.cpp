@@ -18,15 +18,15 @@
 #include <vector>
 
 #include "WsTestServer.h"
-#include "bybit/Endpoints.h"
-#include "bybit/rest/SignedRest.h"
-#include "bybit/trade/TradeRequests.h"
-#include "execution/ExecutionEngine.h"
-#include "instrument/CryptoPerpetual.h"
-#include "instrument/CurrencyPair.h"
+#include "adapter/bybit/rest/SignedRest.h"
+#include "engine/execution/ExecutionEngine.h"
+#include "engine/time/ManualClock.h"
 #include "live/bybit/BybitExecutionClient.h"
+#include "model/instrument/CryptoPerpetual.h"
+#include "model/instrument/CurrencyPair.h"
+#include "protocol/bybit/Endpoints.h"
+#include "protocol/bybit/trade/TradeRequests.h"
 #include "support/adapter_test_utils.h"
-#include "time/ManualClock.h"
 
 namespace {
     namespace api = scoof::bybit;

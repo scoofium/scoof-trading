@@ -7,20 +7,20 @@
 #include <memory>
 #include <utility>
 
-#include "DataTraits.h"
-#include "data/DataClient.h"
-#include "data/DataEngine.h"
-#include "domain/Currencies.h"
-#include "execution/ExecutionEngine.h"
-#include "instrument/Instruments.h"
+#include "engine/data/DataClient.h"
+#include "engine/data/DataEngine.h"
+#include "engine/execution/ExecutionEngine.h"
+#include "engine/node/Node.h"
+#include "engine/risk/RiskEngine.h"
+#include "engine/strategy/Strategy.h"
+#include "engine/strategy/StrategyContext.h"
 #include "io/IOContext.h"
 #include "io/Timer.h"
 #include "live/node/LiveNodeConfig.h"
 #include "live/node/LoopClock.h"
-#include "node/Node.h"
-#include "risk/RiskEngine.h"
-#include "strategy/Strategy.h"
-#include "strategy/StrategyContext.h"
+#include "model/DataTraits.h"
+#include "model/domain/Currencies.h"
+#include "model/instrument/Instruments.h"
 
 namespace scoof::live {
     // Runs strategies live: a Node, of the engines and the strategies, with the venues' clients

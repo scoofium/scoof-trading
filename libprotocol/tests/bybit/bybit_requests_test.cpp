@@ -7,10 +7,10 @@
 #include <string_view>
 #include <vector>
 
-#include "bybit/Endpoints.h"
-#include "bybit/Requests.h"
-#include "bybit/Topics.h"
-#include "details/Hmac.h"
+#include "protocol/bybit/Endpoints.h"
+#include "protocol/bybit/Requests.h"
+#include "protocol/bybit/Topics.h"
+#include "protocol/details/Hmac.h"
 
 namespace bybit = scoof::bybit;
 using namespace std::chrono_literals;

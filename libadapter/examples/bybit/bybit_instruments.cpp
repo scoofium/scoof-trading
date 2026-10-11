@@ -15,11 +15,11 @@
 #include <variant>
 #include <vector>
 
-#include "bybit/Endpoints.h"
-#include "bybit/instrument/InstrumentLoader.h"
-#include "bybit/instrument/Symbology.h"
-#include "https/HttpsClient.h"
+#include "adapter/bybit/instrument/InstrumentLoader.h"
+#include "adapter/bybit/instrument/Symbology.h"
+#include "connect/https/HttpsClient.h"
 #include "io/IOContext.h"
+#include "protocol/bybit/Endpoints.h"
 
 namespace {
     namespace api = scoof::bybit;

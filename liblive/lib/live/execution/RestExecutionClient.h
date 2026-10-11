@@ -9,14 +9,14 @@
 #include <unordered_map>
 #include <vector>
 
-#include "common/Clock.h"
-#include "common/execution/ExecutionTrackerBase.h"
-#include "common/feed/PrivateFeedCallbacks.h"
-#include "common/rest/RestFetch.h"
-#include "execution/ExecutionEngine.h"
-#include "https/message/HttpsRequest.h"
-#include "https/message/HttpsResponse.h"
-#include "https/message/HttpsResult.h"
+#include "adapter/common/Clock.h"
+#include "adapter/common/execution/ExecutionTrackerBase.h"
+#include "adapter/common/feed/PrivateFeedCallbacks.h"
+#include "adapter/common/rest/RestFetch.h"
+#include "connect/https/message/HttpsRequest.h"
+#include "connect/https/message/HttpsResponse.h"
+#include "connect/https/message/HttpsResult.h"
+#include "engine/execution/ExecutionEngine.h"
 #include "io/IOContext.h"
 #include "io/Timer.h"
 #include "live/execution/ExecutionClientStats.h"

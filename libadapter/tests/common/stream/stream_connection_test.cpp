@@ -9,9 +9,9 @@
 #include <vector>
 
 #include "WsTestServer.h"
-#include "common/stream/StreamConnection.h"
+#include "adapter/common/stream/StreamConnection.h"
+#include "connect/ws/error/WSError.h"
 #include "support/adapter_test_utils.h"
-#include "ws/error/WSError.h"
 
 namespace {
     using scoof::adapter::StreamCallbacks;

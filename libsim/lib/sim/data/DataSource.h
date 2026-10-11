@@ -4,7 +4,7 @@
 #include <optional>
 #include <variant>
 
-#include "DataTraits.h"
+#include "model/DataTraits.h"
 
 namespace scoof::sim {
     // When `data` happened at the venue: the time a backtest replays it at.

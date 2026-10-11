@@ -14,8 +14,8 @@
 
 #include <gtest/gtest.h>
 
-#include "ws/WSClient.h"
-#include "ws/error/WSError.h"
+#include "connect/ws/WSClient.h"
+#include "connect/ws/error/WSError.h"
 #include "ws_test_utils.h"
 
 namespace {

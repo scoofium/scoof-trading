@@ -11,7 +11,7 @@
 
 #include <gtest/gtest.h>
 
-#include "https/HttpsClient.h"
+#include "connect/https/HttpsClient.h"
 #include "io/IOContext.h"
 
 using scoof::https::HttpsClient;

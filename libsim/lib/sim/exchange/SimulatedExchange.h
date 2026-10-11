@@ -9,24 +9,24 @@
 #include <unordered_map>
 #include <vector>
 
-#include "domain/Currency.h"
-#include "domain/Identifier.h"
-#include "domain/InstrumentId.h"
-#include "domain/Quantity.h"
-#include "execution/ExecutionEngine.h"
-#include "instrument/Instruments.h"
-#include "order/ModifyOrder.h"
-#include "order/Order.h"
-#include "order/OrderSide.h"
-#include "order/event/OrderEvent.h"
+#include "engine/execution/ExecutionEngine.h"
+#include "engine/time/Clock.h"
+#include "model/domain/Currency.h"
+#include "model/domain/Identifier.h"
+#include "model/domain/InstrumentId.h"
+#include "model/domain/Quantity.h"
+#include "model/instrument/Instruments.h"
+#include "model/order/ModifyOrder.h"
+#include "model/order/Order.h"
+#include "model/order/OrderSide.h"
+#include "model/order/event/OrderEvent.h"
+#include "model/tick/QuoteTick.h"
+#include "model/tick/TradeTick.h"
 #include "sim/account/SimAccount.h"
 #include "sim/exchange/Fees.h"
 #include "sim/exchange/SimulatedExchangeConfig.h"
 #include "sim/exchange/SimulatedExchangeStats.h"
 #include "sim/matching/OrderMatcher.h"
-#include "tick/QuoteTick.h"
-#include "tick/TradeTick.h"
-#include "time/Clock.h"
 
 namespace scoof::sim {
     // The currency a fill on `instrument` settles in, and so what an account trading it holds:

@@ -7,9 +7,9 @@
 #include <vector>
 
 #include "WsTestServer.h"
-#include "book/OrderBook.h"
-#include "okx/Endpoints.h"
-#include "okx/feed/MarketFeed.h"
+#include "adapter/okx/feed/MarketFeed.h"
+#include "model/book/OrderBook.h"
+#include "protocol/okx/Endpoints.h"
 #include "support/adapter_test_utils.h"
 #include "support/okx_test_data.h"
 

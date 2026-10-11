@@ -7,7 +7,7 @@
 #include <utility>
 #include <vector>
 
-#include "bybit/instrument/InstrumentLoader.h"
+#include "adapter/bybit/instrument/InstrumentLoader.h"
 
 namespace {
     namespace api = scoof::bybit;

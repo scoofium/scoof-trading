@@ -10,8 +10,8 @@
 #include <utility>
 #include <vector>
 
-#include "okx/Endpoints.h"
-#include "okx/feed/MarketFeed.h"
+#include "adapter/okx/feed/MarketFeed.h"
+#include "protocol/okx/Endpoints.h"
 #include "support/okx_test_data.h"
 
 namespace {

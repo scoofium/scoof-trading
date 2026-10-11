@@ -11,15 +11,15 @@
 # What every venue's adapter shares: reconnecting streams and keeping their subscriptions,
 # loading instrument lists, fetching history, tracking orders, and what the private feeds hand
 # on.
-file(GLOB_RECURSE COMMON_HEADERS CONFIGURE_DEPENDS lib/common/*.h)
+file(GLOB_RECURSE COMMON_HEADERS CONFIGURE_DEPENDS lib/adapter/common/*.h)
 
 add_library(adapter_common STATIC
-        lib/common/details/BarSubscriptions.cpp
-        lib/common/details/ListLoader.cpp
-        lib/common/execution/ExecutionTrackerBase.cpp
-        lib/common/rest/RestFetch.cpp
-        lib/common/stream/Backoff.cpp
-        lib/common/stream/StreamConnection.cpp
+        lib/adapter/common/details/BarSubscriptions.cpp
+        lib/adapter/common/details/ListLoader.cpp
+        lib/adapter/common/execution/ExecutionTrackerBase.cpp
+        lib/adapter/common/rest/RestFetch.cpp
+        lib/adapter/common/stream/Backoff.cpp
+        lib/adapter/common/stream/StreamConnection.cpp
 )
 target_sources(adapter_common PUBLIC
         FILE_SET HEADERS
@@ -33,8 +33,8 @@ target_link_libraries(adapter_common PUBLIC connect model protocol)
 strict_build_mode(adapter_common)
 
 # The venues, a directory and a target each.
-add_subdirectory(lib/bybit)
-add_subdirectory(lib/okx)
+add_subdirectory(lib/adapter/bybit)
+add_subdirectory(lib/adapter/okx)
 
 # What the tests of the adapters and of the libraries built on them share: running a loop until
 # something happens, and the venues' answers.

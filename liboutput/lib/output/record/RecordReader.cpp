@@ -3,8 +3,8 @@
 #include <array>
 #include <cstring>
 
-#include "details/File.h"
-#include "details/RecordFormat.h"
+#include "output/details/File.h"
+#include "output/details/RecordFormat.h"
 
 namespace scoof::output {
     std::expected<RecordReader, RecordReadError> RecordReader::open(const std::filesystem::path& path) {

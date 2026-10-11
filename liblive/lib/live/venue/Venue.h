@@ -6,18 +6,18 @@
 #include <span>
 #include <utility>
 
-#include "DataTraits.h"
-#include "common/Environment.h"
-#include "domain/InstrumentId.h"
+#include "adapter/common/Environment.h"
+#include "connect/ws/error/WSCloseInfo.h"
+#include "engine/node/Node.h"
+#include "engine/node/Venue.h"
+#include "engine/node/VenueError.h"
 #include "live/execution/ExecutionClientCallbacks.h"
 #include "live/execution/ExecutionClientStats.h"
 #include "live/venue/VenueEvents.h"
 #include "live/venue/VenueKeyVariables.h"
 #include "live/venue/VenueSettings.h"
-#include "node/Node.h"
-#include "node/Venue.h"
-#include "node/VenueError.h"
-#include "ws/error/WSCloseInfo.h"
+#include "model/DataTraits.h"
+#include "model/domain/InstrumentId.h"
 
 namespace scoof::live {
     // Which of a venue's systems is traded on: mainnet, testnet or demo.

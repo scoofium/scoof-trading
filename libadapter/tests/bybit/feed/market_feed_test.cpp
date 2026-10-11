@@ -8,9 +8,9 @@
 #include <vector>
 
 #include "WsTestServer.h"
-#include "book/OrderBook.h"
-#include "bybit/Endpoints.h"
-#include "bybit/feed/MarketFeed.h"
+#include "adapter/bybit/feed/MarketFeed.h"
+#include "model/book/OrderBook.h"
+#include "protocol/bybit/Endpoints.h"
 #include "support/adapter_test_utils.h"
 
 namespace {

@@ -3,7 +3,7 @@
 #include <array>
 #include <utility>
 
-#include "details/RecordFormat.h"
+#include "output/details/RecordFormat.h"
 #include "output/sink/FileSink.h"
 
 namespace scoof::output {

@@ -8,10 +8,10 @@
 #include <variant>
 #include <vector>
 
-#include "bybit/execution/ExecutionTracker.h"
-#include "bybit/parser/WSParser.h"
-#include "instrument/CryptoPerpetual.h"
-#include "instrument/CurrencyPair.h"
+#include "adapter/bybit/execution/ExecutionTracker.h"
+#include "model/instrument/CryptoPerpetual.h"
+#include "model/instrument/CurrencyPair.h"
+#include "protocol/bybit/parser/WSParser.h"
 
 namespace {
     namespace api = scoof::bybit;

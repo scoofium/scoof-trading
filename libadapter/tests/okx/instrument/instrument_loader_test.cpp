@@ -8,9 +8,9 @@
 #include <utility>
 #include <vector>
 
-#include "okx/Endpoints.h"
-#include "okx/instrument/InstrumentLoader.h"
-#include "okx/instrument/Symbology.h"
+#include "adapter/okx/instrument/InstrumentLoader.h"
+#include "adapter/okx/instrument/Symbology.h"
+#include "protocol/okx/Endpoints.h"
 #include "support/okx_test_data.h"
 
 namespace {

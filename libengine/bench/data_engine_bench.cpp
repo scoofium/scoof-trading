@@ -10,8 +10,8 @@
 #include <utility>
 #include <vector>
 
-#include "Message.h"
-#include "data/DataEngine.h"
+#include "engine/data/DataEngine.h"
+#include "model/Message.h"
 
 // The DataEngine's own costs: caching and publishing data, routing commands and requests. Keys and
 // ids come short (7 characters, inline in any string) and long (past std::string's 15 inline

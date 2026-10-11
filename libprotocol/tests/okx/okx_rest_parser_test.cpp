@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "common/protocol_test_utils.h"
-#include "okx/parser/RestParser.h"
+#include "protocol/okx/parser/RestParser.h"
 
 namespace {
     namespace okx = scoof::okx;

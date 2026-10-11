@@ -12,7 +12,7 @@
 #include "output/writer/AsyncWriterOptions.h"
 
 namespace scoof::output {
-    // Dumps records, any bytes at all, to a record file (see details/RecordFormat.h) through an
+    // Dumps records, any bytes at all, to a record file (see output/details/RecordFormat.h) through an
     // AsyncWriter: write() frames a payload and copies it into the calling thread's ring, and
     // returns; the writer's thread does the file I/O. Read the file back with RecordReader.
     //

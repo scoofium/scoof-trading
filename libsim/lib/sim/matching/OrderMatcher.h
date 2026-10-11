@@ -6,20 +6,20 @@
 #include <variant>
 #include <vector>
 
-#include "domain/Identifier.h"
-#include "domain/Price.h"
-#include "domain/Quantity.h"
-#include "instrument/InstrumentSpec.h"
-#include "order/OrderSide.h"
-#include "order/OrderType.h"
+#include "model/domain/Identifier.h"
+#include "model/domain/Price.h"
+#include "model/domain/Quantity.h"
+#include "model/instrument/InstrumentSpec.h"
+#include "model/order/OrderSide.h"
+#include "model/order/OrderType.h"
+#include "model/tick/QuoteTick.h"
+#include "model/tick/TradeTick.h"
 #include "sim/matching/MatchCancel.h"
 #include "sim/matching/MatchFill.h"
 #include "sim/matching/MatchRefusal.h"
 #include "sim/matching/MatchTrigger.h"
 #include "sim/matching/MatchingOptions.h"
 #include "sim/matching/WorkingOrder.h"
-#include "tick/QuoteTick.h"
-#include "tick/TradeTick.h"
 
 namespace scoof::sim {
     using MatchEvent = std::variant<MatchFill, MatchTrigger, MatchCancel>;

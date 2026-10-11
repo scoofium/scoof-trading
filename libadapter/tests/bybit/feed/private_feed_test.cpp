@@ -11,9 +11,9 @@
 #include <vector>
 
 #include "WsTestServer.h"
-#include "bybit/Requests.h"
-#include "bybit/feed/PrivateFeed.h"
-#include "instrument/CryptoPerpetual.h"
+#include "adapter/bybit/feed/PrivateFeed.h"
+#include "model/instrument/CryptoPerpetual.h"
+#include "protocol/bybit/Requests.h"
 #include "support/adapter_test_utils.h"
 
 namespace {

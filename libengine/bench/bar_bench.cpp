@@ -6,9 +6,9 @@
 #include <random>
 #include <vector>
 
-#include "aggregator/BarAggregatorFactory.h"
-#include "tick/QuoteTick.h"
-#include "tick/TradeTick.h"
+#include "engine/aggregator/BarAggregatorFactory.h"
+#include "model/tick/QuoteTick.h"
+#include "model/tick/TradeTick.h"
 
 // The cost of one update through each bar aggregator: trades, or quotes for the mid, arriving
 // 10 ms apart with BTCUSDT-like prices and sizes, so that bars close as they would live. Each

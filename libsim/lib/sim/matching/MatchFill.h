@@ -1,9 +1,9 @@
 #pragma once
 
-#include "domain/Identifier.h"
-#include "domain/Price.h"
-#include "domain/Quantity.h"
-#include "order/LiquiditySide.h"
+#include "model/domain/Identifier.h"
+#include "model/domain/Price.h"
+#include "model/domain/Quantity.h"
+#include "model/order/LiquiditySide.h"
 
 namespace scoof::sim {
     // Part or all of an order traded.

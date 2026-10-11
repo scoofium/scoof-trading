@@ -1,9 +1,9 @@
 #pragma once
 
+#include "adapter/okx/feed/PrivateFeedConfig.h"
 #include "live/execution/ExecutionClientCallbacks.h"
-#include "okx/enums/TradeMode.h"
-#include "okx/feed/PrivateFeedConfig.h"
-#include "okx/msg/Account.h"
+#include "protocol/okx/enums/TradeMode.h"
+#include "protocol/okx/msg/Account.h"
 
 namespace scoof::live::okx {
     struct ExecutionClientConfig final {

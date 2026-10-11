@@ -12,15 +12,20 @@
 #include <variant>
 #include <vector>
 
-#include "DataTraits.h"
-#include "data/DataEngine.h"
-#include "execution/ExecutionEngine.h"
-#include "instrument/Instruments.h"
-#include "node/Node.h"
-#include "order/event/OrderEvent.h"
-#include "order/event/OrderFilled.h"
-#include "position/Position.h"
-#include "risk/RiskEngine.h"
+#include "engine/data/DataEngine.h"
+#include "engine/execution/ExecutionEngine.h"
+#include "engine/node/Node.h"
+#include "engine/risk/RiskEngine.h"
+#include "engine/strategy/Strategy.h"
+#include "engine/strategy/StrategyContext.h"
+#include "engine/time/ManualClock.h"
+#include "model/DataTraits.h"
+#include "model/instrument/Instruments.h"
+#include "model/order/event/OrderEvent.h"
+#include "model/order/event/OrderFilled.h"
+#include "model/position/Position.h"
+#include "model/tick/QuoteTick.h"
+#include "model/tick/TradeTick.h"
 #include "sim/backtest/BacktestConfig.h"
 #include "sim/backtest/BacktestResult.h"
 #include "sim/backtest/VenueResult.h"
@@ -28,11 +33,6 @@
 #include "sim/data/DataSource.h"
 #include "sim/data/VectorSource.h"
 #include "sim/exchange/SimulatedExchange.h"
-#include "strategy/Strategy.h"
-#include "strategy/StrategyContext.h"
-#include "tick/QuoteTick.h"
-#include "tick/TradeTick.h"
-#include "time/ManualClock.h"
 
 namespace scoof::sim {
     // Runs strategies over past market data, as they would have run live: the same strategies,

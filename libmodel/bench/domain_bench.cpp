@@ -5,10 +5,10 @@
 #include <random>
 #include <vector>
 
-#include "decimal/Fixed.h"
-#include "domain/Money.h"
-#include "domain/Price.h"
-#include "domain/Quantity.h"
+#include "model/domain/Money.h"
+#include "model/domain/Price.h"
+#include "model/domain/Quantity.h"
+#include "tools/decimal/Fixed.h"
 
 // Price, Quantity and Money are meant to cost nothing over the integers they hold: each
 // benchmark runs the same loop over raw integers, over Fixed, and over the domain types.

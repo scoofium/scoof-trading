@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
 
-#include "common/Environment.h"
+#include "adapter/common/Environment.h"
 
 using scoof::adapter::Environment;
 using scoof::adapter::parse_environment;

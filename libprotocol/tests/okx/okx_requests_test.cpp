@@ -4,9 +4,9 @@
 #include <chrono>
 #include <string>
 
-#include "okx/Channels.h"
-#include "okx/Endpoints.h"
-#include "okx/Requests.h"
+#include "protocol/okx/Channels.h"
+#include "protocol/okx/Endpoints.h"
+#include "protocol/okx/Requests.h"
 
 namespace okx = scoof::okx;
 using namespace std::chrono_literals;

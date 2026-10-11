@@ -10,16 +10,16 @@
 #include <string_view>
 #include <vector>
 
-#include "bar/Bar.h"
-#include "data/DataEngine.h"
-#include "data/InternalBars.h"
-#include "indicator/IndicatorBinding.h"
-#include "indicator/Inputs.h"
-#include "indicator/Sma.h"
-#include "tick/AggressorSide.h"
-#include "tick/QuoteTick.h"
-#include "tick/TradeTick.h"
-#include "time/ManualClock.h"
+#include "engine/data/DataEngine.h"
+#include "engine/data/InternalBars.h"
+#include "engine/indicator/IndicatorBinding.h"
+#include "engine/indicator/Inputs.h"
+#include "engine/indicator/Sma.h"
+#include "engine/time/ManualClock.h"
+#include "model/bar/Bar.h"
+#include "model/tick/AggressorSide.h"
+#include "model/tick/QuoteTick.h"
+#include "model/tick/TradeTick.h"
 
 namespace {
     using scoof::Bar;

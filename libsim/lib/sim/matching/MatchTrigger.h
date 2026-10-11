@@ -1,6 +1,6 @@
 #pragma once
 
-#include "domain/Identifier.h"
+#include "model/domain/Identifier.h"
 
 namespace scoof::sim {
     // A stop order's trigger price was reached.

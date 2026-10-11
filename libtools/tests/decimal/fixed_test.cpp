@@ -8,7 +8,7 @@
 #include <string_view>
 #include <system_error>
 
-#include "decimal/Fixed.h"
+#include "tools/decimal/Fixed.h"
 
 static_assert(sizeof(scoof::Fixed<4>) == 8);
 

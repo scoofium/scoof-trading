@@ -2,8 +2,8 @@
 
 #include <chrono>
 
-#include "okx/Endpoints.h"
-#include "okx/trade/TradeRequests.h"
+#include "protocol/okx/Endpoints.h"
+#include "protocol/okx/trade/TradeRequests.h"
 
 namespace okx = scoof::okx;
 using scoof::protocol::Decimal;

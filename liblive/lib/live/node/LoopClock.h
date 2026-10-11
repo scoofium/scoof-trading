@@ -5,10 +5,10 @@
 #include <functional>
 #include <utility>
 
-#include "common/Clock.h"
+#include "adapter/common/Clock.h"
+#include "engine/time/Clock.h"
 #include "io/IOContext.h"
 #include "io/Timer.h"
-#include "time/Clock.h"
 
 namespace scoof::live {
     // The engine's Clock when live: the system's time, its timers those of `context`'s loop, on

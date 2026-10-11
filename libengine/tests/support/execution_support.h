@@ -14,18 +14,18 @@
 #include <variant>
 #include <vector>
 
-#include "domain/Currency.h"
-#include "domain/Identifier.h"
-#include "domain/InstrumentId.h"
-#include "domain/Money.h"
-#include "domain/Price.h"
-#include "domain/Quantity.h"
-#include "execution/ExecutionEngine.h"
-#include "instrument/CryptoPerpetual.h"
-#include "instrument/Instruments.h"
-#include "order/Order.h"
-#include "order/OrderParams.h"
-#include "order/event/OrderEvent.h"
+#include "engine/execution/ExecutionEngine.h"
+#include "model/domain/Currency.h"
+#include "model/domain/Identifier.h"
+#include "model/domain/InstrumentId.h"
+#include "model/domain/Money.h"
+#include "model/domain/Price.h"
+#include "model/domain/Quantity.h"
+#include "model/instrument/CryptoPerpetual.h"
+#include "model/instrument/Instruments.h"
+#include "model/order/Order.h"
+#include "model/order/OrderParams.h"
+#include "model/order/event/OrderEvent.h"
 
 namespace scoof::test {
     using namespace std::chrono_literals;

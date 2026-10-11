@@ -8,9 +8,9 @@
 #include <string>
 #include <variant>
 
-#include "domain/Currencies.h"
-#include "domain/Currency.h"
-#include "instrument/Instruments.h"
+#include "model/domain/Currencies.h"
+#include "model/domain/Currency.h"
+#include "model/instrument/Instruments.h"
 
 namespace {
     using scoof::Currencies;
