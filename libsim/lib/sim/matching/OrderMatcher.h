@@ -48,8 +48,10 @@ namespace scoof::sim {
     // With TouchFill::Queue an order has a place in the queue at its price. Coming to rest, it
     // joins the back of what the price shows then: the size of its level in the order book, if
     // the matcher is given one (on_book()), else of the quote, if its price is the best; a price
-    // better than the best shows nothing, and it stands first. A price the market has not shown
-    // yet has a queue unknown until it does, and fills only as with TouchFill::Never till then.
+    // better than the best shows nothing, and it stands first, as at one between the book's
+    // levels. A price the market has not shown yet, behind the best of the quotes or past the
+    // last level of the book, which is only as deep as it was recorded, has a queue unknown
+    // until it does, and fills only as with TouchFill::Never till then.
     // A trade at the price, by an aggressor of the other side, moves it up by the trade's size,
     // and what the trade has left after the queue fills it, in part if need be; orders of one
     // price are filled in the order they came. What is ahead is never more than the price shows
@@ -142,8 +144,9 @@ namespace scoof::sim {
         std::optional<Quantity<>> resting_fill(WorkingOrder& order, const Tick& tick, FixedValue& given) const;
 
         // What `price` shows on the side an order of `side` rests on: its level in the book, if
-        // there is one; else the best's size if it is the best, and nothing if it betters it.
-        // Unknown for a price behind the best, without a book.
+        // there is one, and nothing where the book has none within its levels; without a book,
+        // the best's size if it is the best, and nothing if it betters it. Unknown for a price
+        // past the book's last level, or behind the best without a book.
         [[nodiscard]]
         std::optional<Quantity<>> shown_at(OrderSide side, Price<> price) const;
 

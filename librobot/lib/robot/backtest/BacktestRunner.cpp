@@ -133,6 +133,23 @@ namespace scoof::robot {
             return out.empty() ? "no instrument" : out;
         }
 
+        // Why the risk engine denied what it did, each reason with how often, the most first:
+        // ": 12 submit rate, 3 position limit"; empty if it denied nothing.
+        std::string denials_of(const RiskStats& stats) {
+            std::vector<std::size_t> reasons;
+            for (std::size_t reason = 0; reason < stats.by_reason.size(); ++reason) {
+                if (stats.by_reason[reason] != 0) {
+                    reasons.push_back(reason);
+                }
+            }
+            std::ranges::stable_sort(reasons, std::greater{}, [&](const std::size_t reason) { return stats.by_reason[reason]; });
+            std::string out;
+            for (const std::size_t reason: reasons) {
+                out += std::format("{} {} {}", out.empty() ? ":" : ",", stats.by_reason[reason], to_string(static_cast<RiskDenial>(reason)));
+            }
+            return out;
+        }
+
         std::string timestamp(const std::chrono::milliseconds time) {
             return std::format("{:%F %T}", std::chrono::floor<std::chrono::seconds>(std::chrono::sys_time<std::chrono::milliseconds>(time)));
         }
@@ -205,7 +222,7 @@ namespace scoof::robot {
         reporter.info("backtest of {}: {} items replayed, {} to {}", traded(plan), result.items, timestamp(result.start), timestamp(result.end));
         reporter.info("orders: {} submitted, {} fills", result.execution.orders, result.fills.size());
         if (result.risk) {
-            reporter.info("risk: {} checked, {} denied", result.risk->checked, result.risk->denied);
+            reporter.info("risk: {} checked, {} denied{}", result.risk->checked, result.risk->denied, denials_of(*result.risk));
         }
         for (const Position& position: result.positions) {
             reporter.info("position {}: {} {}, realized {}", position.instrument_id().value(),
@@ -280,13 +297,17 @@ namespace scoof::robot {
         }
 
         // The backtest merges the files by time, so they may be given in any order; of items
-        // of one time, the books' come first, being added first, so that a trade meets the book
-        // as it stood. Each file leaves here how far it was read.
+        // of one time, the trades' come first, being added first. A book's update of a trade's
+        // time may show the trade already or not, which the file does not say: after the trade,
+        // it leaves a resting order where the trade put it in its queue either way, while
+        // before it, showing it, the trade would move the order up a second time. Each file
+        // leaves here how far it was read.
         std::vector<std::string> paths;
         paths.insert(paths.end(), options.books.begin(), options.books.end());
         paths.insert(paths.end(), options.trades.begin(), options.trades.end());
         std::vector<FileRead> reads(paths.size());
         std::vector<std::unique_ptr<BacktestData>> data;
+        std::vector<std::unique_ptr<BacktestData>> books; // added after the trades
         std::vector<sim::BookQuoteStats> book_stats(options.books.size());
         for (std::size_t i = 0; i < options.books.size(); ++i) {
             auto reader = store::BookReader::open(paths[i], inputs.book_columns(spec));
@@ -294,7 +315,7 @@ namespace scoof::robot {
                 reporter.error("error: {}: {}", paths[i], reader.error().detail);
                 return 2;
             }
-            data.push_back(std::make_unique<BookFile>(Tracked<store::BookReader>(std::move(*reader), reads[i]), book_stats[i]));
+            books.push_back(std::make_unique<BookFile>(Tracked<store::BookReader>(std::move(*reader), reads[i]), book_stats[i]));
         }
         for (std::size_t i = options.books.size(); i < paths.size(); ++i) {
             auto reader = store::TradeReader::open(paths[i], inputs.trade_columns(spec));
@@ -304,6 +325,7 @@ namespace scoof::robot {
             }
             data.push_back(std::make_unique<TradeFile>(Tracked<store::TradeReader>(std::move(*reader), reads[i])));
         }
+        std::ranges::move(books, std::back_inserter(data));
         if (options.books.empty()) {
             reporter.info("no order books: market orders fill at the last trade's price, the spread not paid");
         }

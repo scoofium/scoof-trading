@@ -302,7 +302,18 @@ namespace scoof::sim {
                                .commission_currency = settlement,
                                .ts_event = now,
                                .ts_init = now};
-        _account.apply(spec_of(*instrument), settlement, fill);
+        if (!_account.apply(spec_of(*instrument), settlement, fill)) {
+            // Too large for the position or the balance to hold: told as a fill, the engine
+            // would have what the account has not. The venue takes the order off instead.
+            ++_stats.fills_refused;
+            const InstrumentId traded = placed.instrument;
+            _placed.erase(it);
+            if (OrderMatcher* matcher = matcher_for(traded)) {
+                static_cast<void>(matcher->cancel(match.id)); // gone already, if it was all of it
+            }
+            _outbox.emplace_back(OrderCanceled{.client_order_id = match.id, .ts_event = now, .ts_init = now});
+            return;
+        }
         ++_stats.fills;
         placed.filled = placed.filled + match.quantity;
         if (placed.filled >= placed.quantity) {

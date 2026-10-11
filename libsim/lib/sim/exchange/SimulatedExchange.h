@@ -43,7 +43,8 @@ namespace scoof::sim {
     //
     // A command reaches the venue `latency` after it is sent, on the clock's timers; at once,
     // from inside the call, if there is none. Fills are charged their Fees, in the currency the
-    // instrument settles in, and go to the account. A reduce-only order is refused unless it
+    // instrument settles in, and go to the account; one the account cannot hold, as out of
+    // range, is no fill, and cancels its order. A reduce-only order is refused unless it
     // reduces the account's position, whatever other orders would do.
     //
     // Reports go out in the order the venue makes them, after it has done what made them: a

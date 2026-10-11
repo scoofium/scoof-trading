@@ -46,7 +46,10 @@ namespace scoof {
     // Before trade, in this order: the trading state; the instrument's own limits on quantity
     // and notional; the RiskLimits on the order and on the position it could make; the band
     // prices must stay in around the reference price; the open orders; the rate of submits and
-    // modifies. A modify is checked for the terms it changes. Cancels are never checked.
+    // modifies. A modify is checked for the terms it changes. Cancels are never checked. An
+    // order that only shrinks the position is never held back by the rate of submits, which is
+    // there against orders run away, not to keep a position open; it counts in it all the same,
+    // so that it is the orders that open one that wait.
     //
     // An order is valued at its price, else its trigger price, else the reference price. A limit
     // that needs a value and finds none denies the order, but the instrument's minimum notional,
@@ -223,7 +226,7 @@ namespace scoof {
             if (const auto denial = check_open_orders(order.instrument_id(), limits)) {
                 return denial;
             }
-            return check_rate(_config.submit_rate, _submits, RiskDenial::SubmitRate);
+            return check_rate(_config.submit_rate, _submits, RiskDenial::SubmitRate, reduces(order, order.quantity()));
         }
 
         Denial check_modify(const Order& order, const ModifyOrder& command) {
@@ -337,12 +340,14 @@ namespace scoof {
         }
 
         // The last check: a command it lets pass counts in the window.
-        Denial check_rate(const std::optional<RateLimit>& limit, RateWindow& window, const RiskDenial denial) const {
+        // One more command in `window`, unless that is one too many; `exempt`, it is counted
+        // but never too many.
+        Denial check_rate(const std::optional<RateLimit>& limit, RateWindow& window, const RiskDenial denial, const bool exempt = false) const {
             if (!limit) {
                 return std::nullopt;
             }
             const auto now = _clock.now();
-            if (window.full(*limit, now)) {
+            if (window.full(*limit, now) && !exempt) {
                 return denial;
             }
             window.add(now);

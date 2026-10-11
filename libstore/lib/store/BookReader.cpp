@@ -210,9 +210,10 @@ namespace scoof::store {
 
         auto update = OrderBookDeltas::from(first->instrument, _columns.price_precision, _columns.size_precision, std::move(deltas), first->snapshot, first->sequence,
                                             first->ts_event, first->ts_init);
-        if (update) {
-            ++_count;
+        if (!update) {
+            return fail(StoreError{StoreErrc::invalid_value, std::format("update {}: a level is not at the precisions asked for", _count + 1)});
         }
+        ++_count;
         return update;
     }
 }

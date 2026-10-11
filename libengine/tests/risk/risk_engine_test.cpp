@@ -240,6 +240,24 @@ TEST_F(RiskEngineTest, KeepsPricesWithinTheBandAroundTheReference) {
     EXPECT_EQ(denial(order(instruments, "b3", OrderSide::Buy, 1000, 650000)), RiskDenial::NoReferencePrice);
 }
 
+TEST_F(RiskEngineTest, TheRateOfSubmitsNeverHoldsBackAnOrderThatShrinksThePosition) {
+    RiskEngine& checks = risk_with({.submit_rate = scoof::RateLimit{.count = 2, .interval = 1s}});
+    trade("open", OrderSide::Buy, 1000, 650000); // the first of the two a second
+    ASSERT_TRUE(submit(order(instruments, "b1", OrderSide::Buy, 1000, 640000)));
+    EXPECT_EQ(denial(order(instruments, "b2", OrderSide::Buy, 1000, 640000)), RiskDenial::SubmitRate);
+
+    // Out of the position, whatever the rate; but no further than out of it.
+    ASSERT_TRUE(submit(order(instruments, "s1", OrderSide::Sell, 600, 660000)));
+    EXPECT_EQ(denial(order(instruments, "s2", OrderSide::Sell, 401, 660000)), RiskDenial::SubmitRate); // with s1, it would go short
+
+    // It counts in the rate all the same: after one that shrinks, one that opens, and no more.
+    clock.advance_by(1s);
+    ASSERT_TRUE(submit(order(instruments, "s3", OrderSide::Sell, 400, 660000)));
+    ASSERT_TRUE(submit(order(instruments, "b3", OrderSide::Buy, 1000, 640000)));
+    EXPECT_EQ(denial(order(instruments, "b4", OrderSide::Buy, 1000, 640000)), RiskDenial::SubmitRate);
+    EXPECT_EQ(checks.stats().denials(RiskDenial::SubmitRate), 3u);
+}
+
 TEST_F(RiskEngineTest, LimitsTheRateOfSubmitsAndModifies) {
     risk_with({.submit_rate = scoof::RateLimit{.count = 2, .interval = 1s}, .modify_rate = scoof::RateLimit{.count = 1, .interval = 1s}});
     ASSERT_TRUE(submit(order(instruments, "o1", OrderSide::Buy, 1000, 650000)));

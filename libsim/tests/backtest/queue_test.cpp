@@ -107,6 +107,30 @@ TEST(BacktestQueue, ARestingOrderWaitsBehindWhatTheBookShowedAtItsPrice) {
     EXPECT_EQ(result.fills[0].ts_event, 3s);
 }
 
+TEST(BacktestQueue, ATradeAndTheBookUpdateThatShowsItAtOneTimeMoveTheOrderUpOnce) {
+    // The sale of 3.000 at two seconds, and at that time the book with the bid three smaller
+    // for it. The trades are the source added first, so the sale comes first, and the update
+    // finds the order where the sale left it: two ahead, not, counted twice, none.
+    Backtest backtest(scoof::sim::test::instruments());
+    backtest.add_venue("BYBIT", {.matching = {.touch = TouchFill::Queue}, .deposits = {{.currency = usdt(), .amount = Money<>(100000, 0)}}});
+    backtest.add_data({sold(3000, 2s), sold(2500, 3s)});
+    backtest.add_data({
+        *OrderBookDeltas::from(btc(), 1, 3,
+                               {OrderBookDelta::update(BookSide::Bid, Price<>(650000, 1), Quantity<>(5000, 3)),
+                                OrderBookDelta::update(BookSide::Ask, Price<>(650005, 1), Quantity<>(5000, 3))},
+                               true, 1, 1s, 1s),
+        QuoteTick(btc(), 1, 3, 650000, 650005, 5000, 5000, 1s, 1s),
+        *OrderBookDeltas::from(btc(), 1, 3, {OrderBookDelta::update(BookSide::Bid, Price<>(650000, 1), Quantity<>(2000, 3))}, false, 2, 2s, 2s),
+    });
+    backtest.add_strategy(std::make_unique<JoinTheBid>(backtest.context()));
+    const auto result = backtest.run();
+
+    // The second sale, of 2.500, has two ahead of the order to fill first, and half of one left.
+    ASSERT_EQ(result.fills.size(), 1u);
+    EXPECT_EQ(result.fills[0].last_quantity, Quantity<>(500, 3));
+    EXPECT_EQ(result.fills[0].ts_event, 3s);
+}
+
 TEST(BacktestQueue, WithoutTheQueueItIsNeverFilledOnATouchOrAtOnce) {
     // Never: nothing trades through its price, so it is left.
     EXPECT_TRUE(run(TouchFill::Never).fills.empty());

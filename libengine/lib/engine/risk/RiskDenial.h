@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 
 namespace scoof {
     // Why the risk engine denied an order command.
@@ -22,6 +23,44 @@ namespace scoof {
         SubmitRate,         // too many submits in the window
         ModifyRate,         // too many modifies in the window
     };
+
+    // In words, for a summary.
+    [[nodiscard]]
+    constexpr std::string_view to_string(const RiskDenial denial) noexcept {
+        switch (denial) {
+            case RiskDenial::Halted:
+                return "trading halted";
+            case RiskDenial::NotReducing:
+                return "not reducing";
+            case RiskDenial::UnknownInstrument:
+                return "unknown instrument";
+            case RiskDenial::InvalidTerms:
+                return "invalid terms";
+            case RiskDenial::BelowMinQuantity:
+                return "below the minimum quantity";
+            case RiskDenial::AboveMaxQuantity:
+                return "above the maximum quantity";
+            case RiskDenial::BelowMinNotional:
+                return "below the minimum notional";
+            case RiskDenial::OrderQuantityLimit:
+                return "order quantity limit";
+            case RiskDenial::OrderNotionalLimit:
+                return "order notional limit";
+            case RiskDenial::PositionLimit:
+                return "position limit";
+            case RiskDenial::OpenOrdersLimit:
+                return "open orders limit";
+            case RiskDenial::PriceBand:
+                return "price band";
+            case RiskDenial::NoReferencePrice:
+                return "no reference price";
+            case RiskDenial::SubmitRate:
+                return "submit rate";
+            case RiskDenial::ModifyRate:
+                return "modify rate";
+        }
+        return "denied";
+    }
 
     inline constexpr std::size_t RISK_DENIALS = static_cast<std::size_t>(RiskDenial::ModifyRate) + 1;
 }

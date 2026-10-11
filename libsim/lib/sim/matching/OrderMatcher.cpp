@@ -257,7 +257,20 @@ namespace scoof::sim {
     std::optional<Quantity<>> OrderMatcher::shown_at(const OrderSide side, const Price<> price) const {
         const bool buy = is_buy(side);
         if (_book && !_book->empty()) {
-            return _book->size_at(buy ? BookSide::Bid : BookSide::Ask, price);
+            const BookSide resting = buy ? BookSide::Bid : BookSide::Ask;
+            const Quantity<> size = _book->size_at(resting, price);
+            if (size.raw() != 0) {
+                return size;
+            }
+            // No level there. Between the levels the book has, or before its best, that is a
+            // price nothing rests at; past its last, one the book does not reach, a recorded
+            // book being as deep as its snapshot was.
+            const std::size_t levels = _book->levels(resting);
+            const auto last = levels != 0 ? _book->level(resting, levels - 1) : std::nullopt;
+            if (!last || (buy ? price < last->price : price > last->price)) {
+                return std::nullopt;
+            }
+            return size;
         }
         const auto best = buy ? _bid : _ask;
         const auto size = buy ? _bid_size : _ask_size;

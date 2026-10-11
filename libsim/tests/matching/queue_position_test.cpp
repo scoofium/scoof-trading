@@ -171,12 +171,34 @@ TEST_F(QueuePositionTest, WithTheBookEveryPricesQueueIsKnown) {
     top(1000, 5000, 1005, 5000);
     rest("b1", OrderSide::Buy, 1000, 990);
     EXPECT_EQ(ahead("b1"), 7000u); // as the book shows that level
-    rest("b2", OrderSide::Buy, 1000, 985);
-    EXPECT_EQ(ahead("b2"), 0u); // a price with no level: alone there
+    rest("b2", OrderSide::Buy, 1000, 995);
+    EXPECT_EQ(ahead("b2"), 0u); // a price with no level, between two the book has: alone there
 
     // The level shrinks below its place: it moves up with it.
     matcher.on_book(*OrderBookDeltas::from(btc(), 1, 3, {OrderBookDelta::update(BookSide::Bid, Price<>(990, 1), Quantity<>(2500, 3))}, false, 2, 0ms, 0ms));
     EXPECT_EQ(ahead("b1"), 2500u);
+}
+
+TEST_F(QueuePositionTest, APricePastTheBooksLastLevelHasNoQueueKnownUntilTheBookReachesIt) {
+    // Bids of 5.000 at 100.0 and 7.000 at 99.0, 5.000 offered at 100.5: all that was recorded.
+    matcher.on_book(*OrderBookDeltas::from(btc(), 1, 3,
+                                           {OrderBookDelta::update(BookSide::Bid, Price<>(1000, 1), Quantity<>(5000, 3)),
+                                            OrderBookDelta::update(BookSide::Bid, Price<>(990, 1), Quantity<>(7000, 3)),
+                                            OrderBookDelta::update(BookSide::Ask, Price<>(1005, 1), Quantity<>(5000, 3))},
+                                           true, 1, 0ms, 0ms));
+    top(1000, 5000, 1005, 5000);
+    rest("b1", OrderSide::Buy, 1000, 985); // deeper than the book tells: what rests there is not known
+    rest("s1", OrderSide::Sell, 1000, 1010);
+    EXPECT_FALSE(ahead("b1"));
+    EXPECT_FALSE(ahead("s1"));
+    EXPECT_TRUE(traded(985, 9000).empty()); // at its price, but its place is not known
+
+    // The book shows its price: it joins the back of what is there.
+    matcher.on_book(*OrderBookDeltas::from(btc(), 1, 3, {OrderBookDelta::update(BookSide::Bid, Price<>(985, 1), Quantity<>(3000, 3))}, false, 2, 0ms, 0ms));
+    EXPECT_EQ(ahead("b1"), 3000u);
+    // And one past the other's, which is then within the levels, with nothing at it.
+    matcher.on_book(*OrderBookDeltas::from(btc(), 1, 3, {OrderBookDelta::update(BookSide::Ask, Price<>(1015, 1), Quantity<>(2000, 3))}, false, 3, 0ms, 0ms));
+    EXPECT_EQ(ahead("s1"), 0u);
 }
 
 TEST_F(QueuePositionTest, OrdersOfOnePriceAreFilledInTheOrderTheyCame) {

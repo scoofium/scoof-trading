@@ -121,6 +121,11 @@ TEST(BacktestRunnerTest, ThePlansLimitsHoldTheStrategy) {
     ASSERT_TRUE(beyond->risk);
     EXPECT_EQ(beyond->risk->denied, 1u);
     EXPECT_TRUE(said.said(ReportLevel::error, "the order was not submitted"));
+
+    // The summary says what it was denied for.
+    RecordingReporter summary;
+    scoof::robot::report(*beyond, plan, summary);
+    EXPECT_TRUE(summary.said(ReportLevel::info, "risk: 1 checked, 1 denied: 1 order quantity limit"));
 }
 
 TEST(BacktestRunnerTest, APlanABacktestCannotRunIsRefused) {

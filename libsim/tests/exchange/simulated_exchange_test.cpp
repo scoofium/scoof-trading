@@ -139,6 +139,23 @@ TEST_F(SimulatedExchangeTest, FillsReachTheEngineChargedTheirFeesAndMoveTheAccou
     EXPECT_EQ(venue->stats().fills, 2u);
 }
 
+TEST_F(SimulatedExchangeTest, AFillTheAccountCannotHoldIsNoFillAndCancelsItsOrder) {
+    venue_with({.deposits = {{.currency = usdt(), .amount = Money<>(10000, 0)}}});
+    venue->process(quote(650000, 650005));
+    // Nine thousand billion coins at 65000.5: more than a position's worth can be counted in.
+    submit(make("b1", OrderSide::Buy, 9'000'000'000'000'000'000ULL));
+    EXPECT_EQ(heard, (Heard{"b1 submitted", "b1 accepted", "b1 canceled"}));
+    EXPECT_TRUE(fills.empty());
+    EXPECT_EQ(venue->stats().fills, 0u);
+    EXPECT_EQ(venue->stats().fills_refused, 1u);
+    EXPECT_EQ(venue->account().position(scoof::sim::test::btc()), nullptr);
+    EXPECT_EQ(venue->account().balance("USDT"), Money<>(1000000000000, 8)); // the deposit, untouched
+
+    // The venue is left as it was: the next order of the id trades.
+    submit(make("b2", OrderSide::Buy, 100));
+    EXPECT_EQ(heard.back(), "b2 filled 100@650005");
+}
+
 TEST_F(SimulatedExchangeTest, CommandsReachTheVenueAfterTheLatency) {
     venue_with({.latency = 50ms});
     venue->process(quote(650000, 650005));
