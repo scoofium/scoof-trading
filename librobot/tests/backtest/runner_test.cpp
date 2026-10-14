@@ -25,6 +25,8 @@
 #include "model/domain/Money.h"
 #include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
+#include "model/domain/Rate.h"
+#include "model/funding/FundingRate.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
 #include "robot/Robot.h"
@@ -146,6 +148,28 @@ TEST(BacktestRunnerTest, APlanABacktestCannotRunIsRefused) {
     EXPECT_EQ(none.error().errc, scoof::VenueErrc::unknown_instrument);
 }
 
+TEST(BacktestRunnerTest, FundingIsChargedToTheHeldPositionAndReported) {
+    const TradingPlan plan = plan_with();
+    auto data = five_trades();
+    // Charged at 3s, on the 0.500 bought at the first trade: 0.01% of 0.500 at 100.00 paid.
+    const auto at = std::chrono::seconds(3);
+    data.push_back(std::make_unique<scoof::robot::BacktestItems>(std::vector<scoof::robot::RobotData>{
+        scoof::FundingRate(*scoof::InstrumentId::from(PERP), scoof::Rate<>(1, 4), at, scoof::Price<>(10000, 2), at, at)}));
+    RecordingReporter quiet;
+    const auto result = scoof::robot::run_plan(plan, perp_alone(), {.deposits = {thousand()}}, std::move(data), quiet);
+    ASSERT_TRUE(result) << result.error().detail;
+
+    EXPECT_EQ(result->items, 6u);
+    ASSERT_EQ(result->venues.size(), 1u);
+    EXPECT_EQ(result->venues[0].funding.at("USDT"), Money<>(-500000, 8));
+    EXPECT_EQ(result->venues[0].stats.funding_payments, 1u);
+    EXPECT_EQ(result->venues[0].balances.at("USDT"), Money<>(99999500000, 8));
+
+    RecordingReporter said;
+    scoof::robot::report(*result, plan, said);
+    EXPECT_TRUE(said.said(ReportLevel::info, "-0.00500000 USDT of funding received, 1 payments"));
+}
+
 TEST(BacktestRunnerTest, TheReportSaysWhatCameOfIt) {
     const TradingPlan plan = plan_with();
     RecordingReporter quiet;
@@ -201,7 +225,7 @@ namespace {
         std::size_t _next = 0;
     };
 
-    using BookUpdates = scoof::sim::BookQuoteSource<Updates, QuoteTick, scoof::TradeTick, scoof::Bar, OrderBookDeltas>;
+    using BookUpdates = scoof::sim::BookQuoteSource<Updates, QuoteTick, scoof::TradeTick, scoof::Bar, OrderBookDeltas, scoof::FundingRate>;
 
     // The book of PERP before its first trade, bid 99.90 and ask 100.10, then its best ask
     // lifted to 100.20: prices in cents, sizes in thousandths.

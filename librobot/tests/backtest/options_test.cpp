@@ -54,6 +54,11 @@ TEST(BacktestOptionsTest, OrderBooksAreGivenWithOrWithoutTrades) {
     ASSERT_TRUE(both) << both.error().detail;
     EXPECT_EQ(both->books, (std::vector<std::string>{"one.parquet", "two.parquet"}));
 
+    // Funding rates come with either.
+    const auto funding = parse(std::to_array<std::string_view>({"--books", "one.parquet", "--funding", "rates.parquet"}));
+    ASSERT_TRUE(funding) << funding.error().detail;
+    EXPECT_EQ(funding->funding, (std::vector<std::string>{"rates.parquet"}));
+
     // Books alone will do: quotes are made of them.
     const auto alone = parse(std::to_array<std::string_view>({"--books", "one.parquet"}));
     ASSERT_TRUE(alone) << alone.error().detail;

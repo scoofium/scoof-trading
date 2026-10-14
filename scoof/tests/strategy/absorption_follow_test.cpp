@@ -82,7 +82,7 @@ namespace {
         std::size_t _next = 0;
     };
 
-    using BookUpdates = scoof::sim::BookQuoteSource<Updates, scoof::QuoteTick, scoof::TradeTick, scoof::Bar, OrderBookDeltas>;
+    using BookUpdates = scoof::sim::BookQuoteSource<Updates, scoof::QuoteTick, scoof::TradeTick, scoof::Bar, OrderBookDeltas, scoof::FundingRate>;
 
     // A level of PERP's book: `cents`, with `size` whole units; none of it removes the level.
     OrderBookDelta level(const BookSide side, const std::int64_t cents, const std::uint64_t size) {

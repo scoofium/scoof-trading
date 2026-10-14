@@ -37,6 +37,8 @@ namespace scoof::robot {
                 options.trades.emplace_back(value);
             } else if (arg == "--books") {
                 options.books.emplace_back(value);
+            } else if (arg == "--funding") {
+                options.funding.emplace_back(value);
             } else if (arg == "--instruments") {
                 options.instruments.emplace_back(value);
             } else if (arg == "--touch-fills") {

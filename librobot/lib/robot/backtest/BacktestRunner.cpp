@@ -12,10 +12,12 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "model/bar/Bar.h"
 #include "model/book/OrderBookDeltas.h"
+#include "model/funding/FundingRate.h"
 #include "model/domain/Currency.h"
 #include "model/domain/Money.h"
 #include "model/instrument/CryptoPerpetual.h"
@@ -35,6 +37,7 @@
 #include "sim/data/BookQuoteStats.h"
 #include "sim/data/BookQuoteSource.h"
 #include "store/BookReader.h"
+#include "store/FundingReader.h"
 #include "store/StoreError.h"
 #include "store/TradeReader.h"
 #include "store/columns/TradeColumns.h"
@@ -76,8 +79,9 @@ namespace scoof::robot {
         };
 
         // libsim's sources of the files, of the robot's market data; see robot/Robot.h for the list.
-        using TradeFile = sim::ReaderSource<Tracked<store::TradeReader>, QuoteTick, TradeTick, Bar, OrderBookDeltas>;
-        using BookFile = sim::BookQuoteSource<Tracked<store::BookReader>, QuoteTick, TradeTick, Bar, OrderBookDeltas>;
+        using TradeFile = sim::ReaderSource<Tracked<store::TradeReader>, QuoteTick, TradeTick, Bar, OrderBookDeltas, FundingRate>;
+        using BookFile = sim::BookQuoteSource<Tracked<store::BookReader>, QuoteTick, TradeTick, Bar, OrderBookDeltas, FundingRate>;
+        using FundingFile = sim::ReaderSource<Tracked<store::FundingReader>, QuoteTick, TradeTick, Bar, OrderBookDeltas, FundingRate>;
 
         // Currencies are kept to hundred-millionths, as the venues' are.
         constexpr FixedPrecision CURRENCY_PRECISION = 8;
@@ -282,8 +286,10 @@ namespace scoof::robot {
             reporter.error("error: the files of trades are one instrument's, and the strategy {} trades {}", plan->strategy->name, traded(*plan));
             return 2;
         }
-        if ((!options.trades.empty() && !inputs.trade_columns) || (!options.books.empty() && !inputs.book_columns)) {
-            reporter.error("error: the program does not say how its files of {} are laid out", !options.trades.empty() && !inputs.trade_columns ? "trades" : "order books");
+        const bool unknown_trades = !options.trades.empty() && !inputs.trade_columns;
+        const bool unknown_books = !options.books.empty() && !inputs.book_columns;
+        if (unknown_trades || unknown_books || (!options.funding.empty() && !inputs.funding_columns)) {
+            reporter.error("error: the program does not say how its files of {} are laid out", unknown_trades ? "trades" : unknown_books ? "order books" : "funding rates");
             return 2;
         }
         const InstrumentId& traded_instrument = plan->instruments.front();
@@ -307,11 +313,18 @@ namespace scoof::robot {
         // of one time, the trades' come first, being added first. A book's update of a trade's
         // time may show the trade already or not, which the file does not say: after the trade,
         // it leaves a resting order where the trade put it in its queue either way, while
-        // before it, showing it, the trade would move the order up a second time. Each file
-        // leaves here how far it was read.
+        // before it, showing it, the trade would move the order up a second time. Funding rates
+        // come last, charged on the position as what happened at their time left it. Each file
+        // leaves here how far it was read: the books', then the trades', then the funding's.
         std::vector<std::string> paths;
         paths.insert(paths.end(), options.books.begin(), options.books.end());
         paths.insert(paths.end(), options.trades.begin(), options.trades.end());
+        paths.insert(paths.end(), options.funding.begin(), options.funding.end());
+        const std::size_t trades_from = options.books.size();
+        const std::size_t funding_from = trades_from + options.trades.size();
+        const auto items_of = [&](const std::size_t file) {
+            return file < trades_from ? "book updates" : file < funding_from ? "trades" : "funding rates";
+        };
         std::vector<FileRead> reads(paths.size());
         std::vector<std::unique_ptr<BacktestData>> data;
         std::vector<std::unique_ptr<BacktestData>> books; // added after the trades
@@ -324,7 +337,7 @@ namespace scoof::robot {
             }
             books.push_back(std::make_unique<BookFile>(Tracked<store::BookReader>(std::move(*reader), reads[i]), book_stats[i]));
         }
-        for (std::size_t i = options.books.size(); i < paths.size(); ++i) {
+        for (std::size_t i = trades_from; i < funding_from; ++i) {
             auto reader = store::TradeReader::open(paths[i], inputs.trade_columns(spec));
             if (!reader) {
                 reporter.error("error: {}: {}", paths[i], reader.error().detail);
@@ -333,8 +346,19 @@ namespace scoof::robot {
             data.push_back(std::make_unique<TradeFile>(Tracked<store::TradeReader>(std::move(*reader), reads[i])));
         }
         std::ranges::move(books, std::back_inserter(data));
+        for (std::size_t i = funding_from; i < paths.size(); ++i) {
+            auto reader = store::FundingReader::open(paths[i], inputs.funding_columns(spec));
+            if (!reader) {
+                reporter.error("error: {}: {}", paths[i], reader.error().detail);
+                return 2;
+            }
+            data.push_back(std::make_unique<FundingFile>(Tracked<store::FundingReader>(std::move(*reader), reads[i])));
+        }
         if (options.books.empty()) {
             reporter.info("no order books: market orders fill at the last trade's price, the spread not paid");
+        }
+        if (options.funding.empty() && std::holds_alternative<CryptoPerpetual>(instrument)) {
+            reporter.info("no funding rates: the position pays no funding");
         }
 
         sim::SimulatedExchangeConfig terms{.latency = options.latency,
@@ -353,7 +377,10 @@ namespace scoof::robot {
                           made.refused > 0 ? std::format(", {} updates out of turn", made.refused) : "", made.crossed > 0 ? std::format(", {} crossed books", made.crossed) : "");
         }
 
-        for (std::size_t i = options.books.size(); i < reads.size(); ++i) {
+        for (std::size_t i = funding_from; i < reads.size(); ++i) {
+            reporter.info("{}: {} funding rates", paths[i], reads[i].items);
+        }
+        for (std::size_t i = trades_from; i < funding_from; ++i) {
             if (reads[i].skipped != 0) {
                 reporter.info("{}: {} trades, {} rows of no size left out", paths[i], reads[i].items, reads[i].skipped);
             }
@@ -373,7 +400,7 @@ namespace scoof::robot {
         // through is the reader's to say.
         for (std::size_t i = 0; i < reads.size(); ++i) {
             if (reads[i].error) {
-                reporter.error("error: {} stopped after {} {}: {}", paths[i], reads[i].items, i < options.books.size() ? "book updates" : "trades", reads[i].error->detail);
+                reporter.error("error: {} stopped after {} {}: {}", paths[i], reads[i].items, items_of(i), reads[i].error->detail);
                 code = 1;
             }
         }

@@ -22,6 +22,9 @@ namespace scoof::robot {
         // Parquet files of its order book's updates, each in time order: the book is replayed
         // to the strategy, and its best bid and ask are the quotes orders are filled against.
         std::vector<std::string> books{};
+        // Parquet files of its funding rates, each in time order, which the simulated venue
+        // charges its position at.
+        std::vector<std::string> funding{};
         // The venue's instruments request, as answered and saved: the instrument is then the
         // venue's own, as the live robot loads it. One file a page.
         std::vector<std::string> instruments{};
@@ -49,7 +52,7 @@ namespace scoof::robot {
     // The options, for a program's usage after its own name; the strategies' are the
     // registry's to list, see StrategyRegistry::usage().
     inline constexpr std::string_view BACKTEST_USAGE =
-        "  [--trades FILE ...] [--books FILE ...] [--config FILE] [--verbose]\n"
+        "  [--trades FILE ...] [--books FILE ...] [--funding FILE ...] [--config FILE] [--verbose]\n"
         "  [--instruments FILE ...] [--base CCY] [--quote CCY] [--price-precision N] [--size-precision N]\n"
         "  [--deposit AMOUNT] [--maker-fee-ppm N] [--taker-fee-ppm N] [--latency-ms N] [--slippage-ticks N]\n"
         "  [--touch-fills never|queue|always] [--out DIR]\n"
@@ -60,6 +63,8 @@ namespace scoof::robot {
         "         become the quotes orders are filled against, so that the spread is paid; without any, a\n"
         "         market order fills at the last trade's price\n"
         "  at least one file of either; they are merged by time\n"
+        "  --funding: Parquet files of its funding rates, which the simulated venue charges its position at\n"
+        "         each funding time; without any, a position pays no funding\n"
         "  --instruments: the venue's instruments request as saved, the instrument then being the venue's own;\n"
         "         one --instruments a page; without any, the instrument is a linear perpetual made of --base,\n"
         "         --quote and the precisions\n"

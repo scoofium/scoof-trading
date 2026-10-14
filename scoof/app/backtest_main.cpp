@@ -32,6 +32,7 @@
 #include "robot/strategy/StrategyRegistry.h"
 #include "scoof/strategy/BuiltinStrategies.h"
 #include "store/columns/BookColumns.h"
+#include "store/columns/FundingColumns.h"
 #include "store/columns/TimeUnit.h"
 #include "store/columns/TradeColumns.h"
 
@@ -84,6 +85,17 @@ namespace {
         return columns;
     }
 
+    // The columns of funding rates as data/ records them, Binance's history of the rates
+    // charged: funding_time, the time each was charged, in milliseconds, which is also when it
+    // happened; funding_rate and mark_price as text, the mark price empty for older rates.
+    scoof::store::FundingColumns recorded_funding(const scoof::InstrumentSpec& spec) {
+        scoof::store::FundingColumns columns;
+        columns.instrument.id = spec.id();
+        columns.time.ts_event = "funding_time";
+        columns.price_precision = spec.price_precision();
+        return columns;
+    }
+
     // Bybit's saved pages are read as of the category the instrument's id names.
     std::expected<void, InstrumentsError> read_bybit(const InstrumentId& instrument, const Responses responses, Instruments& instruments) {
         const auto symbol = scoof::adapter::bybit::bybit_symbol(instrument);
@@ -114,7 +126,8 @@ int main(const int argc, char** argv) {
     const auto usage = [&] {
         return std::format("usage: scoof_backtest [options]\n{}\n  the files are laid out as data/ records them: trades (trade_time, received_time, price, quantity,\n"
                            "  is_buyer_maker, trade_id) and order books (event_time, received_time, event_type, final_update_id,\n"
-                           "  side, price, quantity); {} is traded unless another instrument is given\n"
+                           "  side, price, quantity) and funding rates (funding_time, funding_rate, mark_price); {} is traded\n"
+                           "  unless another instrument is given\n"
                            "  saved instruments are read of Bybit and OKX, e.g.\n"
                            "         curl 'https://api.bybit.com/v5/market/instruments-info?category=linear&limit=1000' > linear.json\n"
                            "         curl 'https://www.okx.com/api/v5/public/instruments?instType=SWAP' > swap.json\n"
@@ -137,7 +150,8 @@ int main(const int argc, char** argv) {
         scoof::robot::BacktestVenue{.venue = "BYBIT", .read = read_bybit},
         scoof::robot::BacktestVenue{.venue = "OKX", .read = read_okx},
     };
-    const scoof::robot::BacktestInputs inputs{.default_instrument = DEFAULT_INSTRUMENT, .trade_columns = recorded_trades, .book_columns = recorded_books, .venues = venues};
+    const scoof::robot::BacktestInputs inputs{.default_instrument = DEFAULT_INSTRUMENT, .trade_columns = recorded_trades, .book_columns = recorded_books,
+                                                  .funding_columns = recorded_funding, .venues = venues};
     // What the backtest and its strategy say goes to the console: every bar only with --verbose.
     scoof::robot::ConsoleReporter reporter(options->verbose ? scoof::robot::ReportLevel::detail : scoof::robot::ReportLevel::info);
     return scoof::robot::run_backtest(*options, inputs, reporter, strategies);

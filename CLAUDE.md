@@ -120,8 +120,8 @@ a folder named for the library with its sources and headers), `tests/`, and opti
 - **librobot** (`robot`, `robot_live`, `robot_backtest`, namespace `scoof::robot`): what runs
   strategies, knowing no strategy and no venue; a program gives it both. Three libraries, so
   that a live program never links the simulation, nor a backtest the venues.
-  - `robot/Robot.h`: the market data the robot's strategies take, quotes, trades, bars and
-    order book updates, as aliases (`Node`, `RobotStrategy`, `Venue`). The list is spelled out
+  - `robot/Robot.h`: the market data the robot's strategies take, quotes, trades, bars, order
+    book updates and funding rates, as aliases (`Node`, `RobotStrategy`, `Venue`). The list is spelled out
     again in `robot/live/RobotVenue.h`, `robot/backtest/BacktestTypes.h` and a program's
     venues; lists that differ do not compile where they meet.
   - `robot/strategy/`: the `StrategyRegistry` that offers strategies by name. A strategy is a
@@ -147,7 +147,8 @@ a folder named for the library with its sources and headers), `tests/`, and opti
     which the tests use, `report()` for the summary (`TradeStats` of the round trips,
     `EquityStats` of each curve), `write_results()` for `trades.csv` and `equity.csv`
     (`--out DIR`), and `run_backtest()`, which reads
-    Parquet files of one instrument's trades (`--trades`) and order books (`--books`). The program says what is its to know in
+    Parquet files of one instrument's trades (`--trades`), order books (`--books`) and funding
+    rates (`--funding`). The program says what is its to know in
     `BacktestInputs`: its default instrument, how its files are laid out, and the venues whose
     saved instrument lists it can read (`BacktestVenue`). The instrument is the venue's own,
     from a saved instruments response (`--instruments`), or else made of the options.
@@ -166,9 +167,10 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   gives each its name and default instrument; `app/backtest_main.cpp` links the adapters, reads
   saved instrument lists with the venues' `InstrumentLoader::read_saved()`, and knows the
   layout of the recordings in `data/`.
-- **libstore** (`store`, optional): `TradeReader`, `QuoteReader` and `BookReader` read Parquet
-  files into model ticks and order book updates, with the columns described by `TradeColumns`,
-  `QuoteColumns` and `BookColumns`. A book file has a level a row; `BookReader` gives the rows
+- **libstore** (`store`, optional): `TradeReader`, `QuoteReader`, `BookReader` and
+  `FundingReader` read Parquet files into model ticks, order book updates and funding rates,
+  with the columns described by `TradeColumns`, `QuoteColumns`, `BookColumns` and
+  `FundingColumns`. A book file has a level a row; `BookReader` gives the rows
   of one update together as `OrderBookDeltas`. Arrow is private to it (`details/ParquetRows`).
   `sim::ReaderSource` turns a reader into a backtest `DataSource`, and `sim::BookQuoteSource`
   a reader of books into one that also gives a `QuoteTick` each time the top of the book

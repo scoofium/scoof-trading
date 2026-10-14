@@ -1,11 +1,13 @@
-# Reading market data from files, for backtests: Parquet files of trades or quotes, read a row at
-# a time into the model's values, as a backtest's data sources take them (sim::ReaderSource).
+# Reading market data from files, for backtests: Parquet files of trades, quotes, order books or
+# funding rates, read a row at a time into the model's values, as a backtest's data sources take
+# them (sim::ReaderSource).
 # Arrow, which reads them, stays private: its headers are only in details/ and the sources.
 file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS lib/*.h)
 list(FILTER HEADERS EXCLUDE REGEX "/details/")
 
 add_library(store STATIC
         lib/store/BookReader.cpp
+        lib/store/FundingReader.cpp
         lib/store/QuoteReader.cpp
         lib/store/TradeReader.cpp
         lib/store/details/ParquetRows.cpp

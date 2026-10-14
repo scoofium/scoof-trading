@@ -1,3 +1,4 @@
 # The tests write the files they read with Arrow's Parquet writer, so link it themselves.
 add_test_executable(store_reader_test      store/reader_test.cpp      LIBS store sim Parquet::parquet)
 add_test_executable(store_book_reader_test store/book_reader_test.cpp LIBS store Parquet::parquet)
+add_test_executable(store_funding_reader_test store/funding_reader_test.cpp LIBS store Parquet::parquet)
