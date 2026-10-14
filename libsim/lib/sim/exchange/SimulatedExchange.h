@@ -5,6 +5,7 @@
 #include <deque>
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -108,6 +109,12 @@ namespace scoof::sim {
         [[nodiscard]]
         std::optional<Price<>> mark(const Position& position) const;
 
+        // When funding was last charged or paid, its funding time; nothing before any was.
+        [[nodiscard]]
+        std::optional<std::chrono::milliseconds> last_funding() const noexcept {
+            return _last_funding;
+        }
+
         // What the account is worth in `currency`, its open positions closed at mark(): see
         // SimAccount::equity().
         [[nodiscard]]
@@ -184,6 +191,7 @@ namespace scoof::sim {
         std::unordered_map<ClientOrderId, Placed> _placed;
         std::unordered_map<InstrumentId, PendingFunding> _funding;
         std::unordered_map<InstrumentId, std::chrono::milliseconds> _funded_until; // the last funding time charged
+        std::optional<std::chrono::milliseconds> _last_funding;
         SimAccount _account;
         SimulatedExchangeStats _stats;
         std::uint64_t _next_venue_id = 0;

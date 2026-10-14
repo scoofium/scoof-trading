@@ -96,6 +96,7 @@ namespace scoof::sim {
         _placed.clear();
         _funding.clear(); // cancels their timers
         _funded_until.clear();
+        _last_funding.reset();
         _account.clear();
         _stats = {};
         for (const Deposit& deposit: _config.deposits) {
@@ -423,6 +424,7 @@ namespace scoof::sim {
                                      .ts_init = _clock.now()};
         if (_account.apply(payment)) {
             ++_stats.funding_payments;
+            _last_funding = payment.ts_event;
         } else {
             ++_stats.funding_unpriced;
         }

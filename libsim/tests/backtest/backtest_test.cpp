@@ -324,3 +324,27 @@ TEST(Backtest, FundingIsChargedToTheVenuesAccountAndReachesTheStrategy) {
     ASSERT_EQ(result.positions.size(), 1u);
     EXPECT_TRUE(result.positions[0].is_open());
 }
+
+TEST(Backtest, TheEquityCurveHasAPointAtEachFundingCharge) {
+    FundingBacktest backtest(scoof::sim::test::instruments());
+    backtest.add_venue("BYBIT", {.deposits = {{.currency = usdt(), .amount = Money<>(10000, 0)}}});
+    const auto rate = [](const std::chrono::milliseconds funding_time, const std::chrono::milliseconds at) {
+        return scoof::FundingRate(btc(), scoof::Rate<>(1, 4), funding_time, Price<>(650000, 1), at, at);
+    };
+    // Bought at 1s; a settled rate at 2s; a forecast at 3s, charged at its time, 6s, on the way
+    // to the quote at 8s.
+    backtest.add_data(std::vector<FundingBacktest::Data>{quote(650000, 650005, 1s), rate(2s, 2s), rate(6s, 3s), quote(650000, 650005, 8s)});
+    static_cast<void>(backtest.add_strategy(std::make_unique<Hold>(backtest.context())));
+
+    const auto result = backtest.run();
+    ASSERT_EQ(result.venues.size(), 1u);
+    std::vector<std::chrono::milliseconds> times;
+    for (const auto& point: result.venues[0].equity) {
+        times.push_back(point.ts);
+    }
+    // The start and the fill share 1s; the end is the last item's.
+    EXPECT_EQ(times, (std::vector<std::chrono::milliseconds>{1s, 2s, 6s, 8s}));
+    // 0.65 paid at each: the balance falls by it at its point.
+    EXPECT_EQ(result.venues[0].equity[1].balance, Money<>(999935000000, 8));
+    EXPECT_EQ(result.venues[0].equity[2].balance, Money<>(999870000000, 8));
+}

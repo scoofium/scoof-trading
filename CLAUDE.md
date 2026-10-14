@@ -105,8 +105,8 @@ a folder named for the library with its sources and headers), `tests/`, and opti
 - **libsim** (`sim`): backtesting, by folder under `lib/sim/`: `matching/` (`OrderMatcher`),
   `exchange/` (`SimulatedExchange`), `account/` (`SimAccount`), `data/` (the `DataSource`s
   replayed, `BacktestDataClient`) and `backtest/` (`Backtest`, its config and result: the
-  fills, the `RoundTrip`s they made, and each venue's equity curve, valued after every fill
-  and every `BacktestConfig::equity_every`, open positions at the price they would close at), which
+  fills, the `RoundTrip`s they made, and each venue's equity curve, valued after every fill,
+  at every funding charge and every `BacktestConfig::equity_every`, open positions at the price they would close at), which
   replays data through the engines on a `ManualClock`, reading its sources as it goes and
   keeping only the newest `BacktestConfig::history` items of each type and instrument, for the
   strategies' history requests. A simulated venue fills against quotes

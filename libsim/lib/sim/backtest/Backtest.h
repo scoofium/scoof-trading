@@ -1,7 +1,9 @@
 #pragma once
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <optional>
@@ -49,6 +51,9 @@ namespace scoof::sim {
     // which work their orders against it, and then publishes it through the data engine to the
     // strategies. So what a strategy does on seeing an item trades against the market as the
     // item left it, never before; and an order resting on the venue trades on what comes next.
+    //
+    // Each venue's equity curve has a point at the start, after each fill, at each funding
+    // charge, at its funding time, every BacktestConfig::equity_every, and at the end.
     //
     // The data engine's clients are the node's InternalBars, with bars among Ts, which builds
     // bars from the ticks, and a BacktestDataClient, the default, which answers history
@@ -223,6 +228,11 @@ namespace scoof::sim {
         // is copied no more than the engine's cache does.
         void replay(Data&& item, const bool publish) {
             _clock.advance_to(time_of(item));
+            // Funding a venue charged at a time passed on the way, on its timers, is valued
+            // there, before the item moves the market.
+            if (publish && funding_charged() != _funding_valued) {
+                sample(last_funding());
+            }
             std::visit([&](const auto& typed) {
                 using T = std::decay_t<decltype(typed)>;
                 if constexpr (std::is_same_v<T, QuoteTick> || std::is_same_v<T, TradeTick> || std::is_same_v<T, OrderBookDeltas>
@@ -238,9 +248,10 @@ namespace scoof::sim {
             }
         }
 
-        // Values the accounts after an item at `at`, if a fill changed them or it is time.
+        // Values the accounts after an item at `at`, if a fill or funding changed them, or it is
+        // time.
         void value_accounts(const std::chrono::milliseconds at) {
-            const bool filled = _fills.size() != _fills_valued;
+            const bool filled = _fills.size() != _fills_valued || funding_charged() != _funding_valued;
             const bool due = _config.equity_every.count() > 0 && at >= _next_sample;
             if (!filled && !due) {
                 return;
@@ -256,6 +267,7 @@ namespace scoof::sim {
         // second at one time replaces the first, so that a time has the account as it was left.
         void sample(const std::chrono::milliseconds at) {
             _fills_valued = _fills.size();
+            _funding_valued = funding_charged();
             _equity.resize(_venues.size());
             for (std::size_t i = 0; i < _venues.size(); ++i) {
                 for (const auto& [currency, balance]: _venues[i]->account().balances()) {
@@ -277,6 +289,26 @@ namespace scoof::sim {
                     }
                 }
             }
+        }
+
+        // Funding charged or paid on every venue so far.
+        [[nodiscard]]
+        std::uint64_t funding_charged() const noexcept {
+            std::uint64_t charged = 0;
+            for (const SimulatedExchange* venue: _venues) {
+                charged += venue->stats().funding_payments;
+            }
+            return charged;
+        }
+
+        // The funding time of the last funding charged on any venue.
+        [[nodiscard]]
+        std::chrono::milliseconds last_funding() const noexcept {
+            std::chrono::milliseconds latest{};
+            for (const SimulatedExchange* venue: _venues) {
+                latest = std::max(latest, venue->last_funding().value_or(latest));
+            }
+            return latest;
         }
 
         void collect(BacktestResult& result) {
@@ -316,6 +348,7 @@ namespace scoof::sim {
         std::vector<OrderFilled> _fills;
         std::vector<std::vector<EquityPoint>> _equity; // each venue's curve, as _venues
         std::size_t _fills_valued = 0;                 // fills there were when the accounts were last valued
+        std::uint64_t _funding_valued = 0;             // likewise funding charged
         std::chrono::milliseconds _next_sample{};
         std::map<std::string, Position> _positions; // by instrument id
         ExecutionEngine::Listening _listening;
