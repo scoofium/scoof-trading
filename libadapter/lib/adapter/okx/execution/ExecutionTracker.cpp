@@ -62,6 +62,23 @@ namespace scoof::adapter::okx {
         return applied;
     }
 
+    std::optional<FundingPayment> ExecutionTracker::on_funding(const api::Bill& bill, const std::chrono::milliseconds ts_init) {
+        const Instrument* found = instrument(instrument_id(bill.inst_id));
+        if (found == nullptr) {
+            ++_stats.skipped;
+            return std::nullopt;
+        }
+        auto payment = details::to_funding_payment(*found, _currencies, bill, ts_init);
+        if (!payment) {
+            ++_stats.skipped;
+            return std::nullopt;
+        }
+        if (!apply_funding(*payment)) {
+            return std::nullopt;
+        }
+        return *payment;
+    }
+
     std::optional<PositionSnapshot> ExecutionTracker::on_position(const api::Position& update, const std::chrono::milliseconds ts_init) {
         return position_update(instrument(instrument_id(update.inst_id)),
                                [&](const InstrumentSpec& spec) { return details::to_position_snapshot(spec, _sizes, update, ts_init); });

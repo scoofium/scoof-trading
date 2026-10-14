@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <format>
+#include <ranges>
 #include <utility>
 
 #include "adapter/okx/instrument/Symbology.h"
@@ -34,7 +35,20 @@ namespace scoof::live::okx {
         _instruments(instruments),
         _sizes(contract_sizes),
         _config(std::move(config)),
-        _feed(context, instruments, currencies, contract_sizes, _config.feed, feed_callbacks(std::move(callbacks.feed))) {}
+        _feed(context, instruments, currencies, contract_sizes, _config.feed, [&] {
+            // The first login starts the funding polls, from then on.
+            adapter::okx::PrivateFeedCallbacks feed = std::move(callbacks.feed);
+            feed.on_logged_in = [this, logged_in = std::move(feed.on_logged_in)] {
+                if (logged_in) {
+                    logged_in();
+                }
+                if (!_funding_since) {
+                    _funding_since = now();
+                }
+                schedule_funding();
+            };
+            return feed_callbacks(std::move(feed));
+        }()) {}
 
     void OkxExecutionClient::start() {
         _feed.start();
@@ -42,6 +56,7 @@ namespace scoof::live::okx {
 
     void OkxExecutionClient::stop() {
         _feed.stop();
+        _funding_timer.cancel();
     }
 
     void OkxExecutionClient::submit(const Order& order) {
@@ -82,6 +97,64 @@ namespace scoof::live::okx {
 
     https::HttpsRequest OkxExecutionClient::post(const std::string_view path, std::string body) const {
         return adapter::okx::signed_request(_config.feed.credentials, _config.feed.demo, now(), https::HttpMethod::post, std::string(path), std::move(body));
+    }
+
+    void OkxExecutionClient::schedule_funding() {
+        // Not while the feed is down, stopped or not: the next login schedules them again.
+        if (_config.funding_poll.count() <= 0 || _funding_polling || _funding_timer.pending() || !_feed.connected()) {
+            return;
+        }
+        _funding_timer = loop().after(_config.funding_poll, [this] { poll_funding(); });
+    }
+
+    void OkxExecutionClient::poll_funding(std::optional<std::string> after, std::vector<scoof::okx::Bill> bills) {
+        // OKX's most a page: a full page may have older ones behind it.
+        constexpr unsigned PAGE = 100;
+        _funding_polling = true;
+        const auto target = scoof::okx::bills_target(scoof::okx::InstType::Swap, scoof::okx::FUNDING_BILL_TYPE, _funding_since, after, PAGE);
+        auto request = adapter::okx::signed_request(_config.feed.credentials, _config.feed.demo, now(), https::HttpMethod::get, target);
+        fetch(std::move(request), [this, bills = std::move(bills)](const https::HttpsResult& result) mutable {
+            const auto failed = [this] {
+                count_funding_poll(false);
+                _funding_polling = false;
+                schedule_funding(); // the same bills, the next time
+            };
+            if (!result) {
+                return failed();
+            }
+            const auto page = _parser.bills(result->body);
+            if (!page || !page->ok()) {
+                return failed();
+            }
+            const bool full = page->data.size() == PAGE;
+            std::ranges::move(page->data, std::back_inserter(bills));
+            if (full) {
+                const std::string oldest = bills.back().bill_id;
+                return poll_funding(oldest, std::move(bills));
+            }
+            count_funding_poll(true);
+            _funding_polling = false;
+            apply_funding(bills);
+            schedule_funding();
+        });
+    }
+
+    void OkxExecutionClient::apply_funding(const std::vector<scoof::okx::Bill>& bills) {
+        const auto ts = now();
+        for (const scoof::okx::Bill& bill: std::views::reverse(bills)) {
+            if (bill.ts < *_funding_since || !_funding_applied.try_emplace(bill.bill_id, bill.ts).second) {
+                continue; // before the client started, or applied already
+            }
+            if (const auto payment = _feed.tracker().on_funding(bill, ts)) {
+                deliver(*payment);
+            }
+        }
+        // The next poll asks from the newest bill's time on, which brings that time's again:
+        // only those are kept to tell them.
+        for (const auto& [id, at]: _funding_applied) {
+            _funding_since = std::max(*_funding_since, at);
+        }
+        std::erase_if(_funding_applied, [this](const auto& applied) { return applied.second < *_funding_since; });
     }
 
     RequestAnswer OkxExecutionClient::read_answer(const https::HttpsResponse& response, OrderRequest) {

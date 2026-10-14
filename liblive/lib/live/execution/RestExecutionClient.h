@@ -125,6 +125,11 @@ namespace scoof::live {
         void deliver(const PositionSnapshot& snapshot);
         void deliver(const FundingPayment& payment);
 
+        // Counts a poll of the funding of a venue that pushes none, as it went.
+        void count_funding_poll(const bool succeeded) noexcept {
+            ++(succeeded ? _stats.funding_polls : _stats.funding_poll_failures);
+        }
+
         [[nodiscard]]
         const io::IOContext& loop() const noexcept {
             return _context;

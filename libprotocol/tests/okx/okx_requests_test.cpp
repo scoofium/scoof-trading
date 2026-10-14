@@ -55,3 +55,9 @@ TEST(OkxEndpointsTest, HistoryTargetsTakeWhatIsGiven) {
     EXPECT_EQ(okx::trades_target("BTC-USDT"), "/api/v5/market/trades?instId=BTC-USDT");
     EXPECT_EQ(okx::trades_target("BTC-USDT", 500), "/api/v5/market/trades?instId=BTC-USDT&limit=500");
 }
+
+TEST(OkxEndpointsTest, BillsTargetPagesByBillId) {
+    EXPECT_EQ(okx::bills_target(okx::InstType::Swap, okx::FUNDING_BILL_TYPE), "/api/v5/account/bills?instType=SWAP&type=8");
+    EXPECT_EQ(okx::bills_target(okx::InstType::Swap, okx::FUNDING_BILL_TYPE, 1000ms, "623950854533513219", 100),
+              "/api/v5/account/bills?instType=SWAP&type=8&begin=1000&after=623950854533513219&limit=100");
+}

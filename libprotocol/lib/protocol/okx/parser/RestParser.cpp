@@ -99,6 +99,24 @@ namespace scoof::okx {
             fields.objects(message, "data", out, details::read_trade);
         }
 
+        // Alphabetical, as OKX writes them.
+        void read_bill(Fields& fields, Object& item, Bill& out) {
+            out.bal_chg = fields.decimal(item, "balChg");
+            out.bill_id = fields.string(item, "billId");
+            out.ccy = fields.string(item, "ccy");
+            out.inst_id = fields.optional_string(item, "instId");
+            out.inst_type = fields.optional_string(item, "instType");
+            out.px = fields.optional_decimal(item, "px");
+            out.sub_type = fields.string(item, "subType");
+            out.sz = fields.optional_decimal(item, "sz");
+            out.ts = fields.time(item, "ts");
+            out.type = fields.string(item, "type");
+        }
+
+        void read_bills(Fields& fields, Object& message, std::vector<Bill>& out) {
+            fields.objects(message, "data", out, read_bill);
+        }
+
         // Alphabetical, as OKX writes them; the place, amend and cancel answers each have some.
         void read_order_ack(Fields& fields, Object& item, OrderAck& out) {
             out.cl_ord_id = fields.optional_string(item, "clOrdId");
@@ -125,6 +143,10 @@ namespace scoof::okx {
 
     std::expected<RestResponse<std::vector<Trade>>, ParseError> RestParser::trades(const std::string_view json) {
         return read_response<std::vector<Trade>>(_buffers.document(), json, read_trades);
+    }
+
+    std::expected<RestResponse<std::vector<Bill>>, ParseError> RestParser::bills(const std::string_view json) {
+        return read_response<std::vector<Bill>>(_buffers.document(), json, read_bills);
     }
 
     std::expected<RestResponse<std::vector<OrderAck>>, ParseError> RestParser::order_acks(const std::string_view json) {

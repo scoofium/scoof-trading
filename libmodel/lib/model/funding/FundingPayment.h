@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <optional>
 
 #include "model/domain/Currency.h"
 #include "model/domain/InstrumentId.h"
@@ -15,8 +16,10 @@ namespace scoof {
         InstrumentId instrument_id;
         Currency currency;
         Money<> amount;
-        Rate<> rate;        // the rate charged
-        Price<> mark_price; // the price the position was valued at
+        // The rate charged, and the price the position was valued at; nothing when the venue
+        // does not say, as OKX's bills do not.
+        std::optional<Rate<>> rate;
+        std::optional<Price<>> mark_price;
         std::chrono::milliseconds ts_event{}; // the funding time
         std::chrono::milliseconds ts_init{};
     };

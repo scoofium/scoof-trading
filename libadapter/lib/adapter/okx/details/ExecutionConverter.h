@@ -9,10 +9,12 @@
 #include "adapter/okx/instrument/ContractSizes.h"
 #include "model/domain/Currencies.h"
 #include "model/domain/Identifier.h"
+#include "model/funding/FundingPayment.h"
 #include "model/instrument/Instrument.h"
 #include "model/order/OrderParams.h"
 #include "model/order/event/OrderFilled.h"
 #include "model/position/PositionSnapshot.h"
+#include "protocol/okx/msg/Bill.h"
 #include "protocol/okx/msg/Order.h"
 #include "protocol/okx/msg/Position.h"
 
@@ -41,6 +43,14 @@ namespace scoof::adapter::okx::details {
     [[nodiscard]]
     std::expected<OrderFilled, ExecutionSkip> to_fill(const Instrument& instrument, const ContractSizes& sizes, const Currencies& currencies,
                                                       const scoof::okx::Order& order, std::chrono::milliseconds ts_init);
+
+    // `bill`, of funding a swap of `instrument` paid or was paid, as the payment: what the
+    // balance changed by, in the bill's currency, from `currencies` or the instrument's. OKX's
+    // bills give neither the rate nor the mark price. Not for a bill of another type, or of
+    // another kind of instrument than a swap.
+    [[nodiscard]]
+    std::expected<FundingPayment, ExecutionSkip> to_funding_payment(const Instrument& instrument, const Currencies& currencies, const scoof::okx::Bill& bill,
+                                                                   std::chrono::milliseconds ts_init);
 
     // `position` as OKX reports it. Net (one-way) mode only: a side of a long/short-mode
     // position is not the net position the model keeps.

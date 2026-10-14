@@ -7,6 +7,7 @@
 #include "protocol/common/ParseBuffers.h"
 #include "protocol/common/ParseError.h"
 #include "protocol/okx/RestResponse.h"
+#include "protocol/okx/msg/Bill.h"
 #include "protocol/okx/msg/Candle.h"
 #include "protocol/okx/msg/InstrumentInfo.h"
 #include "protocol/okx/msg/OrderAck.h"
@@ -35,6 +36,10 @@ namespace scoof::okx {
         // GET /api/v5/market/trades, see trades_target(): newest first, each a single trade.
         [[nodiscard]]
         std::expected<RestResponse<std::vector<Trade>>, ParseError> trades(std::string_view json);
+
+        // GET /api/v5/account/bills, see bills_target(): newest first.
+        [[nodiscard]]
+        std::expected<RestResponse<std::vector<Bill>>, ParseError> bills(std::string_view json);
 
         // POST /api/v5/trade/order, /amend-order and /cancel-order, see TradeRequests.h: an
         // answer per order. Unlike the other endpoints, a failed one keeps its data, as OKX

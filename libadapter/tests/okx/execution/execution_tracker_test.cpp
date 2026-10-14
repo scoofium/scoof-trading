@@ -281,3 +281,31 @@ TEST_F(OkxExecutionTrackerTest, OkxsPositionSeedsOursAndChecksIt) {
     EXPECT_EQ(flat->side, PositionSide::Flat);
     EXPECT_FALSE(tracker.on_position(parse(OkxPosition{.pos_side = "long"}), NOW)) << "long/short mode";
 }
+
+namespace {
+    // A funding bill of the account, as GET /api/v5/account/bills gives it.
+    api::Bill funding_bill(const std::string_view inst_id, const std::string_view inst_type, const std::string_view type = "8") {
+        return {.bal_chg = *scoof::protocol::parse_decimal("-0.0325"), .bill_id = "b1", .ccy = "USDT", .inst_id = std::string(inst_id),
+                .inst_type = std::string(inst_type), .px = std::nullopt, .sub_type = "173", .sz = std::nullopt, .ts = 8h, .type = std::string(type)};
+    }
+}
+
+TEST_F(OkxExecutionTrackerTest, FundingBillsArePaymentsOfASwapsPosition) {
+    EXPECT_FALSE(tracker.on_funding(funding_bill("BTC-USDT-SWAP", "SWAP"), NOW)); // no position yet
+    static_cast<void>(tracker.on_position(parse(OkxPosition{.pos = "-3"}), NOW));
+
+    const auto payment = tracker.on_funding(funding_bill("BTC-USDT-SWAP", "SWAP"), NOW);
+    ASSERT_TRUE(payment);
+    EXPECT_EQ(payment->instrument_id, SWAP);
+    EXPECT_EQ(payment->currency.symbol(), "USDT");
+    EXPECT_EQ(payment->amount, scoof::Money<>(-325, 4));
+    EXPECT_FALSE(payment->rate); // OKX's bills give none
+    EXPECT_FALSE(payment->mark_price);
+    EXPECT_EQ(payment->ts_event, 8h);
+    EXPECT_EQ(tracker.position(SWAP)->funding(), scoof::Money<>(-325, 4));
+
+    // Another type of bill, and a spot instrument's, are no funding.
+    EXPECT_FALSE(tracker.on_funding(funding_bill("BTC-USDT-SWAP", "SWAP", "2"), NOW));
+    EXPECT_FALSE(tracker.on_funding(funding_bill("BTC-USDT", "SPOT"), NOW));
+    EXPECT_EQ(tracker.stats().funding_payments, 1u);
+}

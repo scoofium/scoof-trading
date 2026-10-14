@@ -81,6 +81,31 @@ namespace scoof::okx {
         return details::candles_target("/api/v5/market/history-candles", inst_id, bar, after, before, limit);
     }
 
+    // The bills' types and sub-types of funding, as OKX numbers them.
+    inline constexpr std::string_view FUNDING_BILL_TYPE = "8";
+    inline constexpr std::string_view FUNDING_PAID_SUB_TYPE = "173";
+    inline constexpr std::string_view FUNDING_RECEIVED_SUB_TYPE = "174";
+
+    // The target of GET /api/v5/account/bills, signed: the account's bills of the last 7 days
+    // of `inst_type`'s instruments and of `type`, newest first, read by RestParser::bills().
+    // `begin` keeps those at or after it, in milliseconds since the epoch; `after`, a bill id,
+    // those older than it, which is how OKX pages. `limit` is at most 100, OKX's default.
+    [[nodiscard]]
+    inline std::string bills_target(const InstType inst_type, const std::string_view type, const std::optional<std::chrono::milliseconds> begin = std::nullopt,
+                                    const std::optional<std::string_view> after = std::nullopt, const std::optional<unsigned> limit = std::nullopt) {
+        std::string target = std::format("/api/v5/account/bills?instType={}&type={}", to_string(inst_type), type);
+        if (begin) {
+            std::format_to(std::back_inserter(target), "&begin={}", begin->count());
+        }
+        if (after) {
+            std::format_to(std::back_inserter(target), "&after={}", *after);
+        }
+        if (limit) {
+            std::format_to(std::back_inserter(target), "&limit={}", *limit);
+        }
+        return target;
+    }
+
     // The target of GET /api/v5/market/trades: the latest trades of `inst_id`, newest first,
     // read by RestParser::trades(). `limit` is at most 500, OKX's default 100.
     [[nodiscard]]

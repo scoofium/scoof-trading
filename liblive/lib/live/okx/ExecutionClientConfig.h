@@ -1,5 +1,7 @@
 #pragma once
 
+#include <chrono>
+
 #include "adapter/okx/feed/PrivateFeedConfig.h"
 #include "live/execution/ExecutionClientCallbacks.h"
 #include "protocol/okx/enums/TradeMode.h"
@@ -14,6 +16,10 @@ namespace scoof::live::okx {
         // and futures, in cross margin by default. The account's mode must allow it.
         scoof::okx::TradeMode spot_trade_mode = scoof::okx::TradeMode::Cash;
         scoof::okx::TradeMode derivatives_trade_mode = scoof::okx::TradeMode::Cross;
+        // How often the account's funding bills are asked for, as OKX pushes none: funding is
+        // charged every few hours, so the positions have it within this of being charged. Zero
+        // asks for none.
+        std::chrono::milliseconds funding_poll{std::chrono::minutes(5)};
     };
 
     // What OkxExecutionClient tells besides what it passes the engine: balances as OKX's accounts.

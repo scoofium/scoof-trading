@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "common/protocol_test_utils.h"
+#include "protocol/okx/Endpoints.h"
 #include "protocol/okx/parser/RestParser.h"
 
 namespace {
@@ -137,6 +138,29 @@ TEST_F(OkxRestParserTest, TradesAreSingleTrades) {
     expect_decimal(trade.price, 299632, 1);
     EXPECT_EQ(trade.ts, 1654161646974ms);
     EXPECT_EQ(trade.count, 1u);
+}
+
+TEST_F(OkxRestParserTest, FundingBillsSayWhatTheBalanceChangedBy) {
+    // As OKX documents a bill, with its balance to more digits than a Decimal holds.
+    const auto response = parser.bills(R"({"code":"0","msg":"","data":[
+        {"bal":"8694.2179403378290202","balChg":"-0.0219338232210000","billId":"623950854533513219","ccy":"USDT","clOrdId":"",
+         "execType":"","fee":"0","fillFwdPx":"","fillIdxPx":"","fillMarkPx":"","fillMarkVol":"","fillPxUsd":"","fillPxVol":"",
+         "fillTime":"1695033476166","from":"","instId":"BTC-USDT-SWAP","instType":"SWAP","interest":"0","mgnMode":"cross","notes":"",
+         "ordId":"","pnl":"-0.0219338232210000","posBal":"0","posBalChg":"0","px":"","subType":"173","sz":"0.31","tag":"","to":"",
+         "tradeId":"","ts":"1695033476167","type":"8"}]})");
+    ASSERT_TRUE(response) << to_string(response.error().errc) << " at '" << response.error().field << "'";
+    ASSERT_EQ(response->data.size(), 1u);
+    const auto& bill = response->data[0];
+    expect_decimal(bill.bal_chg, -219338232210000, 16);
+    EXPECT_EQ(bill.bill_id, "623950854533513219");
+    EXPECT_EQ(bill.ccy, "USDT");
+    EXPECT_EQ(bill.inst_id, "BTC-USDT-SWAP");
+    EXPECT_EQ(bill.inst_type, "SWAP");
+    EXPECT_FALSE(bill.px);
+    EXPECT_EQ(bill.sub_type, okx::FUNDING_PAID_SUB_TYPE);
+    expect_decimal(bill.sz, 31, 2);
+    EXPECT_EQ(bill.ts, 1695033476167ms);
+    EXPECT_EQ(bill.type, okx::FUNDING_BILL_TYPE);
 }
 
 TEST_F(OkxRestParserTest, ARejectedHistoryRequestHasNoData) {

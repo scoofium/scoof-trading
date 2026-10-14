@@ -1,13 +1,21 @@
 #pragma once
 
+#include <chrono>
+#include <optional>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
 #include "adapter/common/rest/RestFetch.h"
 #include "adapter/okx/feed/PrivateFeed.h"
 #include "adapter/okx/instrument/ContractSizes.h"
 #include "io/IOContext.h"
+#include "io/Timer.h"
 #include "live/execution/RestExecutionClient.h"
 #include "live/okx/ExecutionClientConfig.h"
 #include "model/domain/Currencies.h"
 #include "model/instrument/Instruments.h"
+#include "protocol/okx/msg/Bill.h"
 #include "protocol/okx/parser/RestParser.h"
 
 namespace scoof::live::okx {
@@ -19,6 +27,9 @@ namespace scoof::live::okx {
     //   orders, or a size that is no exact number of contracts, is rejected without being sent.
     // - Positions are OKX's, from channel "positions". The engine seeds its own from them, and
     //   checks them against its fills.
+    // - Funding, which OKX pushes no message of, comes from the account's funding bills, asked
+    //   for every ExecutionClientConfig::funding_poll from the first login on: what was paid
+    //   before the client started is not its positions'. Each bill is applied once.
     //
     // Sizes of linear contracts are in the base currency, see ContractSizes; load the
     // instruments first, with an InstrumentLoader or a MarketFeed of the same registries.
@@ -64,10 +75,26 @@ namespace scoof::live::okx {
         [[nodiscard]]
         https::HttpsRequest post(std::string_view path, std::string body) const;
 
+        // Asks for the funding bills after the next poll's delay, unless that is under way or
+        // the private feed is not logged in.
+        void schedule_funding();
+        // Asks for the funding bills from _funding_since on, a page at a time: the page older
+        // than the bill `after`, added to `bills`, the newer pages', newest first.
+        void poll_funding(std::optional<std::string> after = std::nullopt, std::vector<scoof::okx::Bill> bills = {});
+        // Applies `bills`, newest first as OKX gives them, oldest first, each once.
+        void apply_funding(const std::vector<scoof::okx::Bill>& bills);
+
         const Instruments& _instruments;
         const adapter::okx::ContractSizes& _sizes;
         ExecutionClientConfig _config;
         scoof::okx::RestParser _parser;
         adapter::okx::PrivateFeed _feed;
+
+        // The funding bills: those from _funding_since on are asked for, and those of that time
+        // already applied are kept, by id, so that they are not applied again.
+        std::optional<std::chrono::milliseconds> _funding_since;
+        std::unordered_map<std::string, std::chrono::milliseconds> _funding_applied;
+        bool _funding_polling = false;
+        io::Timer _funding_timer;
     };
 }

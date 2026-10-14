@@ -174,6 +174,7 @@ protected:
         config.feed.stream.ws.ca_certificates = certificate.cert_pem;
         config.feed.stream.backoff = {.initial = 20ms, .jitter = 0.0};
         config.feed.clock = [] { return NOW; };
+        config.funding_poll = funding_poll;
         auto made = std::make_unique<OkxExecutionClient>(context, rest.send(), instruments, currencies, sizes, std::move(config),
                                                          scoof::live::okx::ExecutionClientCallbacks{
                                                              .on_request_failed = [this](const OrderRequestFailure& failure) { failures.push_back(failure); },
@@ -207,6 +208,7 @@ protected:
     }
 
     static inline scoof::test::Certificate certificate;
+    std::chrono::milliseconds funding_poll{0}; // none, unless a test asks for them
     scoof::test::WsTestServer server{certificate};
     scoof::io::IOContext context;
     scoof::Instruments instruments;
@@ -365,4 +367,104 @@ TEST_F(OkxExecutionClientTest, AClientIdInUseIsRejectedLeavingTheOtherOrder) {
     EXPECT_EQ(order("abc1").status(), OrderStatus::Rejected);
     EXPECT_TRUE(rest.requests.empty());
     EXPECT_EQ(client->feed().tracker().order(id)->status(), OrderStatus::Accepted);
+}
+
+namespace {
+    // A page of the account's funding bills of BTC-USDT-SWAP: each its id, what the balance
+    // changed by, and when.
+    struct FundingBill final {
+        std::string_view id;
+        std::string_view change;
+        std::chrono::milliseconds ts;
+    };
+
+    std::string bills_page(const std::vector<FundingBill>& bills) {
+        std::string data;
+        for (const FundingBill& bill: bills) {
+            data += std::format(R"({}{{"bal":"8694.2179403378290202","balChg":"{}","billId":"{}","ccy":"USDT","clOrdId":"","execType":"",)"
+                                R"("fee":"0","fillTime":"{}","from":"","instId":"BTC-USDT-SWAP","instType":"SWAP","interest":"0","mgnMode":"cross",)"
+                                R"("notes":"","ordId":"","pnl":"{}","posBal":"0","posBalChg":"0","px":"","subType":"{}","sz":"1","tag":"","to":"",)"
+                                R"("tradeId":"","ts":"{}","type":"8"}})",
+                                data.empty() ? "" : ",", bill.change, bill.id, bill.ts.count(), bill.change, bill.change.starts_with('-') ? "173" : "174",
+                                bill.ts.count());
+        }
+        return std::format(R"({{"code":"0","msg":"","data":[{}]}})", data);
+    }
+}
+
+// Funding comes from the account's bills, which the client asks OKX for every 30 ms here.
+class OkxFundingPollTest: public OkxExecutionClientTest {
+protected:
+    OkxFundingPollTest() {
+        funding_poll = 30ms;
+    }
+
+    // Logs in, and holds 0.01 BTC of the swap, one contract, as OKX's positions say.
+    void hold_position() {
+        ASSERT_TRUE(run_until(context, [&] { return server.received_on(0).size() == 1; }));
+        server.send(std::string(LOGIN_OK));
+        ASSERT_TRUE(run_until(context, [&] { return server.received_on(0).size() == 2; }));
+        server.send(R"({"arg":{"channel":"positions","instType":"ANY"},"data":[{"adl":"1","availPos":"","avgPx":"65000.0","cTime":"1",)"
+                    R"("ccy":"USDT","imr":"","instId":"BTC-USDT-SWAP","instType":"SWAP","interest":"0","last":"65000","lever":"10","liab":"",)"
+                    R"("liqPx":"","markPx":"65100.0","margin":"","mgnMode":"cross","mgnRatio":"","mmr":"","notionalUsd":"","pos":"1",)"
+                    R"("posCcy":"","posId":"1","posSide":"net","uTime":"3000","upl":"0.1","uplRatio":""}]})");
+        ASSERT_TRUE(run_until(context, [&] { return engine.position(swap()) != nullptr; }));
+    }
+
+    static scoof::InstrumentId swap() {
+        return *scoof::InstrumentId::from(SWAP);
+    }
+
+    // The funding the engine's position has had.
+    scoof::Money<> funding() const {
+        return engine.position(swap())->funding();
+    }
+};
+
+TEST_F(OkxFundingPollTest, FundingBillsReachTheEnginesPositionOnce) {
+    hold_position();
+    ASSERT_TRUE(run_until(context, [&] { return rest.requests.size() == 1; }));
+    const HttpsRequest& first = rest.requests[0];
+    EXPECT_EQ(first.method, HttpMethod::get);
+    EXPECT_EQ(first.target, std::format("/api/v5/account/bills?instType=SWAP&type=8&begin={}&limit=100", NOW.count()));
+    EXPECT_TRUE(header(first, "OK-ACCESS-SIGN"));
+
+    // Newest first, as OKX gives them; the one from before the client logged in is not its own.
+    rest.answer(0, bills_page({{"b2", "-0.0325", NOW + 1000ms}, {"b1", "-5", NOW - 1h}}));
+    EXPECT_EQ(funding(), scoof::Money<>(-325, 4));
+
+    // The next asks from the newest bill's time on, which brings that one again.
+    ASSERT_TRUE(run_until(context, [&] { return rest.requests.size() == 2; }));
+    EXPECT_EQ(rest.requests[1].target, std::format("/api/v5/account/bills?instType=SWAP&type=8&begin={}&limit=100", (NOW + 1000ms).count()));
+    rest.answer(1, bills_page({{"b3", "0.01", NOW + 2000ms}, {"b2", "-0.0325", NOW + 1000ms}}));
+    EXPECT_EQ(funding(), scoof::Money<>(-225, 4));
+    EXPECT_EQ(engine.stats().funding_payments, 2u);
+
+    // A poll that fails is tried again at the next.
+    ASSERT_TRUE(run_until(context, [&] { return rest.requests.size() == 3; }));
+    rest.lose(2);
+    ASSERT_TRUE(run_until(context, [&] { return rest.requests.size() == 4; }));
+    EXPECT_EQ(rest.requests[3].target, rest.requests[2].target);
+    EXPECT_EQ(client->stats().funding_polls, 2u);
+    EXPECT_EQ(client->stats().funding_poll_failures, 1u);
+    EXPECT_EQ(client->stats().unhandled, 0u);
+}
+
+TEST_F(OkxFundingPollTest, AFullPageHasTheOlderBillsAskedForAfterIt) {
+    hold_position();
+    ASSERT_TRUE(run_until(context, [&] { return rest.requests.size() == 1; }));
+    std::vector<FundingBill> page;
+    std::vector<std::string> ids;
+    for (int i = 0; i < 100; ++i) {
+        ids.push_back(std::format("b{}", 200 - i));
+    }
+    for (int i = 0; i < 100; ++i) {
+        page.push_back({ids[static_cast<std::size_t>(i)], "-0.0001", NOW + std::chrono::milliseconds(200 - i)});
+    }
+    rest.answer(0, bills_page(page));
+    ASSERT_EQ(rest.requests.size(), 2u); // at once: the rest of this poll
+    EXPECT_EQ(rest.requests[1].target, std::format("/api/v5/account/bills?instType=SWAP&type=8&begin={}&after=b101&limit=100", NOW.count()));
+    EXPECT_EQ(funding().raw(), 0); // none applied until all have come
+    rest.answer(1, bills_page({{"b100", "-0.0001", NOW + 100ms}}));
+    EXPECT_EQ(funding(), scoof::Money<>(-101, 4));
 }

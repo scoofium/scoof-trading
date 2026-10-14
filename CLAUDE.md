@@ -84,7 +84,8 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   perpetuals' funding rates: Bybit's from its tickers, OKX's from "funding-rate", each passed
   on only when it changes), execution tracking and the private feeds (`PrivateFeed`: login, then the account's orders,
   fills, positions and balances, and, of Bybit, the funding its positions pay, which the
-  `ExecutionEngine`'s positions keep apart from their profit; OKX pushes none). It does not depend on libengine. `adapter::Environment`
+  `ExecutionEngine`'s positions keep apart from their profit; OKX pushes none, so
+  `OkxExecutionClient` asks for its funding bills by REST). It does not depend on libengine. `adapter::Environment`
   (`adapter/common/Environment.h`) names mainnet, testnet or demo trading; Bybit has all three, OKX no
   testnet. One target per venue so an application links only what it
   trades.
@@ -94,7 +95,8 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   `MarketFeed`; `OkxExecutionClient` and `BybitExecutionClient` its `ExecutionClient`s, on the
   shared `RestExecutionClient`: orders placed, amended and canceled over signed REST, their
   events from the `PrivateFeed`; Bybit's syncs positions and open orders by REST on each login,
-  and looks up orders whose outcome was unknown. `LiveNode` is `sim::Backtest`'s live
+  and looks up orders whose outcome was unknown; OKX's asks for the account's funding bills
+  every `ExecutionClientConfig::funding_poll`, as OKX pushes no funding. `LiveNode` is `sim::Backtest`'s live
   counterpart: data clients, then execution clients, then strategies, each once the step before
   is ready. `live::Venue<Ts...>` is the engine's `Venue` for a real venue, the same whatever
   the venue: `configure()` gives it the environment, API key and events, then `attach()` adds

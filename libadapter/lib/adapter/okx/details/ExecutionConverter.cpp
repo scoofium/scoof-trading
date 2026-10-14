@@ -5,6 +5,8 @@
 #include <variant>
 
 #include "adapter/common/details/Decimals.h"
+#include "model/instrument/CryptoPerpetual.h"
+#include "protocol/okx/Endpoints.h"
 
 namespace scoof::adapter::okx::details {
     namespace {
@@ -98,6 +100,33 @@ namespace scoof::adapter::okx::details {
             return std::unexpected(ExecutionSkip::invalid);
         }
         return params;
+    }
+
+    std::expected<FundingPayment, ExecutionSkip> to_funding_payment(const Instrument& instrument, const Currencies& currencies, const api::Bill& bill,
+                                                                   const std::chrono::milliseconds ts_init) {
+        if (bill.type != api::FUNDING_BILL_TYPE || bill.inst_type != "SWAP" || !std::holds_alternative<CryptoPerpetual>(instrument)) {
+            return std::unexpected(ExecutionSkip::unsupported);
+        }
+        if (bill.ccy.empty()) {
+            return std::unexpected(ExecutionSkip::invalid);
+        }
+        const Currency* named = currency_of(instrument, bill.ccy);
+        if (named == nullptr) {
+            named = currencies.find(bill.ccy);
+        }
+        const auto currency = named ? std::optional(*named) : Currency::from(DEFAULT_CURRENCY_PRECISION, bill.ccy);
+        if (!currency) {
+            return std::unexpected(ExecutionSkip::invalid);
+        }
+        return FundingPayment{
+            .instrument_id = spec_of(instrument).id(),
+            .currency = *currency,
+            .amount = adapter::details::to_money(bill.bal_chg),
+            .rate = std::nullopt,
+            .mark_price = std::nullopt,
+            .ts_event = bill.ts,
+            .ts_init = ts_init,
+        };
     }
 
     std::expected<OrderFilled, ExecutionSkip> to_fill(const Instrument& instrument, const ContractSizes& sizes, const Currencies& currencies, const api::Order& order,
