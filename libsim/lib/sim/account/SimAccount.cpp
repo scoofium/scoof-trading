@@ -43,6 +43,28 @@ namespace scoof::sim {
         return true;
     }
 
+    bool SimAccount::apply(const FundingPayment& payment) {
+        const auto kept = _positions.find(payment.instrument_id);
+        if (kept == _positions.end()) {
+            return false;
+        }
+        // The position, the balance and the total, all worked out before any changes.
+        Position position = kept->second;
+        const auto it = _funding.find(payment.currency.symbol());
+        const auto total = it == _funding.end() ? std::optional(payment.amount) : checked_add_finer(it->second, payment.amount);
+        const auto settled = plus(balance(payment.currency.symbol()).value_or(Money<>(0, payment.currency.precision())), payment.amount);
+        if (!position.apply(payment) || !total || !settled) {
+            return false;
+        }
+
+        kept->second = std::move(position);
+        _funding.insert_or_assign(std::string(payment.currency.symbol()), *total);
+        if (payment.amount.raw() != 0) {
+            add(payment.currency, payment.amount, payment.ts_event);
+        }
+        return true;
+    }
+
     std::optional<Money<>> SimAccount::balance(const std::string_view currency) const {
         const auto it = _balances.find(currency);
         return it == _balances.end() ? std::nullopt : std::optional(it->second);
@@ -90,6 +112,7 @@ namespace scoof::sim {
 
     void SimAccount::clear() {
         _balances.clear();
+        _funding.clear();
         _positions.clear();
         _settled_in.clear();
         _history.clear();

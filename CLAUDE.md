@@ -56,10 +56,10 @@ a folder named for the library with its sources and headers), `tests/`, and opti
 `bench/` and `examples/`. Dependencies, bottom up:
 
 - **libtools** (`tools`, header-only): shared utilities, e.g. `tools/str/CString.h`.
-- **libmodel** (`model`): the domain's values: prices, quantities, instruments,
-  ticks, bars, order books and deltas, orders, fills, positions. Nothing runs here. Mostly in
-  headers; the larger methods of `Order`, `Position`, `OrderBook`, `OrderBookDeltas::from` and
-  `Instruments::add` are compiled in their `.cpp`s.
+- **libmodel** (`model`): the domain's values: prices, quantities, instruments, ticks, bars,
+  order books and deltas, orders, fills, positions, funding rates and the payments they make.
+  Nothing runs here. Mostly in headers; the larger methods of `Order`, `Position`,
+  `OrderBook`, `OrderBookDeltas::from` and `Instruments::add` are compiled in their `.cpp`s.
 - **libengine** (`engine`, header-only, templated over the market-data types): message bus,
   `DataEngine` with its cache and `DataClient`s, bar aggregators, clocks (live and
   `ManualClock`), indicators bound to the bus (and order flow ones, such as `Absorption`, which a
@@ -108,7 +108,9 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   strategies' history requests. A simulated venue fills against quotes
   when it has them, else against the last trade: replaying a recorded book through
   `BookQuoteSource` is what makes orders pay the spread. Takers fill at the top of the book
-  only. A resting limit order fills on a trade at its price as `MatchingOptions::touch` says
+  only. A simulated venue charges funding to its open positions at each `FundingRate`'s
+  funding time, kept apart from profit and fees in its account and `VenueResult::funding`.
+  A resting limit order fills on a trade at its price as `MatchingOptions::touch` says
   (`TouchFill`: never, always, or by its place in the queue: behind what its price showed
   when it came to rest, which the matcher knows for every price once given the book). `SimVenue` is the engine's `Venue`
   for a simulated one, attached to a backtest's `node()` as a real venue is to a live one. Kept
@@ -187,7 +189,7 @@ Conventions visible across the code:
   way too. Namespaces are not the prefixes: libprotocol's venues are `scoof::bybit`.
 - Under that, sources are grouped in folders by what they are about:
   - model: `tick/`, `bar/`, `book/`, `order/` (its events in `order/event/`), `position/`,
-    `instrument/`, `domain/`, `account/`.
+    `funding/`, `instrument/`, `domain/`, `account/`.
   - connect: `https/` (`message/`, `error/`), `ws/` (`error/`), `tls/`.
   - protocol, per venue: `enums/`, `msg/`, `parser/`, `trade/` (the order requests).
   - adapter: `common/` (`stream/`, `feed/`, `history/`, `instrument/`, `execution/`, `rest/`),

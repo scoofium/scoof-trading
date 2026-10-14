@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -16,6 +17,7 @@
 #include "model/domain/Identifier.h"
 #include "model/domain/InstrumentId.h"
 #include "model/domain/Quantity.h"
+#include "model/funding/FundingRate.h"
 #include "model/instrument/Instruments.h"
 #include "model/order/ModifyOrder.h"
 #include "model/order/Order.h"
@@ -47,6 +49,14 @@ namespace scoof::sim {
     // range, is no fill, and cancels its order. A reduce-only order is refused unless it
     // reduces the account's position, whatever other orders would do.
     //
+    // Funding is charged to the open positions at each funding time, at the last rate given for
+    // it: a forecast at the time it falls due, on the clock's timers, and a settled rate as it
+    // comes, unless that time was charged already. A position pays, or is paid, its quantity
+    // times the mark price times the rate, in the currency it settles in, rounded half away from
+    // zero: the rate's mark price, or else the middle of the last quote, or else the last trade.
+    // That is what linear contracts pay; inverse ones are charged likewise, in their settlement
+    // currency, which is not what they would pay.
+    //
     // Reports go out in the order the venue makes them, after it has done what made them: a
     // listener that sends a command from inside one, with no latency, finds the venue as it was
     // left, and its own reports come after those before them.
@@ -74,6 +84,8 @@ namespace scoof::sim {
         // The order book's updates, which tell the matcher what each price shows, for its
         // queues; nothing fills on them.
         void process(const OrderBookDeltas& deltas);
+        // A funding rate, charged as above.
+        void process(const FundingRate& funding);
 
         [[nodiscard]]
         std::string_view venue_name() const noexcept {
@@ -121,6 +133,12 @@ namespace scoof::sim {
             Quantity<> filled;
         };
 
+        // The last rate given for a funding time not charged yet, and the timer that charges it.
+        struct PendingFunding final {
+            FundingRate rate;
+            ClockTimer timer;
+        };
+
         struct SubmitCommand final {
             WorkingOrder order;
             InstrumentId instrument;
@@ -149,6 +167,10 @@ namespace scoof::sim {
         void record(const std::vector<MatchEvent>& events);
         void record_fill(const MatchFill& fill);
 
+        // Charges the open position of the rate's instrument, if there is one, and remembers
+        // its funding time as charged.
+        void charge(const FundingRate& funding);
+
         // Sends the reports queued, in order, unless that is under way further up the stack: a
         // listener may send a command from inside one.
         void flush();
@@ -160,6 +182,8 @@ namespace scoof::sim {
 
         std::unordered_map<InstrumentId, OrderMatcher> _matchers;
         std::unordered_map<ClientOrderId, Placed> _placed;
+        std::unordered_map<InstrumentId, PendingFunding> _funding;
+        std::unordered_map<InstrumentId, std::chrono::milliseconds> _funded_until; // the last funding time charged
         SimAccount _account;
         SimulatedExchangeStats _stats;
         std::uint64_t _next_venue_id = 0;

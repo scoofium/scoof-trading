@@ -229,3 +229,67 @@ TEST_F(SimulatedExchangeTest, OtherVenuesDataAndOrdersAreNotItsOwn) {
     venue->process(scoof::QuoteTick(okx, 1, 3, 1, 2, 1, 1, 0ms, 0ms));
     EXPECT_EQ(venue->matcher(okx), nullptr);
 }
+
+namespace {
+    // A funding rate of BTC_PERPETUAL of `rate` ten-thousandths, for `funding_time`, given at `at`.
+    scoof::FundingRate funding(const std::int64_t rate, const std::chrono::milliseconds funding_time, const std::chrono::milliseconds at,
+                               const std::optional<Price<>> mark = std::nullopt) {
+        return scoof::FundingRate(scoof::sim::test::btc(), scoof::Rate<>(rate, 4), funding_time, mark, at, at);
+    }
+}
+
+TEST_F(SimulatedExchangeTest, ASettledRateChargesTheOpenPositionOnceAtTheMarkPrice) {
+    venue_with({.deposits = {{.currency = usdt(), .amount = Money<>(10000, 0)}}});
+    venue->process(quote(650000, 650005));
+    submit(make("b1", OrderSide::Buy, 100));
+
+    // A long of 0.1 at a mark of 65000.0 pays 0.01%: 0.65.
+    venue->process(funding(1, clock.now(), clock.now(), Price<>(650000, 1)));
+    EXPECT_EQ(venue->account().balance("USDT"), Money<>(999935000000, 8));
+    EXPECT_EQ(venue->account().funding().at("USDT"), Money<>(-65000000, 8));
+    EXPECT_EQ(venue->account().position(scoof::sim::test::btc())->funding(), Money<>(-65000000, 8));
+    EXPECT_EQ(venue->stats().funding_payments, 1u);
+
+    // The same funding time again, as a recording may repeat it, is charged already.
+    venue->process(funding(1, clock.now(), clock.now(), Price<>(650000, 1)));
+    EXPECT_EQ(venue->account().balance("USDT"), Money<>(999935000000, 8));
+    EXPECT_EQ(venue->stats().funding_payments, 1u);
+}
+
+TEST_F(SimulatedExchangeTest, AShortIsPaidAtTheQuotesMidpointWithoutAMarkPrice) {
+    venue_with({.deposits = {{.currency = usdt(), .amount = Money<>(10000, 0)}}});
+    venue->process(quote(650000, 650005));
+    submit(make("s1", OrderSide::Sell, 100));
+
+    // 0.1 at 65000.25 at 0.01%: 0.6500025, received.
+    venue->process(funding(1, clock.now(), clock.now()));
+    EXPECT_EQ(venue->account().balance("USDT"), Money<>(1000065000250, 8));
+}
+
+TEST_F(SimulatedExchangeTest, TheLastForecastIsChargedWhenItsTimeComes) {
+    venue_with({.deposits = {{.currency = usdt(), .amount = Money<>(10000, 0)}}});
+    venue->process(quote(650000, 650005));
+    submit(make("b1", OrderSide::Buy, 100));
+
+    venue->process(funding(1, 2000ms, 1000ms, Price<>(650000, 1)));
+    clock.advance_to(1500ms);
+    venue->process(funding(2, 2000ms, 1500ms, Price<>(650000, 1)));
+    EXPECT_EQ(venue->stats().funding_payments, 0u); // forecasts only, so far
+    clock.advance_to(2000ms);
+    EXPECT_EQ(venue->account().balance("USDT"), Money<>(999870000000, 8)); // 0.02% of 6500.0 paid
+    EXPECT_EQ(venue->stats().funding_payments, 1u);
+
+    // The settled rate of that time, once it comes, was charged at it already.
+    venue->process(funding(2, 2000ms, 2000ms, Price<>(650000, 1)));
+    EXPECT_EQ(venue->stats().funding_payments, 1u);
+}
+
+TEST_F(SimulatedExchangeTest, NoPositionPaysNoFunding) {
+    venue_with({.deposits = {{.currency = usdt(), .amount = Money<>(10000, 0)}}});
+    venue->process(quote(650000, 650005));
+    venue->process(funding(1, clock.now(), clock.now()));
+    EXPECT_EQ(venue->account().balance("USDT"), Money<>(1000000000000, 8));
+    EXPECT_TRUE(venue->account().funding().empty());
+    EXPECT_EQ(venue->stats().funding_payments, 0u);
+    EXPECT_EQ(venue->stats().funding_unpriced, 0u);
+}

@@ -132,7 +132,7 @@ TEST(EquityStatsTest, EachCurrencyHasItsOwn) {
 TEST(ResultFilesTest, WritesTheRoundTripsAndTheEquityCurveAsCsv) {
     scoof::sim::BacktestResult result;
     result.trades = {trip(1000, 100, 10s), trip(-400, 100, 30s, true)};
-    result.venues.push_back(scoof::sim::VenueResult{.venue = "BINANCE", .balances = {}, .max_drawdowns = {}, .equity = {point(0, 100000), point(60, 100900)}, .stats = {}});
+    result.venues.push_back(scoof::sim::VenueResult{.venue = "BINANCE", .balances = {}, .max_drawdowns = {}, .funding = {}, .equity = {point(0, 100000), point(60, 100900)}, .stats = {}});
 
     const auto directory = std::filesystem::temp_directory_path() / std::format("librobot_results_{:08x}", std::random_device{}()) / "run";
     const auto written = scoof::robot::write_results(directory, result);

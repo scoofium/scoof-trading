@@ -14,6 +14,7 @@
 #include "model/domain/Money.h"
 #include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
+#include "model/funding/FundingPayment.h"
 #include "model/instrument/InstrumentSpec.h"
 #include "model/order/OrderSide.h"
 #include "model/order/event/OrderFilled.h"
@@ -33,7 +34,8 @@ namespace scoof {
     // its cost, rounded half away from zero; closing it all takes what is left, so the rounding
     // never adds up. Profit is (exit - entry) * quantity, which is what spot and linear contracts
     // make; inverse contracts settle in the base currency, which this does not work out.
-    // Commissions are kept apart, per currency, as venues charge some in the base currency.
+    // Commissions are kept apart, per currency, as venues charge some in the base currency, and
+    // so is funding, which is neither profit from trading nor a charge for it.
     class Position final {
     public:
         Position(const InstrumentId& instrument_id, const FixedPrecision price_precision, const FixedPrecision size_precision) noexcept:
@@ -58,6 +60,9 @@ namespace scoof {
 
         // Opens, adds to, reduces, closes or reverses the position by `fill`, or refuses it.
         std::expected<void, PositionError> apply(const OrderFilled& fill);
+
+        // Adds `payment` to the funding the position has had; it moves nothing else.
+        std::expected<void, PositionError> apply(const FundingPayment& payment);
 
         [[nodiscard]]
         const InstrumentId& instrument_id() const noexcept {
@@ -123,6 +128,13 @@ namespace scoof {
             return _commissions;
         }
 
+        // The funding received, net: below zero when more was paid. In the instrument's
+        // settlement currency, at the finest precision of the payments; zero before any.
+        [[nodiscard]]
+        Money<> funding() const noexcept {
+            return _funding;
+        }
+
         // Fills applied so far.
         [[nodiscard]]
         std::uint64_t fill_count() const noexcept {
@@ -161,6 +173,7 @@ namespace scoof {
         SignedFixedValue _cost = 0;     // of the open quantity, at the sum of the precisions
         SignedFixedValue _realized = 0; // likewise
         std::vector<Commission> _commissions;
+        Money<> _funding = Money<>(0, 0);
         std::chrono::milliseconds _ts_opened{};
         std::chrono::milliseconds _ts_last{};
         std::uint64_t _fills = 0;

@@ -28,6 +28,7 @@
 #include "model/bar/Bar.h"
 #include "model/bar/BarType.h"
 #include "model/book/OrderBookDeltas.h"
+#include "model/funding/FundingRate.h"
 #include "model/domain/Identifier.h"
 #include "model/domain/InstrumentId.h"
 #include "model/order/ModifyOrder.h"
@@ -48,9 +49,9 @@ namespace scoof {
     // start() runs on_start(), where a strategy subscribes, binds its indicators, asks for the
     // history to warm them up, and sets its timers; stop() runs on_stop(), where it may cancel
     // its orders, then ends all of those, which the next start() makes again. The data a
-    // strategy subscribes to comes to on_quote(), on_trade(), on_bar() and on_book(), after the
-    // engine's aggregations and the indicators have taken it (see INDICATOR_PRIORITY): an
-    // indicator a strategy reads in on_bar() has that bar already.
+    // strategy subscribes to comes to on_quote(), on_trade(), on_bar(), on_book() and
+    // on_funding(), after the engine's aggregations and the indicators have taken it (see
+    // INDICATOR_PRIORITY): an indicator a strategy reads in on_bar() has that bar already.
     //
     // Its orders go through the execution engine, with client ids of its own (see
     // next_order_id()); what becomes of them comes to on_order_event(), and the positions their
@@ -125,6 +126,7 @@ namespace scoof {
         virtual void on_trade(const TradeTick& /*trade*/) {}
         virtual void on_bar(const Bar& /*bar*/) {}
         virtual void on_book(const OrderBookDeltas& /*deltas*/) {}
+        virtual void on_funding(const FundingRate& /*funding*/) {}
 
         // An event of one of its orders, with the order as it is after it.
         virtual void on_order_event(const Order& /*order*/, const OrderEvent& /*event*/) {}
@@ -441,6 +443,10 @@ namespace scoof {
 
         void deliver(const OrderBookDeltas& deltas) {
             on_book(deltas);
+        }
+
+        void deliver(const FundingRate& funding) {
+            on_funding(funding);
         }
 
         TimerId schedule(const std::chrono::milliseconds due, const std::optional<std::chrono::milliseconds> interval, std::move_only_function<void()> callback) {

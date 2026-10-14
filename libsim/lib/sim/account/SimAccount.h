@@ -13,6 +13,7 @@
 #include "model/domain/InstrumentId.h"
 #include "model/domain/Money.h"
 #include "model/domain/Price.h"
+#include "model/funding/FundingPayment.h"
 #include "model/instrument/InstrumentSpec.h"
 #include "model/order/event/OrderFilled.h"
 #include "model/position/Position.h"
@@ -22,7 +23,8 @@ namespace scoof::sim {
     // The account a simulated venue keeps: balances per currency, at their currencies'
     // precisions, and positions, net per instrument. A fill's realized profit goes to the
     // currency the instrument settles in, and its commission comes out of the one it was charged
-    // in. Margin is not kept: balances may go below zero. Not thread-safe.
+    // in. Funding goes to, or comes out of, the currency it is paid in, and is kept apart too.
+    // Margin is not kept: balances may go below zero. Not thread-safe.
     class SimAccount final {
     public:
         // Adds `amount` to the balance of `currency`, at its precision; false if it does not fit.
@@ -32,6 +34,10 @@ namespace scoof::sim {
         // the balances; false, changing nothing, if the position refuses it.
         bool apply(const InstrumentSpec& spec, const Currency& settlement, const OrderFilled& fill);
 
+        // Applies `payment` to the position of its instrument and to the balance of its currency;
+        // false, changing nothing, for an instrument no fill moved, or if it does not fit.
+        bool apply(const FundingPayment& payment);
+
         // Nothing for a currency never held.
         [[nodiscard]]
         std::optional<Money<>> balance(std::string_view currency) const;
@@ -40,6 +46,13 @@ namespace scoof::sim {
         [[nodiscard]]
         const std::map<std::string, Money<>, std::less<>>& balances() const noexcept {
             return _balances;
+        }
+
+        // The funding received, net, per currency: below zero when more was paid. A currency
+        // is here once a payment in it is.
+        [[nodiscard]]
+        const std::map<std::string, Money<>, std::less<>>& funding() const noexcept {
+            return _funding;
         }
 
         // Null if no fill moved it.
@@ -74,6 +87,7 @@ namespace scoof::sim {
         bool add(const Currency& currency, Money<> amount, std::chrono::milliseconds ts);
 
         std::map<std::string, Money<>, std::less<>> _balances;
+        std::map<std::string, Money<>, std::less<>> _funding;
         std::unordered_map<InstrumentId, Position> _positions;
         std::unordered_map<InstrumentId, std::string> _settled_in; // the currency each position's profit goes to
         std::vector<BalanceChange> _history;

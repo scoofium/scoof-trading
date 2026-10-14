@@ -256,6 +256,13 @@ namespace scoof::robot {
                 const auto drawdown = venue.max_drawdowns.find(currency);
                 reporter.info("  {} {} after fees, max drawdown {}", balance, currency, drawdown != venue.max_drawdowns.end() ? std::format("{}", drawdown->second) : "none");
             }
+            // Funding is in the balances already; told apart, as it is neither profit nor fees.
+            for (const auto& [currency, funding]: venue.funding) {
+                reporter.info("  {} {} of funding received, {} payments", funding, currency, venue.stats.funding_payments);
+            }
+            if (venue.stats.funding_unpriced != 0) {
+                reporter.info("  {} funding times passed uncharged, with no price to value the position at", venue.stats.funding_unpriced);
+            }
             // Of the account's worth, open positions counted: the balance moves only as they close.
             for (const EquityStats& equity: equity_stats(venue.equity)) {
                 reporter.info("  equity in {}: {} to {}, low {}, high {}, max drawdown {}, over {} points", equity.currency, equity.first, equity.last, equity.low,

@@ -239,3 +239,29 @@ TEST(Position, ASnapshotSeedsOne) {
     finer.quantity = Quantity<>(30, 1);
     EXPECT_FALSE(Position::from(spec, finer));
 }
+
+namespace {
+    scoof::FundingPayment funding(const std::int64_t amount, const scoof::InstrumentId& instrument = BTCUSDT) {
+        return {.instrument_id = instrument, .currency = USDT, .amount = usd(amount), .rate = scoof::Rate<>(1, 4), .mark_price = px(10000), .ts_event = 8h, .ts_init = 8h};
+    }
+}
+
+TEST(Position, KeepsFundingApartFromProfitAndCommissions) {
+    Position position(BTCUSDT, 2, 0);
+    EXPECT_EQ(position.funding().raw(), 0);
+    ASSERT_TRUE(position.apply(buy(2, 10000)));
+
+    ASSERT_TRUE(position.apply(funding(-2)));
+    ASSERT_TRUE(position.apply(funding(5)));
+    EXPECT_EQ(position.funding(), usd(3));
+    EXPECT_EQ(position.realized_pnl(), usd(0));
+    EXPECT_EQ(position.quantity(), qty(2));
+    EXPECT_EQ(position.fill_count(), 1u);
+}
+
+TEST(Position, RefusesFundingOfAnotherInstrument) {
+    Position position(BTCUSDT, 2, 0);
+    const auto other = *scoof::InstrumentId::from("ETHUSDT-LINEAR.BYBIT");
+    EXPECT_EQ(position.apply(funding(-2, other)).error(), PositionError::WrongInstrument);
+    EXPECT_EQ(position.funding().raw(), 0);
+}

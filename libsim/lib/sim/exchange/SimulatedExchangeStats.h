@@ -11,5 +11,7 @@ namespace scoof::sim {
         std::uint64_t fills_refused = 0;     // fills its account could not hold, their orders canceled
         std::uint64_t modifies_refused = 0;  // modifies it kept the order's terms through
         std::uint64_t cancels_too_late = 0;  // of orders no longer working
+        std::uint64_t funding_payments = 0;  // funding charged to, or paid to, an open position
+        std::uint64_t funding_unpriced = 0;  // funding times an open position passed uncharged: no price to value it at, or too large to count
     };
 }

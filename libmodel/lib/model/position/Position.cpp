@@ -109,6 +109,18 @@ namespace scoof {
         return {};
     }
 
+    std::expected<void, PositionError> Position::apply(const FundingPayment& payment) {
+        if (payment.instrument_id != _instrument_id) {
+            return std::unexpected(PositionError::WrongInstrument);
+        }
+        const auto funding = checked_add_finer(_funding, payment.amount);
+        if (!funding) {
+            return std::unexpected(PositionError::Overflow);
+        }
+        _funding = *funding;
+        return {};
+    }
+
     std::optional<Money<>> Position::unrealized_pnl(const Price<> price) const noexcept {
         if (price.precision() != _price_precision) {
             return std::nullopt;

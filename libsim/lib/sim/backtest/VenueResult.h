@@ -15,6 +15,7 @@ namespace scoof::sim {
         std::string venue;
         std::map<std::string, Money<>, std::less<>> balances;      // at the end, per currency
         std::map<std::string, Money<>, std::less<>> max_drawdowns; // per currency, of the balance
+        std::map<std::string, Money<>, std::less<>> funding;       // received, net, per currency paid in
         // What the account was worth over time, per currency held: at the start, after each
         // fill, every BacktestConfig::equity_every, and at the end; in time order.
         std::vector<EquityPoint> equity;

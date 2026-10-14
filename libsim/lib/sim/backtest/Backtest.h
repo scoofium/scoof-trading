@@ -21,6 +21,7 @@
 #include "engine/time/ManualClock.h"
 #include "model/DataTraits.h"
 #include "model/book/OrderBookDeltas.h"
+#include "model/funding/FundingRate.h"
 #include "model/instrument/Instruments.h"
 #include "model/order/event/OrderEvent.h"
 #include "model/order/event/OrderFilled.h"
@@ -224,7 +225,8 @@ namespace scoof::sim {
             _clock.advance_to(time_of(item));
             std::visit([&](const auto& typed) {
                 using T = std::decay_t<decltype(typed)>;
-                if constexpr (std::is_same_v<T, QuoteTick> || std::is_same_v<T, TradeTick> || std::is_same_v<T, OrderBookDeltas>) {
+                if constexpr (std::is_same_v<T, QuoteTick> || std::is_same_v<T, TradeTick> || std::is_same_v<T, OrderBookDeltas>
+                              || std::is_same_v<T, FundingRate>) {
                     for (SimulatedExchange* venue: _venues) {
                         venue->process(typed);
                     }
@@ -288,6 +290,7 @@ namespace scoof::sim {
                 VenueResult kept{.venue = std::string(venue->venue_name()),
                                  .balances = venue->account().balances(),
                                  .max_drawdowns = {},
+                                 .funding = venue->account().funding(),
                                  .equity = i < _equity.size() ? _equity[i] : std::vector<EquityPoint>{},
                                  .stats = venue->stats()};
                 for (const auto& [currency, balance]: kept.balances) {

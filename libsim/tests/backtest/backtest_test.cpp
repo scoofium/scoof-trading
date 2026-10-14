@@ -271,3 +271,56 @@ TEST(Backtest, ARunsFillsAreToldAsRoundTripsAndItsEquityEndsAtItsBalance) {
     EXPECT_EQ(curve.back().equity, result.venues[0].balances.at("USDT"));
     EXPECT_EQ(curve.back().balance, curve.back().equity);
 }
+
+namespace {
+    using FundingBacktest = scoof::sim::Backtest<QuoteTick, TradeTick, scoof::FundingRate>;
+
+    // Buys 0.1 at the market on the first quote it sees, and holds it.
+    class Hold final: public FundingBacktest::Strategy {
+    public:
+        explicit Hold(const FundingBacktest::Context context):
+            FundingBacktest::Strategy("hold", context) {}
+
+        std::vector<std::chrono::milliseconds> rates_seen;
+
+    protected:
+        void on_start() override {
+            subscribe<QuoteTick>(BTC_PERPETUAL);
+            subscribe<scoof::FundingRate>(BTC_PERPETUAL);
+        }
+
+        void on_quote(const QuoteTick& /*quote*/) override {
+            if (!_entered) {
+                _entered = true;
+                static_cast<void>(market(btc(), OrderSide::Buy, Quantity<>(100, 3)));
+            }
+        }
+
+        void on_funding(const scoof::FundingRate& funding) override {
+            rates_seen.push_back(funding.funding_time());
+        }
+
+    private:
+        bool _entered = false;
+    };
+}
+
+TEST(Backtest, FundingIsChargedToTheVenuesAccountAndReachesTheStrategy) {
+    FundingBacktest backtest(scoof::sim::test::instruments());
+    backtest.add_venue("BYBIT", {.deposits = {{.currency = usdt(), .amount = Money<>(10000, 0)}}});
+    const auto rate = [](const std::int64_t ten_thousandths, const std::chrono::milliseconds at) {
+        return scoof::FundingRate(btc(), scoof::Rate<>(ten_thousandths, 4), at, Price<>(650000, 1), at, at);
+    };
+    backtest.add_data(std::vector<FundingBacktest::Data>{quote(650000, 650005, 1s), rate(1, 2s), rate(-2, 3s)});
+    auto& strategy = static_cast<Hold&>(backtest.add_strategy(std::make_unique<Hold>(backtest.context())));
+
+    const auto result = backtest.run();
+    EXPECT_EQ(strategy.rates_seen, (std::vector<std::chrono::milliseconds>{2s, 3s}));
+    ASSERT_EQ(result.venues.size(), 1u);
+    // A long of 0.1 at a mark of 65000.0: 0.65 paid at 0.01%, then 1.30 received at -0.02%.
+    EXPECT_EQ(result.venues[0].funding.at("USDT"), Money<>(65000000, 8));
+    EXPECT_EQ(result.venues[0].stats.funding_payments, 2u);
+    EXPECT_EQ(result.venues[0].balances.at("USDT"), Money<>(1000065000000, 8));
+    ASSERT_EQ(result.positions.size(), 1u);
+    EXPECT_TRUE(result.positions[0].is_open());
+}

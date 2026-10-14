@@ -3,9 +3,11 @@
 
 #include <algorithm>
 #include <format>
+#include <iterator>
 #include <utility>
 #include <variant>
 
+#include "model/funding/FundingPayment.h"
 #include "model/instrument/Instrument.h"
 #include "model/instrument/InstrumentSpec.h"
 #include "model/position/PositionSide.h"
@@ -40,6 +42,40 @@ namespace scoof::sim {
             const auto charged = rescale(Money<>(ppm < 0 ? -*raw : *raw, notional->precision()), currency.precision());
             return charged.value_or(zero);
         }
+
+        // What `position` receives of funding at `rate` with the price at `mark`, at `currency`'s
+        // precision, rounded half away from zero, once: below zero when it pays. Nothing if it
+        // does not fit.
+        std::optional<Money<>> funding_due(const Position& position, const Rate<> rate, const Price<> mark, const Currency& currency) {
+            const auto product = checked_mul(mark, position.quantity());
+            if (!product) {
+                return std::nullopt;
+            }
+            // The value times the rate is at the sum of their precisions. Coarser than the
+            // currency's, the value is made finer first, exactly; then the product is divided
+            // down to the currency's precision, which is the one rounding.
+            const int exact = product->precision() + rate.precision();
+            const int lift = std::max(0, currency.precision() - exact);
+            const auto value = rescale(*product, static_cast<FixedPrecision>(product->precision() + lift));
+            const auto down = static_cast<std::size_t>(exact + lift - currency.precision());
+            if (!value || down >= std::size(details::POW10_U64)) {
+                return std::nullopt;
+            }
+            const auto raw = details::mul_div_rounded(value->raw(), details::magnitude(rate.raw()), details::POW10_U64[down]);
+            if (!raw) {
+                return std::nullopt;
+            }
+            // Longs pay when the rate is above zero, shorts when it is below.
+            const bool pays = (position.side() == PositionSide::Long) == (rate.raw() > 0);
+            return Money<>(pays ? -*raw : *raw, currency.precision());
+        }
+
+        // Halfway between `bid` and `ask`, exactly, at one more digit; nothing out of range.
+        std::optional<Price<>> midpoint(const Price<> bid, const Price<> ask) {
+            const auto sum = bid.precision() == ask.precision() && bid.precision() + 1 < DYNAMIC_PRECISION ? checked_add(bid, ask) : std::nullopt;
+            const auto mid = sum ? checked_mul(*sum, 5) : std::nullopt;
+            return mid ? std::optional(Price<>(mid->raw(), static_cast<FixedPrecision>(bid.precision() + 1))) : std::nullopt;
+        }
     }
 
     SimulatedExchange::SimulatedExchange(const std::string_view venue, const Instruments& instruments, Clock& clock, SimulatedExchangeConfig config):
@@ -58,6 +94,8 @@ namespace scoof::sim {
         _outbox.clear();
         _matchers.clear();
         _placed.clear();
+        _funding.clear(); // cancels their timers
+        _funded_until.clear();
         _account.clear();
         _stats = {};
         for (const Deposit& deposit: _config.deposits) {
@@ -113,6 +151,35 @@ namespace scoof::sim {
         if (OrderMatcher* matcher = deltas.instrument_id().venue() == _venue ? matcher_for(deltas.instrument_id()) : nullptr) {
             matcher->on_book(deltas);
         }
+    }
+
+    void SimulatedExchange::process(const FundingRate& funding) {
+        const InstrumentId& instrument = funding.instrument_id();
+        if (instrument.venue() != _venue || _instruments.find(instrument) == nullptr) {
+            return;
+        }
+        if (const auto funded = _funded_until.find(instrument); funded != _funded_until.end() && funding.funding_time() <= funded->second) {
+            return; // charged already
+        }
+        if (funding.is_settled()) {
+            _funding.erase(instrument); // the forecast, if its time is this one's
+            charge(funding);
+            return;
+        }
+        // A forecast: the last before the time is charged at it. One for a later time replaces
+        // one for an earlier, whose time a settled rate charges, if it comes.
+        _funding.insert_or_assign(instrument, PendingFunding{
+            .rate = funding,
+            .timer = _clock.at(funding.funding_time(), [this, instrument] {
+                const auto it = _funding.find(instrument);
+                if (it == _funding.end()) {
+                    return;
+                }
+                const FundingRate due = it->second.rate;
+                _funding.erase(it); // fired: nothing to cancel
+                charge(due);
+            }),
+        });
     }
 
     std::optional<Price<>> SimulatedExchange::mark(const Position& position) const {
@@ -320,6 +387,45 @@ namespace scoof::sim {
             _placed.erase(it);
         }
         _outbox.emplace_back(fill);
+    }
+
+    void SimulatedExchange::charge(const FundingRate& funding) {
+        const InstrumentId& instrument = funding.instrument_id();
+        _funded_until.insert_or_assign(instrument, funding.funding_time());
+        const Position* position = _account.position(instrument);
+        const Instrument* traded = _instruments.find(instrument);
+        if (position == nullptr || !position->is_open() || traded == nullptr) {
+            return;
+        }
+        std::optional<Price<>> mark = funding.mark_price();
+        if (const OrderMatcher* market = matcher(instrument); !mark && market != nullptr) {
+            const auto bid = market->bid();
+            const auto ask = market->ask();
+            const auto mid = bid && ask ? midpoint(*bid, *ask) : std::nullopt;
+            mark = mid ? mid : market->last();
+        }
+        if (!mark) {
+            ++_stats.funding_unpriced;
+            return;
+        }
+        const Currency& settlement = settlement_of(*traded);
+        const auto amount = funding_due(*position, funding.rate(), *mark, settlement);
+        if (!amount) {
+            ++_stats.funding_unpriced; // too large to count, as unvalued as without a price
+            return;
+        }
+        const FundingPayment payment{.instrument_id = instrument,
+                                     .currency = settlement,
+                                     .amount = *amount,
+                                     .rate = funding.rate(),
+                                     .mark_price = *mark,
+                                     .ts_event = funding.funding_time(),
+                                     .ts_init = _clock.now()};
+        if (_account.apply(payment)) {
+            ++_stats.funding_payments;
+        } else {
+            ++_stats.funding_unpriced;
+        }
     }
 
     void SimulatedExchange::flush() {
