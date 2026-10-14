@@ -23,6 +23,7 @@
 #include "engine/time/Clock.h"
 #include "model/domain/Identifier.h"
 #include "model/domain/InstrumentId.h"
+#include "model/funding/FundingPayment.h"
 #include "model/instrument/Instruments.h"
 #include "model/order/ModifyOrder.h"
 #include "model/order/Order.h"
@@ -303,6 +304,33 @@ namespace scoof {
             return true;
         }
 
+        // Funding the venue charged or paid the position of `payment`'s instrument, which keeps
+        // it apart from its profit; every listener is told of the position, as it is no one
+        // order's. False, counting it untracked, when no position of the instrument is held
+        // here, as when the engine started after the venue's last snapshot of it.
+        [[nodiscard]]
+        bool process(const FundingPayment& payment) {
+            const auto kept = _positions.find(payment.instrument_id);
+            if (kept == _positions.end()) {
+                ++_stats.untracked;
+                return false;
+            }
+            // A reference, which outlives a rehash a listener's order may cause; an iterator would not.
+            Position& position = kept->second;
+            if (!position.apply(payment)) {
+                ++_stats.refused;
+                return false;
+            }
+            ++_stats.funding_payments;
+            for (const auto id: all_listeners()) {
+                if (const auto it = _listeners.find(id); it != _listeners.end() && it->second.listener.on_position) {
+                    const auto on_position = it->second.listener.on_position;
+                    on_position(position);
+                }
+            }
+            return true;
+        }
+
         // Sets the engine's position to the venue's, as after fills were missed; false for one
         // that does not fit its instrument, or of one not loaded.
         [[nodiscard]]
@@ -476,6 +504,17 @@ namespace scoof {
             return out;
         }
 
+        // Every listener's id, whoever it listens for.
+        [[nodiscard]]
+        std::vector<std::uint64_t> all_listeners() const {
+            std::vector<std::uint64_t> out;
+            out.reserve(_listeners.size());
+            for (const auto& [id, listener]: _listeners) {
+                out.push_back(id);
+            }
+            return out;
+        }
+
         // Each listener is looked up as its turn comes, and called through a copy, so that one
         // may end itself or another, or submit, meanwhile.
         void notify_event(const Entry& entry, const OrderEvent& event) {
@@ -530,5 +569,9 @@ namespace scoof {
 
     inline bool ExecutionClient::handle_snapshot(const PositionSnapshot& snapshot) {
         return _engine != nullptr && _engine->process(snapshot);
+    }
+
+    inline bool ExecutionClient::handle_funding(const FundingPayment& payment) {
+        return _engine != nullptr && _engine->process(payment);
     }
 }

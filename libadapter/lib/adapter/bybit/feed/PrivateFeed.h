@@ -18,8 +18,9 @@ namespace scoof::adapter::bybit {
     // What PrivateFeed hands on, on the loop's thread: balances as Bybit's wallets.
     using PrivateFeedCallbacks = adapter::PrivateFeedCallbacks<scoof::bybit::Wallet>;
 
-    // Bybit's private stream, of the account behind an API key: its orders, their fills and its
-    // positions as the model's order events and position snapshots, through an ExecutionTracker,
+    // Bybit's private stream, of the account behind an API key: its orders, their fills, its
+    // positions and the funding they pay as the model's order events, position snapshots and
+    // funding payments, through an ExecutionTracker,
     // and its wallets as Bybit sends them. It logs in on every connection, then subscribes to
     // PrivateFeedConfig::topics, and reconnects by itself, as a MarketFeed's streams do.
     //

@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "adapter/common/execution/ExecutionTrackerBase.h"
+#include "model/funding/FundingPayment.h"
 #include "model/instrument/Instruments.h"
 #include "model/order/event/OrderEvent.h"
 #include "model/position/PositionSnapshot.h"
@@ -16,7 +17,8 @@
 
 namespace scoof::adapter::bybit {
     // Keeps the model's orders and positions from Bybit's private topics: "order", which sends
-    // each order whole as it changes, "execution", its trades, and "position". Each update
+    // each order whole as it changes, "execution", its trades and the funding its positions
+    // paid or were paid, and "position". Each update
     // gives the events it moved its order through, for the owner to pass on. Runs on one
     // thread; not thread-safe.
     //
@@ -42,6 +44,14 @@ namespace scoof::adapter::bybit {
 
         // The fill `execution` is, and the close of its order that waited for it, if one did.
         std::vector<OrderEvent> on_execution(const scoof::bybit::Execution& execution, std::chrono::milliseconds ts_init);
+
+        // Whether `execution` is funding, for on_funding(), rather than for on_execution().
+        [[nodiscard]]
+        static bool is_funding(const scoof::bybit::Execution& execution) noexcept;
+
+        // The funding `execution` paid or charged a position, applied to the tracker's position;
+        // nothing for one not converted, or of a position not kept here.
+        std::optional<FundingPayment> on_funding(const scoof::bybit::Execution& execution, std::chrono::milliseconds ts_init);
 
         // Bybit's view of a position; seeds the tracker's when it has none.
         std::optional<PositionSnapshot> on_position(const scoof::bybit::Position& position, std::chrono::milliseconds ts_init);

@@ -13,8 +13,8 @@ namespace scoof::live {
     // thread; `Balances` is the venue's own message of an account's balances.
     template<typename Balances>
     struct ExecutionClientCallbacks final {
-        // As the venue's PrivateFeed's. on_order_event and on_position are told after the
-        // engine, of the events the REST answers made as well.
+        // As the venue's PrivateFeed's. on_order_event, on_position and on_funding are told
+        // after the engine, of the events the REST answers made as well.
         adapter::PrivateFeedCallbacks<Balances> feed{};
         std::function<void(const OrderRequestFailure& failure)> on_request_failed{};
         // The account synced with the venue's REST API, after a login: the client is ready.

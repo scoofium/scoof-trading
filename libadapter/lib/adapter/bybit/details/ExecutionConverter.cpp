@@ -1,6 +1,7 @@
 #include "adapter/bybit/details/ExecutionConverter.h"
 
 #include <algorithm>
+#include <limits>
 #include <string>
 #include <type_traits>
 #include <variant>
@@ -99,6 +100,31 @@ namespace scoof::adapter::bybit::details {
                 break;
         }
         return params;
+    }
+
+    bool is_funding(const api::Execution& execution) noexcept {
+        return execution.exec_type == "Funding";
+    }
+
+    std::expected<FundingPayment, ExecutionSkip> to_funding_payment(const Instrument& instrument, const api::Execution& execution,
+                                                                   const std::chrono::milliseconds ts_init) {
+        if (!is_funding(execution) || std::holds_alternative<CurrencyPair>(instrument) || execution.category == api::Category::Option) {
+            return std::unexpected(ExecutionSkip::unsupported);
+        }
+        // A fee of the least raw value has no negation that fits.
+        if (!execution.exec_fee || execution.exec_fee->raw() == std::numeric_limits<SignedFixedValue>::min() || !execution.fee_rate || execution.exec_price.raw() <= 0) {
+            return std::unexpected(ExecutionSkip::invalid);
+        }
+        const Currency& currency = fee_currency(instrument, execution);
+        return FundingPayment{
+            .instrument_id = spec_of(instrument).id(),
+            .currency = currency,
+            .amount = -adapter::details::to_money(*execution.exec_fee),
+            .rate = adapter::details::to_rate(*execution.fee_rate),
+            .mark_price = adapter::details::to_price(execution.exec_price),
+            .ts_event = execution.exec_time,
+            .ts_init = ts_init,
+        };
     }
 
     std::expected<OrderFilled, ExecutionSkip> to_fill(const Instrument& instrument, const api::Execution& execution, const std::chrono::milliseconds ts_init) {

@@ -11,5 +11,6 @@ namespace scoof {
         std::uint64_t unknown = 0;             // events of no order known here: placed elsewhere
         std::uint64_t untracked = 0;           // fills and positions of an instrument not loaded
         std::uint64_t position_mismatches = 0; // the venue's positions that differ from those the fills made
+        std::uint64_t funding_payments = 0;    // funding the venue charged or paid a position held here
     };
 }

@@ -51,6 +51,10 @@ namespace {
         "stopLoss":"0","trailingStop":"0","unrealisedPnl":"0","cumRealisedPnl":"0","curRealisedPnl":"0","createdTime":"1",
         "updatedTime":"3000","tpslMode":"Full","liqPrice":"","bustPrice":"","category":"linear","positionStatus":"Normal",
         "adlRankIndicator":0,"autoAddMargin":0,"leverageSysUpdatedTime":"","mmrSysUpdatedTime":"","seq":1,"isReduceOnly":false}]})";
+    // The funding the position of 0.004 paid, eight hours in, at a mark of 65100.00.
+    constexpr std::string_view FUNDING = R"({"topic":"execution","creationTime":1,"data":[{"category":"linear","symbol":"BTCUSDT",
+        "execFee":"0.13020","execId":"funding-1","execPrice":"65100.00","execQty":"0.004","execType":"Funding","execValue":"260.4",
+        "feeRate":"0.0005","isMaker":false,"orderId":"","orderLinkId":"","side":"Buy","execTime":"28800000","seq":2}]})";
     constexpr std::string_view WALLET = R"({"id":"x","topic":"wallet","creationTime":1,"data":[{"accountType":"UNIFIED"}]})";
 
     // What each of `events` is, in a word.
@@ -94,6 +98,7 @@ namespace {
                              .on_login_failed = [this](const std::string_view reason) { failure = std::string(reason); },
                              .on_order_event = [this](const OrderEvent& event) { events.push_back(event); },
                              .on_position = [this](const PositionSnapshot& snapshot) { positions.push_back(snapshot); },
+                             .on_funding = [this](const scoof::FundingPayment& payment) { payments.push_back(payment); },
                              .on_balances = [this](const api::Wallet& wallet) { wallets.push_back(wallet); },
                          });
             return *feed;
@@ -116,6 +121,7 @@ namespace {
         std::optional<std::string> failure;
         std::vector<OrderEvent> events;
         std::vector<PositionSnapshot> positions;
+        std::vector<scoof::FundingPayment> payments;
         std::vector<api::Wallet> wallets;
         std::optional<PrivateFeed> feed; // last, so it goes first
     };
@@ -188,4 +194,22 @@ TEST_F(BybitPrivateFeedTest, LogsInAgainOnEveryConnection) {
     EXPECT_EQ(server.received_on(1)[1], R"({"req_id":"2","op":"subscribe","args":["execution","order","position","wallet"]})");
     EXPECT_EQ(logins, 2);
     EXPECT_EQ(private_feed.stats().disconnects, 1u);
+}
+
+TEST_F(BybitPrivateFeedTest, FundingIsAPaymentNotAnOrderEvent) {
+    auto& private_feed = make();
+    static_cast<void>(logged_in(private_feed));
+
+    server.send(std::string(ORDER));
+    server.send(std::string(EXECUTION)); // a long of 0.004
+    server.send(std::string(FUNDING));
+    ASSERT_TRUE(run_until(context, [&] { return !payments.empty(); }));
+
+    EXPECT_EQ(kinds(events), (std::vector<std::string>{"submitted", "accepted", "filled"}));
+    EXPECT_EQ(payments[0].instrument_id, LINEAR);
+    EXPECT_EQ(payments[0].amount, scoof::Money<>(-13020, 5));
+    EXPECT_EQ(payments[0].ts_event, std::chrono::milliseconds(28'800'000));
+    EXPECT_EQ(private_feed.tracker().position(LINEAR)->funding(), scoof::Money<>(-13020, 5));
+    EXPECT_EQ(private_feed.stats().funding, 1u);
+    EXPECT_EQ(private_feed.stats().order_events, 3u);
 }

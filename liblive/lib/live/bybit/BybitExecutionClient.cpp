@@ -105,7 +105,7 @@ namespace scoof::live::bybit {
                                                ExecutionClientCallbacks callbacks):
         RestExecutionClient(adapter::bybit::VENUE, context, std::move(send), config.feed.clock,
                             {.on_order_event = callbacks.feed.on_order_event, .on_position = callbacks.feed.on_position,
-                             .on_request_failed = std::move(callbacks.on_request_failed)},
+                             .on_funding = callbacks.feed.on_funding, .on_request_failed = std::move(callbacks.on_request_failed)},
                             config.look_up_delays),
         _instruments(instruments),
         _config(std::move(config)),

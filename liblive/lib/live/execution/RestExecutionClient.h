@@ -19,6 +19,7 @@
 #include "engine/execution/ExecutionEngine.h"
 #include "io/IOContext.h"
 #include "io/Timer.h"
+#include "model/funding/FundingPayment.h"
 #include "live/execution/ExecutionClientStats.h"
 #include "live/execution/LookUp.h"
 #include "live/execution/OrderRequest.h"
@@ -69,6 +70,7 @@ namespace scoof::live {
         struct Listeners final {
             std::function<void(const OrderEvent& event)> on_order_event{};
             std::function<void(const PositionSnapshot& snapshot)> on_position{};
+            std::function<void(const FundingPayment& payment)> on_funding{};
             std::function<void(const OrderRequestFailure& failure)> on_request_failed{};
         };
 
@@ -99,6 +101,7 @@ namespace scoof::live {
         adapter::PrivateFeedCallbacks<Balances> feed_callbacks(adapter::PrivateFeedCallbacks<Balances> user) {
             user.on_order_event = [this](const OrderEvent& event) { deliver(event); };
             user.on_position = [this](const PositionSnapshot& snapshot) { deliver(snapshot); };
+            user.on_funding = [this](const FundingPayment& payment) { deliver(payment); };
             return user;
         }
 
@@ -115,10 +118,12 @@ namespace scoof::live {
         // Tells that a modify or cancel of `id`'s order was not sent, and why.
         void refuse_unsent(const ClientOrderId& id, OrderRequest kind, std::string reason);
 
-        // Passes `event`, which the tracker took, or `snapshot`, on to the engine and the listeners.
+        // Passes `event`, which the tracker took, `snapshot` or `payment` on to the engine and
+        // the listeners.
         void deliver(const OrderEvent& event);
         void deliver(const std::vector<OrderEvent>& events);
         void deliver(const PositionSnapshot& snapshot);
+        void deliver(const FundingPayment& payment);
 
         [[nodiscard]]
         const io::IOContext& loop() const noexcept {

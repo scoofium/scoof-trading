@@ -109,6 +109,28 @@ namespace scoof::adapter::bybit {
         return applied;
     }
 
+    bool ExecutionTracker::is_funding(const api::Execution& execution) noexcept {
+        return details::is_funding(execution);
+    }
+
+    std::optional<FundingPayment> ExecutionTracker::on_funding(const api::Execution& execution, const std::chrono::milliseconds ts_init) {
+        ++_stats.executions;
+        const Instrument* found = instrument(instrument_id(execution.category, execution.symbol));
+        if (found == nullptr) {
+            ++_stats.skipped;
+            return std::nullopt;
+        }
+        auto payment = details::to_funding_payment(*found, execution, ts_init);
+        if (!payment) {
+            ++_stats.skipped;
+            return std::nullopt;
+        }
+        if (!apply_funding(*payment)) {
+            return std::nullopt;
+        }
+        return *payment;
+    }
+
     void ExecutionTracker::apply_waiting(Tracked& tracked, std::vector<OrderEvent>& applied) {
         const ClientOrderId& id = tracked.order.client_order_id();
         for (auto it = _waiting.begin(); it != _waiting.end();) {

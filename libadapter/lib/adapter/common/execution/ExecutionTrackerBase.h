@@ -12,6 +12,7 @@
 #include "adapter/common/execution/ExecutionTrackerStats.h"
 #include "model/domain/Identifier.h"
 #include "model/domain/InstrumentId.h"
+#include "model/funding/FundingPayment.h"
 #include "model/instrument/Instruments.h"
 #include "model/order/Order.h"
 #include "model/order/event/OrderEvent.h"
@@ -112,6 +113,10 @@ namespace scoof::adapter {
         // order's answer. A fill the order has had already is a repeat, which the position would
         // count twice, so is not applied to it; other refusals are counted.
         std::expected<void, OrderError> fill(Tracked* tracked, const InstrumentSpec& spec, const OrderFilled& fill);
+
+        // Applies `payment` to the position of its instrument, which keeps it apart from its
+        // profit; false, counting it skipped, for a position not kept here, or refused.
+        bool apply_funding(const FundingPayment& payment);
 
         // The venue's view of a position of `instrument`, made by `convert` from its spec:
         // seeds the tracker's when it has none, and is checked against it when it has.

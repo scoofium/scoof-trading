@@ -29,7 +29,7 @@ namespace scoof::live::okx {
         // No follow-ups of unknown outcomes: this client cannot look orders up yet.
         RestExecutionClient(adapter::okx::VENUE, context, std::move(send), config.feed.clock,
                             {.on_order_event = callbacks.feed.on_order_event, .on_position = callbacks.feed.on_position,
-                             .on_request_failed = std::move(callbacks.on_request_failed)},
+                             .on_funding = callbacks.feed.on_funding, .on_request_failed = std::move(callbacks.on_request_failed)},
                             {}),
         _instruments(instruments),
         _sizes(contract_sizes),

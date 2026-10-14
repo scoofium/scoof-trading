@@ -5,6 +5,7 @@
 
 #include "model/order/ModifyOrder.h"
 #include "model/order/Order.h"
+#include "model/funding/FundingPayment.h"
 #include "model/order/event/OrderEvent.h"
 #include "model/position/PositionSnapshot.h"
 #include "tools/str/CString.h"
@@ -61,6 +62,9 @@ namespace scoof {
 
         // Passes the venue's view of a position on to the engine.
         bool handle_snapshot(const PositionSnapshot& snapshot);
+
+        // Passes funding the venue charged or paid a position on to the engine.
+        bool handle_funding(const FundingPayment& payment);
 
     private:
         friend class ExecutionEngine;

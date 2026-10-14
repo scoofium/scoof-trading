@@ -14,6 +14,7 @@ namespace scoof::adapter {
         std::uint64_t disconnects = 0;    // connections ended or not made
         std::uint64_t order_events = 0;   // handed on
         std::uint64_t positions = 0;      // handed on
+        std::uint64_t funding = 0;        // funding payments handed on
         std::uint64_t balances = 0;       // handed on
     };
 }

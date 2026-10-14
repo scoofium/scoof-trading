@@ -172,6 +172,29 @@ TEST_F(ExecutionEngineTest, SnapshotsSeedPositionsAndAreCheckedAgainstThem) {
     EXPECT_EQ(engine.position(scoof::test::btc_perpetual())->quantity(), Quantity<>(2000, 3)); // kept: only checked
 }
 
+TEST_F(ExecutionEngineTest, FundingIsKeptByThePositionAndToldToEveryListener) {
+    const scoof::FundingPayment paid{.instrument_id = scoof::test::btc_perpetual(), .currency = *scoof::Currency::from(8, "USDT"),
+                                     .amount = scoof::Money<>(-130, 2), .rate = scoof::Rate<>(1, 4), .mark_price = scoof::Price<>(650000, 1),
+                                     .ts_event = 8h, .ts_init = 8h};
+    EXPECT_FALSE(bybit->report(paid)); // no position held here yet
+    EXPECT_EQ(engine.stats().untracked, 1u);
+
+    std::vector<std::string> alpha;
+    auto alpha_listening = record("alpha", alpha);
+    ASSERT_TRUE(engine.submit(limit_buy(instruments, "a1", 2000, 650000), "alpha"));
+    ASSERT_TRUE(bybit->report(accepted("a1")));
+    ASSERT_TRUE(bybit->report(filled("a1", "t1", 2000, 650000)));
+    alpha.clear();
+
+    // Funding is no one order's, but alpha's listener hears of the position all the same.
+    ASSERT_TRUE(bybit->report(paid));
+    EXPECT_EQ(alpha, (std::vector<std::string>{"position 2000"}));
+    const Position* position = engine.position(scoof::test::btc_perpetual());
+    EXPECT_EQ(position->funding(), scoof::Money<>(-130, 2));
+    EXPECT_EQ(position->quantity(), Quantity<>(2000, 3));
+    EXPECT_EQ(engine.stats().funding_payments, 1u);
+}
+
 TEST_F(ExecutionEngineTest, ListenersHearTheirOwnersOrdersAndMayLeaveMidway) {
     std::vector<std::string> alpha;
     std::vector<std::string> beta;

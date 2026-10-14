@@ -68,6 +68,7 @@ namespace {
         std::string price = "65000.00";
         std::string qty = "0.004";
         std::string fee = "0.143";
+        std::string fee_rate = "";
         std::string type = "Trade";
         bool maker = true;
         long long time = 2000;
@@ -97,10 +98,11 @@ namespace {
     api::Execution parse(const BybitExecution& e) {
         const std::string fee = e.fee.empty() ? "" : std::format(R"("execFee":"{}",)", e.fee);
         const std::string type = e.type.empty() ? "" : std::format(R"("execType":"{}",)", e.type);
+        const std::string fee_rate = e.fee_rate.empty() ? "" : std::format(R"("feeRate":"{}",)", e.fee_rate);
         const auto json = std::format(
-            R"({{"topic":"execution","creationTime":1,"data":[{{"category":"{}","symbol":"BTCUSDT",{}"execId":"{}","execPrice":"{}","execQty":"{}",{}
+            R"({{"topic":"execution","creationTime":1,"data":[{{"category":"{}","symbol":"BTCUSDT",{}"execId":"{}","execPrice":"{}","execQty":"{}",{}{}
             "isMaker":{},"orderId":"{}","orderLinkId":"{}","side":"{}","execTime":"{}","seq":1}}]}})",
-            e.category, fee, e.exec_id, e.price, e.qty, type, e.maker, e.order_id, e.link_id, e.side, e.time);
+            e.category, fee, e.exec_id, e.price, e.qty, type, fee_rate, e.maker, e.order_id, e.link_id, e.side, e.time);
         api::WSParser parser;
         const auto message = parser.parse(json);
         EXPECT_TRUE(message) << json;
@@ -361,4 +363,44 @@ TEST_F(ExecutionTrackerTest, OurOrderFilledBeforeItsFirstUpdate) {
     EXPECT_EQ(order->venue_order_id()->value(), "venue-1"); // from the fill
     EXPECT_TRUE(tracker.on_order(parse(BybitOrder{.status = "PartiallyFilled", .cum_exec = "0.004"}), NOW).empty());
     EXPECT_EQ(tracker.stats().refused, 0u);
+}
+
+namespace {
+    // Funding of the position of 0.010 BTCUSDT at its funding time, eight hours in, at a mark
+    // of 65100.00: Bybit's fee is what the position paid.
+    BybitExecution funding(const std::string_view fee, const std::string_view rate, const std::string_view category = "linear") {
+        return {.category = std::string(category), .exec_id = "funding-1", .order_id = "", .link_id = "", .price = "65100.00", .qty = "0.010",
+                .fee = std::string(fee), .fee_rate = std::string(rate), .type = "Funding", .maker = false, .time = 28'800'000};
+    }
+}
+
+TEST_F(ExecutionTrackerTest, FundingIsAPaymentAppliedToItsPosition) {
+    static_cast<void>(tracker.on_position(parse(BybitPosition{}), NOW)); // long 0.010
+    const auto paid = parse(funding("0.3255", "0.0005"));
+    ASSERT_TRUE(ExecutionTracker::is_funding(paid));
+
+    const auto payment = tracker.on_funding(paid, NOW);
+    ASSERT_TRUE(payment);
+    EXPECT_EQ(payment->instrument_id, LINEAR);
+    EXPECT_EQ(payment->currency, USDT);
+    EXPECT_EQ(payment->amount, Money<>(-3255, 4)); // paid
+    EXPECT_EQ(payment->rate, scoof::Rate<>(5, 4));
+    EXPECT_EQ(payment->mark_price, px(6510000));
+    EXPECT_EQ(payment->ts_event, 28'800'000ms);
+    EXPECT_EQ(payment->ts_init, NOW);
+
+    // Paid back the next time, at a rate below zero.
+    ASSERT_TRUE(tracker.on_funding(parse(funding("-0.1", "-0.0002")), NOW));
+    EXPECT_EQ(tracker.position(LINEAR)->funding(), Money<>(-2255, 4));
+    EXPECT_EQ(tracker.position(LINEAR)->realized_pnl().raw(), 0); // funding is no profit of the trades
+    EXPECT_EQ(tracker.stats().funding_payments, 2u);
+}
+
+TEST_F(ExecutionTrackerTest, FundingOfNoPositionKeptHereIsSkipped) {
+    EXPECT_FALSE(tracker.on_funding(parse(funding("0.3255", "0.0005")), NOW)); // not seeded
+    EXPECT_FALSE(tracker.on_funding(parse(funding("0.3255", "")), NOW));       // no rate
+    EXPECT_FALSE(tracker.on_funding(parse(funding("0.3255", "0.0005", "spot")), NOW));
+    EXPECT_EQ(tracker.stats().skipped, 3u);
+    EXPECT_EQ(tracker.stats().funding_payments, 0u);
+    EXPECT_FALSE(ExecutionTracker::is_funding(parse(BybitExecution{})));
 }

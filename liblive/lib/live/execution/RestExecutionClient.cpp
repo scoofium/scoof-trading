@@ -168,6 +168,15 @@ namespace scoof::live {
         }
     }
 
+    void RestExecutionClient::deliver(const FundingPayment& payment) {
+        if (!handle_funding(payment)) {
+            ++_stats.unhandled;
+        }
+        if (_listeners.on_funding) {
+            _listeners.on_funding(payment);
+        }
+    }
+
     void RestExecutionClient::deliver(const PositionSnapshot& snapshot) {
         if (!handle_snapshot(snapshot)) {
             ++_stats.unhandled;

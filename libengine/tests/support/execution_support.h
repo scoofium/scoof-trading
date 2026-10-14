@@ -161,6 +161,10 @@ namespace scoof::test {
             return handle_snapshot(snapshot);
         }
 
+        bool report(const FundingPayment& payment) {
+            return handle_funding(payment);
+        }
+
         // Called with each order submitted, from inside submit(): to answer at once.
         std::function<void(const Order&)> on_submit;
 

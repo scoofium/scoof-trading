@@ -30,6 +30,16 @@ namespace scoof::adapter {
         return true;
     }
 
+    bool ExecutionTrackerBase::apply_funding(const FundingPayment& payment) {
+        const auto kept = _positions.find(payment.instrument_id);
+        if (kept == _positions.end() || !kept->second.apply(payment)) {
+            ++_stats.skipped;
+            return false;
+        }
+        ++_stats.funding_payments;
+        return true;
+    }
+
     const Order* ExecutionTrackerBase::order(const ClientOrderId& id) const noexcept {
         const auto it = _orders.find(id);
         return it != _orders.end() ? &it->second.order : nullptr;

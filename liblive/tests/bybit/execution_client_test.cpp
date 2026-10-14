@@ -419,6 +419,22 @@ TEST_F(BybitExecutionClientTest, PushesFillTheOrderAndAreTakenOnceWithTheAnswer)
     ASSERT_TRUE(run_until(context, [&] { return order("abc1").status() == OrderStatus::Canceled; }));
 }
 
+TEST_F(BybitExecutionClientTest, FundingReachesTheEnginesPosition) {
+    // Short 0.004, from the sync, then paid funding at a rate above zero.
+    authenticate();
+    answer_sync(REST_POSITION);
+    ASSERT_TRUE(client->ready());
+    server.send(R"({"topic":"execution","creationTime":1,"data":[{"category":"linear","symbol":"BTCUSDT","execFee":"-0.13020",)"
+                R"("execId":"funding-1","execPrice":"65100.00","execQty":"0.004","execType":"Funding","feeRate":"0.0005","isMaker":false,)"
+                R"("orderId":"","orderLinkId":"","side":"Sell","execTime":"28800000","seq":2}]})");
+    const auto id = *scoof::InstrumentId::from(LINEAR);
+    ASSERT_TRUE(run_until(context, [&] { return engine.position(id)->funding().raw() != 0; }));
+    EXPECT_EQ(engine.position(id)->funding(), scoof::Money<>(13020, 5)); // received
+    EXPECT_EQ(engine.position(id)->quantity(), Quantity<>(4, 3));
+    EXPECT_EQ(engine.stats().funding_payments, 1u);
+    EXPECT_EQ(client->stats().unhandled, 0u);
+}
+
 TEST_F(BybitExecutionClientTest, AClientIdInUseIsRejectedLeavingTheOtherOrder) {
     log_in();
     // Placed elsewhere under the same id, and tracked from its push.

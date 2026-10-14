@@ -69,7 +69,14 @@ namespace scoof::adapter::bybit {
             }
         } else if (const auto* executions = std::get_if<api::ExecutionUpdate>(&*message)) {
             for (const api::Execution& execution: executions->data) {
-                deliver(_tracker.on_execution(execution, ts_init));
+                if (!ExecutionTracker::is_funding(execution)) {
+                    deliver(_tracker.on_execution(execution, ts_init));
+                } else if (const auto payment = _tracker.on_funding(execution, ts_init)) {
+                    ++_stats.funding;
+                    if (_callbacks.on_funding) {
+                        _callbacks.on_funding(*payment);
+                    }
+                }
             }
         } else if (const auto* positions = std::get_if<api::PositionUpdate>(&*message)) {
             for (const api::Position& position: positions->data) {

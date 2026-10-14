@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "connect/ws/error/WSCloseInfo.h"
+#include "model/funding/FundingPayment.h"
 #include "model/order/event/OrderEvent.h"
 #include "model/position/PositionSnapshot.h"
 
@@ -24,6 +25,9 @@ namespace scoof::adapter {
         std::function<void(const OrderEvent& event)> on_order_event{};
         // The venue's view of a position, as its tracker took it.
         std::function<void(const PositionSnapshot& snapshot)> on_position{};
+        // Funding the venue charged or paid a position, as its tracker applied it: for the
+        // engine's ExecutionClient::handle_funding(). Only of a venue that pushes it.
+        std::function<void(const FundingPayment& payment)> on_funding{};
         // The account's balances, as the venue sends them.
         std::function<void(const Balances& balances)> on_balances{};
         // The connection ended, or could not be made; the next attempt follows after `retry_in`.
