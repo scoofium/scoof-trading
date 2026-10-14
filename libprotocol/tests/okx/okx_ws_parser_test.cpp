@@ -99,6 +99,27 @@ TEST_F(OkxParserTest, TickerWithoutBidsHasNoBid) {
     EXPECT_FALSE(update.data[0].bid_size);
 }
 
+TEST_F(OkxParserTest, FundingRates) {
+    // As OKX documents it: the rate to 16 decimals, the next rate empty under its current formula.
+    const auto update = parse_as<okx::FundingRateUpdate>(parser, R"({"arg":{"channel":"funding-rate","instId":"BTC-USD-SWAP"},
+        "data":[{"formulaType":"noRate","fundingRate":"0.0001875391284828","fundingTime":"1700726400000","impactValue":"",
+                 "instId":"BTC-USD-SWAP","instType":"SWAP","interestRate":"","maxFundingRate":"0.00375","method":"current_period",
+                 "minFundingRate":"-0.00375","nextFundingRate":"","nextFundingTime":"1700755200000","premium":"0.0001233824646391",
+                 "settFundingRate":"0.0001699799259033","settState":"settled","ts":"1700724675402"}]})");
+    EXPECT_EQ(update.arg.channel, "funding-rate");
+    ASSERT_EQ(update.data.size(), 1u);
+    const auto& funding = update.data[0];
+    EXPECT_EQ(funding.inst_id, "BTC-USD-SWAP");
+    EXPECT_EQ(funding.inst_type, okx::InstType::Swap);
+    expect_decimal(funding.funding_rate, 1875391284828, 16);
+    EXPECT_EQ(funding.funding_time, 1700726400000ms);
+    expect_decimal(funding.max_funding_rate, 375, 5);
+    expect_decimal(funding.min_funding_rate, -375, 5);
+    EXPECT_FALSE(funding.next_funding_rate);
+    EXPECT_EQ(funding.next_funding_time, 1700755200000ms);
+    EXPECT_EQ(funding.ts, 1700724675402ms);
+}
+
 TEST_F(OkxParserTest, Trades) {
     const auto update = parse_as<okx::TradeUpdate>(parser, R"({"arg":{"channel":"trades","instId":"BTC-USDT"},
         "data":[{"instId":"BTC-USDT","tradeId":"130639474","px":"42219.9","sz":"0.12060306","side":"buy","ts":"1630048897897",

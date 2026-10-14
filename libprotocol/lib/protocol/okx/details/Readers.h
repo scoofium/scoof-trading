@@ -25,6 +25,7 @@ namespace scoof::okx::details {
     void read_ticker(Fields& fields, Object& item, Ticker& out);
     void read_trade(Fields& fields, Object& item, Trade& out);
     void read_book(Fields& fields, Object& item, Book& out);
+    void read_funding_rate(Fields& fields, Object& item, FundingRate& out);
     // A candle is an array, not an object.
     void read_candle(Fields& fields, dom::element item, Candle& out);
 

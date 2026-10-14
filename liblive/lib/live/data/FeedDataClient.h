@@ -9,13 +9,15 @@
 #include "engine/data/DataClient.h"
 #include "model/bar/Bar.h"
 #include "model/book/OrderBookDeltas.h"
+#include "model/funding/FundingRate.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
 #include "tools/TypePack.h"
 
 namespace scoof::live {
     // The engine's client of a venue's market data, for an engine with any of QuoteTick,
-    // TradeTick, Bar and OrderBookDeltas among its data types; `Feed`, the venue's MarketFeed, does the work. Its
+    // TradeTick, Bar, OrderBookDeltas and FundingRate among its data types; `Feed`, the venue's
+    // MarketFeed, does the work. Its
     // id and venue are the venue's, so that the engine routes commands for the venue's
     // instruments to it. Each venue names its own, e.g. BybitDataClient.
     //
@@ -92,6 +94,9 @@ namespace scoof::live {
             if constexpr (one_of<OrderBookDeltas, Ts...>) {
                 out.on_book = [this](const OrderBookDeltas& deltas) { static_cast<void>(this->handle_data(typename Base::Data(deltas))); };
             }
+            if constexpr (one_of<FundingRate, Ts...>) {
+                out.on_funding = [this](const FundingRate& funding) { static_cast<void>(this->handle_data(typename Base::Data(funding))); };
+            }
             return out;
         }
 
@@ -119,6 +124,12 @@ namespace scoof::live {
             if constexpr (one_of<OrderBookDeltas, Ts...>) {
                 if (type.template is<OrderBookDeltas>()) {
                     static_cast<void>(subscribe ? _feed.subscribe_book(key) : _feed.unsubscribe_book(key));
+                    return;
+                }
+            }
+            if constexpr (one_of<FundingRate, Ts...>) {
+                if (type.template is<FundingRate>()) {
+                    static_cast<void>(subscribe ? _feed.subscribe_funding(key) : _feed.unsubscribe_funding(key));
                 }
             }
         }

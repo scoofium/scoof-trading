@@ -35,8 +35,8 @@ namespace scoof::adapter::okx {
     using MarketFeedCallbacks = adapter::MarketFeedCallbacks<InstrumentLoadError>;
 
     // OKX's public market data as the model's: quotes from each instrument's best bid and ask
-    // ("bbo-tbt"), every trade ("trades-all"), bars from closed candles, and order books as
-    // their changes, live over its streams, and trades and bars of the past over its REST API. Keys are the engine's, made by
+    // ("bbo-tbt"), every trade ("trades-all"), bars from closed candles, order books as their
+    // changes, and swaps' funding rates ("funding-rate"), live over its streams, and trades and bars of the past over its REST API. Keys are the engine's, made by
     // Symbology: instrument ids for quotes and trades, written bar types for bars. Sizes of
     // linear contracts are in the base currency, see ContractSizes.
     //
@@ -79,6 +79,13 @@ namespace scoof::adapter::okx {
         // it is on reconnecting. False too for "bbo-tbt", the quotes' channel.
         bool subscribe_book(std::string_view instrument_id);
         bool unsubscribe_book(std::string_view instrument_id);
+
+        // The funding rate of `instrument_id`, the current period's, each time it or the time it
+        // is charged at changes: OKX pushes it every 30 to 90 seconds, changed or not. Without
+        // a mark price, which OKX's channel has not. Perpetual swaps only: false for any other
+        // instrument, whose id does not end in "-SWAP".
+        bool subscribe_funding(std::string_view instrument_id);
+        bool unsubscribe_funding(std::string_view instrument_id);
 
         // History, given to `done` once, oldest first, on the loop's thread; not if the feed is
         // destroyed first. Each returns false, without calling `done`, for a key as above.

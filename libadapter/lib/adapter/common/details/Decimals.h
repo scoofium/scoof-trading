@@ -5,6 +5,7 @@
 #include "model/domain/Money.h"
 #include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
+#include "model/domain/Rate.h"
 #include "model/instrument/InstrumentSpec.h"
 #include "protocol/common/DecimalText.h"
 #include "tools/decimal/DynamicPrecision.h"
@@ -24,6 +25,11 @@ namespace scoof::adapter::details {
     [[nodiscard]]
     inline Money<> to_money(const Decimal value) noexcept {
         return Money<>(value.raw(), value.precision());
+    }
+
+    [[nodiscard]]
+    inline Rate<> to_rate(const Decimal value) noexcept {
+        return Rate<>(value.raw(), value.precision());
     }
 
     // Nothing for a value below zero, which a quantity cannot be.

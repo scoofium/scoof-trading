@@ -4,12 +4,15 @@
 #include <utility>
 #include <variant>
 
+#include "adapter/bybit/details/FundingTicker.h"
 #include "adapter/bybit/details/HistoryLoader.h"
 #include "adapter/bybit/details/Level1Book.h"
 #include "adapter/bybit/details/MarketConverter.h"
 #include "adapter/bybit/feed/Streams.h"
 #include "adapter/common/details/BookUpdates.h"
+#include "adapter/common/details/Decimals.h"
 #include "adapter/common/details/FeedDelivery.h"
+#include "adapter/common/details/FundingChanges.h"
 #include "adapter/common/details/StringHash.h"
 #include "adapter/common/stream/StreamConnection.h"
 #include "protocol/bybit/Topics.h"
@@ -19,6 +22,7 @@ namespace scoof::adapter::bybit {
     namespace {
         constexpr std::string_view QUOTES = "orderbook.1.";
         constexpr std::string_view TRADES = "publicTrade.";
+        constexpr std::string_view TICKERS = "tickers.";
 
         // The symbol of `id`, of a category the feed serves; nothing for an id of another venue,
         // or an option. It views `id`.
@@ -54,6 +58,8 @@ namespace scoof::adapter::bybit {
                            // A new connection's first pushes are snapshots: the old books are stale.
                            .on_connected = [this] {
                                books.clear();
+                               tickers.clear();
+                               funding.clear(); // what the old connection passed on may have changed since
                                for (auto& [symbol, sync]: depth_books) {
                                    sync.lose();
                                }
@@ -73,6 +79,8 @@ namespace scoof::adapter::bybit {
         api::WSParser parser;
         adapter::details::StringMap<details::Level1Book> books;                // the quotes', by symbol
         adapter::details::StringMap<adapter::details::BookSync> depth_books; // subscribe_book()'s, by symbol
+        adapter::details::StringMap<details::FundingTicker> tickers;         // subscribe_funding()'s, by symbol
+        adapter::details::FundingChanges funding;                            // the rates passed on
     };
 
     MarketFeed::MarketFeed(const io::IOContext& context, RestFetch fetch, Instruments& instruments, Currencies& currencies, MarketFeedConfig config, MarketFeedCallbacks callbacks):
@@ -136,6 +144,14 @@ namespace scoof::adapter::bybit {
                     target->books.erase(book);
                 }
             }
+            // Likewise the ticker with the last of its funding's, so that one subscribed to again
+            // starts from its snapshot, and its rate is passed on again.
+            if (topic_prefix == TICKERS && !target->connection.subscribed(topic)) {
+                if (const auto ticker = target->tickers.find(symbol->symbol); ticker != target->tickers.end()) {
+                    target->tickers.erase(ticker);
+                }
+                target->funding.forget(symbol->symbol);
+            }
         }
         return true;
     }
@@ -183,6 +199,24 @@ namespace scoof::adapter::bybit {
 
     bool MarketFeed::unsubscribe_book(const std::string_view instrument_id) {
         return change_book(instrument_id, false);
+    }
+
+    bool MarketFeed::subscribe_funding(const std::string_view instrument_id) {
+        const auto id = InstrumentId::from(instrument_id);
+        const auto symbol = id ? served_symbol(*id) : std::nullopt;
+        if (!symbol || symbol->category == api::Category::Spot) {
+            return false;
+        }
+        return change(instrument_id, TICKERS, true);
+    }
+
+    bool MarketFeed::unsubscribe_funding(const std::string_view instrument_id) {
+        const auto id = InstrumentId::from(instrument_id);
+        const auto symbol = id ? served_symbol(*id) : std::nullopt;
+        if (!symbol || symbol->category == api::Category::Spot) {
+            return false;
+        }
+        return change(instrument_id, TICKERS, false);
     }
 
     bool MarketFeed::subscribe_trades(const std::string_view instrument_id) {
@@ -270,6 +304,8 @@ namespace scoof::adapter::bybit {
                 const InstrumentSpec* instrument = spec(trade.symbol);
                 adapter::details::deliver(instrument ? details::to_trade(*instrument, trade, ts_init) : std::nullopt, _callbacks.on_trade, _stats.trades, _stats);
             }
+        } else if (const auto* ticker = std::get_if<api::Ticker>(&*message)) {
+            on_ticker(stream, *ticker, ts_init);
         } else if (const auto* klines = std::get_if<api::KlineUpdate>(&*message)) {
             const auto* subscribed = _bars.subscribed(api::kline_topic(klines->interval, klines->symbol));
             if (subscribed == nullptr) {
@@ -328,6 +364,22 @@ namespace scoof::adapter::bybit {
             sync.lose(); // the book misses this update, so waits for the next snapshot
         }
         adapter::details::deliver(deltas, _callbacks.on_book, _stats.books, _stats);
+    }
+
+    void MarketFeed::on_ticker(Stream& stream, const api::Ticker& ticker, const std::chrono::milliseconds ts_init) {
+        const auto found = stream.tickers.find(ticker.symbol);
+        if (found == stream.tickers.end() && ticker.type != api::UpdateType::Snapshot) {
+            return; // a delta of nothing kept: unsubscribed from meanwhile, or its snapshot missed
+        }
+        details::FundingTicker& kept = found != stream.tickers.end() ? found->second : stream.tickers[ticker.symbol];
+        kept.apply(ticker);
+        const auto funding_time = kept.funding_time();
+        if (!kept.rate() || !funding_time || !stream.funding.changed(ticker.symbol, adapter::details::to_rate(*kept.rate()), *funding_time)) {
+            return; // no funding, or none new: most pushes are of the prices
+        }
+        const InstrumentSpec* instrument = loaded(stream.category, ticker.symbol);
+        const auto funding = instrument ? std::optional(details::to_funding(*instrument, *kept.rate(), *funding_time, kept.mark_price(), ticker.ts, ts_init)) : std::nullopt;
+        adapter::details::deliver(funding, _callbacks.on_funding, _stats.funding_rates, _stats);
     }
 
     const InstrumentSpec* MarketFeed::loaded(const api::Category category, const std::string_view symbol) const {

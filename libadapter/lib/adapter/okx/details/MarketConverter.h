@@ -6,11 +6,13 @@
 
 #include "adapter/okx/instrument/ContractSizes.h"
 #include "model/bar/Bar.h"
+#include "model/funding/FundingRate.h"
 #include "model/instrument/InstrumentSpec.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
 #include "protocol/okx/msg/Book.h"
 #include "protocol/okx/msg/Candle.h"
+#include "protocol/okx/msg/FundingRate.h"
 #include "protocol/okx/msg/Trade.h"
 
 namespace scoof::adapter::okx::details {
@@ -23,6 +25,11 @@ namespace scoof::adapter::okx::details {
     [[nodiscard]]
     std::optional<QuoteTick> to_quote(const InstrumentSpec& spec, const ContractSizes& sizes, std::string_view inst_id, const scoof::okx::Book& book,
                                       std::chrono::milliseconds ts_init);
+
+    // The rate of the current period, charged at its funding time; OKX's funding channel gives
+    // no mark price. Nothing for a push without a rate.
+    [[nodiscard]]
+    std::optional<FundingRate> to_funding(const InstrumentSpec& spec, const scoof::okx::FundingRate& funding, std::chrono::milliseconds ts_init);
 
     // OKX's side of a trade is the taker's, which is the aggressor.
     [[nodiscard]]

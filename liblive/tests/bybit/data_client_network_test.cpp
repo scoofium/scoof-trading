@@ -1,6 +1,6 @@
 // Runs BybitDataClient against Bybit itself: instruments over REST, quotes and trades over the
 // public stream, and trades and bars of the past over REST, into a DataEngine; and MarketFeed's
-// order books, kept in sync. Needs internet access; `ctest -LE network` skips it. Bybit blocks
+// order books, kept in sync, and funding rates. Needs internet access; `ctest -LE network` skips it. Bybit blocks
 // some regions; the test is skipped there.
 
 #include <gtest/gtest.h>
@@ -21,6 +21,7 @@
 #include "io/IOContext.h"
 #include "live/bybit/BybitDataClient.h"
 #include "model/book/OrderBook.h"
+#include "model/funding/FundingRate.h"
 #include "protocol/bybit/Endpoints.h"
 
 namespace {
@@ -204,4 +205,61 @@ TEST(BybitDataClientNetworkTest, ATopicBybitHasNotIsDropped) {
     feed.stop();
     EXPECT_GE(quotes, 5u);
     EXPECT_EQ(refused, (std::vector<std::string>{"orderbook.1.NOSUCHUSDT"}));
+}
+
+// BTCUSDT's funding rate, from its ticker, which Bybit pushes a few times a second: the rate is
+// passed on at first, and then only when it changes, which within the test it seldom does.
+TEST(BybitDataClientNetworkTest, FundingRatesComeFromTheTicker) {
+    const scoof::io::IOContext context;
+    auto http = scoof::https::HttpsClient::create(context, {.host = std::string(api::MAINNET_REST_HOST)});
+    ASSERT_TRUE(http) << http.error().message();
+    scoof::Instruments instruments;
+    scoof::Currencies currencies;
+
+    std::vector<scoof::FundingRate> rates;
+    scoof::adapter::bybit::MarketFeed feed(context, scoof::adapter::fetch_with(*http), instruments, currencies,
+                                           scoof::adapter::bybit::MarketFeedConfig{.categories = {api::Category::Linear}},
+                                           scoof::adapter::bybit::MarketFeedCallbacks{.on_funding = [&](const scoof::FundingRate& rate) { rates.push_back(rate); }});
+    ASSERT_TRUE(feed.subscribe_funding("BTCUSDT-LINEAR.BYBIT"));
+    feed.start();
+
+    // The first rate, then 20 seconds of the ticker's pushes.
+    auto deadline = std::chrono::steady_clock::now() + 45s;
+    bool first = false;
+    while (std::chrono::steady_clock::now() < deadline) {
+        static_cast<void>(context.poll());
+        std::this_thread::sleep_for(1ms);
+        if (!first && !rates.empty()) {
+            first = true;
+            deadline = std::chrono::steady_clock::now() + 20s;
+        }
+        if (feed.stats().disconnects > 0 && feed.stats().messages == 0) {
+            break; // never got through
+        }
+    }
+    if (!feed.ready() || feed.stats().messages == 0) {
+        GTEST_SKIP() << "Bybit is not reachable from here";
+    }
+    feed.stop();
+
+    ASSERT_FALSE(rates.empty()) << "no funding rate";
+    const scoof::FundingRate& rate = rates.front();
+    EXPECT_EQ(rate.instrument_id().value(), "BTCUSDT-LINEAR.BYBIT");
+    // Bybit caps BTCUSDT's rate well inside 1%; it is charged at the next funding time, within
+    // eight hours, as Bybit's forecast until then.
+    const auto cap = rescale(scoof::Rate<>(1, 2), rate.rate().precision()); // 1%, at the rate's precision: Fixed<> compares only at one
+    ASSERT_TRUE(cap);
+    EXPECT_LT(scoof::abs(rate.rate()), *cap);
+    EXPECT_GT(rate.funding_time(), rate.ts_event());
+    EXPECT_LE(rate.funding_time() - rate.ts_event(), 8h);
+    EXPECT_FALSE(rate.is_settled());
+    ASSERT_TRUE(rate.mark_price());
+    EXPECT_GT(rate.mark_price()->raw(), 0);
+    // Most pushes move the prices alone, which are not passed on.
+    EXPECT_GT(feed.stats().messages, 20u);
+    EXPECT_LT(rates.size(), feed.stats().messages / 4);
+    EXPECT_EQ(feed.stats().funding_rates, rates.size());
+    EXPECT_EQ(feed.stats().unreadable, 0u);
+    EXPECT_EQ(feed.stats().unconvertible, 0u);
+    EXPECT_EQ(feed.stats().rejected, 0u);
 }

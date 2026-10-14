@@ -90,6 +90,9 @@ namespace scoof::okx {
             if (is_book(channel)) {
                 return read_book_update(fields, message, std::move(arg));
             }
+            if (channel == "funding-rate") {
+                return read_push<FundingRate>(fields, message, std::move(arg), details::read_funding_rate);
+            }
             if (channel.starts_with("candle")) {
                 return read_candle_update(fields, message, std::move(arg));
             }

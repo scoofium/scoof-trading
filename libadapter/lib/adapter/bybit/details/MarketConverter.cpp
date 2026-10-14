@@ -35,6 +35,12 @@ namespace scoof::adapter::bybit::details {
         return QuoteTick(spec.id(), spec.price_precision(), spec.size_precision(), bid_price->raw(), ask_price->raw(), bid_size->raw(), ask_size->raw(), ts_event, ts_init);
     }
 
+    FundingRate to_funding(const InstrumentSpec& spec, const protocol::Decimal rate, const std::chrono::milliseconds funding_time,
+                                          const std::optional<protocol::Decimal> mark_price, const std::chrono::milliseconds ts_event,
+                                          const std::chrono::milliseconds ts_init) {
+        return FundingRate(spec.id(), adapter::details::to_rate(rate), funding_time, adapter::details::exact_price(mark_price), ts_event, ts_init);
+    }
+
     std::optional<TradeTick> to_trade(const InstrumentSpec& spec, const scoof::bybit::PublicTrade& trade, const std::chrono::milliseconds ts_init) {
         const auto trade_price = price(spec, trade.price);
         const auto trade_size = quantity(spec, trade.size);

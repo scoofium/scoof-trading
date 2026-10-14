@@ -7,6 +7,7 @@
 #include "protocol/okx/msg/Candle.h"
 #include "protocol/okx/msg/CandleUpdate.h"
 #include "protocol/okx/msg/Event.h"
+#include "protocol/okx/msg/FundingRate.h"
 #include "protocol/okx/msg/Order.h"
 #include "protocol/okx/msg/Pong.h"
 #include "protocol/okx/msg/Position.h"
@@ -22,6 +23,7 @@ namespace scoof::okx {
         TradeUpdate,
         BookUpdate,
         CandleUpdate,
+        FundingRateUpdate,
         OrderUpdate,
         AccountUpdate,
         PositionUpdate>;

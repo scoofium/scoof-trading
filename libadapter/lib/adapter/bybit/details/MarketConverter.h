@@ -4,6 +4,7 @@
 #include <optional>
 
 #include "model/bar/Bar.h"
+#include "model/funding/FundingRate.h"
 #include "model/instrument/InstrumentSpec.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
@@ -11,6 +12,7 @@
 #include "protocol/bybit/msg/KlineHistory.h"
 #include "protocol/bybit/msg/OrderBookLevel.h"
 #include "protocol/bybit/msg/PublicTrade.h"
+#include "protocol/common/DecimalText.h"
 
 namespace scoof::adapter::bybit::details {
     // Bybit's market data as the model's, with every price and size at the instrument's
@@ -20,6 +22,13 @@ namespace scoof::adapter::bybit::details {
     [[nodiscard]]
     std::optional<QuoteTick> to_quote(const InstrumentSpec& spec, const scoof::bybit::OrderBookLevel& bid, const scoof::bybit::OrderBookLevel& ask,
                                       std::chrono::milliseconds ts_event, std::chrono::milliseconds ts_init);
+
+    // A funding rate of `rate`, charged at `funding_time`, with the mark price as Bybit sends it,
+    // finer than the tick if it is, or none if Bybit sends zero. It fits any instrument: a rate
+    // has no precision of the instrument's.
+    [[nodiscard]]
+    FundingRate to_funding(const InstrumentSpec& spec, protocol::Decimal rate, std::chrono::milliseconds funding_time,
+                                          std::optional<protocol::Decimal> mark_price, std::chrono::milliseconds ts_event, std::chrono::milliseconds ts_init);
 
     // Bybit's side of a trade is the taker's, which is the aggressor.
     [[nodiscard]]

@@ -16,6 +16,7 @@
 namespace {
     namespace api = scoof::bybit;
     using scoof::Bar;
+    using scoof::FundingRate;
     using scoof::BookSide;
     using scoof::OrderBookDeltas;
     using scoof::Price;
@@ -101,6 +102,7 @@ namespace {
                 .on_trade = [this](const TradeTick& trade) { trades.push_back(trade); },
                 .on_bar = [this](const Bar& bar) { bars.push_back(bar); },
                 .on_book = [this](const OrderBookDeltas& deltas) { books.push_back(deltas); },
+                .on_funding = [this](const FundingRate& funding) { funding_rates.push_back(funding); },
                 .on_refused = [this](const std::string_view topic) { refused.emplace_back(topic); },
                 .on_instrument_error = [this](const InstrumentLoadError& error) { load_errors.push_back(error); },
             });
@@ -120,6 +122,7 @@ namespace {
         std::vector<TradeTick> trades;
         std::vector<Bar> bars;
         std::vector<OrderBookDeltas> books;
+        std::vector<FundingRate> funding_rates;
         std::vector<std::string> refused;
         std::vector<InstrumentLoadError> load_errors;
         unsigned book_depth = 50;
@@ -412,4 +415,77 @@ TEST_F(MarketFeedTest, OtherRefusalsDropNothing) {
     run_for(context, 50ms);
     EXPECT_EQ(server.received_on(0).size(), 1u);
     EXPECT_EQ(market.stats().refused_topics, 0u);
+}
+
+// BTCUSDT's ticker, as Bybit pushes it: a snapshot, then deltas of what changed.
+constexpr std::string_view TICKER = R"({"topic":"tickers.BTCUSDT","type":"snapshot",
+    "data":{"symbol":"BTCUSDT","tickDirection":"PlusTick","lastPrice":"17216.00","markPrice":"17217.33","indexPrice":"17227.36",
+            "nextFundingTime":"1673280000000","fundingRate":"-0.000212","bid1Price":"17215.50","bid1Size":"84.489",
+            "ask1Price":"17216.00","ask1Size":"83.020"},
+    "cs":24987956059,"ts":1673272861686})";
+
+constexpr std::string_view MARK_DELTA = R"({"topic":"tickers.BTCUSDT","type":"delta",
+    "data":{"symbol":"BTCUSDT","markPrice":"17218.00"},"cs":24987956060,"ts":1673272861786})";
+
+constexpr std::string_view RATE_DELTA = R"({"topic":"tickers.BTCUSDT","type":"delta",
+    "data":{"symbol":"BTCUSDT","markPrice":"17219.10","fundingRate":"-0.0002"},"cs":24987956061,"ts":1673272861886})";
+
+// Once the rate is charged: the next funding time, eight hours on, with the next forecast.
+constexpr std::string_view NEXT_PERIOD = R"({"topic":"tickers.BTCUSDT","type":"delta",
+    "data":{"symbol":"BTCUSDT","nextFundingTime":"1673308800000","fundingRate":"0.0001"},"cs":24987956062,"ts":1673280000500})";
+
+TEST_F(MarketFeedTest, FundingRatesComeFromTheTickerWhenTheyChange) {
+    auto& market = make();
+    ASSERT_TRUE(market.subscribe_funding("BTCUSDT-LINEAR.BYBIT"));
+    market.start();
+    ASSERT_TRUE(run_until(context, [&] { return !server.received_on(0).empty(); }));
+    EXPECT_EQ(server.received_on(0).front(), R"({"req_id":"1","op":"subscribe","args":["tickers.BTCUSDT"]})");
+
+    server.send(std::string(TICKER));
+    ASSERT_TRUE(run_until(context, [&] { return !funding_rates.empty(); }));
+    const auto& first = funding_rates.front();
+    EXPECT_EQ(first.instrument_id().value(), "BTCUSDT-LINEAR.BYBIT");
+    EXPECT_EQ(first.rate(), scoof::Rate<>(-212, 6));
+    EXPECT_EQ(first.funding_time(), 1673280000000ms);
+    EXPECT_EQ(first.mark_price(), Price<>(1721733, 2));
+    EXPECT_EQ(first.ts_event(), 1673272861686ms);
+    EXPECT_EQ(first.ts_init(), NOW);
+    EXPECT_FALSE(first.is_settled()); // Bybit's forecast
+
+    // The mark price alone moved: nothing new. Then the rate did, then the period.
+    server.send(std::string(MARK_DELTA));
+    server.send(std::string(RATE_DELTA));
+    server.send(std::string(NEXT_PERIOD));
+    ASSERT_TRUE(run_until(context, [&] { return funding_rates.size() == 3; }));
+    EXPECT_EQ(funding_rates[1].rate(), scoof::Rate<>(-2, 4));
+    EXPECT_EQ(funding_rates[1].funding_time(), 1673280000000ms);
+    EXPECT_EQ(funding_rates[1].mark_price(), Price<>(1721910, 2)); // the delta's, merged
+    EXPECT_EQ(funding_rates[2].rate(), scoof::Rate<>(1, 4));
+    EXPECT_EQ(funding_rates[2].funding_time(), 1673308800000ms);
+    EXPECT_EQ(funding_rates[2].mark_price(), Price<>(1721910, 2)); // as last pushed
+    EXPECT_EQ(market.stats().funding_rates, 3u);
+    run_for(context, 50ms);
+    EXPECT_EQ(funding_rates.size(), 3u);
+}
+
+TEST_F(MarketFeedTest, AReconnectionPassesTheRateOnAgain) {
+    auto& market = make();
+    ASSERT_TRUE(market.subscribe_funding("BTCUSDT-LINEAR.BYBIT"));
+    market.start();
+    ASSERT_TRUE(run_until(context, [&] { return !server.received_on(0).empty(); }));
+    server.send(std::string(TICKER));
+    ASSERT_TRUE(run_until(context, [&] { return funding_rates.size() == 1; }));
+
+    server.drop();
+    ASSERT_TRUE(run_until(context, [&] { return !server.received_on(1).empty(); }));
+    server.send(std::string(TICKER));
+    ASSERT_TRUE(run_until(context, [&] { return funding_rates.size() == 2; }));
+    EXPECT_EQ(funding_rates[1].rate(), funding_rates[0].rate());
+}
+
+TEST_F(MarketFeedTest, SpotHasNoFunding) {
+    auto& market = make();
+    EXPECT_FALSE(market.subscribe_funding("BTCUSDT-SPOT.BYBIT"));
+    EXPECT_FALSE(market.subscribe_funding("BTC-29DEC23-80000-C-OPTION.BYBIT"));
+    EXPECT_FALSE(market.unsubscribe_funding("BTCUSDT-SPOT.BYBIT"));
 }

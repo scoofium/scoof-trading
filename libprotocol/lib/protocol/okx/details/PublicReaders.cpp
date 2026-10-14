@@ -78,6 +78,18 @@ namespace scoof::okx::details {
         out.ts = fields.time(item, "ts");
     }
 
+    void read_funding_rate(Fields& fields, Object& item, FundingRate& out) {
+        out.funding_rate = fields.optional_rounded_decimal(item, "fundingRate");
+        out.funding_time = fields.time(item, "fundingTime");
+        out.inst_id = fields.string(item, "instId");
+        out.inst_type = fields.enumeration<InstType>(item, "instType");
+        out.max_funding_rate = fields.optional_rounded_decimal(item, "maxFundingRate");
+        out.min_funding_rate = fields.optional_rounded_decimal(item, "minFundingRate");
+        out.next_funding_rate = fields.optional_rounded_decimal(item, "nextFundingRate");
+        out.next_funding_time = fields.optional_time(item, "nextFundingTime");
+        out.ts = fields.time(item, "ts");
+    }
+
     void read_trade(Fields& fields, Object& item, Trade& out) {
         out.inst_id = fields.string(item, "instId");
         out.trade_id = fields.string(item, "tradeId");

@@ -24,6 +24,7 @@
 #include "model/instrument/Instruments.h"
 #include "model/tick/TradeTick.h"
 #include "protocol/bybit/msg/OrderBookUpdate.h"
+#include "protocol/bybit/msg/Ticker.h"
 
 namespace scoof::adapter::bybit {
     namespace details {
@@ -34,8 +35,8 @@ namespace scoof::adapter::bybit {
     using MarketFeedCallbacks = adapter::MarketFeedCallbacks<InstrumentLoadError>;
 
     // Bybit's public market data as the model's: quotes from each symbol's depth-1 book, trades,
-    // bars from closed klines, and order books as their changes, live over its streams, and trades and bars of the past over
-    // its REST API. Keys are the engine's, made by Symbology: instrument ids for quotes and
+    // bars from closed klines, order books as their changes, and perpetuals' funding rates from
+    // their tickers, live over its streams, and trades and bars of the past over its REST API. Keys are the engine's, made by Symbology: instrument ids for quotes and
     // trades, written bar types for bars.
     //
     // start() loads the instrument lists of the configured categories, trying again until it
@@ -78,6 +79,14 @@ namespace scoof::adapter::bybit {
         bool subscribe_book(std::string_view instrument_id);
         bool unsubscribe_book(std::string_view instrument_id);
 
+        // The funding rate of `instrument_id`, from its ticker ("tickers."), each time the rate
+        // or the time it is charged at changes: the ticker is pushed a few times a second, for
+        // its prices. Before the funding time the rate is Bybit's forecast; the next time
+        // follows once it is charged. Linear and inverse contracts only: false for spot. A dated
+        // future's ticker has no funding, so gives none.
+        bool subscribe_funding(std::string_view instrument_id);
+        bool unsubscribe_funding(std::string_view instrument_id);
+
         // History, given to `done` once, oldest first, on the loop's thread; not if the feed is
         // destroyed first. Each returns false, without calling `done`, for a key as above.
         //
@@ -117,6 +126,7 @@ namespace scoof::adapter::bybit {
         void on_message(Stream& stream, std::string_view frame);
         void on_quote_book(Stream& stream, const scoof::bybit::OrderBookUpdate& update, std::chrono::milliseconds ts_init);
         void on_depth_book(Stream& stream, const scoof::bybit::OrderBookUpdate& update, std::chrono::milliseconds ts_init);
+        void on_ticker(Stream& stream, const scoof::bybit::Ticker& ticker, std::chrono::milliseconds ts_init);
         // The spec of `symbol` in `category`; null if it is not loaded.
         const InstrumentSpec* loaded(scoof::bybit::Category category, std::string_view symbol) const;
 

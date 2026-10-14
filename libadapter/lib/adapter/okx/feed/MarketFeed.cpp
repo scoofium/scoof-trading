@@ -5,7 +5,9 @@
 #include <variant>
 
 #include "adapter/common/details/BookUpdates.h"
+#include "adapter/common/details/Decimals.h"
 #include "adapter/common/details/FeedDelivery.h"
+#include "adapter/common/details/FundingChanges.h"
 #include "adapter/common/details/StringHash.h"
 #include "adapter/common/stream/StreamConnection.h"
 #include "adapter/okx/details/HistoryLoader.h"
@@ -21,6 +23,15 @@ namespace scoof::adapter::okx {
         constexpr std::string_view QUOTES = "bbo-tbt";
         constexpr std::string_view TRADES = "trades-all";
         constexpr std::string_view CANDLES = "candle";
+        constexpr std::string_view FUNDING = "funding-rate";
+
+        // The inst_id of `instrument_id` if it is a perpetual swap's, the only instruments with
+        // funding; it views `instrument_id`.
+        std::optional<std::string_view> swap_of(const std::string_view instrument_id) {
+            const auto id = InstrumentId::from(instrument_id);
+            const auto inst = id ? okx::inst_id(*id) : std::nullopt;
+            return inst && inst->ends_with("-SWAP") ? std::optional(instrument_id.substr(0, inst->size())) : std::nullopt;
+        }
 
         std::string candle_channel(const std::string_view bar) {
             return std::string(CANDLES) + std::string(bar);
@@ -46,6 +57,7 @@ namespace scoof::adapter::okx {
                                for (auto& [inst_id, sync]: books) {
                                    sync.lose();
                                }
+                               funding.clear(); // what the old connection passed on may have changed since
                            },
                            .on_message = [this, &owner](const std::string_view frame) { owner.on_message(*this, frame); },
                            .on_disconnected = [&owner](const ws::WSCloseInfo&, std::chrono::milliseconds) { ++owner._stats.disconnects; },
@@ -60,6 +72,7 @@ namespace scoof::adapter::okx {
         StreamConnection connection;
         api::WSParser parser;
         adapter::details::StringMap<adapter::details::BookSync> books; // subscribe_book()'s, by inst_id
+        adapter::details::FundingChanges funding;                      // the rates passed on
     };
 
     MarketFeed::MarketFeed(const io::IOContext& context, RestFetch fetch, Instruments& instruments, Currencies& currencies, ContractSizes& contract_sizes,
@@ -165,6 +178,22 @@ namespace scoof::adapter::okx {
         return change_book(instrument_id, false);
     }
 
+    bool MarketFeed::subscribe_funding(const std::string_view instrument_id) {
+        return swap_of(instrument_id) && change(instrument_id, FUNDING, StreamKind::Public, true);
+    }
+
+    bool MarketFeed::unsubscribe_funding(const std::string_view instrument_id) {
+        const auto inst = swap_of(instrument_id);
+        if (!inst || !change(instrument_id, FUNDING, StreamKind::Public, false)) {
+            return false;
+        }
+        // One subscribed to again has its rate passed on again, as its first push.
+        if (Stream* target = _streams.find(static_cast<std::size_t>(StreamKind::Public)); target != nullptr && !target->connection.subscribed(topic(FUNDING, *inst))) {
+            target->funding.forget(*inst);
+        }
+        return true;
+    }
+
     bool MarketFeed::subscribe_trades(const std::string_view instrument_id) {
         return change(instrument_id, TRADES, StreamKind::Business, true);
     }
@@ -256,6 +285,14 @@ namespace scoof::adapter::okx {
                 const InstrumentSpec* instrument = spec(trade.inst_id);
                 adapter::details::deliver(instrument ? details::to_trade(*instrument, _contract_sizes, trade, ts_init) : std::nullopt, _callbacks.on_trade,
                                           _stats.trades, _stats);
+            }
+        } else if (const auto* funding = std::get_if<api::FundingRateUpdate>(&*message)) {
+            for (const auto& rate: funding->data) {
+                if (rate.funding_rate && !stream.funding.changed(rate.inst_id, adapter::details::to_rate(*rate.funding_rate), rate.funding_time)) {
+                    continue; // as pushed last: OKX pushes it whether it changed or not
+                }
+                const InstrumentSpec* instrument = spec(rate.inst_id);
+                adapter::details::deliver(instrument ? details::to_funding(*instrument, rate, ts_init) : std::nullopt, _callbacks.on_funding, _stats.funding_rates, _stats);
             }
         } else if (const auto* candles = std::get_if<api::CandleUpdate>(&*message)) {
             const auto* subscribed = _bars.subscribed(topic(candle_channel(candles->bar), candles->arg.inst_id));

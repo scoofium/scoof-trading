@@ -17,6 +17,7 @@ namespace {
     namespace api = scoof::okx;
     namespace data = scoof::adapter::okx::test;
     using scoof::Bar;
+    using scoof::FundingRate;
     using scoof::BookSide;
     using scoof::OrderBookDeltas;
     using scoof::Price;
@@ -77,6 +78,7 @@ namespace {
                              .on_trade = [this](const TradeTick& trade) { trades.push_back(trade); },
                              .on_bar = [this](const Bar& bar) { bars.push_back(bar); },
                              .on_book = [this](const OrderBookDeltas& deltas) { books.push_back(deltas); },
+                             .on_funding = [this](const FundingRate& funding) { funding_rates.push_back(funding); },
                              .on_refused = [this](const std::string_view topic) { refused.emplace_back(topic); },
                          });
             return *feed;
@@ -104,6 +106,7 @@ namespace {
         std::vector<TradeTick> trades;
         std::vector<Bar> bars;
         std::vector<OrderBookDeltas> books;
+        std::vector<FundingRate> funding_rates;
         std::vector<std::string> refused;
         std::optional<MarketFeed> feed; // last, so it goes first
     };
@@ -311,4 +314,47 @@ TEST_F(OkxMarketFeedTest, AChannelOkxHasNotIsDroppedAndTheRestServed) {
     ASSERT_TRUE(run_until(context, [&] { return !quotes.empty(); }));
     EXPECT_EQ(refused, (std::vector<std::string>{"bbo-tbt:NOSUCH-USDT-SWAP"}));
     EXPECT_EQ(market.stats().refused_topics, 1u);
+}
+
+// BTC-USDT-SWAP's funding, as OKX pushes it every 30 to 90 seconds: `rate` charged at `funding_time`.
+std::string funding_push(const std::string_view rate, const std::string_view funding_time, const std::string_view ts) {
+    return std::format(R"({{"arg":{{"channel":"funding-rate","instId":"BTC-USDT-SWAP"}},
+        "data":[{{"formulaType":"noRate","fundingRate":"{}","fundingTime":"{}","impactValue":"","instId":"BTC-USDT-SWAP",
+                  "instType":"SWAP","interestRate":"","maxFundingRate":"0.00375","method":"current_period","minFundingRate":"-0.00375",
+                  "nextFundingRate":"","nextFundingTime":"1700755200000","premium":"0.0001","settFundingRate":"0.00017",
+                  "settState":"settled","ts":"{}"}}]}})",
+                       rate, funding_time, ts);
+}
+
+TEST_F(OkxMarketFeedTest, FundingRatesArePassedOnWhenTheyChange) {
+    auto& market = make();
+    ASSERT_TRUE(market.subscribe_funding("BTC-USDT-SWAP.OKX"));
+    market.start();
+    ASSERT_TRUE(run_until(context, [&] { return received().size() == 1; }));
+    EXPECT_EQ(received().front(), R"({"id":"1","op":"subscribe","args":[{"channel":"funding-rate","instId":"BTC-USDT-SWAP"}]})");
+
+    server.send(funding_push("0.0001875391284828", "1700726400000", "1700724675402"));
+    server.send(funding_push("0.0001875391284828", "1700726400000", "1700724735402")); // the same, a minute on
+    server.send(funding_push("0.00019", "1700726400000", "1700724795402"));
+    ASSERT_TRUE(run_until(context, [&] { return funding_rates.size() == 2; }));
+    run_for(context, 50ms);
+    ASSERT_EQ(funding_rates.size(), 2u);
+
+    const auto& first = funding_rates[0];
+    EXPECT_EQ(first.instrument_id().value(), "BTC-USDT-SWAP.OKX");
+    EXPECT_EQ(first.rate(), scoof::Rate<>(1875391284828, 16));
+    EXPECT_EQ(first.funding_time(), 1700726400000ms);
+    EXPECT_FALSE(first.mark_price());
+    EXPECT_EQ(first.ts_event(), 1700724675402ms);
+    EXPECT_EQ(funding_rates[1].rate(), scoof::Rate<>(19, 5));
+    EXPECT_EQ(market.stats().funding_rates, 2u);
+}
+
+TEST_F(OkxMarketFeedTest, OnlySwapsHaveFunding) {
+    auto& market = make();
+    EXPECT_FALSE(market.subscribe_funding("BTC-USDT.OKX"));
+    EXPECT_FALSE(market.subscribe_funding("BTC-USD-241227.OKX"));
+    EXPECT_FALSE(market.subscribe_funding("BTC-USDT-SWAP.BYBIT"));
+    EXPECT_FALSE(market.unsubscribe_funding("BTC-USDT.OKX"));
+    EXPECT_TRUE(market.subscribe_funding("BTC-USD-SWAP.OKX"));
 }

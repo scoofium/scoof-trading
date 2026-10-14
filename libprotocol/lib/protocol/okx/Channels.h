@@ -30,6 +30,12 @@ namespace scoof::okx {
         return {.channel = std::string(to_string(depth)), .inst_id = std::string(inst_id)};
     }
 
+    // A perpetual swap's funding rate.
+    [[nodiscard]]
+    inline ChannelArg funding_rate_channel(const std::string_view inst_id) {
+        return {.channel = "funding-rate", .inst_id = std::string(inst_id)};
+    }
+
     // Business stream.
 
     // Every trade, unmerged.
