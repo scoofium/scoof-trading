@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <format>
 #include <iterator>
+#include <optional>
 #include <print>
 #include <string>
 #include <string_view>
@@ -29,7 +30,8 @@ namespace {
     namespace api = scoof::bybit;
     using namespace std::chrono_literals;
 
-    // One line for each kind of message; the private kinds do not come on public streams.
+    // One line for each kind of message, the private kinds too, though they do not come on public
+    // streams: a kind without a line does not compile, so none goes unseen.
     struct Printer final {
         void operator()(const api::OpResponse& response) const {
             std::println("{} {}{}", response.op, response.success ? "ok" : "failed: ", response.success ? "" : response.ret_msg);
@@ -64,8 +66,45 @@ namespace {
             }
         }
 
-        template<typename Private>
-        void operator()(const Private&) const {}
+        // The private topics', which come only on the private stream, after a login: printed all
+        // the same, so that no kind of message goes unseen.
+        void operator()(const api::OrderUpdate& update) const {
+            for (const auto& order: update.data) {
+                std::println("order {} {} {} {} {} at {} {}, filled {}", order.symbol, order.order_link_id.empty() ? order.order_id : order.order_link_id,
+                             to_string(order.side), to_string(order.order_type), order.qty, optional(order.price), to_string(order.status),
+                             optional(order.cum_exec_qty));
+            }
+        }
+
+        void operator()(const api::ExecutionUpdate& update) const {
+            for (const auto& execution: update.data) {
+                std::println("execution {} {} {} {} at {}, fee {}", execution.symbol, execution.exec_type.value_or("Trade"), to_string(execution.side),
+                             execution.exec_qty, execution.exec_price, optional(execution.exec_fee));
+            }
+        }
+
+        void operator()(const api::PositionUpdate& update) const {
+            for (const auto& position: update.data) {
+                std::println("position {} {} {} at {}, unrealised {}", position.symbol, position.side ? to_string(*position.side) : "flat", position.size,
+                             optional(position.entry_price), optional(position.unrealised_pnl));
+            }
+        }
+
+        void operator()(const api::WalletUpdate& update) const {
+            for (const auto& wallet: update.data) {
+                std::println("wallet {} equity {}, available {}", wallet.account_type, optional(wallet.total_equity), optional(wallet.total_available_balance));
+                for (const auto& coin: wallet.coins) {
+                    std::println("  {} balance {}, equity {}", coin.coin, optional(coin.wallet_balance), optional(coin.equity));
+                }
+            }
+        }
+
+    private:
+        // A field, or "-" when it is absent.
+        template<typename T>
+        static std::string optional(const std::optional<T>& field) {
+            return field ? std::format("{}", *field) : std::string("-");
+        }
     };
 
     // Every public topic of `symbol`: its quotes' book and a deeper one, its trades, its ticker

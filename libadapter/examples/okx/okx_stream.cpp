@@ -16,6 +16,7 @@
 #include <format>
 #include <iterator>
 #include <memory>
+#include <optional>
 #include <print>
 #include <string>
 #include <string_view>
@@ -33,7 +34,8 @@ namespace {
     namespace api = scoof::okx;
     using scoof::adapter::okx::StreamKind;
 
-    // One line for each kind of message; the private kinds do not come on these streams.
+    // One line for each kind of message, the private kinds too, though they do not come on these
+    // streams: a kind without a line does not compile, so none goes unseen.
     struct Printer final {
         void operator()(const api::Event& event) const {
             if (event.ok()) {
@@ -43,7 +45,10 @@ namespace {
             }
         }
 
-        void operator()(const api::Pong&) const {}
+        // The answer to the "ping" sent every 20 seconds to keep the connection.
+        void operator()(const api::Pong&) const {
+            std::println("pong");
+        }
 
         void operator()(const api::BookUpdate& update) const {
             const auto side = [](const std::vector<api::BookLevel>& levels) {
@@ -82,8 +87,39 @@ namespace {
             }
         }
 
-        template<typename Private>
-        void operator()(const Private&) const {}
+        // The private channels', which come only on the private stream, after a login: printed
+        // all the same.
+        void operator()(const api::OrderUpdate& update) const {
+            for (const auto& order: update.data) {
+                std::println("order {} {} {} {} {} at {} {}, filled {}{}", order.inst_id, order.cl_ord_id.empty() ? order.ord_id : order.cl_ord_id,
+                             to_string(order.side), to_string(order.ord_type), order.size, optional(order.price), to_string(order.state), order.acc_fill_size,
+                             order.trade_id.empty() ? std::string() : std::format(", this fill {} at {}", optional(order.fill_size), optional(order.fill_price)));
+            }
+        }
+
+        void operator()(const api::AccountUpdate& update) const {
+            for (const auto& account: update.data) {
+                std::println("account equity {}, frozen in orders {}", optional(account.total_equity), optional(account.order_frozen));
+                for (const auto& balance: account.details) {
+                    std::println("  {} cash {}, available {}, equity {}", balance.ccy, optional(balance.cash_balance), optional(balance.available_balance),
+                                 optional(balance.equity));
+                }
+            }
+        }
+
+        void operator()(const api::PositionUpdate& update) const {
+            for (const auto& position: update.data) {
+                std::println("position {} {} {} at {}, unrealised {}", position.inst_id, to_string(position.pos_side), position.pos,
+                             optional(position.avg_price), optional(position.upl));
+            }
+        }
+
+    private:
+        // A field, or "-" when it is absent.
+        template<typename T>
+        static std::string optional(const std::optional<T>& field) {
+            return field ? std::format("{}", *field) : std::string("-");
+        }
     };
 
     // Every channel of `inst_id`, as "<channel>:<inst_id>": its best bid and ask, its book, its
