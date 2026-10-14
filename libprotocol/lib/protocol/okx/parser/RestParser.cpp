@@ -60,18 +60,18 @@ namespace scoof::okx {
             out.inst_type = fields.enumeration<InstType>(item, "instType");
             out.max_leverage = fields.optional_decimal(item, "lever");
             out.list_time = fields.optional_time(item, "listTime");
-            out.lot_size = fields.decimal(item, "lotSz");
+            out.lot_size = fields.optional_decimal(item, "lotSz").value_or(protocol::Decimal(0, 0));
             out.max_limit_amount = fields.optional_decimal(item, "maxLmtAmt");
             out.max_limit_size = fields.optional_decimal(item, "maxLmtSz");
             out.max_market_amount = fields.optional_decimal(item, "maxMktAmt");
             out.max_market_size = fields.optional_decimal(item, "maxMktSz");
-            out.min_size = fields.decimal(item, "minSz");
+            out.min_size = fields.optional_decimal(item, "minSz").value_or(protocol::Decimal(0, 0));
             out.option_type = fields.optional_enum<OptionType>(item, "optType");
             out.quote_ccy = fields.optional_string(item, "quoteCcy");
             out.settle_ccy = fields.optional_string(item, "settleCcy");
             out.state = fields.enumeration<InstrumentState>(item, "state");
             out.strike = fields.optional_decimal(item, "stk");
-            out.tick_size = fields.decimal(item, "tickSz");
+            out.tick_size = fields.optional_decimal(item, "tickSz").value_or(protocol::Decimal(0, 0));
             out.underlying = fields.optional_string(item, "uly");
         }
 

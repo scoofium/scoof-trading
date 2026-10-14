@@ -28,6 +28,8 @@ namespace scoof::okx {
         std::optional<OptionType> option_type;     // options
         std::optional<protocol::Decimal> strike;   // options
 
+        // Zero when OKX leaves them empty, as it does for an instrument still "preopen": none
+        // the model can make an instrument of.
         protocol::Decimal tick_size{0, 0};
         protocol::Decimal lot_size{0, 0};
         protocol::Decimal min_size{0, 0};

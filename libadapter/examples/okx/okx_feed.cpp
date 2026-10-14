@@ -1,9 +1,9 @@
-// Runs OKX's MarketFeed for one instrument and prints the model's data it makes: quotes, trades
-// and closed bars live, with the sizes of linear contracts in the base currency, after the
-// latest bars fetched as history; with --book, the top of its order book as well, kept from the
-// feed's deltas. Stops on Ctrl+C or SIGTERM, or after --seconds.
+// Runs OKX's MarketFeed for one instrument and prints all the model's data it makes of it:
+// quotes, trades, closed bars, the top of its order book, kept from the feed's deltas, and, of a
+// swap, its funding rate, live, with the sizes of linear contracts in the base currency, after
+// the latest bars fetched as history. Stops on Ctrl+C or SIGTERM, or after --seconds.
 //
-// Usage: okx_feed [--seconds N] [--bars SPEC] [--history N] [--book] [INST_ID]
+// Usage: okx_feed [--seconds N] [--bars SPEC] [--history N] [INST_ID]
 //   defaults: --bars 1-MINUTE-LAST --history 5 BTC-USDT-SWAP
 //   bars:     1-SECOND, 1/3/5/15/30-MINUTE, 1/2/4/6/12-HOUR or 1/2/3-DAY, of LAST prices
 
@@ -41,7 +41,6 @@ int main(const int argc, char** argv) {
     std::string inst_id = "BTC-USDT-SWAP";
     std::string bars = "1-MINUTE-LAST";
     std::size_t history = 5;
-    bool books = false;
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg = argv[i];
         if (arg == "--seconds" && i + 1 < argc) {
@@ -50,12 +49,10 @@ int main(const int argc, char** argv) {
             bars = argv[++i];
         } else if (arg == "--history" && i + 1 < argc) {
             history = std::stoul(argv[++i]);
-        } else if (arg == "--book") {
-            books = true;
         } else if (!arg.starts_with("--")) {
             inst_id = arg;
         } else {
-            std::println(stderr, "usage: okx_feed [--seconds N] [--bars SPEC] [--history N] [--book] [INST_ID]");
+            std::println(stderr, "usage: okx_feed [--seconds N] [--bars SPEC] [--history N] [INST_ID]");
             return 2;
         }
     }
@@ -106,22 +103,24 @@ int main(const int argc, char** argv) {
                                  book->levels(scoof::BookSide::Bid), book->levels(scoof::BookSide::Ask), deltas.sequence());
                 }
             },
+            .on_funding = [](const scoof::FundingRate& funding) {
+                std::println("funding rate {} charged at {} ms", funding.rate(), funding.funding_time().count());
+            },
             .on_instrument_error = [](const adapter::okx::InstrumentLoadError& error) {
                 std::println(stderr, "loading the {} instruments failed, trying again: {}", to_string(error.inst_type), error.detail);
             },
         });
 
-    // Asked for before start(), they wait for the instruments to load.
-    if (!feed.subscribe_quotes(id) || !feed.subscribe_trades(id) || !feed.subscribe_bars(bar_type)) {
+    // Asked for before start(), they wait for the instruments to load. Only swaps have funding.
+    if (!feed.subscribe_quotes(id) || !feed.subscribe_trades(id) || !feed.subscribe_bars(bar_type) || !feed.subscribe_book(id)) {
         std::println(stderr, "error: {} is not an OKX instrument id, or OKX has no candles for {}", inst_id, bars);
         return 2;
     }
-    if (books && !feed.subscribe_book(id)) {
-        std::println(stderr, "error: no order book of {}", inst_id);
-        return 2;
+    if (!feed.subscribe_funding(id)) {
+        std::println("{} is no swap: no funding", inst_id);
     }
     if (history != 0) {
-        feed.request_bars(bar_type, {.limit = history}, [](const adapter::HistoryOutcome<scoof::Bar>& outcome) {
+        const bool asked = feed.request_bars(bar_type, {.limit = history}, [](const adapter::HistoryOutcome<scoof::Bar>& outcome) {
             if (!outcome) {
                 std::println(stderr, "history failed: {}", outcome.error().detail);
                 return;
@@ -130,6 +129,9 @@ int main(const int argc, char** argv) {
                 print("past", bar);
             }
         });
+        if (!asked) {
+            std::println(stderr, "error: no history of {}", bar_type);
+        }
     }
     feed.start();
 
@@ -149,8 +151,9 @@ int main(const int argc, char** argv) {
     context.run();
 
     const auto& stats = feed.stats();
-    std::println("{} messages: {} quotes, {} trades, {} bars, {} book updates; {} book resyncs, {} unconvertible, {} unreadable, {} rejected, {} disconnects",
-                 stats.messages, stats.quotes, stats.trades, stats.bars, stats.books, stats.book_resyncs, stats.unconvertible, stats.unreadable, stats.rejected,
-                 stats.disconnects);
+    std::println("{} messages: {} quotes, {} trades, {} bars, {} book updates, {} funding rates; {} book resyncs, {} unconvertible, {} unreadable, "
+                 "{} rejected, {} disconnects",
+                 stats.messages, stats.quotes, stats.trades, stats.bars, stats.books, stats.funding_rates, stats.book_resyncs, stats.unconvertible,
+                 stats.unreadable, stats.rejected, stats.disconnects);
     return 0;
 }

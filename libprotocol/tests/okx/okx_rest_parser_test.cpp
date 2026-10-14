@@ -88,6 +88,20 @@ TEST_F(OkxRestParserTest, SpotAndOption) {
     expect_decimal(option.tick_size, 5, 4);
 }
 
+TEST_F(OkxRestParserTest, AnInstrumentNotTradingYetHasNoSizes) {
+    // As OKX lists a spot pair before it opens: its sizes empty, which does not fail the list.
+    const auto response = parser.instruments(R"({"code":"0","msg":"","data":[{"alias":"","auctionEndTime":"","baseCcy":"XUSO",
+        "category":"1","ctMult":"","ctType":"","ctVal":"","ctValCcy":"","expTime":"","instFamily":"","instId":"XUSO-USDT","instType":"SPOT",
+        "lever":"","listTime":"1792053000000","lotSz":"","maxIcebergSz":"","maxLmtAmt":"","maxLmtSz":"","maxMktAmt":"","maxMktSz":"",
+        "maxStopSz":"","maxTriggerSz":"","maxTwapSz":"","minSz":"","optType":"","quoteCcy":"USDT","ruleType":"","settleCcy":"",
+        "state":"preopen","stk":"","tickSz":"","uly":""}]})");
+    ASSERT_TRUE(response) << to_string(response.error().errc) << " at '" << response.error().field << "'";
+    ASSERT_EQ(response->data.size(), 1u);
+    EXPECT_EQ(response->data[0].tick_size.raw(), 0);
+    EXPECT_EQ(response->data[0].lot_size.raw(), 0);
+    EXPECT_EQ(response->data[0].min_size.raw(), 0);
+}
+
 TEST_F(OkxRestParserTest, RejectionIsAResponseWithoutData) {
     const auto response = parser.instruments(R"({"code":"51000","msg":"Parameter instType error","data":[]})");
     ASSERT_TRUE(response);

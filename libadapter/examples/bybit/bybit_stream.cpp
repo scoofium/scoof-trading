@@ -2,13 +2,17 @@
 // message, reconnecting whenever the connection drops. Stops on Ctrl+C or SIGTERM, or after
 // --seconds.
 //
-// Usage: bybit_stream [--seconds N] [category] [topic ...]
-//   defaults: linear orderbook.1.BTCUSDT publicTrade.BTCUSDT
+// Usage: bybit_stream [--seconds N] [category] [symbol | topic ...]
+//   defaults: linear BTCUSDT
+//   symbol:   every topic of it: orderbook.1.<symbol>, orderbook.50.<symbol>, publicTrade.<symbol>,
+//             tickers.<symbol> (with the funding rate of a perpetual) and kline.1.<symbol>
 //   topics:   orderbook.<depth>.<symbol>, publicTrade.<symbol>, tickers.<symbol>, kline.<interval>.<symbol>
 
 #include <chrono>
 #include <csignal>
+#include <algorithm>
 #include <format>
+#include <iterator>
 #include <print>
 #include <string>
 #include <string_view>
@@ -18,6 +22,7 @@
 #include "adapter/bybit/feed/Streams.h"
 #include "adapter/common/stream/StreamConnection.h"
 #include "io/IOContext.h"
+#include "protocol/bybit/Topics.h"
 #include "protocol/bybit/parser/WSParser.h"
 
 namespace {
@@ -44,8 +49,12 @@ namespace {
             }
         }
 
+        // A delta has only what changed: the rest is "-".
         void operator()(const api::Ticker& ticker) const {
-            std::println("ticker {} last {}", ticker.symbol, ticker.last_price ? std::format("{}", *ticker.last_price) : std::string("-"));
+            const auto value = [](const auto& field) { return field ? std::format("{}", *field) : std::string("-"); };
+            std::println("ticker {} {} last {} mark {} funding {} next at {}", ticker.symbol, ticker.type == api::UpdateType::Snapshot ? "snapshot" : "delta   ",
+                         value(ticker.last_price), value(ticker.mark_price), value(ticker.funding_rate),
+                         ticker.next_funding_time ? std::format("{} ms", ticker.next_funding_time->count()) : std::string("-"));
         }
 
         void operator()(const api::KlineUpdate& update) const {
@@ -58,6 +67,13 @@ namespace {
         template<typename Private>
         void operator()(const Private&) const {}
     };
+
+    // Every public topic of `symbol`: its quotes' book and a deeper one, its trades, its ticker
+    // and its one-minute klines.
+    std::vector<std::string> topics_of(const std::string_view symbol) {
+        return {api::orderbook_topic(1, symbol), api::orderbook_topic(50, symbol), api::public_trade_topic(symbol), api::ticker_topic(symbol),
+                api::kline_topic(api::KlineInterval::Minute1, symbol)};
+    }
 }
 
 int main(const int argc, char** argv) {
@@ -70,12 +86,14 @@ int main(const int argc, char** argv) {
             duration = std::chrono::seconds(std::stol(argv[++i]));
         } else if (const auto parsed = scoof::protocol::parse<api::Category>(arg); parsed && topics.empty()) {
             category = *parsed;
-        } else {
+        } else if (arg.contains('.')) {
             topics.emplace_back(arg);
+        } else {
+            std::ranges::move(topics_of(arg), std::back_inserter(topics)); // a symbol
         }
     }
     if (topics.empty()) {
-        topics = {"orderbook.50.BTCUSDT", "publicTrade.BTCUSDT"};
+        topics = topics_of("BTCUSDT");
     }
 
     const scoof::io::IOContext context;

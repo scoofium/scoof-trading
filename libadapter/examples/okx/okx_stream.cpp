@@ -2,15 +2,19 @@
 // message, as OKX sends it: sizes of swaps and futures in contracts. Reconnects whenever a
 // connection drops. Stops on Ctrl+C or SIGTERM, or after --seconds.
 //
-// Usage: okx_stream [--seconds N] [--demo] [channel:inst_id ...]
-//   defaults: bbo-tbt:BTC-USDT-SWAP trades-all:BTC-USDT-SWAP candle1m:BTC-USDT-SWAP
-//   channels: bbo-tbt, books5, books, tickers and trades go to the public stream; trades-all and
-//             candle<bar> (candle1m, candle1H, candle1Dutc, ...) to the business stream
+// Usage: okx_stream [--seconds N] [--demo] [inst_id | channel:inst_id ...]
+//   defaults: BTC-USDT-SWAP
+//   inst_id:  every channel of it: bbo-tbt, books, tickers, trades-all and candle1m, and
+//             funding-rate of a swap (an inst_id ending in -SWAP)
+//   channels: bbo-tbt, books5, books, tickers, trades and funding-rate go to the public stream;
+//             trades-all and candle<bar> (candle1m, candle1H, candle1Dutc, ...) to the business stream
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <csignal>
 #include <format>
+#include <iterator>
 #include <memory>
 #include <print>
 #include <string>
@@ -64,6 +68,13 @@ namespace {
             }
         }
 
+        void operator()(const api::FundingRateUpdate& update) const {
+            for (const auto& funding: update.data) {
+                std::println("funding {} rate {} at {} ms, next {}", funding.inst_id, funding.funding_rate ? std::format("{}", *funding.funding_rate) : std::string("-"),
+                             funding.funding_time.count(), funding.next_funding_time ? std::format("at {} ms", funding.next_funding_time->count()) : std::string("-"));
+            }
+        }
+
         void operator()(const api::CandleUpdate& update) const {
             for (const auto& candle: update.data) {
                 std::println("candle {} {} o {} h {} l {} c {}{}", update.arg.inst_id, update.bar, candle.open, candle.high, candle.low, candle.close,
@@ -74,6 +85,19 @@ namespace {
         template<typename Private>
         void operator()(const Private&) const {}
     };
+
+    // Every channel of `inst_id`, as "<channel>:<inst_id>": its best bid and ask, its book, its
+    // ticker, its trades and its one-minute candles, and a swap's funding rate.
+    std::vector<std::string> channels_of(const std::string_view inst_id) {
+        std::vector<std::string> out;
+        for (const std::string_view channel: {"bbo-tbt", "books", "tickers", "trades-all", "candle1m"}) {
+            out.push_back(std::format("{}:{}", channel, inst_id));
+        }
+        if (inst_id.ends_with("-SWAP")) {
+            out.push_back(std::format("funding-rate:{}", inst_id));
+        }
+        return out;
+    }
 
     // Which stream OKX serves `channel` on.
     StreamKind kind_of(const std::string_view channel) {
@@ -117,13 +141,15 @@ int main(const int argc, char** argv) {
             demo = true;
         } else if (arg.contains(':')) {
             channels.emplace_back(arg);
+        } else if (!arg.starts_with("--")) {
+            std::ranges::move(channels_of(arg), std::back_inserter(channels)); // an inst_id
         } else {
-            std::println(stderr, "usage: okx_stream [--seconds N] [--demo] [channel:inst_id ...]");
+            std::println(stderr, "usage: okx_stream [--seconds N] [--demo] [inst_id | channel:inst_id ...]");
             return 2;
         }
     }
     if (channels.empty()) {
-        channels = {"bbo-tbt:BTC-USDT-SWAP", "trades-all:BTC-USDT-SWAP", "candle1m:BTC-USDT-SWAP"};
+        channels = channels_of("BTC-USDT-SWAP");
     }
 
     // Each stream made only if one of its channels is asked for.
