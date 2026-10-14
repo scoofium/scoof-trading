@@ -20,15 +20,7 @@ namespace scoof {
     public:
         // Adds `instrument`, or replaces the one of the same id, as when a venue changes its
         // limits. Returns it as stored.
-        const Instrument& add(Instrument instrument) {
-            const std::string_view id = spec_of(instrument).id().value();
-            if (const auto it = _by_id.find(id); it != _by_id.end()) {
-                it->second = std::move(instrument);
-                return it->second;
-            }
-            // The id fits, as an InstrumentId's value does.
-            return _by_id.emplace(Key::from_unchecked(id), std::move(instrument)).first->second;
-        }
+        const Instrument& add(Instrument instrument);
 
         // The instrument with the whole id `id`, "<symbol>.<venue>"; null if there is none.
         [[nodiscard]]

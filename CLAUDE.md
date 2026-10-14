@@ -56,8 +56,10 @@ a folder named for the library with its sources and headers), `tests/`, and opti
 `bench/` and `examples/`. Dependencies, bottom up:
 
 - **libtools** (`tools`, header-only): shared utilities, e.g. `tools/str/CString.h`.
-- **libmodel** (`model`, header-only): the domain's values: prices, quantities, instruments,
-  ticks, bars, order books and deltas, orders, fills, positions. Nothing runs here.
+- **libmodel** (`model`): the domain's values: prices, quantities, instruments,
+  ticks, bars, order books and deltas, orders, fills, positions. Nothing runs here. Mostly in
+  headers; the larger methods of `Order`, `Position`, `OrderBook`, `OrderBookDeltas::from` and
+  `Instruments::add` are compiled in their `.cpp`s.
 - **libengine** (`engine`, header-only, templated over the market-data types): message bus,
   `DataEngine` with its cache and `DataClient`s, bar aggregators, clocks (live and
   `ManualClock`), indicators bound to the bus (and order flow ones, such as `Absorption`, which a
