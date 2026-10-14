@@ -56,7 +56,16 @@ option(SCOOF_WARNINGS_AS_ERRORS "Fail the build on a compiler warning in the pro
 # and not passed on to whatever else does.
 function(strict_build_mode target)
     if (MSVC)
-        target_compile_options(${target} PRIVATE /W4)
+        # Not warned of: padding an alignas() asks for (C4324), which is what it is written for;
+        # standard functions MSVC would have replaced by its own _s ones (C4996), such as
+        # std::getenv(); and unreachable code (C4702), which MSVC finds as it generates code,
+        # after inlining, where /external:W0 does not reach: unoptimized, it finds it in the
+        # templates of dependencies such as simdjson and Arrow, which are not this project's.
+        #
+        # /bigobj: Beast's WebSocket stream, unoptimized, makes more sections than an object
+        # file has room for by default.
+        target_compile_options(${target} PRIVATE /W4 /wd4324 /wd4702 /bigobj)
+        target_compile_definitions(${target} PRIVATE _CRT_SECURE_NO_WARNINGS)
     else ()
         target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
     endif ()

@@ -267,15 +267,15 @@ namespace scoof::store::details {
         switch (values.type_id()) {
             case arrow::Type::DOUBLE:
             case arrow::Type::FLOAT: {
-                const double value = values.type_id() == arrow::Type::DOUBLE ? static_cast<const arrow::DoubleArray&>(values).Value(row)
-                                                                               : static_cast<const arrow::FloatArray&>(values).Value(row);
-                if (!std::isfinite(value)) {
+                const double number = values.type_id() == arrow::Type::DOUBLE ? static_cast<const arrow::DoubleArray&>(values).Value(row)
+                                                                                : static_cast<const arrow::FloatArray&>(values).Value(row);
+                if (!std::isfinite(number)) {
                     return std::unexpected(error_at(column, StoreErrc::invalid_value, "not a finite number"));
                 }
                 if (values.type_id() == arrow::Type::FLOAT) {
-                    return shortest(static_cast<float>(value), _scratch);
+                    return shortest(static_cast<float>(number), _scratch);
                 }
-                return shortest(value, _scratch);
+                return shortest(number, _scratch);
             }
             case arrow::Type::DECIMAL32:
                 _scratch = static_cast<const arrow::Decimal32Array&>(values).FormatValue(row);
@@ -313,8 +313,8 @@ namespace scoof::store::details {
                 _scratch = std::to_string(static_cast<const arrow::UInt64Array&>(values).Value(row));
                 return _scratch;
             default:
-                if (const auto value = integer_at(values, row)) {
-                    return digits(*value, _scratch);
+                if (const auto integer = integer_at(values, row)) {
+                    return digits(*integer, _scratch);
                 }
                 return std::unexpected(error_at(column, StoreErrc::unsupported_column_type, values.type()->ToString()));
         }

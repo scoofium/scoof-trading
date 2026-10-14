@@ -26,8 +26,9 @@ namespace scoof::robot {
             return unwritable(directory);
         }
 
+        // Opened as binary, so that their lines end in LF on Windows too, as on every other OS.
         const std::filesystem::path trades_path = directory / "trades.csv";
-        std::ofstream trades(trades_path, std::ios::trunc);
+        std::ofstream trades(trades_path, std::ios::binary | std::ios::trunc);
         trades << "instrument,side,quantity,opened_ms,closed_ms,opened,closed,entry_price,exit_price,profit,commission,net,fills,open\n";
         for (const sim::RoundTrip& trade: result.trades) {
             const auto net = trade.net();
@@ -41,7 +42,7 @@ namespace scoof::robot {
         }
 
         const std::filesystem::path equity_path = directory / "equity.csv";
-        std::ofstream equity(equity_path, std::ios::trunc);
+        std::ofstream equity(equity_path, std::ios::binary | std::ios::trunc);
         equity << "venue,ts_ms,time,currency,balance,equity\n";
         for (const sim::VenueResult& venue: result.venues) {
             for (const sim::EquityPoint& point: venue.equity) {

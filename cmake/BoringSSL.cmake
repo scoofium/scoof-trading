@@ -25,3 +25,13 @@ set(SAVED_BUILD_TESTING ${BUILD_TESTING})
 set(BUILD_TESTING OFF)
 FetchContent_MakeAvailable(boringssl)
 set(BUILD_TESTING ${SAVED_BUILD_TESTING})
+# BoringSSL is built with MSVC's _HAS_EXCEPTIONS=0, which lays out std::exception's vtable other
+# than in code built with exceptions. Of no consequence, since BoringSSL throws nothing, but
+# MSVC's link-time code generation compares the two and warns (C4743), which our objects' -WX
+# makes fatal. Without it on BoringSSL's objects, the linker has nothing to compare them with.
+# Turned off for each build type cmake/Lto.cmake turns it on for, which those settings outrank.
+if (MSVC)
+    set_target_properties(crypto ssl PROPERTIES
+            INTERPROCEDURAL_OPTIMIZATION_RELEASE OFF
+            INTERPROCEDURAL_OPTIMIZATION_RELWITHDEBINFO OFF)
+endif ()

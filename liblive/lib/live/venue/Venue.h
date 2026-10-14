@@ -71,7 +71,7 @@ namespace scoof::live {
         // client, as configured. Once only; why not, if it cannot: not configured, an
         // instrument of another venue, or an environment it has not.
         [[nodiscard]]
-        std::expected<void, VenueError> attach(Node& node, const std::span<const InstrumentId> instruments) final {
+        std::expected<void, VenueError> attach(Node& node, std::span<const InstrumentId> instruments) final {
             if (!_settings) {
                 return std::unexpected(VenueError{VenueErrc::not_configured, "the venue is not configured: its environment and API key are not known"});
             }

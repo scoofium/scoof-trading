@@ -521,15 +521,19 @@ namespace scoof {
             }
         }
 
+        // The typed erases' return types are deduced: MSVC substitutes into a return type
+        // spelled out before it checks the constraints, and TypeAt<> of another iterator's
+        // ITERATOR_INDEX, COUNT, fails there instead of only removing them from overloads.
+
         /// Typed erase: returns the iterator following the element in its own Hive.
         template<typename It> requires IS_HIVE_ITERATOR<It>
-        typename hive_type<TypeAt<ITERATOR_INDEX<It>>>::iterator erase(const It position) {
+        auto erase(const It position) {
             return std::get<ITERATOR_INDEX<It>>(_hives).erase(position);
         }
 
         /// Typed range erase. As with Hive, either end may be an iterator or a const_iterator.
         template<typename First, typename Last> requires IS_HIVE_ITERATOR<First> && (ITERATOR_INDEX<First> == ITERATOR_INDEX<Last>)
-        typename hive_type<TypeAt<ITERATOR_INDEX<First>>>::iterator erase(const First first, const Last last) {
+        auto erase(const First first, const Last last) {
             return std::get<ITERATOR_INDEX<First>>(_hives).erase(first, last);
         }
 
