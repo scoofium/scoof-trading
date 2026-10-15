@@ -29,11 +29,6 @@ target_sources(connect PUBLIC
 target_compile_features(connect PUBLIC cxx_std_23)
 target_include_directories(connect PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib)
 target_link_libraries(connect PUBLIC io PRIVATE Boost::beast ssl crypto)
-if (WIN32)
-    # TlsContext reads the CA locations from the environment with std::getenv, which the CRT
-    # deprecates.
-    target_compile_definitions(connect PRIVATE _CRT_SECURE_NO_WARNINGS)
-endif ()
 
 strict_build_mode(connect)
 

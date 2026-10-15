@@ -65,9 +65,13 @@ function(strict_build_mode target)
         # /bigobj: Beast's WebSocket stream, unoptimized, makes more sections than an object
         # file has room for by default.
         target_compile_options(${target} PRIVATE /W4 /wd4324 /wd4702 /bigobj)
-        target_compile_definitions(${target} PRIVATE _CRT_SECURE_NO_WARNINGS)
     else ()
         target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+    endif ()
+    if (WIN32)
+        # The Windows C runtime deprecates those standard functions whatever the compiler: Clang
+        # with its GCC-style driver, which is not MSVC to CMake, warns of them too.
+        target_compile_definitions(${target} PRIVATE _CRT_SECURE_NO_WARNINGS)
     endif ()
     set_target_properties(${target} PROPERTIES COMPILE_WARNING_AS_ERROR ${SCOOF_WARNINGS_AS_ERRORS})
 endfunction()

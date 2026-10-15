@@ -10,7 +10,8 @@
 # Arrow's build cannot be a subdirectory of another project's: it finds its own scripts and
 # modules from CMAKE_SOURCE_DIR. Built apart, it also keeps this build type's flags (sanitizers,
 # coverage, -Werror) and LTO off its code: it is built optimized, once per build tree, with the
-# same compilers (with MSVC, as Debug for a Debug build; see step 3).
+# same compilers (with MSVC, as Debug for a Debug build; with Clang on Windows, as clang-cl; see
+# step 3).
 
 include(FetchContent)
 include(ExternalProject)
@@ -115,9 +116,32 @@ set(ARROW_INSTALL_DIR ${CMAKE_BINARY_DIR}/_deps/arrow-install)
 set(ARROW_INCLUDE_DIR ${ARROW_INSTALL_DIR}/include)
 set(ARROW_LIB_DIR ${ARROW_INSTALL_DIR}/lib)
 
+# The compilers Arrow is built with: this build's, except Clang with its GCC-style driver on
+# Windows. Arrow and its dependencies build on Windows only with MSVC's command line, so they get
+# clang-cl, the same Clang with that command line, beside it: what it builds links the same C
+# runtime, and the same way. With either, Arrow is built as with MSVC, ARROW_MSVC.
+#
+# Arrow builds for SSE4.2 with MSVC's /arch:SSE4.2, which clang-cl does not take to enable the
+# instructions as MSVC does: it needs Clang's own flag for them, else xsimd's intrinsics, which
+# Arrow uses, do not compile.
+set(ARROW_CXX_COMPILER ${CMAKE_CXX_COMPILER})
+set(ARROW_C_COMPILER ${CMAKE_C_COMPILER})
+set(ARROW_MSVC ${MSVC})
+set(ARROW_CLANG_CL_ARGS)
+if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")
+    if (CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "GNU")
+        cmake_path(GET CMAKE_CXX_COMPILER PARENT_PATH clang_dir)
+        find_program(SCOOF_ARROW_CLANG_CL clang-cl HINTS ${clang_dir} NO_DEFAULT_PATH REQUIRED)
+        set(ARROW_CXX_COMPILER ${SCOOF_ARROW_CLANG_CL})
+        set(ARROW_C_COMPILER ${SCOOF_ARROW_CLANG_CL})
+        set(ARROW_MSVC TRUE)
+    endif ()
+    set(ARROW_CLANG_CL_ARGS -DARROW_CXXFLAGS=-msse4.2)
+endif ()
+
 # What it installs, which the build of every target linking it waits for. Arrow's own
 # dependencies end up in one more static library of their own, arrow_bundled_dependencies.
-if (MSVC)
+if (ARROW_MSVC)
     set(PARQUET_LIBRARY ${ARROW_LIB_DIR}/parquet_static.lib)
     set(ARROW_LIBRARY ${ARROW_LIB_DIR}/arrow_static.lib)
 else ()
@@ -126,20 +150,20 @@ else ()
 endif ()
 set(ARROW_BUNDLED_LIBRARY ${ARROW_LIB_DIR}/${CMAKE_STATIC_LIBRARY_PREFIX}arrow_bundled_dependencies${CMAKE_STATIC_LIBRARY_SUFFIX})
 
-# Release, whatever this build's type, except with MSVC: there a Debug build links the debug C
-# runtime (/MDd) and checks its iterators, and the linker refuses to mix code built so with code
-# that is not. So with MSVC, the build types made of Debug's flags take a Debug Arrow. The
-# sanitizers' are not among them there: MSVC's AddressSanitizer would need Arrow built with it.
+# Release, whatever this build's type, except with MSVC's C runtime: there a Debug build links
+# the debug one (/MDd) and checks its iterators, and the linker refuses to mix code built so with
+# code that is not. So there, the build types made of Debug's flags take a Debug Arrow. The
+# sanitizers' are not among them: MSVC's AddressSanitizer would need Arrow built with it.
 set(ARROW_BUILD_TYPE Release)
-if (MSVC AND CMAKE_BUILD_TYPE MATCHES "^(Debug|Coverage)$")
+if (ARROW_MSVC AND CMAKE_BUILD_TYPE MATCHES "^(Debug|Coverage)$")
     set(ARROW_BUILD_TYPE Debug)
 endif ()
 
 # The project is C++ alone, so it knows of a C compiler only when it is given one, as the gcc-*
 # and clang-* presets do; else Arrow's C dependencies take the system's default.
 set(ARROW_C_COMPILER_ARG)
-if (CMAKE_C_COMPILER)
-    set(ARROW_C_COMPILER_ARG -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER})
+if (ARROW_C_COMPILER)
+    set(ARROW_C_COMPILER_ARG -DCMAKE_C_COMPILER=${ARROW_C_COMPILER})
 endif ()
 
 ExternalProject_Add(
@@ -154,7 +178,8 @@ ExternalProject_Add(
         CMAKE_ARGS
             -DCMAKE_BUILD_TYPE=${ARROW_BUILD_TYPE}
             ${ARROW_C_COMPILER_ARG}
-            -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
+            -DCMAKE_CXX_COMPILER=${ARROW_CXX_COMPILER}
+            ${ARROW_CLANG_CL_ARGS}
             -DCMAKE_INSTALL_PREFIX=<INSTALL_DIR>
             -DCMAKE_INSTALL_LIBDIR=lib
             # Static libraries only, with every dependency built in rather than found.
