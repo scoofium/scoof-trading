@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string_view>
 
 namespace scoof {
     // Why a venue could not be attached to a node.
@@ -13,4 +14,19 @@ namespace scoof {
         setup_failed,       // what its clients run on could not be made: an HTTPS client
         client_refused,     // an engine refused one of its clients: one of its id is there already
     };
+
+    // In words, for error messages.
+    [[nodiscard]]
+    constexpr std::string_view to_string(const VenueErrc errc) noexcept {
+        switch (errc) {
+            case VenueErrc::already_attached:   return "already attached";
+            case VenueErrc::not_configured:     return "not configured";
+            case VenueErrc::foreign_node:       return "foreign node";
+            case VenueErrc::unknown_instrument: return "unknown instrument";
+            case VenueErrc::unsupported:        return "unsupported";
+            case VenueErrc::setup_failed:       return "setup failed";
+            case VenueErrc::client_refused:     return "client refused";
+        }
+        return "?";
+    }
 }

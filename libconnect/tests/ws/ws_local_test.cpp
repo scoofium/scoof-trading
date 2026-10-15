@@ -41,6 +41,7 @@
 #include "connect/tls/CaBundle.h"
 #include "connect/tls/TlsCache.h"
 #include "connect/ws/WSClient.h"
+#include "connect/ws/error/WSStage.h"
 #include "io/IOContext.h"
 #include "tls_test_utils.h"
 #include "ws_test_utils.h"
@@ -698,3 +699,7 @@ TEST_F(WSTlsSetupTest, ClientsWithTheSameCaSettingsShareOneTlsContext) {
     EXPECT_EQ(&asio::use_service<scoof::tls::TlsCache>(io), &cache); // one per io_context
 }
 
+TEST(WSStageTest, NamesEachStage) {
+    EXPECT_EQ(to_string(WSStage::ws_handshake), "WebSocket handshake");
+    EXPECT_EQ(to_string(WSStage::closing), "closing");
+}

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string_view>
 
 namespace scoof::robot {
     // Why a command line cannot be taken as it is.
@@ -14,4 +15,20 @@ namespace scoof::robot {
         unwritable_file, // a file or directory an option names that cannot be written
         invalid_file,    // a file that is not what its option takes: no JSON, or not a strategy's
     };
+
+    // In words, for error messages.
+    [[nodiscard]]
+    constexpr std::string_view to_string(const OptionErrc errc) noexcept {
+        switch (errc) {
+            case OptionErrc::unknown_option:  return "unknown option";
+            case OptionErrc::missing_value:   return "missing value";
+            case OptionErrc::invalid_value:   return "invalid value";
+            case OptionErrc::conflict:        return "conflict";
+            case OptionErrc::missing_option:  return "missing option";
+            case OptionErrc::unreadable_file: return "unreadable file";
+            case OptionErrc::unwritable_file: return "unwritable file";
+            case OptionErrc::invalid_file:    return "invalid file";
+        }
+        return "?";
+    }
 }

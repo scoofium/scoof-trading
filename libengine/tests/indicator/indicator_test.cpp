@@ -3,6 +3,7 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <format>
 #include <functional>
 #include <optional>
 #include <span>
@@ -11,6 +12,7 @@
 #include "engine/data/DataEngine.h"
 #include "engine/indicator/Bollinger.h"
 #include "engine/indicator/Chain.h"
+#include "engine/indicator/Cross.h"
 #include "engine/indicator/Crossover.h"
 #include "engine/indicator/Ema.h"
 #include "engine/indicator/Extremes.h"
@@ -295,4 +297,9 @@ TEST(IndicatorBindings, EndWithTheirBinding) {
         ASSERT_TRUE(engine.process(bar(0)));
     }
     ASSERT_TRUE(engine.process(bar(1))); // nothing left to update: no crash
+}
+
+TEST(CrossNames, NameEachValue) {
+    EXPECT_EQ(to_string(scoof::indicator::Cross::Above), "above");
+    EXPECT_EQ(std::format("{}", scoof::indicator::Cross::Below), "below");
 }

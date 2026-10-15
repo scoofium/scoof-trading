@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <optional>
 #include <string>
@@ -14,7 +15,9 @@
 #include "sim/data/DataSource.h"
 #include "sim/data/ReaderSource.h"
 #include "store/QuoteReader.h"
+#include "store/StoreErrc.h"
 #include "store/TradeReader.h"
+#include "store/columns/TimeUnit.h"
 #include "support/parquet_files.h"
 
 namespace {
@@ -484,4 +487,13 @@ TEST_F(StoreReaderTest, ABacktestSourceGivesWhatTheReaderReads) {
     EXPECT_FALSE(source.next());
     EXPECT_FALSE(source.reader().error());
     EXPECT_EQ(source.reader().count(), 2u);
+}
+
+TEST(StoreNames, NameEachValue) {
+    EXPECT_EQ(to_string(StoreErrc::missing_column), "missing column");
+    EXPECT_EQ(to_string(StoreErrc::time_went_backwards), "time went backwards");
+    for (std::uint8_t i = 0; i <= static_cast<std::uint8_t>(StoreErrc::time_went_backwards); ++i) {
+        EXPECT_NE(to_string(static_cast<StoreErrc>(i)), "?") << int{i};
+    }
+    EXPECT_EQ(std::format("{}", TimeUnit::microseconds), "microseconds");
 }

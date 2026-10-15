@@ -99,3 +99,8 @@ TEST(BacktestInstrumentsTest, SavedInstrumentsThatCannotBeUsedAreSaid) {
     // A venue this list of venues does not read.
     EXPECT_EQ(scoof::robot::saved_instruments(id("SOLUSDT-PERP.BINANCE"), other, VENUES).error().errc, InstrumentsErrc::unknown_venue);
 }
+
+TEST(InstrumentsErrcTest, NamesEachError) {
+    EXPECT_EQ(to_string(InstrumentsErrc::unknown_venue), "unknown venue");
+    EXPECT_EQ(to_string(InstrumentsErrc::not_listed), "not listed");
+}

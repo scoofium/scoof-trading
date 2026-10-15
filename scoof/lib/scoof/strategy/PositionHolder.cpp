@@ -5,17 +5,12 @@
 #include <type_traits>
 #include <variant>
 
+#include "engine/execution/ExecutionEngineError.h"
 #include "model/instrument/Instruments.h"
 #include "model/order/OrderSide.h"
 #include "model/position/PositionSide.h"
 
 namespace scoof::strategies {
-    namespace {
-        std::string_view side_name(const PositionSide side) noexcept {
-            return side == PositionSide::Long ? "long" : side == PositionSide::Short ? "short" : "flat";
-        }
-    }
-
     PositionHolder::PositionHolder(const std::string_view id, const RobotContext context, Reporter& reporter, const InstrumentId instrument, const Quantity<> qty):
         RobotStrategy(id, context),
         _reporter(reporter),
@@ -41,7 +36,7 @@ namespace scoof::strategies {
             return;
         }
         const auto side = held->side() == PositionSide::Long ? OrderSide::Sell : OrderSide::Buy;
-        _reporter.info("stopping: {} orders canceled, closing {} {}", canceled, side_name(held->side()), held->quantity());
+        _reporter.info("stopping: {} orders canceled, closing {} {}", canceled, to_string(held->side()), held->quantity());
         if (!submitted(market(_instrument, side, held->quantity(), true))) {
             _reporter.error("  the position is left open");
         }
@@ -62,7 +57,7 @@ namespace scoof::strategies {
     }
 
     void PositionHolder::on_position(const Position& position) {
-        _reporter.info("  position {} {} {}", position.instrument_id().value(), side_name(position.side()), position.quantity());
+        _reporter.info("  position {} {} {}", position.instrument_id().value(), to_string(position.side()), position.quantity());
     }
 
     bool PositionHolder::hold(const int direction) {
@@ -92,7 +87,7 @@ namespace scoof::strategies {
 
     bool PositionHolder::submitted(const OrderResult& result) {
         if (!result) {
-            _reporter.error("  the order was not submitted: execution engine error {}", static_cast<int>(result.error()));
+            _reporter.error("  the order was not submitted: {}", to_string(result.error()));
             return false;
         }
         return true;

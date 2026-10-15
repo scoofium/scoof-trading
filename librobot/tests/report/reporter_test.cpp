@@ -89,3 +89,9 @@ TEST(ReporterTest, TheConsoleOneWantsItsLevelAndAbove) {
     const ConsoleReporter all(ReportLevel::detail);
     EXPECT_TRUE(all.wants(ReportLevel::detail));
 }
+
+TEST(ReportLevelTest, NamesEachLevel) {
+    EXPECT_EQ(to_string(ReportLevel::detail), "detail");
+    EXPECT_EQ(std::format("[{:<6}]", ReportLevel::info), "[info  ]");
+    EXPECT_EQ(std::format("{}", ReportLevel::error), "error");
+}

@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <cstdint>
 #include <format>
 #include <functional>
 #include <map>
@@ -11,6 +12,7 @@
 #include <vector>
 
 #include "adapter/bybit/feed/MarketFeed.h"
+#include "adapter/common/history/HistoryErrc.h"
 #include "protocol/bybit/Endpoints.h"
 
 namespace {
@@ -274,4 +276,12 @@ TEST_F(MarketHistoryTest, DestroyingTheFeedDropsWhatIsFetching) {
     feed.reset();
     release();
     EXPECT_FALSE(called);
+}
+
+TEST(HistoryErrcTest, NamesEachError) {
+    EXPECT_EQ(to_string(HistoryErrc::http_error), "HTTP error");
+    EXPECT_EQ(to_string(HistoryErrc::cancelled), "cancelled");
+    for (std::uint8_t i = 0; i <= static_cast<std::uint8_t>(HistoryErrc::cancelled); ++i) {
+        EXPECT_NE(to_string(static_cast<HistoryErrc>(i)), "?") << int{i};
+    }
 }

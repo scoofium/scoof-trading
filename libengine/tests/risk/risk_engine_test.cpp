@@ -126,8 +126,8 @@ TEST_F(RiskEngineTest, HaltedDeniesEverythingButCancels) {
     RiskEngine& checks = risk_with();
     std::vector<std::string> heard;
     checks.set_listener({
-        .on_denied = [&](const Order& denied, const RiskDenial reason) { heard.push_back(std::format("{} denied {}", denied.client_order_id().value(), static_cast<int>(reason))); },
-        .on_state = [&](const TradingState state) { heard.push_back(std::format("state {}", static_cast<int>(state))); },
+        .on_denied = [&](const Order& denied, const RiskDenial reason) { heard.push_back(std::format("{} denied: {}", denied.client_order_id().value(), to_string(reason))); },
+        .on_state = [&](const TradingState state) { heard.push_back(std::format("state {}", state)); },
     });
     ASSERT_TRUE(submit(order(instruments, "o1", OrderSide::Buy, 1000, 650000)));
     ASSERT_TRUE(bybit->report(accepted("o1")));
@@ -139,7 +139,7 @@ TEST_F(RiskEngineTest, HaltedDeniesEverythingButCancels) {
     ASSERT_TRUE(execution.cancel(id_of("o1")));
 
     EXPECT_EQ(log, (std::vector<std::string>{"submit o1", "cancel o1"}));
-    EXPECT_EQ(heard, (std::vector<std::string>{"state 2", "o2 denied 0", "o1 denied 0"}));
+    EXPECT_EQ(heard, (std::vector<std::string>{"state halted", "o2 denied: trading halted", "o1 denied: trading halted"}));
     EXPECT_EQ(checks.stats().denials(RiskDenial::Halted), 2u);
     EXPECT_EQ(execution.stats().orders, 1u);
 }
@@ -290,8 +290,8 @@ TEST_F(RiskEngineTest, AModifyIsCheckedForWhatItChanges) {
 
 TEST_F(RiskEngineTest, ALossBeyondTheLimitMovesTradingToReducingUntilReset) {
     RiskEngine& checks = risk_with({.loss_limits = {{.currency = usdt(), .max_loss = Money<>(100, 0)}}});
-    std::vector<int> states;
-    checks.set_listener({.on_state = [&](const TradingState state) { states.push_back(static_cast<int>(state)); }});
+    std::vector<std::string_view> states;
+    checks.set_listener({.on_state = [&](const TradingState state) { states.push_back(to_string(state)); }});
 
     trade("b1", OrderSide::Buy, 1000, 650000, 100000000); // 1 USDT of commission
     EXPECT_EQ(checks.pnl("USDT"), Money<>(-100000000, 8));
@@ -316,7 +316,7 @@ TEST_F(RiskEngineTest, ALossBeyondTheLimitMovesTradingToReducingUntilReset) {
     EXPECT_EQ(checks.pnl("USDT"), std::nullopt);
     trade("b4", OrderSide::Buy, 1, 650000);
     EXPECT_EQ(checks.trading_state(), TradingState::Active);
-    EXPECT_EQ(states, (std::vector<int>{1, 0, 1, 0}));
+    EXPECT_EQ(states, (std::vector<std::string_view>{"reducing", "active", "reducing", "active"}));
 
     checks.reset();
     EXPECT_EQ(checks.stats().checked, 0u);

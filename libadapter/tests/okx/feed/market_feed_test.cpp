@@ -8,6 +8,7 @@
 
 #include "WsTestServer.h"
 #include "adapter/okx/feed/MarketFeed.h"
+#include "adapter/okx/feed/StreamKind.h"
 #include "model/book/OrderBook.h"
 #include "protocol/okx/Endpoints.h"
 #include "support/adapter_test_utils.h"
@@ -357,4 +358,9 @@ TEST_F(OkxMarketFeedTest, OnlySwapsHaveFunding) {
     EXPECT_FALSE(market.subscribe_funding("BTC-USDT-SWAP.BYBIT"));
     EXPECT_FALSE(market.unsubscribe_funding("BTC-USDT.OKX"));
     EXPECT_TRUE(market.subscribe_funding("BTC-USD-SWAP.OKX"));
+}
+
+TEST(StreamKindTest, NamesEachStream) {
+    EXPECT_EQ(to_string(scoof::adapter::okx::StreamKind::Public), "public");
+    EXPECT_EQ(std::format("{} stream", scoof::adapter::okx::StreamKind::Business), "business stream");
 }

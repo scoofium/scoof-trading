@@ -30,15 +30,6 @@ namespace {
     double approx(const F value) {
         return static_cast<double>(value.raw()) / std::pow(10.0, value.precision());
     }
-
-    const char* side(const AggressorSide aggressor) {
-        switch (aggressor) {
-            case AggressorSide::Buyer:       return "buy ";
-            case AggressorSide::Seller:      return "sell";
-            case AggressorSide::NoAggressor: break;
-        }
-        return "-   ";
-    }
 }
 
 int main(const int argc, char** argv) {
@@ -61,7 +52,7 @@ int main(const int argc, char** argv) {
     double sold = 0;
     while (const auto trade = reader->next()) {
         if (reader->count() <= static_cast<std::uint64_t>(shown)) {
-            std::println("{}  {}  {} {} @ {}  id {}", utc(trade->ts_event()), trade->instrument_id().value(), side(trade->aggressor()), trade->size(), trade->price(), trade->trade_id());
+            std::println("{}  {}  {:<6} {} @ {}  id {}", utc(trade->ts_event()), trade->instrument_id().value(), trade->aggressor(), trade->size(), trade->price(), trade->trade_id());
         }
         first = first.value_or(*trade);
         last = *trade;

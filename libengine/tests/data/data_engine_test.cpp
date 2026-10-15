@@ -11,7 +11,9 @@
 #include <utility>
 #include <vector>
 
+#include "engine/data/ComponentState.h"
 #include "engine/data/DataEngine.h"
+#include "engine/data/DataEngineError.h"
 #include "model/Message.h"
 #include "model/book/OrderBook.h"
 #include "model/book/OrderBookDeltas.h"
@@ -822,4 +824,10 @@ TEST(DataEngineModel, OrderBookDeltasKeepABookUpToDate) {
     ASSERT_NE(last, nullptr);
     EXPECT_EQ(last->sequence(), 2u);
     EXPECT_EQ(engine.history<scoof::OrderBookDeltas>(id.value()).front().deltas().size(), 2u);
+}
+
+TEST(DataEngineNames, NameEachValue) {
+    EXPECT_EQ(to_string(ComponentState::Running), "running");
+    EXPECT_EQ(std::format("{}", ComponentState::Stopped), "stopped");
+    EXPECT_EQ(to_string(DataEngineError::NotSubscribed), "not subscribed");
 }

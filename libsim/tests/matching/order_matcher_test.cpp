@@ -10,11 +10,11 @@
 #include <vector>
 
 #include "sim/matching/OrderMatcher.h"
+#include "sim/matching/TouchFill.h"
 #include "support/sim_test_support.h"
 
 namespace {
     using scoof::ClientOrderId;
-    using scoof::LiquiditySide;
     using scoof::OrderSide;
     using scoof::OrderType;
     using scoof::Price;
@@ -35,8 +35,7 @@ namespace {
     // As "fill <id> <quantity>@<price> maker|taker", "trigger <id>", "cancel <id>", in raw units.
     std::string describe(const MatchEvent& event) {
         if (const auto* fill = std::get_if<MatchFill>(&event)) {
-            return std::format("fill {} {}@{} {}", fill->id.value(), fill->quantity.raw(), fill->price.raw(),
-                               fill->liquidity == LiquiditySide::Maker ? "maker" : "taker");
+            return std::format("fill {} {}@{} {}", fill->id.value(), fill->quantity.raw(), fill->price.raw(), to_string(fill->liquidity));
         }
         if (const auto* trigger = std::get_if<MatchTrigger>(&event)) {
             return std::format("trigger {}", trigger->id.value());
@@ -253,4 +252,13 @@ TEST_F(OrderMatcherTest, ACanceledOrderIsGone) {
     EXPECT_TRUE(matcher.cancel(*ClientOrderId::from("b1")));
     EXPECT_FALSE(matcher.cancel(*ClientOrderId::from("b1")));
     EXPECT_EQ(on_quote(980, 985), Events{});
+}
+
+TEST(TouchFillTest, IsNamedBothWays) {
+    using scoof::sim::TouchFill;
+    for (const TouchFill touch: {TouchFill::Never, TouchFill::Queue, TouchFill::Always}) {
+        EXPECT_EQ(scoof::sim::parse_touch_fill(to_string(touch)), touch);
+    }
+    EXPECT_EQ(std::format("{}", TouchFill::Queue), "queue");
+    EXPECT_FALSE(scoof::sim::parse_touch_fill("Queue"));
 }

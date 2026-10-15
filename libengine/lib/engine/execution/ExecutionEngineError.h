@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string_view>
 
 namespace scoof {
     // Why the execution engine, or a strategy through it, did not take an order command.
@@ -16,4 +17,22 @@ namespace scoof {
         InvalidState,      // not running
         RiskDenied,        // the pre-trade check denied it; it says why
     };
+
+    // In words, for error messages, such as a strategy's when an order was not submitted.
+    [[nodiscard]]
+    constexpr std::string_view to_string(const ExecutionEngineError error) noexcept {
+        switch (error) {
+            case ExecutionEngineError::NoClient:          return "no client";
+            case ExecutionEngineError::DuplicateClient:   return "duplicate client";
+            case ExecutionEngineError::DuplicateOrder:    return "duplicate order";
+            case ExecutionEngineError::UnknownOrder:      return "unknown order";
+            case ExecutionEngineError::OrderClosed:       return "order closed";
+            case ExecutionEngineError::NothingToModify:   return "nothing to modify";
+            case ExecutionEngineError::UnknownInstrument: return "unknown instrument";
+            case ExecutionEngineError::InvalidOrder:      return "invalid order";
+            case ExecutionEngineError::InvalidState:      return "not running";
+            case ExecutionEngineError::RiskDenied:        return "denied by the risk engine";
+        }
+        return "?";
+    }
 }

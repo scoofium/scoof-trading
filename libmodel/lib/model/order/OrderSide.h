@@ -2,7 +2,8 @@
 
 #include <cstdint>
 #include <string_view>
-#include <utility>
+
+#include "tools/str/NameFormatter.h"
 
 namespace scoof {
     // Which way an order trades: buying the instrument, or selling it.
@@ -16,12 +17,17 @@ namespace scoof {
         return side == OrderSide::Buy ? OrderSide::Sell : OrderSide::Buy;
     }
 
+    // Its name, for reports and logs. The switch has no default, so that a side added to the
+    // enum without a name is warned of.
     [[nodiscard]]
     constexpr std::string_view to_string(const OrderSide side) noexcept {
         switch (side) {
             case OrderSide::Buy:  return "buy";
             case OrderSide::Sell: return "sell";
-            default: std::unreachable();
         }
+        return "?";
     }
 }
+
+template<>
+struct std::formatter<scoof::OrderSide>: scoof::NameFormatter<scoof::OrderSide> {};

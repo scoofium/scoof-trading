@@ -55,14 +55,14 @@ namespace {
                 return levels.empty() ? std::string("-") : std::format("{} x {}", levels.front().price, levels.front().size);
             };
             for (const auto& book: update.data) {
-                std::println("book  {} {} {}  bid {}  ask {}", update.arg.inst_id, update.arg.channel,
-                             update.action == api::BookAction::Snapshot ? "snapshot" : "update  ", side(book.bids), side(book.asks));
+                std::println("book  {} {} {:<8}  bid {}  ask {}", update.arg.inst_id, update.arg.channel,
+                             to_string(update.action), side(book.bids), side(book.asks));
             }
         }
 
         void operator()(const api::TradeUpdate& trades) const {
             for (const auto& trade: trades.data) {
-                std::println("trade {} {} {} at {}{}", trade.inst_id, trade.side == api::Side::Buy ? "buy " : "sell", trade.size, trade.price,
+                std::println("trade {} {:<4} {} at {}{}", trade.inst_id, to_string(trade.side), trade.size, trade.price,
                              trade.count > 1 ? std::format(" ({} merged)", trade.count) : std::string());
             }
         }
@@ -145,7 +145,7 @@ namespace {
         Stream(const scoof::io::IOContext& context, const StreamKind kind, const bool demo):
             connection(context, kind == StreamKind::Public ? scoof::adapter::okx::public_stream_endpoint(demo) : scoof::adapter::okx::business_stream_endpoint(demo),
                        scoof::adapter::okx::stream_protocol(), {
-                           .on_connected = [kind] { std::println("{} stream connected", kind == StreamKind::Public ? "public" : "business"); },
+                           .on_connected = [kind] { std::println("{} stream connected", kind); },
                            .on_message = [this](const std::string_view frame) {
                                auto message = parser.parse(frame);
                                if (!message) {

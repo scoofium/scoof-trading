@@ -4,6 +4,8 @@
 #include <optional>
 #include <string_view>
 
+#include "tools/str/NameFormatter.h"
+
 namespace scoof::adapter {
     // Which of a venue's systems to trade on; each venue has some of them, and takes only the
     // API keys made for each.
@@ -17,14 +19,15 @@ namespace scoof::adapter {
         demo,
     };
 
+    // Its name, as the command line takes it and reports say it.
     [[nodiscard]]
     constexpr std::string_view to_string(const Environment environment) noexcept {
         switch (environment) {
             case Environment::mainnet: return "mainnet";
             case Environment::testnet: return "testnet";
-            case Environment::demo: return "demo";
-            default: return "?";
+            case Environment::demo:    return "demo";
         }
+        return "?";
     }
 
     // The environment named `name`, as to_string() writes it.
@@ -38,3 +41,6 @@ namespace scoof::adapter {
         return std::nullopt;
     }
 }
+
+template<>
+struct std::formatter<scoof::adapter::Environment>: scoof::NameFormatter<scoof::adapter::Environment> {};

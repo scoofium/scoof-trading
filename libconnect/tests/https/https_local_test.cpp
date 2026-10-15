@@ -30,6 +30,8 @@
 #include <boost/beast/ssl.hpp>
 
 #include "connect/https/HttpsClient.h"
+#include "connect/https/error/HttpsStage.h"
+#include "connect/https/message/HttpMethod.h"
 #include "io/IOContext.h"
 #include "tls_test_utils.h"
 
@@ -1087,3 +1089,10 @@ TEST_F(HttpsLocalTest, ClientMayBeDestroyedFromItsOwnHandler) {
     EXPECT_FALSE(client);
 }
 
+TEST(HttpsNames, NameMethodsAndStages) {
+    using scoof::https::HttpMethod;
+    EXPECT_EQ(to_string(HttpMethod::get), "GET");
+    EXPECT_EQ(to_string(HttpMethod::delete_), "DELETE");
+    EXPECT_EQ(to_string(HttpsStage::queued), "queued");
+    EXPECT_EQ(to_string(HttpsStage::tls_handshake), "TLS handshake");
+}

@@ -30,7 +30,7 @@ namespace scoof::strategies {
     EmaCross::EmaCross(const RobotContext context, Reporter& reporter, const InstrumentId instrument, const Quantity<> qty, const std::string_view bars,
                        const std::size_t fast, const std::size_t slow, const AggregationSource source):
         PositionHolder("emacross", context, reporter, instrument, qty),
-        _bar_type(std::format("{}-{}-LAST-{}", instrument.value(), bars, source == AggregationSource::Internal ? "INTERNAL" : "EXTERNAL")),
+        _bar_type(std::format("{}-{}-LAST-{}", instrument.value(), bars, to_string(source))),
         _fast_period(fast),
         _slow_period(slow) {}
 

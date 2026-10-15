@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string_view>
 
 namespace scoof {
     // Why an Order refused an event; it is left as it was.
@@ -13,4 +14,19 @@ namespace scoof {
         Overfill,          // more than the order's quantity
         Overflow,          // the value of the fills does not fit
     };
+
+    // In words, for error messages.
+    [[nodiscard]]
+    constexpr std::string_view to_string(const OrderError error) noexcept {
+        switch (error) {
+            case OrderError::WrongOrder:        return "wrong order";
+            case OrderError::InvalidTransition: return "invalid transition";
+            case OrderError::InvalidUpdate:     return "invalid update";
+            case OrderError::InvalidFill:       return "invalid fill";
+            case OrderError::DuplicateFill:     return "duplicate fill";
+            case OrderError::Overfill:          return "overfill";
+            case OrderError::Overflow:          return "overflow";
+        }
+        return "?";
+    }
 }

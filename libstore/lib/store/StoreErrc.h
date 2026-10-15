@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string_view>
 
 namespace scoof::store {
     enum class StoreErrc: std::uint8_t {
@@ -12,4 +13,19 @@ namespace scoof::store {
         invalid_value,           // a value outside its field's range or precision, or not one of it
         time_went_backwards,     // a ts_event before the one of the row before
     };
+
+    // In words, for error messages.
+    [[nodiscard]]
+    constexpr std::string_view to_string(const StoreErrc errc) noexcept {
+        switch (errc) {
+            case StoreErrc::open_failed:             return "open failed";
+            case StoreErrc::read_failed:             return "read failed";
+            case StoreErrc::missing_column:          return "missing column";
+            case StoreErrc::unsupported_column_type: return "unsupported column type";
+            case StoreErrc::null_value:              return "null value";
+            case StoreErrc::invalid_value:           return "invalid value";
+            case StoreErrc::time_went_backwards:     return "time went backwards";
+        }
+        return "?";
+    }
 }

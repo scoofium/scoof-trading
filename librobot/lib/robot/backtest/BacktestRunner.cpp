@@ -229,8 +229,7 @@ namespace scoof::robot {
             reporter.info("risk: {} checked, {} denied{}", result.risk->checked, result.risk->denied, denials_of(*result.risk));
         }
         for (const Position& position: result.positions) {
-            reporter.info("position {}: {} {}, realized {}", position.instrument_id().value(),
-                          position.side() == PositionSide::Long ? "long" : position.side() == PositionSide::Short ? "short" : "flat", position.quantity(),
+            reporter.info("position {}: {} {}, realized {}", position.instrument_id().value(), to_string(position.side()), position.quantity(),
                           position.realized_pnl());
         }
         const TradeStats trades = trade_stats(result.trades);
@@ -250,7 +249,7 @@ namespace scoof::robot {
         for (std::size_t i = 0; i < result.trades.size(); ++i) {
             const sim::RoundTrip& trade = result.trades[i];
             const auto net = trade.net();
-            reporter.detail("  #{} {} {} {}  {} to {}  in at {:.8g}, out at {:.8g}  net {}{}", i + 1, trade.side == PositionSide::Long ? "long" : "short", trade.quantity,
+            reporter.detail("  #{} {} {} {}  {} to {}  in at {:.8g}, out at {:.8g}  net {}{}", i + 1, to_string(trade.side), trade.quantity,
                             trade.instrument.value(), timestamp(trade.opened), timestamp(trade.closed), trade.entry_price, trade.exit_price,
                             net ? std::format("{}", *net) : "out of range", trade.open ? ", still open" : "");
         }

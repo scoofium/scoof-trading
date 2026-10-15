@@ -22,6 +22,8 @@
 #include "engine/execution/ExecutionEngine.h"
 #include "engine/time/ManualClock.h"
 #include "live/bybit/BybitExecutionClient.h"
+#include "live/bybit/QueryErrc.h"
+#include "live/execution/OrderConversionErrc.h"
 #include "model/instrument/CryptoPerpetual.h"
 #include "model/instrument/CurrencyPair.h"
 #include "protocol/bybit/Endpoints.h"
@@ -611,4 +613,11 @@ TEST_F(BybitLookingUpClientTest, APushNeedsNoLookUp) {
     run_for(context, 20ms);
     EXPECT_EQ(rest.count("/v5/order/realtime"), 0u);
     EXPECT_EQ(client->stats().look_ups, 0u);
+}
+
+TEST(BybitExecutionNames, NameEachError) {
+    EXPECT_EQ(to_string(scoof::live::bybit::QueryErrc::unreadable), "unreadable");
+    EXPECT_EQ(to_string(scoof::live::bybit::QueryErrc::rejected), "rejected");
+    EXPECT_EQ(to_string(scoof::live::OrderConversionErrc::invalid_client_order_id), "invalid client order id");
+    EXPECT_EQ(to_string(scoof::live::OrderConversionErrc::nothing_to_amend), "nothing to amend");
 }

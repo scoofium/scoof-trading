@@ -5,6 +5,8 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <cstdint>
+#include <format>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -12,6 +14,8 @@
 
 #include "engine/data/ComponentState.h"
 #include "engine/node/Node.h"
+#include "engine/node/NodeStage.h"
+#include "engine/node/VenueErrc.h"
 #include "engine/risk/RiskConfig.h"
 #include "engine/time/ManualClock.h"
 #include "model/tick/QuoteTick.h"
@@ -196,4 +200,13 @@ TEST(NodeTest, AClientWithNoReadinessIsNotWaitedFor) {
     ASSERT_TRUE(node.start_data());
     ASSERT_TRUE(node.start_execution());
     ASSERT_TRUE(node.start_strategies());
+}
+
+TEST(NodeNames, NameEachValue) {
+    EXPECT_EQ(to_string(scoof::NodeStage::Execution), "execution");
+    EXPECT_EQ(std::format("{}", scoof::NodeStage::Strategies), "strategies");
+    EXPECT_EQ(to_string(scoof::VenueErrc::already_attached), "already attached");
+    for (std::uint8_t i = 0; i <= static_cast<std::uint8_t>(scoof::VenueErrc::client_refused); ++i) {
+        EXPECT_NE(to_string(static_cast<scoof::VenueErrc>(i)), "?") << int{i};
+    }
 }

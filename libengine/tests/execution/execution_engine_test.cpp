@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <cstdint>
 #include <format>
 #include <memory>
 #include <optional>
@@ -9,6 +10,7 @@
 #include <vector>
 
 #include "engine/execution/ExecutionEngine.h"
+#include "engine/execution/ExecutionEngineError.h"
 #include "engine/execution/PreTradeCheck.h"
 #include "engine/time/ManualClock.h"
 #include "support/execution_support.h"
@@ -249,4 +251,12 @@ TEST_F(ExecutionEngineTest, APreTradeCheckVetsSubmitsAndModifiesButNeverCancels)
 
     engine.set_pre_trade_check(nullptr);
     ASSERT_TRUE(engine.submit(limit_buy(instruments, "o2", 1000, 650000), "alpha"));
+}
+
+TEST(ExecutionEngineNames, NameEachError) {
+    EXPECT_EQ(to_string(scoof::ExecutionEngineError::UnknownInstrument), "unknown instrument");
+    EXPECT_EQ(to_string(scoof::ExecutionEngineError::RiskDenied), "denied by the risk engine");
+    for (std::uint8_t i = 0; i <= static_cast<std::uint8_t>(scoof::ExecutionEngineError::RiskDenied); ++i) {
+        EXPECT_NE(to_string(static_cast<scoof::ExecutionEngineError>(i)), "?") << int{i};
+    }
 }

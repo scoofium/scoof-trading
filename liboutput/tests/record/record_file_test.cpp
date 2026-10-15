@@ -10,6 +10,8 @@
 #include <vector>
 
 #include "output/details/RecordFormat.h"
+#include "output/record/RecordReadErrc.h"
+#include "output/record/RecordReadStatus.h"
 #include "output/record/RecordReader.h"
 #include "output/record/RecordWriter.h"
 
@@ -176,4 +178,11 @@ TEST_F(RecordFileTest, ReadingPastTheEndStaysEnded) {
     EXPECT_FALSE(reader->next());
     EXPECT_FALSE(reader->next());
     EXPECT_EQ(reader->status(), RecordReadStatus::Ended);
+}
+
+TEST(RecordNames, NameEachValue) {
+    EXPECT_EQ(to_string(RecordReadErrc::not_a_record_file), "not a record file");
+    EXPECT_EQ(to_string(RecordReadErrc::unsupported_version), "unsupported version");
+    EXPECT_EQ(to_string(RecordReadStatus::Truncated), "truncated");
+    EXPECT_EQ(to_string(RecordReadStatus::Ended), "ended");
 }

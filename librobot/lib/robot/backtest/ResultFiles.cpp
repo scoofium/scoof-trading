@@ -32,7 +32,7 @@ namespace scoof::robot {
         trades << "instrument,side,quantity,opened_ms,closed_ms,opened,closed,entry_price,exit_price,profit,commission,net,fills,open\n";
         for (const sim::RoundTrip& trade: result.trades) {
             const auto net = trade.net();
-            trades << std::format("{},{},{},{},{},{},{},{:.10g},{:.10g},{},{},{},{},{}\n", trade.instrument.value(), trade.side == PositionSide::Long ? "long" : "short",
+            trades << std::format("{},{},{},{},{},{},{},{:.10g},{:.10g},{},{},{},{},{}\n", trade.instrument.value(), to_string(trade.side),
                                   trade.quantity, trade.opened.count(), trade.closed.count(), utc(trade.opened), utc(trade.closed), trade.entry_price, trade.exit_price,
                                   trade.profit, trade.commission, net ? std::format("{}", *net) : "", trade.fills, trade.open ? "true" : "false");
         }

@@ -41,20 +41,20 @@ namespace {
             const auto side = [](const std::vector<api::OrderBookLevel>& levels) {
                 return levels.empty() ? std::string("-") : std::format("{} x {}", levels.front().price, levels.front().size);
             };
-            std::println("book  {} {}  bid {}  ask {}", book.symbol, book.type == api::UpdateType::Snapshot ? "snapshot" : "delta   ",
+            std::println("book  {} {:<8}  bid {}  ask {}", book.symbol, to_string(book.type),
                          side(book.bids), side(book.asks));
         }
 
         void operator()(const api::PublicTrades& trades) const {
             for (const auto& trade: trades.trades) {
-                std::println("trade {} {} {} at {}", trade.symbol, trade.side == api::Side::Buy ? "buy " : "sell", trade.size, trade.price);
+                std::println("trade {} {:<4} {} at {}", trade.symbol, to_string(trade.side), trade.size, trade.price);
             }
         }
 
         // A delta has only what changed: the rest is "-".
         void operator()(const api::Ticker& ticker) const {
             const auto value = [](const auto& field) { return field ? std::format("{}", *field) : std::string("-"); };
-            std::println("ticker {} {} last {} mark {} funding {} next at {}", ticker.symbol, ticker.type == api::UpdateType::Snapshot ? "snapshot" : "delta   ",
+            std::println("ticker {} {:<8} last {} mark {} funding {} next at {}", ticker.symbol, to_string(ticker.type),
                          value(ticker.last_price), value(ticker.mark_price), value(ticker.funding_rate),
                          ticker.next_funding_time ? std::format("{} ms", ticker.next_funding_time->count()) : std::string("-"));
         }

@@ -3,6 +3,7 @@
 #include <array>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -99,4 +100,12 @@ TEST(BacktestOptionsTest, WhatIsAskedWrongIsSaid) {
 
     EXPECT_EQ(parse_backtest_options({}).error().errc, OptionErrc::missing_option);
     EXPECT_EQ(parse(std::to_array<std::string_view>({"--venue", "bybit"})).error().errc, OptionErrc::unknown_option);
+}
+
+TEST(OptionErrcTest, NamesEachError) {
+    EXPECT_EQ(to_string(OptionErrc::unknown_option), "unknown option");
+    EXPECT_EQ(to_string(OptionErrc::invalid_file), "invalid file");
+    for (std::uint8_t i = 0; i <= static_cast<std::uint8_t>(OptionErrc::invalid_file); ++i) {
+        EXPECT_NE(to_string(static_cast<OptionErrc>(i)), "?") << int{i};
+    }
 }

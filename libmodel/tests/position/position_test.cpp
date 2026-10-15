@@ -4,12 +4,15 @@
 
 #include <chrono>
 #include <cstdint>
+#include <format>
 #include <random>
 #include <string>
 #include <vector>
 
 #include "model/domain/Identifier.h"
 #include "model/position/Position.h"
+#include "model/position/PositionError.h"
+#include "model/position/PositionSide.h"
 
 namespace {
     using scoof::Commission;
@@ -264,4 +267,13 @@ TEST(Position, RefusesFundingOfAnotherInstrument) {
     const auto other = *scoof::InstrumentId::from("ETHUSDT-LINEAR.BYBIT");
     EXPECT_EQ(position.apply(funding(-2, other)).error(), PositionError::WrongInstrument);
     EXPECT_EQ(position.funding().raw(), 0);
+}
+
+TEST(PositionNames, NameEachValue) {
+    EXPECT_EQ(to_string(scoof::PositionSide::Flat), "flat");
+    EXPECT_EQ(to_string(scoof::PositionSide::Long), "long");
+    EXPECT_EQ(to_string(scoof::PositionSide::Short), "short");
+    EXPECT_EQ(std::format("{:>6}", scoof::PositionSide::Long), "  long");
+    EXPECT_EQ(to_string(scoof::PositionError::WrongInstrument), "wrong instrument");
+    EXPECT_EQ(to_string(scoof::PositionError::Overflow), "overflow");
 }

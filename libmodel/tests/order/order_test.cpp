@@ -4,12 +4,14 @@
 
 #include <chrono>
 #include <cstdint>
+#include <format>
 #include <optional>
 #include <string>
 #include <string_view>
 
 #include "model/domain/Identifier.h"
 #include "model/instrument/InstrumentSpec.h"
+#include "model/order/LiquiditySide.h"
 #include "model/order/Order.h"
 #include "model/order/event/OrderEvent.h"
 
@@ -284,4 +286,29 @@ TEST(Order, AppliesAnyEvent) {
     const scoof::OrderEvent submitted = scoof::OrderSubmitted{.client_order_id = cid()};
     ASSERT_TRUE(order.apply(submitted));
     EXPECT_EQ(order.status(), OrderStatus::Submitted);
+}
+
+// Names are constant expressions, so they can be checked where the enums are.
+static_assert(to_string(OrderSide::Buy) == "buy");
+
+TEST(OrderNames, NameEachValue) {
+    EXPECT_EQ(to_string(OrderSide::Sell), "sell");
+    EXPECT_EQ(to_string(OrderType::StopLimit), "stop limit");
+    EXPECT_EQ(to_string(OrderStatus::PartiallyFilled), "partially filled");
+    EXPECT_EQ(to_string(TimeInForce::ImmediateOrCancel), "IOC");
+    EXPECT_EQ(to_string(scoof::LiquiditySide::Taker), "taker");
+    EXPECT_EQ(to_string(OrderError::DuplicateFill), "duplicate fill");
+    for (std::uint8_t i = 0; i <= static_cast<std::uint8_t>(OrderStatus::Rejected); ++i) {
+        EXPECT_NE(to_string(static_cast<OrderStatus>(i)), "?") << int{i};
+    }
+    for (std::uint8_t i = 0; i <= static_cast<std::uint8_t>(OrderError::Overflow); ++i) {
+        EXPECT_NE(to_string(static_cast<OrderError>(i)), "?") << int{i};
+    }
+    // A value no enumerator has, as a number read from outside could be, still has a name.
+    EXPECT_EQ(to_string(static_cast<OrderStatus>(200)), "?");
+}
+
+TEST(OrderNames, FormatAsTheirNames) {
+    EXPECT_EQ(std::format("{} {} {:>4} {}", OrderSide::Buy, OrderType::Market, TimeInForce::FillOrKill, OrderStatus::Canceled), "buy market  FOK canceled");
+    EXPECT_EQ(std::format("{:<6}|", scoof::LiquiditySide::Maker), "maker |");
 }

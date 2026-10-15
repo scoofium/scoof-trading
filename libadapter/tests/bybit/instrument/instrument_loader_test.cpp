@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "adapter/bybit/instrument/InstrumentLoader.h"
+#include "adapter/common/instrument/InstrumentLoadErrc.h"
 
 namespace {
     namespace api = scoof::bybit;
@@ -230,4 +231,10 @@ TEST_F(InstrumentLoaderTest, ASavedResponseThatIsNoInstrumentListIsRefused) {
     ASSERT_FALSE(error);
     EXPECT_EQ(error.error().errc, InstrumentLoadErrc::rejected);
     EXPECT_NE(error.error().detail.find("params error"), std::string::npos);
+}
+
+TEST(InstrumentLoadErrcTest, NamesEachError) {
+    EXPECT_EQ(to_string(InstrumentLoadErrc::request_failed), "request failed");
+    EXPECT_EQ(to_string(InstrumentLoadErrc::invalid_response), "invalid response");
+    EXPECT_EQ(to_string(InstrumentLoadErrc::rejected), "rejected");
 }

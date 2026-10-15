@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string_view>
 
 namespace scoof::live {
     // Why an order, or a change to one, cannot be made into a venue's request.
@@ -12,4 +13,18 @@ namespace scoof::live {
         missing_price,          // a limit order without a price, or a stop without its trigger price
         nothing_to_amend,       // a change that changes nothing
     };
+
+    // In words, for error messages.
+    [[nodiscard]]
+    constexpr std::string_view to_string(const OrderConversionErrc errc) noexcept {
+        switch (errc) {
+            case OrderConversionErrc::unsupported_instrument:  return "unsupported instrument";
+            case OrderConversionErrc::unsupported_order:       return "unsupported order";
+            case OrderConversionErrc::invalid_client_order_id: return "invalid client order id";
+            case OrderConversionErrc::invalid_quantity:        return "invalid quantity";
+            case OrderConversionErrc::missing_price:           return "missing price";
+            case OrderConversionErrc::nothing_to_amend:        return "nothing to amend";
+        }
+        return "?";
+    }
 }

@@ -4,6 +4,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <format>
 #include <functional>
 #include <limits>
 #include <map>
@@ -12,9 +13,13 @@
 #include <string_view>
 #include <vector>
 
+#include "model/book/BookAction.h"
+#include "model/book/BookError.h"
+#include "model/book/BookSide.h"
 #include "model/book/OrderBook.h"
 #include "model/book/OrderBookDeltas.h"
 #include "model/domain/InstrumentId.h"
+#include "model/tick/AggressorSide.h"
 
 namespace {
     using scoof::BookAction;
@@ -269,4 +274,12 @@ TEST(OrderBook, ExtremePricesHaveNoSpreadOrMidpoint) {
     EXPECT_EQ(made.midpoint(), Price<>(0, 2)); // -MAX + MAX is 0
     ASSERT_TRUE(made.apply(deltas({OrderBookDelta::add(BookSide::Bid, px(MAX - 1), qty(1))})));
     EXPECT_FALSE(made.midpoint()); // the sum overflows
+}
+
+TEST(BookNames, NameEachValue) {
+    EXPECT_EQ(to_string(scoof::BookSide::Bid), "bid");
+    EXPECT_EQ(to_string(scoof::BookAction::Clear), "clear");
+    EXPECT_EQ(to_string(scoof::BookError::Stale), "stale");
+    EXPECT_EQ(to_string(scoof::AggressorSide::NoAggressor), "none");
+    EXPECT_EQ(std::format("{} {} {}", scoof::BookSide::Ask, scoof::BookAction::Delete, scoof::AggressorSide::Seller), "ask delete seller");
 }

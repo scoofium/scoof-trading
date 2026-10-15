@@ -1,6 +1,9 @@
 #pragma once
 
 #include <cstdint>
+#include <string_view>
+
+#include "tools/str/NameFormatter.h"
 
 namespace scoof {
     // Where an order is in its life. Rejected, Canceled, Expired and Filled are final.
@@ -40,4 +43,24 @@ namespace scoof {
     constexpr bool is_closed(const OrderStatus status) noexcept {
         return status == OrderStatus::Filled || status == OrderStatus::Canceled || status == OrderStatus::Expired || status == OrderStatus::Rejected;
     }
+
+    // Its name, for reports and logs.
+    [[nodiscard]]
+    constexpr std::string_view to_string(const OrderStatus status) noexcept {
+        switch (status) {
+            case OrderStatus::Initialized:     return "initialized";
+            case OrderStatus::Submitted:       return "submitted";
+            case OrderStatus::Accepted:        return "accepted";
+            case OrderStatus::Triggered:       return "triggered";
+            case OrderStatus::PartiallyFilled: return "partially filled";
+            case OrderStatus::Filled:          return "filled";
+            case OrderStatus::Canceled:        return "canceled";
+            case OrderStatus::Expired:         return "expired";
+            case OrderStatus::Rejected:        return "rejected";
+        }
+        return "?";
+    }
 }
+
+template<>
+struct std::formatter<scoof::OrderStatus>: scoof::NameFormatter<scoof::OrderStatus> {};

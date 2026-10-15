@@ -1,6 +1,10 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
+#include <string_view>
+
+#include "tools/str/NameFormatter.h"
 
 namespace scoof::sim {
     // When a resting limit order fills on a trade at its own price, which the data does not
@@ -18,4 +22,29 @@ namespace scoof::sim {
         // share a trade, in the order they came.
         Always,
     };
+
+    // Its name, as a backtest's command line takes it and its report says it.
+    [[nodiscard]]
+    constexpr std::string_view to_string(const TouchFill touch) noexcept {
+        switch (touch) {
+            case TouchFill::Never:  return "never";
+            case TouchFill::Queue:  return "queue";
+            case TouchFill::Always: return "always";
+        }
+        return "?";
+    }
+
+    // The way of filling named `name`, as to_string() writes it.
+    [[nodiscard]]
+    constexpr std::optional<TouchFill> parse_touch_fill(const std::string_view name) noexcept {
+        for (const TouchFill touch: {TouchFill::Never, TouchFill::Queue, TouchFill::Always}) {
+            if (to_string(touch) == name) {
+                return touch;
+            }
+        }
+        return std::nullopt;
+    }
 }
+
+template<>
+struct std::formatter<scoof::sim::TouchFill>: scoof::NameFormatter<scoof::sim::TouchFill> {};

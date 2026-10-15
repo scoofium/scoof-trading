@@ -84,7 +84,7 @@ int main(const int argc, char** argv) {
                 }
             },
             .on_trade = [](const scoof::TradeTick& trade) {
-                std::println("trade {} {} at {}", trade.aggressor() == scoof::AggressorSide::Buyer ? "buy " : "sell", trade.size(), trade.price());
+                std::println("trade {:<6} {} at {}", trade.aggressor(), trade.size(), trade.price());
             },
             .on_bar = [](const scoof::Bar& bar) { print("bar", bar); },
             .on_book = [&](const scoof::OrderBookDeltas& deltas) {
