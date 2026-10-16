@@ -9,3 +9,5 @@ add_test_executable(https_client_test https/https_client_test.cpp LIBS connect_t
 # The Redis client, against a local server that speaks enough of Redis's protocol.
 add_test_executable(redis_reply_test redis/redis_reply_test.cpp LIBS connect_redis)
 add_test_executable(redis_local_test redis/redis_local_test.cpp LIBS connect_redis connect_test_support TIMEOUT 60)
+add_test_executable(redis_streams_test       redis/stream/redis_streams_test.cpp       LIBS connect_redis)
+add_test_executable(redis_stream_reader_test redis/stream/redis_stream_reader_test.cpp LIBS connect_redis connect_test_support TIMEOUT 60)

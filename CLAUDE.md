@@ -79,7 +79,10 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   libio. `connect_redis` is its Redis client (`RedisClient`, over Boost.Redis, RESP3), a target
   of its own so that programs without one don't build Boost.Redis: pipelined requests with a
   timeout each, replies viewed in place (`RedisReplies`), and subscriptions sent again on each
-  new connection. `connect_test_support` provides a loopback WebSocket server, a loopback Redis
+  new connection. Its `stream/` reads Redis Streams: `RedisStreamEntry` and the parsers of
+  `RedisStreams.h`, and `RedisStreamReader`, on a client of its own, which reads a stream's
+  history in pages of XRANGE, then follows it with XREAD BLOCK, carrying on after the last entry
+  it handed on when a read fails. `connect_test_support` provides a loopback WebSocket server, a loopback Redis
   server (`RedisTestServer`) and localhost certificate for tests of this and higher libraries.
 - **libprotocol** (`protocol`): per-venue parsers (simdjson) and request builders (HMAC
   signing), with no IO: bytes in, messages out.
@@ -201,7 +204,7 @@ Conventions visible across the code:
 - Under that, sources are grouped in folders by what they are about:
   - model: `tick/`, `bar/`, `book/`, `order/` (its events in `order/event/`), `position/`,
     `funding/`, `instrument/`, `domain/`, `account/`.
-  - connect: `https/` (`message/`, `error/`), `ws/` (`error/`), `redis/` (`message/`, `error/`), `tls/`.
+  - connect: `https/` (`message/`, `error/`), `ws/` (`error/`), `redis/` (`message/`, `error/`, `stream/`), `tls/`.
   - protocol, per venue: `enums/`, `msg/`, `parser/`, `trade/` (the order requests).
   - adapter: `common/` (`stream/`, `feed/`, `history/`, `instrument/`, `execution/`, `rest/`),
     and per venue `feed/`, `instrument/`, `execution/`, `rest/`.

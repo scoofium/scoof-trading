@@ -43,6 +43,9 @@ add_library(connect_redis STATIC
         lib/connect/redis/error/RedisError.cpp
         lib/connect/redis/message/RedisReplies.cpp
         lib/connect/redis/message/RedisReply.cpp
+        lib/connect/redis/stream/RedisStreamEntry.cpp
+        lib/connect/redis/stream/RedisStreamReader.cpp
+        lib/connect/redis/stream/RedisStreams.cpp
         lib/connect/redis/details/BoostRedis.cpp
         lib/connect/redis/details/RedisTls.cpp
         lib/connect/redis/details/Session.cpp

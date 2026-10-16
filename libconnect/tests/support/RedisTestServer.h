@@ -1,12 +1,15 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cctype>
 #include <charconv>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <limits>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -25,6 +28,7 @@
 #include <boost/asio/ip/tcp.hpp>
 #include <boost/asio/post.hpp>
 #include <boost/asio/ssl.hpp>
+#include <boost/asio/steady_timer.hpp>
 #include <boost/asio/write.hpp>
 
 #include <openssl/ssl.h>
@@ -33,9 +37,10 @@
 
 namespace scoof::test {
     // A Redis server on the loopback addresses, on its own thread, for tests of Redis clients:
-    // it speaks enough RESP3 for them (HELLO, PING, SELECT, CLIENT, GET, SET, DEL, INCR and
-    // the subscriptions), records every command, and answers as a script says, for commands
-    // the script takes. Over TCP, or TLS with the certificate given, recording the name each
+    // it speaks enough RESP3 for them (HELLO, PING, SELECT, CLIENT, GET, SET, DEL, INCR, the
+    // subscriptions, and streams read one key at a time: XADD, XRANGE, XREVRANGE and XREAD,
+    // whose BLOCK holds back the connection's later commands, as Redis does), records every
+    // command, and answers as a script says, for commands the script takes. Over TCP, or TLS with the certificate given, recording the name each
     // client sent with SNI.
     //
     // Every member may be called from any thread; the script runs on the server's.
@@ -136,6 +141,22 @@ namespace scoof::test {
             });
         }
 
+        // Adds an entry to the stream at `key`, with the next ID, as XADD with "*" does.
+        void add(std::string key, std::vector<std::string> fields) {
+            boost::asio::post(_io, [this, key = std::move(key), fields = std::move(fields)]() mutable {
+                const auto id = append(key, std::move(fields));
+                const std::lock_guard lock(_mutex);
+                _added.push_back(id);
+            });
+        }
+
+        // The IDs of the entries add() made, in order.
+        [[nodiscard]]
+        std::vector<std::string> added() const {
+            const std::lock_guard lock(_mutex);
+            return _added;
+        }
+
         // Writes `bytes` as they are on the latest connection.
         void send(std::string bytes) {
             boost::asio::post(_io, [this, bytes = std::move(bytes)]() mutable {
@@ -174,6 +195,21 @@ namespace scoof::test {
         using tcp = boost::asio::ip::tcp;
         using error_code = boost::system::error_code;
 
+        // A stream entry's ID: milliseconds, then a sequence number.
+        using Id = std::pair<std::uint64_t, std::uint64_t>;
+
+        struct Entry final {
+            Id id;
+            std::vector<std::string> fields;
+        };
+
+        struct Waiter final {
+            std::string key;
+            Id after;
+            std::size_t count;
+            std::shared_ptr<boost::asio::steady_timer> timer;
+        };
+
         struct Connection final {
             std::size_t index{0};
             std::optional<tcp::socket> plain;
@@ -184,6 +220,8 @@ namespace scoof::test {
             std::set<std::string> channels;
             std::set<std::string> patterns;
             bool open{true};
+            // An XREAD with BLOCK waiting for entries; the connection's later commands wait too.
+            std::optional<Waiter> waiter;
         };
         using ConnectionPtr = std::shared_ptr<Connection>;
 
@@ -249,18 +287,26 @@ namespace scoof::test {
                         return;
                     }
                     connection->input.append(connection->chunk.data(), size);
-                    while (auto args = take_command(connection->input)) {
-                        if (!answer(connection, std::move(*args))) {
-                            return;
-                        }
+                    process(connection);
+                    if (connection->open) {
+                        read(connection);
                     }
-                    read(connection);
                 });
             });
         }
 
-        // Answers one command; false once the connection is closed.
-        bool answer(const ConnectionPtr& connection, std::vector<std::string> args) {
+        // Answers the commands that have come whole, in order, until one blocks.
+        void process(const ConnectionPtr& connection) {
+            while (connection->open && !connection->waiter) {
+                auto args = take_command(connection->input);
+                if (!args) {
+                    return;
+                }
+                answer(connection, std::move(*args));
+            }
+        }
+
+        void answer(const ConnectionPtr& connection, std::vector<std::string> args) {
             Command command{.connection = connection->index, .args = std::move(args)};
             {
                 const std::lock_guard lock(_mutex);
@@ -268,19 +314,19 @@ namespace scoof::test {
             }
             const auto scripted = _script ? _script(command) : std::nullopt;
             if (!scripted) {
-                write(connection, built_in(*connection, command.args));
-                return true;
+                write(connection, built_in(connection, command.args));
+                return;
             }
             if (const auto* send = std::get_if<Send>(&*scripted)) {
                 write(connection, send->bytes);
             } else if (std::holds_alternative<Drop>(*scripted)) {
                 close(connection);
-                return false;
             }
-            return true;
         }
 
-        std::string built_in(Connection& connection, const std::vector<std::string>& args) {
+        // The built-in answer; empty for an XREAD that blocks, which answers later.
+        std::string built_in(const ConnectionPtr& pointer, const std::vector<std::string>& args) {
+            auto& connection = *pointer;
             const auto name = upper(args.front());
             if (name == "HELLO") {
                 return "%1\r\n" + bulk("server") + bulk("redis");
@@ -337,8 +383,188 @@ namespace scoof::test {
                 }
                 return reply;
             }
+            if (name == "XADD" || name == "XRANGE" || name == "XREVRANGE" || name == "XREAD") {
+                return stream_command(pointer, name, args);
+            }
             return "-ERR unknown command '" + args.front() + "'\r\n";
         }
+
+        std::string stream_command(const ConnectionPtr& connection, const std::string& name, const std::vector<std::string>& args) {
+            const std::string syntax = "-ERR syntax error\r\n";
+            if (name == "XADD") {
+                // XADD key [MAXLEN [~|=] n] * field value [field value ...]
+                std::size_t i = 2;
+                std::optional<std::size_t> max_length;
+                if (i < args.size() && upper(args[i]) == "MAXLEN") {
+                    ++i;
+                    if (i < args.size() && (args[i] == "~" || args[i] == "=")) {
+                        ++i;
+                    }
+                    if (i >= args.size()) {
+                        return syntax;
+                    }
+                    max_length = number(args[i++]);
+                }
+                if (i >= args.size() || args[i] != "*" || args.size() - i - 1 == 0 || (args.size() - i - 1) % 2 != 0) {
+                    return syntax;
+                }
+                const auto id = append(args[1], {args.begin() + static_cast<std::ptrdiff_t>(i + 1), args.end()});
+                auto& entries = _streams[args[1]];
+                if (max_length && entries.size() > *max_length) {
+                    entries.erase(entries.begin(), entries.end() - static_cast<std::ptrdiff_t>(*max_length));
+                }
+                return bulk(id);
+            }
+
+            if (name == "XRANGE" || name == "XREVRANGE") {
+                // XRANGE key start end [COUNT n]; XREVRANGE key end start [COUNT n]
+                if (args.size() != 4 && args.size() != 6) {
+                    return syntax;
+                }
+                const bool reverse = name == "XREVRANGE";
+                const auto& low = reverse ? args[3] : args[2];
+                const auto& high = reverse ? args[2] : args[3];
+                const bool exclusive = low.front() == '(';
+                const std::size_t count = args.size() == 6 ? number(args[5]) : std::numeric_limits<std::size_t>::max();
+                const auto from = low == "-" ? Id{0, 0} : parse_id(exclusive ? std::string_view(low).substr(1) : std::string_view(low), 0);
+                const auto to = high == "+" ? Id{max(), max()} : parse_id(high, max());
+
+                std::vector<std::string> result;
+                const auto take = [&](const Entry& entry) {
+                    const bool above = exclusive ? entry.id > from : entry.id >= from;
+                    if (above && entry.id <= to && result.size() < count) {
+                        result.push_back(encode(entry));
+                    }
+                };
+                const auto& entries = _streams[args[1]];
+                if (reverse) {
+                    std::for_each(entries.rbegin(), entries.rend(), take);
+                } else {
+                    std::for_each(entries.begin(), entries.end(), take);
+                }
+                return array(result);
+            }
+
+            // XREAD [COUNT n] [BLOCK ms] STREAMS key id, of one key only.
+            std::size_t count = std::numeric_limits<std::size_t>::max();
+            std::optional<std::size_t> block;
+            std::size_t i = 1;
+            for (; i < args.size() && upper(args[i]) != "STREAMS"; i += 2) {
+                if (i + 1 >= args.size()) {
+                    return syntax;
+                }
+                if (upper(args[i]) == "COUNT") {
+                    count = number(args[i + 1]);
+                } else if (upper(args[i]) == "BLOCK") {
+                    block = number(args[i + 1]);
+                } else {
+                    return syntax;
+                }
+            }
+            if (i + 3 != args.size()) {
+                return syntax;
+            }
+            const auto& key = args[i + 1];
+            const auto after = args[i + 2] == "$" ? last_id(key) : parse_id(args[i + 2], 0);
+            if (auto found = read_after(key, after, count); !found.empty()) {
+                return found;
+            }
+            if (!block) {
+                return "_\r\n";
+            }
+
+            connection->waiter = Waiter{.key = key, .after = after, .count = count, .timer = {}};
+            if (*block > 0) {
+                auto timer = std::make_shared<boost::asio::steady_timer>(_io, std::chrono::milliseconds(*block));
+                timer->async_wait([this, connection](const error_code ec) {
+                    if (ec || !connection->open || !connection->waiter) {
+                        return;
+                    }
+                    connection->waiter.reset();
+                    write(connection, "_\r\n");
+                    process(connection);
+                });
+                connection->waiter->timer = std::move(timer);
+            }
+            return {};
+        }
+
+        // The reply of XREAD of the entries after `after`, at most `count`; empty when none.
+        std::string read_after(const std::string& key, const Id after, const std::size_t count) {
+            std::vector<std::string> found;
+            for (const auto& entry: _streams[key]) {
+                if (entry.id > after && found.size() < count) {
+                    found.push_back(encode(entry));
+                }
+            }
+            if (found.empty()) {
+                return {};
+            }
+            return "%1\r\n" + bulk(key) + array(found);
+        }
+
+        // Adds an entry, answers the XREADs waiting for one, and returns its ID.
+        std::string append(const std::string& key, std::vector<std::string> fields) {
+            auto& entries = _streams[key];
+            const Id id{entries.empty() ? 1 : entries.back().id.first + 1, 0};
+            entries.push_back({.id = id, .fields = std::move(fields)});
+
+            for (const auto& connection: std::vector(_open)) {
+                if (!connection->waiter || connection->waiter->key != key) {
+                    continue;
+                }
+                auto found = read_after(key, connection->waiter->after, connection->waiter->count);
+                if (found.empty()) {
+                    continue;
+                }
+                if (connection->waiter->timer) {
+                    connection->waiter->timer->cancel();
+                }
+                connection->waiter.reset();
+                write(connection, std::move(found));
+                process(connection);
+            }
+            return to_string(id);
+        }
+
+        Id last_id(const std::string& key) {
+            const auto& entries = _streams[key];
+            return entries.empty() ? Id{0, 0} : entries.back().id;
+        }
+
+        static std::string encode(const Entry& entry) {
+            std::vector<std::string> fields;
+            for (const auto& field: entry.fields) {
+                fields.push_back(bulk(field));
+            }
+            return array({bulk(to_string(entry.id)), array(fields)});
+        }
+
+        static std::uint64_t max() {
+            return std::numeric_limits<std::uint64_t>::max();
+        }
+
+        static std::size_t number(const std::string_view text) {
+            std::size_t value = 0;
+            if (std::from_chars(text.data(), text.data() + text.size(), value).ec != std::errc{}) {
+                throw std::runtime_error("not a number: " + std::string(text));
+            }
+            return value;
+        }
+
+        // "ms-seq", or "ms" with `sequence` for the sequence.
+        static Id parse_id(const std::string_view text, const std::uint64_t sequence) {
+            const auto dash = text.find('-');
+            if (dash == std::string_view::npos) {
+                return {number(text), sequence};
+            }
+            return {number(text.substr(0, dash)), number(text.substr(dash + 1))};
+        }
+
+        static std::string to_string(const Id id) {
+            return std::to_string(id.first) + "-" + std::to_string(id.second);
+        }
+
 
         void write(const ConnectionPtr& connection, std::string bytes) {
             if (!connection->open || bytes.empty()) {
@@ -457,11 +683,13 @@ namespace scoof::test {
         boost::asio::ip::port_type _port{};
         std::vector<ConnectionPtr> _open;
         std::map<std::string, std::string> _keys;
+        std::map<std::string, std::vector<Entry>> _streams;
 
         mutable std::mutex _mutex;
         std::size_t _accepted{0};
         std::vector<Command> _commands;
         std::vector<std::string> _server_names;
+        std::vector<std::string> _added;
 
         std::jthread _thread; // last, so it is joined before the rest is destroyed
     };
