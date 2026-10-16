@@ -36,7 +36,9 @@ ctest --preset network                  # only the tests against the real exchan
 - Other options: `SCOOF_BUILD_BENCHMARKS`, `SCOOF_BUILD_EXAMPLES`, `SCOOF_EMBED_CA_BUNDLE`.
 - Dependencies are fetched by FetchContent with pinned URL + SHA256 (`cmake/Boost.cmake`,
   `BoringSSL.cmake`, `SimdJson.cmake`, `Testing.cmake` for GoogleTest, `Benchmarks.cmake`). Their
-  archives need a UTF-8 locale to extract (`LANG=C.UTF-8`).
+  archives need a UTF-8 locale to extract (`LANG=C.UTF-8`). BoringSSL stands in for OpenSSL:
+  `cmake/FindOpenSSL.cmake` answers `find_package(OpenSSL)` (Boost.Redis asks) with its targets,
+  aliased `OpenSSL::SSL` and `OpenSSL::Crypto`, so the system's OpenSSL is never linked.
 - Apache Arrow (`cmake/Arrow.cmake`) is the exception: FetchContent only downloads it, and
   `ExternalProject` builds it as a separate Release project (its build can't be an
   `add_subdirectory`), exposing `Parquet::parquet`/`Arrow::arrow` as imported targets. Its own
@@ -74,8 +76,11 @@ a folder named for the library with its sources and headers), `tests/`, and opti
 - **libio** (`io`): the event loop and timers over Asio's `io_context`, kept private
   (`io/details/`) so Asio does not leak into users' headers.
 - **libconnect** (`connect`): TLS, WebSocket and HTTPS clients over Boost.Beast and BoringSSL, on
-  libio. `connect_test_support` provides a loopback WebSocket server and localhost certificate
-  for tests of this and higher libraries.
+  libio. `connect_redis` is its Redis client (`RedisClient`, over Boost.Redis, RESP3), a target
+  of its own so that programs without one don't build Boost.Redis: pipelined requests with a
+  timeout each, replies viewed in place (`RedisReplies`), and subscriptions sent again on each
+  new connection. `connect_test_support` provides a loopback WebSocket server, a loopback Redis
+  server (`RedisTestServer`) and localhost certificate for tests of this and higher libraries.
 - **libprotocol** (`protocol`): per-venue parsers (simdjson) and request builders (HMAC
   signing), with no IO: bytes in, messages out.
 - **libadapter** (`adapter_common`, `adapter_bybit`, `adapter_okx`): turns a venue's libconnect
@@ -196,7 +201,7 @@ Conventions visible across the code:
 - Under that, sources are grouped in folders by what they are about:
   - model: `tick/`, `bar/`, `book/`, `order/` (its events in `order/event/`), `position/`,
     `funding/`, `instrument/`, `domain/`, `account/`.
-  - connect: `https/` (`message/`, `error/`), `ws/` (`error/`), `tls/`.
+  - connect: `https/` (`message/`, `error/`), `ws/` (`error/`), `redis/` (`message/`, `error/`), `tls/`.
   - protocol, per venue: `enums/`, `msg/`, `parser/`, `trade/` (the order requests).
   - adapter: `common/` (`stream/`, `feed/`, `history/`, `instrument/`, `execution/`, `rest/`),
     and per venue `feed/`, `instrument/`, `execution/`, `rest/`.

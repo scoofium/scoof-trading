@@ -25,6 +25,10 @@ set(SAVED_BUILD_TESTING ${BUILD_TESTING})
 set(BUILD_TESTING OFF)
 FetchContent_MakeAvailable(boringssl)
 set(BUILD_TESTING ${SAVED_BUILD_TESTING})
+
+# The names FindOpenSSL.cmake says OpenSSL is found under, for the dependencies that ask for it.
+add_library(OpenSSL::SSL ALIAS ssl)
+add_library(OpenSSL::Crypto ALIAS crypto)
 # BoringSSL is built with MSVC's _HAS_EXCEPTIONS=0, which lays out std::exception's vtable other
 # than in code built with exceptions. Of no consequence, since BoringSSL throws nothing, but
 # MSVC's link-time code generation compares the two and warns (C4743), which our objects' -WX

@@ -7,7 +7,7 @@ if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
 endif ()
 
 # Only the libraries used here, and those they need; else Boost configures all of its 150 or so.
-set(BOOST_INCLUDE_LIBRARIES asio beast CACHE STRING "" FORCE)
+set(BOOST_INCLUDE_LIBRARIES asio beast redis CACHE STRING "" FORCE)
 
 FetchContent_Declare(
         boostorg

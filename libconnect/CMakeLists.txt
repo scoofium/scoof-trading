@@ -1,6 +1,8 @@
 include(CaBundle)
 
 file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS lib/*.h)
+# The Redis client's headers are connect_redis's, below.
+list(FILTER HEADERS EXCLUDE REGEX "/lib/connect/redis/")
 ca_bundle_source(CA_BUNDLE_SOURCE lib/connect/tls/NoCaBundle.cpp)
 
 add_library(connect STATIC
@@ -31,6 +33,30 @@ target_include_directories(connect PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib)
 target_link_libraries(connect PUBLIC io PRIVATE Boost::beast ssl crypto)
 
 strict_build_mode(connect)
+
+# The Redis client, a library of its own, so that a program without one neither builds nor
+# links Boost.Redis.
+file(GLOB_RECURSE REDIS_HEADERS CONFIGURE_DEPENDS lib/connect/redis/*.h)
+
+add_library(connect_redis STATIC
+        lib/connect/redis/RedisClient.cpp
+        lib/connect/redis/error/RedisError.cpp
+        lib/connect/redis/message/RedisReplies.cpp
+        lib/connect/redis/message/RedisReply.cpp
+        lib/connect/redis/details/BoostRedis.cpp
+        lib/connect/redis/details/RedisTls.cpp
+        lib/connect/redis/details/Session.cpp
+)
+
+target_sources(connect_redis PUBLIC
+        FILE_SET HEADERS
+        BASE_DIRS lib
+        FILES ${REDIS_HEADERS}
+)
+target_compile_features(connect_redis PUBLIC cxx_std_23)
+target_link_libraries(connect_redis PUBLIC connect PRIVATE Boost::redis Boost::beast ssl crypto)
+
+strict_build_mode(connect_redis)
 
 # What tests and benchmarks of libconnect and of the libraries built on it share: a localhost
 # certificate, TLS helpers, and a WebSocket server on the loopback addresses.
