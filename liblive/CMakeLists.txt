@@ -21,9 +21,9 @@ target_sources(live_common PUBLIC
         BASE_DIRS lib
         FILES ${COMMON_HEADERS}
 )
-target_compile_features(live_common PUBLIC cxx_std_23)
+target_compile_features(live_common    PUBLIC cxx_std_23)
 target_include_directories(live_common PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib)
-target_link_libraries(live_common PUBLIC adapter_common engine)
+target_link_libraries(live_common      PUBLIC adapter_common engine)
 
 strict_build_mode(live_common)
 

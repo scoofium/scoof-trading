@@ -14,7 +14,7 @@ concurrency:
 jobs:
   build-and-test:
     name: ${{ matrix.preset }}
-    runs-on: ubicloud-standard-2
+    runs-on: ubicloud-standard-8
     # The toolchain the project is developed with (GCC 15, CMake 4); the runner's own is older,
     # without all of C++23's library.
     container:

@@ -30,6 +30,7 @@ namespace scoof {
         if (!difference) {
             return false;
         }
+        
         const auto deviation = checked_mul(abs(*difference), 10'000);
         const auto allowed = checked_mul(abs(*from), bps);
         return deviation && allowed && *deviation <= *allowed;

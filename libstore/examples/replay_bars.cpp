@@ -20,7 +20,6 @@
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
 #include "sim/backtest/Backtest.h"
-#include "sim/data/DataSource.h"
 #include "sim/data/ReaderSource.h"
 #include "store/TradeReader.h"
 
