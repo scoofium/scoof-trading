@@ -4,7 +4,8 @@
 # it speaks through, so that nothing here prints. It knows no strategy and no venue: a program
 # gives it both.
 #
-# Three libraries, so that a live program never links the simulation, nor a backtest the venues.
+# Three libraries, so that a live program never links the simulation, nor a backtest the venues;
+# and a fourth for Redis, so that a program without a dashboard never builds Boost.Redis.
 
 # The robot itself: reporting, the strategies' registry, and the setup.
 file(GLOB ROBOT_HEADERS CONFIGURE_DEPENDS lib/robot/*.h lib/robot/report/*.h lib/robot/setup/*.h lib/robot/strategy/*.h)
@@ -63,6 +64,22 @@ target_sources(robot_backtest PUBLIC
 target_link_libraries(robot_backtest PUBLIC robot sim store PRIVATE protocol)
 
 strict_build_mode(robot_backtest)
+
+# Publishing to Redis what the robot's trading comes to, for a dashboard to show. It reads the
+# engines and keeps time by the node's clock, knowing no venue; protocol_redis writes the entries.
+file(GLOB REDIS_HEADERS CONFIGURE_DEPENDS lib/robot/redis/*.h)
+
+add_library(robot_redis STATIC
+        lib/robot/redis/RedisPublisher.cpp
+)
+target_sources(robot_redis PUBLIC
+        FILE_SET HEADERS
+        BASE_DIRS lib
+        FILES ${REDIS_HEADERS}
+)
+target_link_libraries(robot_redis PUBLIC robot connect_redis PRIVATE protocol_redis)
+
+strict_build_mode(robot_redis)
 
 if (BUILD_TESTING)
     add_subdirectory(tests)

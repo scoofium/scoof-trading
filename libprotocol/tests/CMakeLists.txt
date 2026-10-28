@@ -7,3 +7,4 @@ add_test_executable(okx_ws_parser_test     okx/okx_ws_parser_test.cpp       LIBS
 add_test_executable(okx_rest_parser_test   okx/okx_rest_parser_test.cpp     LIBS protocol)
 add_test_executable(okx_requests_test      okx/okx_requests_test.cpp        LIBS protocol)
 add_test_executable(okx_trade_requests_test okx/okx_trade_requests_test.cpp LIBS protocol)
+add_test_executable(redis_codec_test       redis/redis_codec_test.cpp       LIBS protocol_redis)
