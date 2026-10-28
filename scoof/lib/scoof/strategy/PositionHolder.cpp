@@ -29,9 +29,6 @@ namespace scoof::strategies {
     }
 
     void PositionHolder::on_stop() {
-        _waiting = false;
-        _done_with_position = false;
-        _stopping = true;
         const std::size_t canceled = cancel_all(_instrument);
         const Position* held = position(_instrument);
         if (held == nullptr || held->side() == PositionSide::Flat) {
@@ -57,36 +54,10 @@ namespace scoof::strategies {
                 _reporter.info("  order {} accepted as {}", order.client_order_id().value(), concrete.venue_order_id.value());
             }
         }, event);
-        // Called back only once waiting: an order that fills inside submit(), as a simulated
-        // venue's may, is done before hold() returns, and the strategy has not yet taken in
-        // what it asked for.
-        if (!_waiting || _stopping || !order.is_closed() || !open_orders().empty()) {
-            return;
-        }
-        _waiting = false;
-        // A fill comes before the position it moves: the strategy is called back with that,
-        // so that it trades from the position the fill made.
-        if (std::holds_alternative<OrderFilled>(event)) {
-            _done_with_position = true;
-            return;
-        }
-        on_orders_done();
     }
 
     void PositionHolder::on_position(const Position& position) {
         _reporter.info("  position {} {} {}", position.instrument_id().value(), to_string(position.side()), position.quantity());
-        if (_done_with_position && !_stopping) {
-            _done_with_position = false;
-            on_orders_done();
-        }
-    }
-
-    bool PositionHolder::waiting_for_orders() {
-        if (open_orders().empty()) {
-            return false;
-        }
-        _waiting = !_stopping;
-        return true;
     }
 
     PositionHolder::Hold PositionHolder::hold(const int direction) {

@@ -72,7 +72,9 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   `DataEngine` with its cache and `DataClient`s, bar aggregators, clocks (live and
   `ManualClock`), indicators bound to the bus (and order flow ones, such as `Absorption`, which a
   strategy feeds its trades and quotes as `FlowEvent`s), `ExecutionEngine`, `RiskEngine` (pre-trade
-  checks, trading state), the `Strategy` base, and `Node` (`engine/node/Node.h`): the engines, risk and
+  checks, trading state), the `Strategy` base (a strategy that must not act on top of an order
+  of its own under way asks `waiting_for_orders()`, and is called back with `on_orders_done()`
+  once they are done, after the position a closing fill moved), and `Node` (`engine/node/Node.h`): the engines, risk and
   strategies wired the one way, with `InternalBars` when bars are among its types, started in
   three steps (data, execution, strategies) by what runs it, each only once the clients of the
   step before are ready. `live::LiveNode` and

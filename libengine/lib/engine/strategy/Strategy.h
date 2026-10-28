@@ -36,6 +36,7 @@
 #include "model/order/OrderParams.h"
 #include "model/order/OrderSide.h"
 #include "model/order/TimeInForce.h"
+#include "model/order/event/OrderEvent.h"
 #include "model/position/Position.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
@@ -56,7 +57,9 @@ namespace scoof {
     // Its orders go through the execution engine, with client ids of its own (see
     // next_order_id()); what becomes of them comes to on_order_event(), and the positions their
     // fills move to on_position(), while it runs. Positions are the account's, net per
-    // instrument. Its id names it as their owner, so each strategy needs one of its own.
+    // instrument. Its id names it as their owner, so each strategy needs one of its own. A
+    // strategy that must not act while an order of its own is under way asks
+    // waiting_for_orders(), and is called back with on_orders_done() once they are all done.
     //
     // Time is the context's Clock's, never the system's, so that a strategy behaves the same
     // live and in a backtest.
@@ -98,9 +101,18 @@ namespace scoof {
             _state = ComponentState::Running;
             _orders_started = now();
             _orders_made = 0;
+            _waiting_for_orders = false;
+            _done_with_position = false;
+            _stopping = false;
             _listening = _context.execution.listen(_id, OrderListener{
-                .on_event = [this](const Order& order, const OrderEvent& event) { on_order_event(order, event); },
-                .on_position = [this](const Position& position) { on_position(position); },
+                .on_event = [this](const Order& order, const OrderEvent& event) {
+                    on_order_event(order, event);
+                    orders_done_after(order, event);
+                },
+                .on_position = [this](const Position& position) {
+                    on_position(position);
+                    orders_done_after_position();
+                },
             });
             on_start();
         }
@@ -111,6 +123,10 @@ namespace scoof {
             if (_state != ComponentState::Running) {
                 return;
             }
+            // What becomes of the orders on_stop() cancels calls nothing back.
+            _stopping = true;
+            _waiting_for_orders = false;
+            _done_with_position = false;
             on_stop();
             _state = ComponentState::Stopped;
             end_all();
@@ -132,6 +148,12 @@ namespace scoof {
         virtual void on_order_event(const Order& /*order*/, const OrderEvent& /*event*/) {}
         // A position a fill of one of its orders moved.
         virtual void on_position(const Position& /*position*/) {}
+        // Its orders are all done, filled, canceled, rejected or expired, after
+        // waiting_for_orders() found one open: for it to look at the market again, and act.
+        // After the on_order_event() of the event that ended the last, or, a fill, after the
+        // on_position() of the position it moved, so that the strategy acts from that. Not while
+        // it stops.
+        virtual void on_orders_done() {}
 
         // ---- Data ---------------------------------------------------------------------------
 
@@ -316,6 +338,20 @@ namespace scoof {
         [[nodiscard]]
         std::vector<const Order*> open_orders() const {
             return _context.execution.open_orders(_id);
+        }
+
+        // Whether an order of its own is open; if so, on_orders_done() comes once every one is
+        // done. What a strategy asks before it acts on the market, so as not to act on top of
+        // its last move while that is under way. Only after it asks: an order that is done
+        // inside the call that sends it, as a simulated venue's may be, calls nothing back
+        // while the strategy has yet to take in what it asked for.
+        [[nodiscard]]
+        bool waiting_for_orders() {
+            if (open_orders().empty()) {
+                return false;
+            }
+            _waiting_for_orders = !_stopping;
+            return true;
         }
 
         // The account's position in `instrument`; null if nothing has moved it.
@@ -503,6 +539,28 @@ namespace scoof {
 
         // Ends the subscriptions, bindings, timers, pending answers, and what it hears of its
         // orders.
+        // Calls on_orders_done() once the event of `order` ended the last open one, if waiting:
+        // now, or with the position, for a fill, which comes before the position it moves.
+        void orders_done_after(const Order& order, const OrderEvent& event) {
+            if (!_waiting_for_orders || _stopping || !order.is_closed() || !open_orders().empty()) {
+                return;
+            }
+            _waiting_for_orders = false;
+            if (std::holds_alternative<OrderFilled>(event)) {
+                _done_with_position = true;
+                return;
+            }
+            on_orders_done();
+        }
+
+        void orders_done_after_position() {
+            if (!_done_with_position || _stopping) {
+                return;
+            }
+            _done_with_position = false;
+            on_orders_done();
+        }
+
         void end_all() {
             _listening.end();
             _token = std::make_shared<int>(0); // answers to earlier requests are dropped
@@ -520,6 +578,9 @@ namespace scoof {
         std::string _id;
         Context _context;
         ComponentState _state = ComponentState::Ready;
+        bool _waiting_for_orders = false; // for its orders to be done, to call on_orders_done()
+        bool _done_with_position = false; // done by a fill: on_orders_done() comes with its position
+        bool _stopping = false;           // on_stop() runs: nothing is called back
 
         std::map<FeedKey, Feed> _feeds;
         std::vector<std::shared_ptr<void>> _bindings; // IndicatorBindings, of any type

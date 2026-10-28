@@ -109,8 +109,13 @@ namespace {
         using Strategy::order;
         using Strategy::subscribe;
         using Strategy::unsubscribe;
+        using Strategy::waiting_for_orders;
 
         bool cancel_on_stop = false;
+        // Called from on_stop(), after it cancels.
+        std::function<void()> on_stop_extra;
+        // Called from on_orders_done(), after it is said.
+        std::function<void()> when_orders_done;
 
     protected:
         void on_start() override {
@@ -134,6 +139,9 @@ namespace {
             if (cancel_on_stop) {
                 cancel_all();
             }
+            if (on_stop_extra) {
+                on_stop_extra();
+            }
         }
 
         void on_order_event(const scoof::Order& order, const scoof::OrderEvent& event) override {
@@ -143,6 +151,13 @@ namespace {
 
         void on_position(const scoof::Position& position) override {
             seen.push_back(std::format("position {}", position.quantity().raw()));
+        }
+
+        void on_orders_done() override {
+            seen.push_back("orders done");
+            if (when_orders_done) {
+                when_orders_done();
+            }
         }
 
     public:
@@ -403,4 +418,84 @@ TEST_F(StrategyTest, OrdersTheRiskEngineDeniesNeverReachTheVenue) {
     ASSERT_TRUE(watcher.market(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity<>(10, 3)));
     EXPECT_EQ(orders_log.size(), 1u);
     EXPECT_EQ(watcher.open_orders().size(), 1u);
+}
+
+TEST_F(StrategyTest, OrdersDoneComesOnlyAfterItAskedWhetherToWait) {
+    Watcher watcher(context);
+    watcher.start();
+    const auto id = watcher.market(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity<>(5, 3));
+    ASSERT_TRUE(id);
+    ASSERT_TRUE(orders->report(scoof::test::accepted(id->value())));
+    ASSERT_TRUE(orders->report(scoof::test::filled(id->value(), "t1", 5, 650000)));
+    EXPECT_EQ(std::ranges::count(watcher.seen, std::string("orders done")), 0); // it never asked
+    EXPECT_FALSE(watcher.waiting_for_orders());                                 // and nothing is open
+}
+
+TEST_F(StrategyTest, AFillThatEndsTheWaitIsCalledBackWithItsPosition) {
+    Watcher watcher(context);
+    watcher.start();
+    const auto id = watcher.market(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity<>(5, 3));
+    ASSERT_TRUE(id);
+    EXPECT_TRUE(watcher.waiting_for_orders());
+    ASSERT_TRUE(orders->report(scoof::test::accepted(id->value())));
+    EXPECT_EQ(watcher.seen.back(), "order accepted"); // still open: not done
+    ASSERT_TRUE(orders->report(scoof::test::filled(id->value(), "t1", 5, 650000)));
+    // After the position the fill moved, so that the strategy acts from that.
+    EXPECT_EQ(watcher.seen, (std::vector<std::string>{"start", "order submitted", "order accepted", "order filled", "position 5", "orders done"}));
+}
+
+TEST_F(StrategyTest, OrdersDoneWaitsForEveryOrderAndComesOnce) {
+    Watcher watcher(context);
+    watcher.start();
+    const auto first = watcher.limit(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity<>(5, 3), Price<>(600000, 1));
+    const auto second = watcher.limit(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity<>(5, 3), Price<>(590000, 1));
+    ASSERT_TRUE(first && second);
+    EXPECT_TRUE(watcher.waiting_for_orders());
+    EXPECT_TRUE(watcher.waiting_for_orders()); // asked twice, called back once
+    ASSERT_TRUE(orders->report(scoof::test::canceled(first->value())));
+    EXPECT_EQ(std::ranges::count(watcher.seen, std::string("orders done")), 0); // the second is open
+    ASSERT_TRUE(orders->report(scoof::test::canceled(second->value())));
+    EXPECT_EQ(watcher.seen.back(), "orders done"); // right after the cancel that ended the last
+    EXPECT_EQ(std::ranges::count(watcher.seen, std::string("orders done")), 1);
+}
+
+TEST_F(StrategyTest, AnOrderDoneInsideOrdersDoneCallsNothingBackAgain) {
+    Watcher watcher(context);
+    watcher.start();
+    // Its first order rests.
+    const auto resting = watcher.limit(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity<>(5, 3), Price<>(600000, 1));
+    ASSERT_TRUE(resting);
+    EXPECT_TRUE(watcher.waiting_for_orders());
+    // From now on the venue fills what it is sent as it is sent, as a simulated one may.
+    orders->on_submit = [this](const scoof::Order& order) {
+        ASSERT_TRUE(orders->report(scoof::test::accepted(order.client_order_id().value())));
+        ASSERT_TRUE(orders->report(scoof::test::filled(order.client_order_id().value(), "t-" + std::string(order.client_order_id().value()), 5, 650000)));
+    };
+    // Once it is done, the strategy trades again, and that order fills before market() returns.
+    watcher.when_orders_done = [&watcher] {
+        watcher.when_orders_done = {};
+        ASSERT_TRUE(watcher.market(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity<>(5, 3)));
+    };
+    ASSERT_TRUE(orders->report(scoof::test::canceled(resting->value())));
+    EXPECT_EQ(std::ranges::count(watcher.seen, std::string("orders done")), 1);
+    EXPECT_TRUE(watcher.open_orders().empty());
+}
+
+TEST_F(StrategyTest, NothingIsCalledBackWhileItStops) {
+    Watcher watcher(context);
+    watcher.start();
+    const auto id = watcher.limit(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity<>(5, 3), Price<>(600000, 1));
+    ASSERT_TRUE(id);
+    EXPECT_TRUE(watcher.waiting_for_orders());
+    // The venue cancels the order as on_stop() asks it to, before stop() returns: the strategy
+    // still hears of it, but is not called back.
+    watcher.cancel_on_stop = true;
+    watcher.on_stop_extra = [this, &id] { ASSERT_TRUE(orders->report(scoof::test::canceled(id->value()))); };
+    watcher.stop();
+    EXPECT_EQ(std::ranges::count(watcher.seen, std::string("order canceled")), 1);
+    EXPECT_EQ(std::ranges::count(watcher.seen, std::string("orders done")), 0);
+
+    // Started again, it waits afresh.
+    watcher.start();
+    EXPECT_FALSE(watcher.waiting_for_orders());
 }

@@ -23,8 +23,8 @@ namespace scoof::strategies {
     // closes the position when it stops.
     //
     // It never trades on top of an order of its own still open, which would trade the same
-    // move twice: a strategy waits for it instead, and is called back with on_orders_done()
-    // once it is done, rather than asking again with every tick.
+    // move twice: a strategy waits for it instead, and is called back with the engine's
+    // on_orders_done() once it is done, rather than asking again with every tick.
     //
     // It says what it does to `reporter`, which must outlive it.
     class PositionHolder: public RobotStrategy {
@@ -48,16 +48,6 @@ namespace scoof::strategies {
         // while an order of its own is open.
         Hold hold(int direction);
 
-        // Whether an order of its own is open; if so, on_orders_done() comes once every one is
-        // done. What a strategy asks before it acts on the market, so as not to act at all
-        // while its last move is under way.
-        [[nodiscard]]
-        bool waiting_for_orders();
-
-        // Called once its orders are all done, filled, canceled, rejected or expired, after
-        // hold() or waiting_for_orders() found one open: for the strategy to look at the market
-        // again, and trade. Not while it stops. Nothing by default.
-        virtual void on_orders_done() {}
 
         // Cancels its orders and closes its position.
         void on_stop() override;
@@ -86,9 +76,6 @@ namespace scoof::strategies {
 
         Reporter& _reporter;
         InstrumentId _instrument;
-        bool _waiting = false;            // for its orders to be done, to call on_orders_done()
-        bool _done_with_position = false; // done by a fill: on_orders_done() comes with its position
-        bool _stopping = false;           // its own orders, canceled on stopping, call nothing back
         Quantity<> _wanted_qty;
         Quantity<> _qty{0, 0}; // at the instrument's size step, once started
     };
