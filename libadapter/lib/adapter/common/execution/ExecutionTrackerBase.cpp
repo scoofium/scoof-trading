@@ -22,7 +22,7 @@ namespace scoof::adapter {
 
     bool ExecutionTrackerBase::reset_position(const PositionSnapshot& snapshot) {
         const Instrument* found = _instruments.find(snapshot.instrument_id);
-        auto position = found ? Position::from(spec_of(*found), snapshot) : std::nullopt;
+        auto position = found ? Position::from(*found, snapshot) : std::nullopt;
         if (!position) {
             return false;
         }
@@ -144,7 +144,12 @@ namespace scoof::adapter {
                 }
             }
         }
-        if (!_positions.try_emplace(spec.id(), spec).first->second.apply(fill)) {
+        auto kept = _positions.find(spec.id());
+        if (kept == _positions.end()) {
+            const Instrument* found = _instruments.find(spec.id());
+            kept = _positions.emplace(spec.id(), found ? Position::of(*found) : Position(spec)).first;
+        }
+        if (!kept->second.apply(fill)) {
             ++_stats.refused;
         }
         return result;

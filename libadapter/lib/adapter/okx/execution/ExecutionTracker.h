@@ -6,11 +6,13 @@
 
 #include "adapter/common/execution/ExecutionTrackerBase.h"
 #include "adapter/okx/instrument/ContractSizes.h"
+#include "model/account/AccountBalance.h"
 #include "model/domain/Currencies.h"
 #include "model/funding/FundingPayment.h"
 #include "model/instrument/Instruments.h"
 #include "model/order/event/OrderEvent.h"
 #include "model/position/PositionSnapshot.h"
+#include "protocol/okx/msg/Account.h"
 #include "protocol/okx/msg/Bill.h"
 #include "protocol/okx/msg/Order.h"
 #include "protocol/okx/msg/Position.h"
@@ -38,6 +40,11 @@ namespace scoof::adapter::okx {
         // OKX's view of a position; seeds the tracker's when it has none.
         [[nodiscard]]
         std::optional<PositionSnapshot> on_position(const scoof::okx::Position& position, std::chrono::milliseconds ts_init);
+
+        // The balances of `account`'s currencies, of those the currencies know: its cash
+        // balance, and what of it is frozen, in orders and otherwise.
+        [[nodiscard]]
+        std::vector<AccountBalance> on_account(const scoof::okx::Account& account) const;
 
         // The funding `bill` says a position paid or was paid, applied to the tracker's
         // position; nothing for a bill not converted, or of a position not kept here. OKX

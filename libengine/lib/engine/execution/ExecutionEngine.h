@@ -1,12 +1,14 @@
 #pragma once
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <expected>
 #include <functional>
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -20,9 +22,12 @@
 #include "engine/execution/ExecutionStats.h"
 #include "engine/execution/OrderListener.h"
 #include "engine/execution/PreTradeCheck.h"
+#include "engine/execution/ReferencePrices.h"
 #include "engine/time/Clock.h"
+#include "model/account/AccountBalance.h"
 #include "model/domain/Identifier.h"
 #include "model/domain/InstrumentId.h"
+#include "model/domain/Money.h"
 #include "model/funding/FundingPayment.h"
 #include "model/instrument/Instruments.h"
 #include "model/order/ModifyOrder.h"
@@ -30,6 +35,7 @@
 #include "model/order/event/OrderEvent.h"
 #include "model/position/Position.h"
 #include "model/position/PositionSnapshot.h"
+#include "tools/decimal/details/MathUtils.h"
 #include "tools/str/CString.h"
 #include "tools/str/CStringMap.h"
 
@@ -45,7 +51,8 @@ namespace scoof {
     // - Each order has an owner, the strategy that submitted it, told of its events and of the
     //   positions its fills moved; listeners of all orders are told of every event.
     // - Positions are the account's, net per instrument, as the venues keep them in one-way
-    //   mode: moved by every fill, and checked against the venue's snapshots.
+    //   mode: moved by every fill, and checked against the venue's snapshots, or, of a pair,
+    //   which no venue keeps a position of, against the balance of its base currency.
     // - A pre-trade check, if set, vets each submit and modify before anything else is done
     //   with it; one it denies is RiskDenied, and the order is not kept. Cancels always pass.
     //
@@ -150,6 +157,9 @@ namespace scoof {
             }
             _orders.clear();
             _positions.clear();
+            for (auto& [venue, account]: _accounts) {
+                account.balances.clear(); // the reserves are the account's, not of the run
+            }
             _stats = {};
             _state = ComponentState::Ready;
             for (auto* client: clients_snapshot()) {
@@ -220,6 +230,12 @@ namespace scoof {
         [[nodiscard]]
         PreTradeCheck* pre_trade_check() const noexcept {
             return _check;
+        }
+
+        // What a pair's position is seeded at when a balance is all that tells of it; see
+        // process() of balances.
+        void set_reference_prices(ReferencePrices prices) {
+            _prices = std::move(prices);
         }
 
         // ---- Commands -----------------------------------------------------------------------
@@ -331,12 +347,53 @@ namespace scoof {
             return true;
         }
 
+        // The balances of the account on `venue`, as its client reports them, each taking the
+        // place of the one kept of its currency. Venues keep no positions of pairs, only
+        // balances, so the total of a pair's base currency, what is locked in its orders too,
+        // less the reserve set for it, at the pair's size precision toward zero, is the venue's
+        // view of the pair's position: it seeds the engine's when it has none, at the reference
+        // price, and is checked against it when it has, but not while an order of the pair is
+        // open, as the fill and the balance it moved come in either order. Only of a pair of
+        // `venue` whose base currency no other pair of it has, as whose coins they are is not
+        // known; of any venue's pairs if `venue` is empty. False, counting it untracked, if any
+        // such balance tells nothing: of a currency two pairs have, below zero, which is
+        // borrowed, or with no price to seed at.
+        [[nodiscard]]
+        bool process(const std::string_view venue, const std::span<const AccountBalance> balances) {
+            Account& account = account_of(venue);
+            bool taken = true;
+            for (const AccountBalance& balance: balances) {
+                const std::string_view currency = balance.currency().symbol();
+                account.balances.insert_or_assign(Name(currency), Reported{.balance = balance, .at = _clock.now()});
+                bool shared = false;
+                const Instrument* pair = pair_holding(venue, currency, shared);
+                if (pair == nullptr && !shared) {
+                    continue; // a quote currency, or one no pair here has
+                }
+                const auto reserved = account.reserves.find(currency);
+                const auto snapshot = pair ? holding(spec_of(*pair), balance, reserved == account.reserves.end() ? std::nullopt : std::optional(reserved->second))
+                                           : std::nullopt;
+                if (!snapshot) {
+                    ++_stats.untracked;
+                    taken = false;
+                    continue;
+                }
+                const auto kept = _positions.find(snapshot->instrument_id);
+                if (kept == _positions.end()) {
+                    taken = seed(*snapshot) && taken;
+                } else if (!has_open_order(snapshot->instrument_id) && !kept->second.matches(*snapshot)) {
+                    ++_stats.position_mismatches;
+                }
+            }
+            return taken;
+        }
+
         // Sets the engine's position to the venue's, as after fills were missed; false for one
         // that does not fit its instrument, or of one not loaded.
         [[nodiscard]]
         bool reset_position(const PositionSnapshot& snapshot) {
             const Instrument* instrument = _instruments.find(snapshot.instrument_id);
-            auto position = instrument ? Position::from(spec_of(*instrument), snapshot) : std::nullopt;
+            auto position = instrument ? Position::from(*instrument, snapshot) : std::nullopt;
             if (!position) {
                 ++_stats.untracked;
                 return false;
@@ -380,6 +437,54 @@ namespace scoof {
             return it == _positions.end() ? nullptr : &it->second;
         }
 
+        // The balance of `currency` the client of `venue` last reported; null if none was.
+        [[nodiscard]]
+        const AccountBalance* balance(const std::string_view venue, const std::string_view currency) const {
+            const auto account = _accounts.find(venue);
+            if (account == _accounts.end()) {
+                return nullptr;
+            }
+            const auto it = account->second.balances.find(currency);
+            return it == account->second.balances.end() ? nullptr : &it->second.balance;
+        }
+
+        // When the balance of `currency` on `venue` was last reported, by the engine's clock;
+        // nothing if it never was. An order submitted since is not in what it has locked.
+        [[nodiscard]]
+        std::optional<std::chrono::milliseconds> balance_reported_at(const std::string_view venue, const std::string_view currency) const {
+            const auto account = _accounts.find(venue);
+            if (account == _accounts.end()) {
+                return std::nullopt;
+            }
+            const auto it = account->second.balances.find(currency);
+            return it == account->second.balances.end() ? std::nullopt : std::optional(it->second.at);
+        }
+
+        // Keeps `amount` of `currency` on `venue` out of what the balances say the pairs hold:
+        // coins of the account that are not the strategies', which would otherwise be taken
+        // for a position of theirs, and closed with it. Replaces the reserve set before, and
+        // outlasts reset(); for the balances reported from then on. False, setting nothing,
+        // below zero.
+        [[nodiscard]]
+        bool set_reserve(const std::string_view venue, const std::string_view currency, const Money<> amount) {
+            if (amount.raw() < 0) {
+                return false;
+            }
+            account_of(venue).reserves.insert_or_assign(Name(currency), amount);
+            return true;
+        }
+
+        // The reserve set of `currency` on `venue`; nothing if none was.
+        [[nodiscard]]
+        std::optional<Money<>> reserve(const std::string_view venue, const std::string_view currency) const {
+            const auto account = _accounts.find(venue);
+            if (account == _accounts.end()) {
+                return std::nullopt;
+            }
+            const auto it = account->second.reserves.find(currency);
+            return it == account->second.reserves.end() ? std::nullopt : std::optional(it->second);
+        }
+
         // Forgets the closed orders; how many.
         std::size_t forget_closed() {
             return std::erase_if(_orders, [](const auto& entry) { return entry.second.order.is_closed(); });
@@ -415,6 +520,18 @@ namespace scoof {
             Order order;
             std::string owner;
             Name client_id; // the client that has it
+        };
+
+        // A balance a venue's client reported, and when.
+        struct Reported final {
+            AccountBalance balance;
+            std::chrono::milliseconds at{};
+        };
+
+        // The balances a venue's client reported, and the reserves set, by currency.
+        struct Account final {
+            CStringMap<Reported> balances;
+            CStringMap<Money<>> reserves;
         };
 
         struct Listener final {
@@ -484,12 +601,89 @@ namespace scoof {
                 ++_stats.untracked;
                 return;
             }
-            Position& position = _positions.try_emplace(fill.instrument_id, spec_of(*instrument)).first->second;
+            auto kept = _positions.find(fill.instrument_id);
+            if (kept == _positions.end()) {
+                kept = _positions.emplace(fill.instrument_id, Position::of(*instrument)).first;
+            }
+            Position& position = kept->second;
             if (!position.apply(fill)) {
                 ++_stats.refused;
                 return;
             }
             notify_position(owner, position);
+        }
+
+        // What is kept of the account on `venue`, made if new.
+        Account& account_of(const std::string_view venue) {
+            if (const auto it = _accounts.find(venue); it != _accounts.end()) {
+                return it->second;
+            }
+            return _accounts.emplace(std::string(venue), Account{}).first->second;
+        }
+
+        // The one pair of `venue`, or of any if it is empty, loaded whose base currency is
+        // `currency`; null if there is none, or `shared` is set, more than one.
+        [[nodiscard]]
+        const Instrument* pair_holding(const std::string_view venue, const std::string_view currency, bool& shared) const {
+            const Instrument* found = nullptr;
+            for (const Instrument& instrument: _instruments.all()) {
+                const auto* pair = std::get_if<CurrencyPair>(&instrument);
+                if (pair == nullptr || pair->base_currency().symbol() != currency || (!venue.empty() && pair->spec().id().venue() != venue)) {
+                    continue;
+                }
+                if (found != nullptr) {
+                    shared = true;
+                    return nullptr;
+                }
+                found = &instrument;
+            }
+            return found;
+        }
+
+        // `balance` of the base currency of the pair of `spec`, less `reserve`, as a snapshot of
+        // its position, with no entry price: flat if the reserve is all of it or more. Nothing
+        // below zero, which is borrowed, or if it does not fit.
+        [[nodiscard]]
+        std::optional<PositionSnapshot> holding(const InstrumentSpec& spec, const AccountBalance& balance, const std::optional<Money<>> reserve) const {
+            const Money<> total = balance.total();
+            if (total.raw() < 0) {
+                return std::nullopt;
+            }
+            const auto held = reserve ? checked_add_finer(total, -*reserve) : std::optional(total);
+            if (!held) {
+                return std::nullopt;
+            }
+            auto raw = static_cast<FixedValue>(std::max<SignedFixedValue>(held->raw(), 0));
+            const FixedPrecision from = held->precision();
+            const FixedPrecision to = spec.size_precision();
+            if (from > to) {
+                // Toward zero: what is finer than the size is dust no order can sell.
+                const std::size_t drop = from - to;
+                raw = drop < std::size(details::POW10_U64) ? raw / details::POW10_U64[drop] : 0;
+            } else if (!details::scale_by_pow10(raw, to - from)) {
+                return std::nullopt;
+            }
+            const auto now = _clock.now();
+            return PositionSnapshot{.instrument_id = spec.id(), .side = raw == 0 ? PositionSide::Flat : PositionSide::Long,
+                                    .quantity = Quantity<>(raw, to), .ts_event = now, .ts_init = now};
+        }
+
+        // Seeds the position of `snapshot`, made of a balance, at the reference price if it
+        // holds any; false, counting it untracked, if there is none.
+        bool seed(PositionSnapshot snapshot) {
+            if (snapshot.side != PositionSide::Flat) {
+                snapshot.entry_price = _prices ? _prices(snapshot.instrument_id) : std::nullopt;
+                if (!snapshot.entry_price) {
+                    ++_stats.untracked;
+                    return false;
+                }
+            }
+            return reset_position(snapshot);
+        }
+
+        [[nodiscard]]
+        bool has_open_order(const InstrumentId& instrument) const {
+            return std::ranges::any_of(_orders, [&](const auto& entry) { return entry.second.order.is_open() && entry.second.order.instrument_id() == instrument; });
         }
 
         // Listener ids matching `owner`: those of every order, and `owner`'s.
@@ -550,6 +744,7 @@ namespace scoof {
         Clock& _clock;
         ComponentState _state = ComponentState::Ready;
         PreTradeCheck* _check = nullptr;
+        ReferencePrices _prices;
 
         CStringMap<std::unique_ptr<ExecutionClient>> _clients;
         CStringMap<Name> _venue_routing; // venue -> client id
@@ -557,6 +752,7 @@ namespace scoof {
 
         std::unordered_map<ClientOrderId, Entry> _orders;
         std::unordered_map<InstrumentId, Position> _positions;
+        std::map<std::string, Account, std::less<>> _accounts; // by venue
         ExecutionStats _stats;
 
         std::map<std::uint64_t, Listener> _listeners;
@@ -573,5 +769,9 @@ namespace scoof {
 
     inline bool ExecutionClient::handle_funding(const FundingPayment& payment) {
         return _engine != nullptr && _engine->process(payment);
+    }
+
+    inline bool ExecutionClient::handle_balances(const std::span<const AccountBalance> balances) {
+        return _engine != nullptr && _engine->process(_venue ? _venue->view() : std::string_view{}, balances);
     }
 }

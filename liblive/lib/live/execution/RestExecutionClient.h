@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <functional>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -19,6 +20,7 @@
 #include "engine/execution/ExecutionEngine.h"
 #include "io/IOContext.h"
 #include "io/Timer.h"
+#include "model/account/AccountBalance.h"
 #include "model/funding/FundingPayment.h"
 #include "live/execution/ExecutionClientStats.h"
 #include "live/execution/LookUp.h"
@@ -95,13 +97,14 @@ namespace scoof::live {
         virtual void look_up(const Order& order, LookUpDone done);
 
         // The venue's private feed's callbacks, those of `user` with the orders' events and
-        // positions passed to the engine first.
+        // positions passed to the engine first, and the account's balances to the engine.
         template<typename Balances>
         [[nodiscard]]
         adapter::PrivateFeedCallbacks<Balances> feed_callbacks(adapter::PrivateFeedCallbacks<Balances> user) {
             user.on_order_event = [this](const OrderEvent& event) { deliver(event); };
             user.on_position = [this](const PositionSnapshot& snapshot) { deliver(snapshot); };
             user.on_funding = [this](const FundingPayment& payment) { deliver(payment); };
+            user.on_account_balances = [this](const std::span<const AccountBalance> balances) { deliver(balances); };
             return user;
         }
 
@@ -124,6 +127,8 @@ namespace scoof::live {
         void deliver(const std::vector<OrderEvent>& events);
         void deliver(const PositionSnapshot& snapshot);
         void deliver(const FundingPayment& payment);
+        // Passes the account's `balances` on to the engine.
+        void deliver(std::span<const AccountBalance> balances);
 
         // Counts a poll of the funding of a venue that pushes none, as it went.
         void count_funding_poll(const bool succeeded) noexcept {

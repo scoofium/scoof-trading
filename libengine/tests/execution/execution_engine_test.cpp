@@ -7,12 +7,16 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 #include "engine/execution/ExecutionEngine.h"
 #include "engine/execution/ExecutionEngineError.h"
 #include "engine/execution/PreTradeCheck.h"
 #include "engine/time/ManualClock.h"
+#include "model/account/AccountBalance.h"
+#include "model/instrument/CurrencyPair.h"
+#include "model/order/OrderParams.h"
 #include "support/execution_support.h"
 
 namespace {
@@ -251,6 +255,178 @@ TEST_F(ExecutionEngineTest, APreTradeCheckVetsSubmitsAndModifiesButNeverCancels)
 
     engine.set_pre_trade_check(nullptr);
     ASSERT_TRUE(engine.submit(limit_buy(instruments, "o2", 1000, 650000), "alpha"));
+}
+
+namespace {
+    // A spot pair, at prices of 0.1 and sizes of 0.000001 BTC, whose buys are charged in BTC.
+    constexpr std::string_view BTC_SPOT = "BTCUSDT-SPOT.BYBIT";
+
+    const scoof::Currency& btc() {
+        static const scoof::Currency currency = *scoof::Currency::from(8, "BTC");
+        return currency;
+    }
+
+    scoof::Instrument spot_pair(const std::string_view id, const scoof::Currency& quote) {
+        const auto spec = *scoof::InstrumentSpec::from(*scoof::InstrumentId::from(id), scoof::Price<>(1, 1), Quantity<>(1, 6), Quantity<>(1, 6));
+        return *scoof::CurrencyPair::from(spec, btc(), quote);
+    }
+
+    // `total` hundred-millionths of BTC, of which `locked` are in orders.
+    scoof::AccountBalance btc_balance(const std::int64_t total, const std::int64_t locked = 0) {
+        return *scoof::AccountBalance::from_total_locked(btc(), scoof::Money<>(total, 8), scoof::Money<>(locked, 8));
+    }
+
+    Order spot_buy(const scoof::Instruments& registry, const std::string_view id, const std::uint64_t quantity) {
+        return *Order::from(spec_of(*registry.find(BTC_SPOT)),
+                            scoof::OrderParams{.client_order_id = *scoof::ClientOrderId::from(id), .side = scoof::OrderSide::Buy, .type = scoof::OrderType::Market,
+                                               .quantity = Quantity<>(quantity, 6), .time_in_force = scoof::TimeInForce::ImmediateOrCancel},
+                            0ms);
+    }
+
+    // A buy of `quantity` millionths at 65000.0, charged `fee` hundred-millionths of BTC.
+    OrderEvent spot_filled(const std::string_view id, const std::uint64_t quantity, const std::int64_t fee) {
+        auto event = std::get<scoof::OrderFilled>(filled(id, "t1", 1, 650000));
+        event.instrument_id = *scoof::InstrumentId::from(BTC_SPOT);
+        event.last_quantity = Quantity<>(quantity, 6);
+        event.commission = scoof::Money<>(fee, 8);
+        event.commission_currency = btc();
+        return event;
+    }
+
+    class SpotBalancesTest: public ExecutionEngineTest {
+    protected:
+        void SetUp() override {
+            ExecutionEngineTest::SetUp();
+            instruments.add(spot_pair(BTC_SPOT, scoof::test::usdt()));
+            engine.set_reference_prices([this](const scoof::InstrumentId& /*instrument*/) { return price; });
+        }
+
+        const Position* spot() const {
+            return engine.position(*scoof::InstrumentId::from(BTC_SPOT));
+        }
+
+        std::optional<scoof::Price<>> price = scoof::Price<>(650000, 1);
+    };
+}
+
+TEST_F(SpotBalancesTest, ABaseBalanceSeedsThePairsPositionAtTheReferencePrice) {
+    std::vector<std::string> positions;
+    auto all = engine.listen_all({.on_position = [&](const Position& position) { positions.push_back(std::format("{}", position.quantity().raw())); }});
+    const auto usdt = *scoof::AccountBalance::from_total_locked(scoof::test::usdt(), scoof::Money<>(100'00000000, 8), scoof::Money<>(0, 8));
+    // 0.0245754 BTC, some of it locked in a sell: all of it is held, but the last 0.0000004 is dust.
+    const std::vector balances{btc_balance(2457540, 1000000), usdt};
+    ASSERT_TRUE(bybit->report(balances));
+
+    ASSERT_NE(spot(), nullptr);
+    EXPECT_EQ(spot()->side(), scoof::PositionSide::Long);
+    EXPECT_EQ(spot()->quantity(), Quantity<>(24575, 6));
+    EXPECT_EQ(spot()->average_open_price(), scoof::Price<>(650000, 1));
+    EXPECT_EQ(spot()->held(), btc());
+    EXPECT_EQ(positions, (std::vector<std::string>{"24575"}));
+    ASSERT_NE(engine.balance("BYBIT", "USDT"), nullptr);
+    EXPECT_EQ(*engine.balance("BYBIT", "USDT"), usdt);
+    EXPECT_EQ(engine.balance("BYBIT", "BTC")->locked(), scoof::Money<>(1000000, 8));
+    EXPECT_EQ(engine.position(scoof::test::btc_perpetual()), nullptr) << "a contract's position is not a balance";
+}
+
+TEST_F(SpotBalancesTest, WithNoPriceToSeedAtItWaitsForTheNextBalance) {
+    price.reset();
+    const std::vector balances{btc_balance(100000000)};
+    EXPECT_FALSE(bybit->report(balances));
+    EXPECT_EQ(spot(), nullptr);
+    EXPECT_EQ(engine.stats().untracked, 1u);
+
+    // Holding nothing needs no price.
+    const std::vector none{btc_balance(0)};
+    ASSERT_TRUE(bybit->report(none));
+    ASSERT_NE(spot(), nullptr);
+    EXPECT_FALSE(spot()->is_open());
+}
+
+TEST_F(SpotBalancesTest, FillsAreCheckedAgainstTheBalanceButNotWhileAnOrderIsOpen) {
+    const std::vector none{btc_balance(0)};
+    ASSERT_TRUE(bybit->report(none));
+
+    ASSERT_TRUE(engine.submit(spot_buy(instruments, "s1", 1000000), "alpha"));
+    ASSERT_TRUE(bybit->report(accepted("s1")));
+    // The balance may come before the fill that moved it, while the order is still open.
+    const std::vector early{btc_balance(99900000)};
+    ASSERT_TRUE(bybit->report(early));
+    EXPECT_EQ(engine.stats().position_mismatches, 0u);
+
+    // Bought 1 BTC, less a fee of 0.001 BTC: 0.999 held, as the balance says.
+    ASSERT_TRUE(bybit->report(spot_filled("s1", 1000000, 100000)));
+    EXPECT_EQ(spot()->quantity(), Quantity<>(999000, 6));
+    ASSERT_TRUE(bybit->report(early));
+    EXPECT_EQ(engine.stats().position_mismatches, 0u);
+
+    const std::vector more{btc_balance(100000000)};
+    ASSERT_TRUE(bybit->report(more));
+    EXPECT_EQ(engine.stats().position_mismatches, 1u);
+    EXPECT_EQ(spot()->quantity(), Quantity<>(999000, 6)); // kept: only checked
+}
+
+TEST_F(SpotBalancesTest, ACoinTwoPairsHaveTellsNeitherPosition) {
+    instruments.add(spot_pair("BTCUSDC-SPOT.BYBIT", *scoof::Currency::from(8, "USDC")));
+    const std::vector balances{btc_balance(100000000)};
+    EXPECT_FALSE(bybit->report(balances));
+    EXPECT_EQ(spot(), nullptr);
+    EXPECT_EQ(engine.stats().untracked, 1u);
+    ASSERT_NE(engine.balance("BYBIT", "BTC"), nullptr) << "kept all the same";
+}
+
+TEST_F(SpotBalancesTest, ABalanceBelowZeroIsBorrowedAndTellsNoPosition) {
+    const std::vector balances{btc_balance(-100000000)};
+    EXPECT_FALSE(bybit->report(balances));
+    EXPECT_EQ(spot(), nullptr);
+    EXPECT_EQ(engine.stats().untracked, 1u);
+}
+
+TEST_F(SpotBalancesTest, ResetForgetsTheBalancesButNotTheReserves) {
+    ASSERT_TRUE(engine.set_reserve("BYBIT", "BTC", scoof::Money<>(5, 1)));
+    const std::vector balances{btc_balance(0)};
+    ASSERT_TRUE(bybit->report(balances));
+    ASSERT_TRUE(engine.stop());
+    ASSERT_TRUE(engine.reset());
+    EXPECT_EQ(engine.balance("BYBIT", "BTC"), nullptr);
+    EXPECT_EQ(engine.reserve("BYBIT", "BTC"), scoof::Money<>(5, 1));
+}
+
+TEST_F(SpotBalancesTest, AReserveIsKeptOutOfThePosition) {
+    // 0.5 BTC of the account's 1.2 are not the strategies'.
+    ASSERT_TRUE(engine.set_reserve("BYBIT", "BTC", scoof::Money<>(5, 1)));
+    EXPECT_FALSE(engine.set_reserve("BYBIT", "BTC", scoof::Money<>(-1, 1)));
+    EXPECT_EQ(engine.reserve("BYBIT", "BTC"), scoof::Money<>(5, 1));
+    EXPECT_EQ(engine.reserve("OKX", "BTC"), std::nullopt);
+
+    const std::vector balances{btc_balance(120000000)};
+    ASSERT_TRUE(bybit->report(balances));
+    EXPECT_EQ(spot()->quantity(), Quantity<>(700000, 6));
+    EXPECT_EQ(engine.balance("BYBIT", "BTC")->total(), scoof::Money<>(120000000, 8)) << "the balance is kept as reported";
+
+    // Less than the reserve: the strategies hold none of it.
+    const std::vector less{btc_balance(30000000)};
+    ASSERT_TRUE(bybit->report(less));
+    EXPECT_EQ(engine.stats().position_mismatches, 1u);
+}
+
+TEST_F(SpotBalancesTest, AllOfABalanceUnderTheReserveIsFlat) {
+    ASSERT_TRUE(engine.set_reserve("BYBIT", "BTC", scoof::Money<>(5, 1)));
+    price.reset(); // flat needs none
+    const std::vector balances{btc_balance(30000000)};
+    ASSERT_TRUE(bybit->report(balances));
+    ASSERT_NE(spot(), nullptr);
+    EXPECT_FALSE(spot()->is_open());
+}
+
+TEST_F(SpotBalancesTest, AVenuesBalanceTellsOnlyOfItsOwnPairs) {
+    // OKX's pair of BTC is not Bybit's to tell, nor does it make Bybit's BTC shared.
+    instruments.add(spot_pair("BTC-USDT.OKX", scoof::test::usdt()));
+    const std::vector balances{btc_balance(100000000)};
+    ASSERT_TRUE(bybit->report(balances));
+    EXPECT_EQ(spot()->quantity(), Quantity<>(1000000, 6));
+    EXPECT_EQ(engine.position(*scoof::InstrumentId::from("BTC-USDT.OKX")), nullptr);
+    EXPECT_EQ(engine.balance("OKX", "BTC"), nullptr);
 }
 
 TEST(ExecutionEngineNames, NameEachError) {

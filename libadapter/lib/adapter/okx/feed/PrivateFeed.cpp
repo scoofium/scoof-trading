@@ -90,6 +90,9 @@ namespace scoof::adapter::okx {
         } else if (const auto* accounts = std::get_if<api::AccountUpdate>(&*message)) {
             for (const api::Account& account: accounts->data) {
                 ++_stats.balances;
+                if (_callbacks.on_account_balances) {
+                    _callbacks.on_account_balances(_tracker.on_account(account));
+                }
                 if (_callbacks.on_balances) {
                     _callbacks.on_balances(account);
                 }

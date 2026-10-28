@@ -33,6 +33,11 @@ namespace scoof::live::bybit {
             _context(context) {}
 
         [[nodiscard]]
+        std::string_view id() const noexcept override {
+            return adapter::bybit::VENUE;
+        }
+
+        [[nodiscard]]
         VenueKeyVariables key_variables() const noexcept override {
             return {.key = "BYBIT_API_KEY", .secret = "BYBIT_API_SECRET"};
         }
@@ -83,7 +88,7 @@ namespace scoof::live::bybit {
             config.feed.credentials = {.key = settings.credentials.key, .secret = settings.credentials.secret};
             config.feed.environment = settings.environment;
             config.cancel_foreign_orders = settings.cancel_foreign_orders;
-            _execution = node.add_execution_client(std::make_unique<BybitExecutionClient>(_context, adapter::send_with(*_trading_http), node.instruments(), std::move(config),
+            _execution = node.add_execution_client(std::make_unique<BybitExecutionClient>(_context, adapter::send_with(*_trading_http), node.instruments(), node.currencies(), std::move(config),
                                                                                           client_callbacks<scoof::bybit::Wallet>(std::move(events))));
             if (data == nullptr || _execution == nullptr) {
                 return std::unexpected(VenueError{VenueErrc::client_refused, "the engines refused a Bybit client: is one there already?"});

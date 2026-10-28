@@ -1,6 +1,13 @@
 #include "sim/account/SimAccount.h"
 
+#include <algorithm>
 #include <utility>
+#include <variant>
+#include <vector>
+
+#include "model/instrument/CurrencyPair.h"
+#include "model/order/OrderSide.h"
+#include "model/position/PositionSide.h"
 
 namespace scoof::sim {
     namespace {
@@ -9,36 +16,86 @@ namespace scoof::sim {
             const auto scaled = rescale(amount, balance.precision());
             return scaled ? checked_add(balance, *scaled) : std::nullopt;
         }
+
+        // `amount` with the sign of `position`'s side: below zero for a short.
+        std::optional<Money<>> signed_by(const Position& position, const Money<> amount) {
+            return position.side() == PositionSide::Short ? checked_sub(Money<>(0, amount.precision()), amount) : std::optional(amount);
+        }
+
+        // What changes of each currency's balance, in the order first changed.
+        struct Change final {
+            const Currency* currency;
+            Money<> amount;
+        };
+
+        // Adds `amount` of `currency` to `changes`; false if it does not fit.
+        bool change(std::vector<Change>& changes, const Currency& currency, const Money<> amount) {
+            const auto it = std::ranges::find(changes, currency.symbol(), [](const Change& kept) { return kept.currency->symbol(); });
+            if (it == changes.end()) {
+                changes.push_back(Change{.currency = &currency, .amount = amount});
+                return true;
+            }
+            const auto sum = checked_add_finer(it->amount, amount);
+            if (!sum) {
+                return false;
+            }
+            it->amount = *sum;
+            return true;
+        }
     }
 
     bool SimAccount::deposit(const Currency& currency, const Money<> amount, const std::chrono::milliseconds ts) {
         return add(currency, amount, ts);
     }
 
-    bool SimAccount::apply(const InstrumentSpec& spec, const Currency& settlement, const OrderFilled& fill) {
+    bool SimAccount::apply(const Instrument& instrument, const Currency& settlement, const OrderFilled& fill) {
         const auto kept = _positions.find(fill.instrument_id);
-        Position position = kept == _positions.end() ? Position(spec) : kept->second;
+        Position position = kept == _positions.end() ? Position::of(instrument) : kept->second;
         const Money<> realized_before = position.realized_pnl();
         if (!position.apply(fill)) {
             return false;
         }
-        const auto profit = checked_sub(position.realized_pnl(), realized_before);
-        if (!profit) {
+
+        // What each balance changes by, all worked out before any changes: of a pair, what
+        // changed hands, of a contract, the profit; and the commission.
+        std::vector<Change> changes;
+        const auto* pair = std::get_if<CurrencyPair>(&instrument);
+        if (pair != nullptr) {
+            const auto paid = checked_mul(fill.last_price, fill.last_quantity);
+            const auto quote = paid ? rescale(*paid, pair->quote_currency().precision()) : std::nullopt;
+            const auto base = rescale(Money<>(static_cast<SignedFixedValue>(fill.last_quantity.raw()), fill.last_quantity.precision()), pair->base_currency().precision());
+            if (!quote || !base) {
+                return false;
+            }
+            const bool buy = fill.side == OrderSide::Buy;
+            if (!change(changes, pair->base_currency(), buy ? *base : -*base) || !change(changes, pair->quote_currency(), buy ? -*quote : *quote)) {
+                return false;
+            }
+        } else {
+            const auto profit = checked_sub(position.realized_pnl(), realized_before);
+            if (!profit || (profit->raw() != 0 && !change(changes, settlement, *profit))) {
+                return false;
+            }
+        }
+        if (fill.commission.raw() != 0 && !change(changes, fill.commission_currency, -fill.commission)) {
             return false;
         }
-        // Both balances worked out before either changes.
-        const auto settled = plus(balance(settlement.symbol()).value_or(Money<>(0, settlement.precision())), *profit);
-        if (!settled || !rescale(fill.commission, fill.commission_currency.precision())) {
-            return false;
+        for (const Change& changed: changes) {
+            const auto after = plus(balance(changed.currency->symbol()).value_or(Money<>(0, changed.currency->precision())), changed.amount);
+            if (!after || (pair != nullptr && after->raw() < 0)) {
+                return false; // a cash account pays with what it has
+            }
         }
 
         _positions.insert_or_assign(fill.instrument_id, std::move(position));
         _settled_in.insert_or_assign(fill.instrument_id, std::string(settlement.symbol()));
-        if (profit->raw() != 0) {
-            add(settlement, *profit, fill.ts_event);
+        if (pair != nullptr) {
+            _base_of.insert_or_assign(fill.instrument_id, std::string(pair->base_currency().symbol()));
         }
-        if (fill.commission.raw() != 0) {
-            add(fill.commission_currency, -fill.commission, fill.ts_event);
+        for (const Change& changed: changes) {
+            if (changed.amount.raw() != 0) {
+                add(*changed.currency, changed.amount, fill.ts_event);
+            }
         }
         return true;
     }
@@ -70,6 +127,11 @@ namespace scoof::sim {
         return it == _balances.end() ? std::nullopt : std::optional(it->second);
     }
 
+    const Currency* SimAccount::currency(const std::string_view symbol) const {
+        const auto it = _currencies.find(symbol);
+        return it == _currencies.end() ? nullptr : &it->second;
+    }
+
     const Position* SimAccount::position(const InstrumentId& instrument) const {
         const auto it = _positions.find(instrument);
         return it == _positions.end() ? nullptr : &it->second;
@@ -81,13 +143,29 @@ namespace scoof::sim {
             if (!worth) {
                 break;
             }
+            if (!position.is_open()) {
+                continue;
+            }
+            const auto base = _base_of.find(instrument);
+            const bool is_pair = base != _base_of.end();
+            if (is_pair && base->second == currency) {
+                // Held in the pair's position, which its quote currency's worth counts.
+                const auto held = signed_by(position, Money<>(static_cast<SignedFixedValue>(position.quantity().raw()), position.quantity().precision()));
+                worth = held ? plus(*worth, -*held) : std::nullopt;
+                continue;
+            }
             const auto settled = _settled_in.find(instrument);
-            if (!position.is_open() || settled == _settled_in.end() || settled->second != currency) {
+            if (settled == _settled_in.end() || settled->second != currency) {
                 continue;
             }
             const auto mark = marks(position);
-            const auto open_profit = mark ? position.unrealized_pnl(*mark) : std::nullopt;
-            worth = open_profit ? plus(*worth, *open_profit) : std::nullopt;
+            if (!mark) {
+                return std::nullopt;
+            }
+            // A pair's position is worth what it holds, paid for already; a contract's, what it would make.
+            const auto value = is_pair ? checked_mul(*mark, position.quantity()) : position.unrealized_pnl(*mark);
+            const auto counted = value && is_pair ? signed_by(position, *value) : value;
+            worth = counted ? plus(*worth, *counted) : std::nullopt;
         }
         return worth;
     }
@@ -99,10 +177,10 @@ namespace scoof::sim {
             if (change.currency != currency) {
                 continue;
             }
-            if (!peak || change.balance > *peak) {
-                peak = change.balance;
+            if (!peak || change.at_cost > *peak) {
+                peak = change.at_cost;
             }
-            const Money<> fall = *peak - change.balance;
+            const Money<> fall = *peak - change.at_cost;
             if (!drawdown || fall > *drawdown) {
                 drawdown = fall;
             }
@@ -115,6 +193,8 @@ namespace scoof::sim {
         _funding.clear();
         _positions.clear();
         _settled_in.clear();
+        _base_of.clear();
+        _currencies.clear();
         _history.clear();
     }
 
@@ -126,7 +206,28 @@ namespace scoof::sim {
             return false;
         }
         _balances.insert_or_assign(std::string(currency.symbol()), *after);
-        _history.push_back(BalanceChange{.ts = ts, .currency = std::string(currency.symbol()), .balance = *after});
+        _currencies.try_emplace(std::string(currency.symbol()), currency);
+        _history.push_back(BalanceChange{.ts = ts, .currency = std::string(currency.symbol()), .balance = *after, .at_cost = at_cost(currency, *after)});
         return true;
+    }
+
+    Money<> SimAccount::at_cost(const Currency& currency, const Money<> balance) const {
+        Money<> worth = balance;
+        for (const auto& [instrument, base]: _base_of) {
+            const Position& position = _positions.at(instrument);
+            if (!position.is_open()) {
+                continue;
+            }
+            std::optional<Money<>> moved;
+            if (base == currency.symbol()) {
+                const auto held = signed_by(position, Money<>(static_cast<SignedFixedValue>(position.quantity().raw()), position.quantity().precision()));
+                moved = held ? std::optional(-*held) : std::nullopt;
+            } else if (_settled_in.at(instrument) == currency.symbol()) {
+                moved = signed_by(position, position.cost_basis());
+            }
+            const auto sum = moved ? plus(worth, *moved) : std::nullopt;
+            worth = sum.value_or(worth); // too large to count: the balance alone
+        }
+        return worth;
     }
 }

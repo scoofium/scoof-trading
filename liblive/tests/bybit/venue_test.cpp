@@ -11,6 +11,7 @@
 #include "io/IOContext.h"
 #include "live/bybit/BybitVenue.h"
 #include "live/node/LiveNode.h"
+#include "model/domain/Money.h"
 #include "model/bar/Bar.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
@@ -57,6 +58,26 @@ TEST(BybitVenueTest, AttachesBothClientsForItsInstruments) {
     const auto again = attach(venue, node, traded, DEMO);
     ASSERT_FALSE(again);
     EXPECT_EQ(again.error().errc, scoof::VenueErrc::already_attached);
+}
+
+TEST(BybitVenueTest, ItsReservesAreTheEnginesOfBybit) {
+    const scoof::io::IOContext context;
+    BybitVenue venue(context);
+    EXPECT_EQ(venue.id(), "BYBIT");
+    Node node(context);
+    VenueSettings settings = DEMO;
+    settings.reserves = {{.currency = "BTC", .amount = scoof::Money<>(5, 1)}};
+    const std::array traded{id("BTCUSDT-SPOT.BYBIT")};
+    ASSERT_TRUE(attach(venue, node, traded, settings));
+    EXPECT_EQ(node.node().execution().reserve("BYBIT", "BTC"), scoof::Money<>(5, 1));
+
+    BybitVenue other(context);
+    Node refusing(context);
+    settings.reserves = {{.currency = "BTC", .amount = scoof::Money<>(-5, 1)}};
+    const auto refused = attach(other, refusing, traded, settings);
+    ASSERT_FALSE(refused);
+    EXPECT_EQ(refused.error().errc, scoof::VenueErrc::unsupported);
+    EXPECT_EQ(refusing.clients_awaited(), 0u);
 }
 
 TEST(BybitVenueTest, AttachesWithoutInstrumentsToLoadItsDefaultLists) {

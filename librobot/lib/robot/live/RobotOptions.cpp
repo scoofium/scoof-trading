@@ -1,16 +1,33 @@
 #include "robot/live/RobotOptions.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <format>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <utility>
 
 #include "robot/setup/WholeNumber.h"
+#include "tools/decimal/DecimalText.h"
 
 namespace scoof::robot {
     namespace {
+        // "COIN=AMOUNT" as a reserve, the amount as written; nothing without a coin, or for an
+        // amount that is no decimal, or is below zero.
+        std::optional<live::Reserve> reserve_of(const std::string_view text) {
+            const auto equals = text.find('=');
+            if (equals == std::string_view::npos || equals == 0) {
+                return std::nullopt;
+            }
+            const auto amount = parse_decimal(text.substr(equals + 1));
+            if (!amount || amount->raw() < 0) {
+                return std::nullopt;
+            }
+            return live::Reserve{.currency = std::string(text.substr(0, equals)), .amount = Money<>(amount->raw(), amount->precision())};
+        }
+
         // "HOST" or "HOST:PORT" as the host and the port, "" for none; "[ADDRESS]:PORT" for an
         // IPv6 address, which has colons of its own. Nothing for an empty host, or a port that
         // is no number from 1 to 65535.
@@ -110,6 +127,15 @@ namespace scoof::robot {
                     return std::unexpected(OptionError{OptionErrc::invalid_value, "--log: a file, not nothing"});
                 }
                 options.log = value;
+            } else if (arg == "--reserve") {
+                const auto reserve = reserve_of(value);
+                if (!reserve) {
+                    return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("--reserve {}: a coin and an amount not below zero, as BTC=0.5", value)});
+                }
+                if (std::ranges::contains(options.reserves, reserve->currency, &live::Reserve::currency)) {
+                    return std::unexpected(OptionError{OptionErrc::conflict, std::format("--reserve {}: {} is reserved already", value, reserve->currency)});
+                }
+                options.reserves.push_back(*reserve);
             } else if (arg == "--redis-prefix") {
                 if (value.empty()) {
                     return std::unexpected(OptionError{OptionErrc::invalid_value, "--redis-prefix: a name, not nothing"});

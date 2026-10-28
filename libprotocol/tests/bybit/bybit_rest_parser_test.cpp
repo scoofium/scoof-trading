@@ -327,6 +327,26 @@ TEST_F(BybitRestParserTest, PositionsPageItemsTakeThePagesCategory) {
     expect_decimal(position.size, 10, 3);
 }
 
+TEST_F(BybitRestParserTest, WalletBalanceHasEachWalletAsTheTopicSendsIt) {
+    const auto response = parser.wallet_balance(R"({"retCode":0,"retMsg":"OK","result":{"list":[{"totalEquity":"3.31216591","accountIMRate":"0",)"
+                                                R"("totalMarginBalance":"3.00326056","totalInitialMargin":"0","accountType":"UNIFIED",)"
+                                                R"("totalAvailableBalance":"3.00326056","accountMMRate":"0","totalPerpUPL":"0",)"
+                                                R"("totalWalletBalance":"3.00326056","accountLTV":"0","totalMaintenanceMargin":"0",)"
+                                                R"("coin":[{"availableToBorrow":"3","bonus":"0","accruedInterest":"0","availableToWithdraw":"0",)"
+                                                R"("totalOrderIM":"0","equity":"0.02457540","totalPositionMM":"0","usdValue":"1597.4","spotHedgingQty":"0",)"
+                                                R"("unrealisedPnl":"0","collateralSwitch":true,"borrowAmount":"0.0","totalPositionIM":"0",)"
+                                                R"("walletBalance":"0.02457540","cumRealisedPnl":"0","locked":"0.01000000","marginCollateral":true,)"
+                                                R"("coin":"BTC"}]}]},"retExtInfo":{},"time":1690872862481})");
+    ASSERT_TRUE(response) << to_string(response.error().errc) << " at '" << response.error().field << "'";
+    ASSERT_EQ(response->result.wallets.size(), 1u);
+    const auto& wallet = response->result.wallets[0];
+    EXPECT_EQ(wallet.account_type, "UNIFIED");
+    ASSERT_EQ(wallet.coins.size(), 1u);
+    EXPECT_EQ(wallet.coins[0].coin, "BTC");
+    expect_decimal(wallet.coins[0].wallet_balance, 2457540, 8);
+    expect_decimal(wallet.coins[0].locked, 1000000, 8);
+}
+
 TEST_F(BybitRestParserTest, ExecutionsPageItemsTakeThePagesCategory) {
     const auto response = parser.executions(R"({"retCode":0,"retMsg":"OK","result":{"nextPageCursor":"","category":"linear","list":[{"symbol":"BTCUSDT",)"
                                             R"("orderType":"Limit","underlyingPrice":"","orderLinkId":"abc1","side":"Buy","indexPrice":"","orderId":"o1",)"

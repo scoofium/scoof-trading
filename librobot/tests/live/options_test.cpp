@@ -4,7 +4,10 @@
 #include <chrono>
 #include <cstddef>
 #include <string_view>
+#include <vector>
 
+#include "live/venue/Reserve.h"
+#include "model/domain/Money.h"
 #include "robot/live/RobotOptions.h"
 #include "robot/setup/OptionErrc.h"
 
@@ -110,6 +113,22 @@ TEST(RobotOptionsTest, ARunLongerThanATimerCanCountIsRefused) {
     const auto too_long = parse(std::to_array<std::string_view>({"--seconds", "10000000000"}));
     ASSERT_FALSE(too_long);
     EXPECT_EQ(too_long.error().errc, OptionErrc::invalid_value);
+}
+
+TEST(RobotOptionsTest, ReservesAreCoinsAndAmountsAsWritten) {
+    const auto options = parse(std::to_array<std::string_view>({"--reserve", "BTC=0.5", "--reserve", "USDT=1000"}));
+    ASSERT_TRUE(options) << options.error().detail;
+    EXPECT_EQ(options->reserves, (std::vector<scoof::live::Reserve>{{.currency = "BTC", .amount = scoof::Money<>(5, 1)}, {.currency = "USDT", .amount = scoof::Money<>(1000, 0)}}));
+    EXPECT_TRUE(parse_options({})->reserves.empty());
+
+    for (const std::string_view wrong: {"BTC", "=0.5", "BTC=", "BTC=-1", "BTC=1e3"}) {
+        const auto refused = parse(std::to_array<std::string_view>({"--reserve", wrong}));
+        ASSERT_FALSE(refused) << wrong;
+        EXPECT_EQ(refused.error().errc, OptionErrc::invalid_value) << wrong;
+    }
+    const auto twice = parse(std::to_array<std::string_view>({"--reserve", "BTC=0.5", "--reserve", "BTC=1"}));
+    ASSERT_FALSE(twice);
+    EXPECT_EQ(twice.error().errc, OptionErrc::conflict);
 }
 
 TEST(RobotOptionsTest, ALogIsAFile) {

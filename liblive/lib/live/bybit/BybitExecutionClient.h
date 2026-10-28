@@ -16,6 +16,7 @@
 #include "live/bybit/ExecutionClientConfig.h"
 #include "live/bybit/QueryError.h"
 #include "live/execution/RestExecutionClient.h"
+#include "model/domain/Currencies.h"
 #include "model/instrument/Instruments.h"
 #include "protocol/bybit/parser/RestParser.h"
 
@@ -45,9 +46,10 @@ namespace scoof::live::bybit {
     class BybitExecutionClient final: public RestExecutionClient {
     public:
         // `send` sends to the REST host of the config's environment, see rest_host() and
-        // send_with(). `instruments` must outlive it.
-        BybitExecutionClient(const io::IOContext& context, adapter::RestSend send, const Instruments& instruments, ExecutionClientConfig config,
-                             ExecutionClientCallbacks callbacks = {});
+        // send_with(). The registries must outlive it: `currencies` have the precisions of the
+        // balances.
+        BybitExecutionClient(const io::IOContext& context, adapter::RestSend send, const Instruments& instruments, const Currencies& currencies,
+                             ExecutionClientConfig config, ExecutionClientCallbacks callbacks = {});
 
         // Starts the private feed: the orders' events come from it.
         void start() override;

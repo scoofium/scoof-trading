@@ -6,3 +6,5 @@ add_test_executable(scoof_ema_cross_factory_test strategy/ema_cross_factory_test
 target_compile_definitions(scoof_ema_cross_factory_test PRIVATE SCOOF_CONFIG_DIR="${PROJECT_SOURCE_DIR}/scoof/config")
 # In a backtest of a book and trades of the test's own.
 add_test_executable(scoof_absorption_follow_test strategy/absorption_follow_test.cpp LIBS scoof robot_backtest)
+# On a pair, on a venue the test plays, which charges fees in the base currency as Bybit does.
+add_test_executable(scoof_position_holder_test   strategy/position_holder_test.cpp   LIBS scoof)

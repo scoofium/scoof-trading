@@ -1,11 +1,35 @@
 #include "model/position/Position.h"
 
+#include <algorithm>
+#include <cstddef>
+#include <limits>
+#include <utility>
+#include <variant>
+
 namespace scoof {
-    std::optional<Position> Position::from(const InstrumentSpec& spec, const PositionSnapshot& snapshot) noexcept {
+    namespace {
+        // The coin a position in `instrument` holds: a pair's base currency.
+        std::optional<Currency> held_of(const Instrument& instrument) noexcept {
+            if (const auto* pair = std::get_if<CurrencyPair>(&instrument)) {
+                return pair->base_currency();
+            }
+            return std::nullopt;
+        }
+    }
+
+    Position Position::of(const Instrument& instrument) noexcept {
+        return Position(spec_of(instrument), held_of(instrument));
+    }
+
+    std::optional<Position> Position::from(const Instrument& instrument, const PositionSnapshot& snapshot) noexcept {
+        return from(spec_of(instrument), snapshot, held_of(instrument));
+    }
+
+    std::optional<Position> Position::from(const InstrumentSpec& spec, const PositionSnapshot& snapshot, std::optional<Currency> held) noexcept {
         if (snapshot.instrument_id != spec.id() || snapshot.quantity.precision() != spec.size_precision()) {
             return std::nullopt;
         }
-        Position position(spec);
+        Position position(spec, std::move(held));
         const bool open = snapshot.side != PositionSide::Flat && snapshot.quantity.raw() != 0;
         if (!open) {
             return position;
@@ -89,6 +113,18 @@ namespace scoof {
             }
         }
 
+        // A commission in the coin held was taken from what was bought: the position holds less.
+        Money<> dust = _dust;
+        if (_held && fill.commission_currency.symbol() == _held->symbol() && fill.commission.raw() != 0) {
+            const SignedFixedValue traded = quantity;
+            if (!take_held(fill.commission, quantity, cost, dust)) {
+                return std::unexpected(PositionError::Overflow);
+            }
+            if (quantity != 0 && (traded == 0 || (traded > 0) != (quantity > 0))) {
+                opened = fill.ts_event;
+            }
+        }
+
         const auto charged = std::ranges::find(_commissions, fill.commission_currency.symbol(), [](const Commission& kept) { return kept.currency.symbol(); });
         const auto commission = charged == _commissions.end() ? std::optional(fill.commission) : checked_add_finer(charged->amount, fill.commission);
         if (!commission) {
@@ -98,6 +134,7 @@ namespace scoof {
         _quantity = quantity;
         _cost = cost;
         _realized = realized;
+        _dust = dust;
         if (charged == _commissions.end()) {
             _commissions.push_back(Commission{.currency = fill.commission_currency, .amount = *commission});
         } else {
@@ -119,6 +156,46 @@ namespace scoof {
         }
         _funding = *funding;
         return {};
+    }
+
+    bool Position::take_held(const Money<>& commission, SignedFixedValue& quantity, SignedFixedValue& cost, Money<>& dust) const noexcept {
+        // What is held, quantity and dust together, in raw units of the finest precision of the
+        // size, the dust and the commission; a factor past 10^18 would not fit the signed raw.
+        const FixedPrecision precision = std::max({_size_precision, dust.precision(), commission.precision()});
+        const std::size_t shift = precision - _size_precision;
+        const auto fine_dust = rescale(dust, precision);
+        const auto fine_commission = rescale(commission, precision);
+        if (shift > std::numeric_limits<SignedFixedValue>::digits10 || !fine_dust || !fine_commission) {
+            return false;
+        }
+        const auto factor = static_cast<SignedFixedValue>(details::POW10_U64[shift]);
+        SignedFixedValue held = 0;
+        if (!details::checked_mul(quantity, factor, held) || !details::checked_add(held, fine_dust->raw(), held) ||
+            !details::checked_sub(held, fine_commission->raw(), held)) {
+            return false;
+        }
+
+        // What fits the size precision stays the quantity, toward zero, and the rest is dust.
+        const SignedFixedValue left = held / factor;
+        const FixedValue before = details::magnitude(quantity);
+        const FixedValue after = details::magnitude(left);
+        SignedFixedValue left_cost = 0;
+        if (quantity != 0 && left != 0 && (quantity > 0) == (left > 0)) {
+            // The part taken goes at its share of the cost, as a close would take it; a rebate
+            // that adds to the side the position is on adds at no cost.
+            left_cost = cost;
+            if (after < before) {
+                const auto basis = details::mul_div_rounded(cost, before - after, before);
+                if (!basis || !details::checked_sub(cost, *basis, left_cost)) {
+                    return false;
+                }
+            }
+        }
+        // Taken to flat, all of the cost goes; past it, or from flat, the other side cost nothing.
+        quantity = left;
+        cost = left_cost;
+        dust = Money<>(held - left * factor, precision);
+        return true;
     }
 
     std::optional<Money<>> Position::unrealized_pnl(const Price<> price) const noexcept {

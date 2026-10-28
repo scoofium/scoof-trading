@@ -13,38 +13,41 @@
 #include <string_view>
 #include <unordered_map>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "engine/execution/ExecutionEngine.h"
 #include "engine/execution/PreTradeCheck.h"
+#include "engine/execution/ReferencePrices.h"
 #include "engine/risk/RiskConfig.h"
 #include "engine/risk/RiskDenial.h"
 #include "engine/risk/RiskListener.h"
 #include "engine/risk/RiskStats.h"
 #include "engine/risk/TradingState.h"
 #include "engine/time/Clock.h"
+#include "model/account/AccountBalance.h"
 #include "model/domain/Currency.h"
 #include "model/domain/InstrumentId.h"
 #include "model/domain/Money.h"
 #include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
+#include "model/instrument/CurrencyPair.h"
 #include "model/instrument/InstrumentSpec.h"
 #include "model/instrument/Instruments.h"
 #include "model/order/ModifyOrder.h"
 #include "model/order/Order.h"
+#include "model/order/OrderSide.h"
 #include "model/position/Commission.h"
 #include "model/position/Position.h"
+#include "model/position/PositionSide.h"
 
 namespace scoof {
-    // The price an instrument is taken to trade at, to value orders that have none and to bound
-    // the prices of those that have: the last mid or trade, say. Nothing when none is known.
-    using ReferencePrices = std::function<std::optional<Price<>>(const InstrumentId& instrument)>;
-
     // Vets each order command before the execution engine passes it on, as its PreTradeCheck,
     // and watches what the fills make of the positions.
     //
     // Before trade, in this order: the trading state; the instrument's own limits on quantity
-    // and notional; the RiskLimits on the order and on the position it could make; the band
+    // and notional; the RiskLimits on the order and on the position it could make; of a pair,
+    // what is held of its base currency and what its quote currency can pay for; the band
     // prices must stay in around the reference price; the open orders; the rate of submits and
     // modifies. A modify is checked for the terms it changes. Cancels are never checked. An
     // order that only shrinks the position is never held back by the rate of submits, which is
@@ -220,6 +223,9 @@ namespace scoof {
             if (const auto denial = check_size(spec_of(*instrument), limits, order, order.quantity(), order.quantity(), value_at)) {
                 return denial;
             }
+            if (const auto denial = check_pair(*instrument, order, order.quantity(), value_at)) {
+                return denial;
+            }
             if (const auto denial = check_band(order.instrument_id(), order.price(), order.trigger_price())) {
                 return denial;
             }
@@ -237,6 +243,11 @@ namespace scoof {
             if (instrument == nullptr) {
                 return RiskDenial::UnknownInstrument;
             }
+            // What may still fill once modified, and what it is worth.
+            Quantity<> leaves = order.leaves_quantity();
+            const auto price = command.price ? command.price : order.price();
+            const auto trigger = command.trigger_price ? command.trigger_price : order.trigger_price();
+            const auto value_at = valuation(order.instrument_id(), price, trigger);
             if (command.quantity) {
                 const InstrumentSpec& spec = spec_of(*instrument);
                 const auto normalized = spec.make_quantity(*command.quantity);
@@ -245,15 +256,17 @@ namespace scoof {
                 }
                 const Quantity<> quantity = *normalized;
                 // At or below what has filled, the venue refuses it, and nothing more may fill.
-                const Quantity<> leaves = checked_sub(quantity, order.filled_quantity()).value_or(Quantity<>(0, quantity.precision()));
+                leaves = checked_sub(quantity, order.filled_quantity()).value_or(Quantity<>(0, quantity.precision()));
                 const bool grows = !details::at_most(quantity, order.quantity());
                 if (_state == TradingState::Reducing && grows && !reduces(order, leaves)) {
                     return RiskDenial::NotReducing;
                 }
-                const auto price = command.price ? command.price : order.price();
-                const auto trigger = command.trigger_price ? command.trigger_price : order.trigger_price();
-                const auto value_at = valuation(order.instrument_id(), price, trigger);
                 if (const auto denial = check_size(spec, limits_of(order.instrument_id()), order, quantity, leaves, value_at)) {
+                    return denial;
+                }
+            }
+            if (command.quantity || command.price || command.trigger_price) {
+                if (const auto denial = check_pair(*instrument, order, leaves, value_at)) {
                     return denial;
                 }
             }
@@ -304,6 +317,57 @@ namespace scoof {
                 }
             }
             return std::nullopt;
+        }
+
+        // Of a pair, what a cash account can trade: `leaves` of `order`, valued at `value_at`,
+        // with the other open orders on its side. A sell takes no more than the position holds
+        // of the base currency. A buy, once the balance of the quote currency on the venue is
+        // known, costs no more than its free part less the reserve: the open buys of the
+        // venue's pairs in that currency submitted since it was reported are in the cost, as
+        // what it has locked cannot count them yet. The venue would refuse what this denies;
+        // denying it first keeps a strategy from sending it again and again.
+        Denial check_pair(const Instrument& instrument, const Order& order, const Quantity<> leaves, const std::optional<Price<>> value_at) const {
+            const auto* pair = std::get_if<CurrencyPair>(&instrument);
+            if (pair == nullptr) {
+                return std::nullopt;
+            }
+            if (order.side() == OrderSide::Sell) {
+                const Position* position = _execution.position(order.instrument_id());
+                const auto pending = pending_on_side(order, leaves);
+                const bool held = position != nullptr && position->side() == PositionSide::Long && pending && details::at_most(*pending, position->quantity());
+                return held ? std::nullopt : Denial(RiskDenial::NotHeld);
+            }
+
+            const std::string_view venue = order.instrument_id().venue();
+            const std::string_view quote = pair->quote_currency().symbol();
+            const AccountBalance* balance = _execution.balance(venue, quote);
+            const auto reported = _execution.balance_reported_at(venue, quote);
+            if (balance == nullptr || !reported) {
+                return std::nullopt; // the venue checks it
+            }
+            if (!value_at) {
+                return RiskDenial::NoReferencePrice;
+            }
+            auto cost = notional(*value_at, leaves);
+            for (const Order* open: _execution.open_orders()) {
+                if (!cost) {
+                    break;
+                }
+                if (open->client_order_id() == order.client_order_id() || open->side() != OrderSide::Buy || open->ts_init() < *reported) {
+                    continue;
+                }
+                const Instrument* other = _instruments.find(open->instrument_id());
+                const auto* other_pair = other != nullptr ? std::get_if<CurrencyPair>(other) : nullptr;
+                if (other_pair == nullptr || open->instrument_id().venue() != venue || other_pair->quote_currency().symbol() != quote) {
+                    continue;
+                }
+                const auto at = valuation(open->instrument_id(), open->price(), open->trigger_price());
+                const auto more = at ? notional(*at, open->leaves_quantity()) : std::nullopt;
+                cost = more ? checked_add_finer(*cost, *more) : std::nullopt;
+            }
+            const auto reserve = _execution.reserve(venue, quote);
+            const auto available = reserve ? checked_add_finer(balance->free(), -*reserve) : std::optional(balance->free());
+            return cost && available && details::at_most(*cost, *available) ? std::nullopt : Denial(RiskDenial::NotAffordable);
         }
 
         // The prices given, against the reference price.

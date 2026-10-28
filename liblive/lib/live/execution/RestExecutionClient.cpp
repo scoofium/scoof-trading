@@ -177,6 +177,12 @@ namespace scoof::live {
         }
     }
 
+    void RestExecutionClient::deliver(const std::span<const AccountBalance> balances) {
+        if (!handle_balances(balances)) {
+            ++_stats.unhandled;
+        }
+    }
+
     void RestExecutionClient::deliver(const PositionSnapshot& snapshot) {
         if (!handle_snapshot(snapshot)) {
             ++_stats.unhandled;

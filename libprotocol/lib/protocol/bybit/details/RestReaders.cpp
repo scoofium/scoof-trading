@@ -167,6 +167,10 @@ namespace scoof::bybit::details {
         out.next_page_cursor = fields.optional_string(result, "nextPageCursor");
     }
 
+    void read_wallet_balance(Fields& fields, Object& result, WalletBalance& out) {
+        fields.objects(result, "list", out.wallets, read_wallet);
+    }
+
     void read_executions_page(Fields& fields, Object& result, ExecutionsPage& out) {
         out.category = fields.enumeration<Category>(result, "category");
         const Category category = out.category;

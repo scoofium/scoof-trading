@@ -5,6 +5,7 @@
 
 #include <chrono>
 #include <optional>
+#include <span>
 #include <string>
 #include <type_traits>
 #include <variant>
@@ -55,7 +56,8 @@ namespace {
     constexpr std::string_view FUNDING = R"({"topic":"execution","creationTime":1,"data":[{"category":"linear","symbol":"BTCUSDT",
         "execFee":"0.13020","execId":"funding-1","execPrice":"65100.00","execQty":"0.004","execType":"Funding","execValue":"260.4",
         "feeRate":"0.0005","isMaker":false,"orderId":"","orderLinkId":"","side":"Buy","execTime":"28800000","seq":2}]})";
-    constexpr std::string_view WALLET = R"({"id":"x","topic":"wallet","creationTime":1,"data":[{"accountType":"UNIFIED"}]})";
+    constexpr std::string_view WALLET = R"({"id":"x","topic":"wallet","creationTime":1,"data":[{"accountType":"UNIFIED",
+        "coin":[{"coin":"USDT","walletBalance":"100.5","locked":"0"}]}]})";
 
     // What each of `events` is, in a word.
     std::vector<std::string> kinds(const std::vector<OrderEvent>& events) {
@@ -83,6 +85,7 @@ namespace {
             const auto spec = *scoof::InstrumentSpec::from(LINEAR, Price<>(10, 2), Quantity<>(1, 3), Quantity<>(1, 3));
             const auto usdt = *scoof::Currency::from(8, "USDT");
             instruments.add(*scoof::CryptoPerpetual::from(spec, *scoof::Currency::from(8, "BTC"), usdt, usdt, false));
+            currencies.add(usdt);
         }
 
         PrivateFeed& make() {
@@ -92,7 +95,7 @@ namespace {
             config.stream.ws.ca_certificates = certificate.cert_pem;
             config.stream.backoff = {.initial = 20ms, .jitter = 0.0};
             config.clock = [] { return NOW; };
-            feed.emplace(context, instruments, std::move(config),
+            feed.emplace(context, instruments, currencies, std::move(config),
                          scoof::adapter::bybit::PrivateFeedCallbacks{
                              .on_logged_in = [this] { ++logins; },
                              .on_login_failed = [this](const std::string_view reason) { failure = std::string(reason); },
@@ -100,6 +103,7 @@ namespace {
                              .on_position = [this](const PositionSnapshot& snapshot) { positions.push_back(snapshot); },
                              .on_funding = [this](const scoof::FundingPayment& payment) { payments.push_back(payment); },
                              .on_balances = [this](const api::Wallet& wallet) { wallets.push_back(wallet); },
+                             .on_account_balances = [this](const std::span<const scoof::AccountBalance> taken) { balances.assign(taken.begin(), taken.end()); },
                          });
             return *feed;
         }
@@ -117,12 +121,14 @@ namespace {
         scoof::test::WsTestServer server{certificate};
         scoof::io::IOContext context;
         scoof::Instruments instruments;
+        scoof::Currencies currencies;
         int logins = 0;
         std::optional<std::string> failure;
         std::vector<OrderEvent> events;
         std::vector<PositionSnapshot> positions;
         std::vector<scoof::FundingPayment> payments;
         std::vector<api::Wallet> wallets;
+        std::vector<scoof::AccountBalance> balances;
         std::optional<PrivateFeed> feed; // last, so it goes first
     };
 }
@@ -160,6 +166,8 @@ TEST_F(BybitPrivateFeedTest, TurnsPushesIntoOrderEventsPositionsAndBalances) {
     EXPECT_EQ(positions[0].side, PositionSide::Long);
     EXPECT_EQ(positions[0].quantity, Quantity<>(4, 3));
     EXPECT_EQ(wallets[0].account_type, "UNIFIED");
+    ASSERT_EQ(balances.size(), 1u);
+    EXPECT_EQ(balances[0].total(), scoof::Money<>(10050000000, 8));
     EXPECT_EQ(private_feed.tracker().order(*scoof::ClientOrderId::from("my-1"))->filled_quantity(), Quantity<>(4, 3));
     EXPECT_EQ(private_feed.stats().order_events, 3u);
     EXPECT_EQ(private_feed.stats().unreadable, 0u);

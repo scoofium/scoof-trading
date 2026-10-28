@@ -64,7 +64,7 @@ namespace scoof::sim {
                 if (instrument == nullptr) {
                     continue;
                 }
-                it = kept.emplace(fill.instrument_id, Kept{.position = Position(spec_of(*instrument))}).first;
+                it = kept.emplace(fill.instrument_id, Kept{.position = Position::of(*instrument)}).first;
             }
             Kept& state = it->second;
 

@@ -14,6 +14,7 @@
 
 #include "engine/execution/ExecutionEngine.h"
 #include "engine/time/ManualClock.h"
+#include "model/instrument/CurrencyPair.h"
 #include "sim/exchange/SimulatedExchange.h"
 #include "support/sim_test_support.h"
 
@@ -292,4 +293,105 @@ TEST_F(SimulatedExchangeTest, NoPositionPaysNoFunding) {
     EXPECT_TRUE(venue->account().funding().empty());
     EXPECT_EQ(venue->stats().funding_payments, 0u);
     EXPECT_EQ(venue->stats().funding_unpriced, 0u);
+}
+
+namespace {
+    // A spot pair: prices at 0.1, sizes at 0.000001 BTC.
+    const scoof::InstrumentId BTC_SPOT = *scoof::InstrumentId::from("BTCUSDT-SPOT.BYBIT");
+    const scoof::Currency BTC = *scoof::Currency::from(8, "BTC");
+
+    class SpotExchangeTest: public SimulatedExchangeTest {
+    protected:
+        void SetUp() override {
+            const auto spec = *scoof::InstrumentSpec::from(BTC_SPOT, Price<>(1, 1), Quantity<>(1, 6), Quantity<>(1, 6));
+            instruments.add(*scoof::CurrencyPair::from(spec, BTC, usdt()));
+        }
+
+        // An order of BTC_SPOT of `quantity` millionths; at `price` tenths for a limit.
+        Order spot(const std::string_view id, const OrderSide side, const std::uint64_t quantity, const std::optional<std::int64_t> price = std::nullopt) const {
+            return *Order::from(scoof::spec_of(*instruments.find(BTC_SPOT)),
+                                scoof::OrderParams{.client_order_id = *ClientOrderId::from(id),
+                                                   .side = side,
+                                                   .type = price ? OrderType::Limit : OrderType::Market,
+                                                   .quantity = Quantity<>(quantity, 6),
+                                                   .price = price ? std::optional(Price<>(*price, 1)) : std::nullopt,
+                                                   .time_in_force = price ? TimeInForce::GoodTillCancel : TimeInForce::ImmediateOrCancel},
+                                clock.now());
+        }
+
+        static scoof::QuoteTick spot_quote(const std::int64_t bid, const std::int64_t ask) {
+            return scoof::QuoteTick(BTC_SPOT, 1, 6, bid, ask, 1000000, 1000000, 0ms, 0ms);
+        }
+
+        static scoof::TradeTick spot_trade(const std::int64_t price) {
+            return *scoof::TradeTick::from(BTC_SPOT, Price<>(price, 1), Quantity<>(1000000, 6), scoof::AggressorSide::Buyer, std::format("s{}", price), 0ms, 0ms);
+        }
+
+        static SimulatedExchangeConfig dollars(const std::int64_t amount, const scoof::sim::Fees fees = {}) {
+            return {.fees = fees, .deposits = {{.currency = usdt(), .amount = Money<>(amount, 0)}}};
+        }
+    };
+}
+
+TEST_F(SpotExchangeTest, ABuyPaysCashAndItsFeeInTheBaseCurrencyItReceives) {
+    venue_with(dollars(10000, {.maker_ppm = 0, .taker_ppm = 1000}));
+    venue->process(spot_quote(650000, 650005));
+    submit(spot("b1", OrderSide::Buy, 100000)); // 0.1 at 65000.5: 6500.05
+    ASSERT_EQ(fills.size(), 1u);
+    EXPECT_EQ(fills[0].commission_currency, BTC);
+    EXPECT_EQ(fills[0].commission, Money<>(10000, 8)); // 0.1% of 0.1 BTC
+    EXPECT_EQ(venue->account().balance("USDT"), Money<>(349995000000, 8));
+    EXPECT_EQ(venue->account().balance("BTC"), Money<>(9990000, 8));
+    EXPECT_EQ(execution.position(BTC_SPOT)->quantity(), Quantity<>(99900, 6));
+
+    // Worth the holding at the bid in dollars, and no more besides in bitcoin.
+    EXPECT_EQ(venue->equity("USDT"), Money<>(349995000000 + 649350000000, 8)); // 3499.95 and 0.0999 at 65000.0
+    EXPECT_EQ(venue->equity("BTC"), Money<>(0, 8));
+    // Buying is no fall of what the account had; the fee, 0.0001 BTC at its cost, is.
+    EXPECT_EQ(venue->account().max_drawdown("USDT"), Money<>(650005000, 8));
+
+    // A sell's fee is in the dollars it receives.
+    submit(spot("s1", OrderSide::Sell, 99900));
+    ASSERT_EQ(fills.size(), 2u);
+    EXPECT_EQ(fills[1].commission_currency, usdt());
+    EXPECT_EQ(fills[1].commission, Money<>(649350000, 8)); // 0.1% of 6493.50
+    EXPECT_EQ(venue->account().balance("BTC"), Money<>(0, 8));
+    EXPECT_EQ(venue->account().balance("USDT"), Money<>(349995000000 + 649350000000 - 649350000, 8));
+    EXPECT_FALSE(execution.position(BTC_SPOT)->is_open());
+}
+
+TEST_F(SpotExchangeTest, AnOrderTheBalanceCannotPayForIsRefused) {
+    venue_with(dollars(1000));
+    venue->process(spot_quote(650000, 650005));
+    submit(spot("s1", OrderSide::Sell, 1, 660000));    // none held
+    submit(spot("b1", OrderSide::Buy, 20000, 650000)); // 1300
+    submit(spot("b2", OrderSide::Buy, 10000, 640000)); // 640, resting
+    submit(spot("b3", OrderSide::Buy, 6000, 640000));  // 384, of 360 not locked
+    submit(spot("b4", OrderSide::Buy, 5000));          // 325.0025 at the ask
+    EXPECT_EQ(heard, (Heard{"s1 submitted", "s1 rejected: insufficient balance", "b1 submitted", "b1 rejected: insufficient balance", "b2 submitted",
+                            "b2 accepted", "b3 submitted", "b3 rejected: insufficient balance", "b4 submitted", "b4 accepted", "b4 filled 5000@650005"}));
+    // A sell of no more than is held, less what the open sells have locked.
+    submit(spot("s2", OrderSide::Sell, 3000, 660000));
+    submit(spot("s3", OrderSide::Sell, 2001, 660000));
+    EXPECT_EQ(heard.back(), "s3 rejected: insufficient balance");
+    EXPECT_EQ(order("s2").status(), OrderStatus::Accepted);
+}
+
+TEST_F(SpotExchangeTest, ItsBalancesReachTheEngineWithWhatIsLocked) {
+    venue_with(dollars(1000));
+    ASSERT_NE(execution.balance("BYBIT", "USDT"), nullptr) << "told when started";
+    EXPECT_EQ(execution.balance("BYBIT", "USDT")->total(), Money<>(100000000000, 8));
+
+    submit(spot("b1", OrderSide::Buy, 10000, 640000)); // 640, resting
+    EXPECT_EQ(execution.balance("BYBIT", "USDT")->locked(), Money<>(64000000000, 8));
+    ASSERT_TRUE(execution.cancel(*ClientOrderId::from("b1")));
+    EXPECT_EQ(execution.balance("BYBIT", "USDT")->locked(), Money<>(0, 8));
+    EXPECT_EQ(venue->stats().balances_untaken, 0u);
+}
+
+TEST_F(SimulatedExchangeTest, AVenueOfContractsAloneReportsNoBalances) {
+    venue_with({.deposits = {{.currency = usdt(), .amount = Money<>(1000, 0)}}});
+    venue->process(quote(650000, 650005));
+    submit(make("b1", OrderSide::Buy, 100));
+    EXPECT_EQ(execution.balance("BYBIT", "USDT"), nullptr);
 }

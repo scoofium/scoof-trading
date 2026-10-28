@@ -40,6 +40,7 @@ TEST(BybitEndpointsTest, KlineTargetAddsOnlyWhatIsGiven) {
 
 TEST(BybitEndpointsTest, RecentTradeAndTimeTargets) {
     EXPECT_EQ(bybit::recent_trade_target(bybit::Category::Spot, "BTCUSDT"), "/v5/market/recent-trade?category=spot&symbol=BTCUSDT");
+    EXPECT_EQ(bybit::wallet_balance_target(), "/v5/account/wallet-balance?accountType=UNIFIED");
     EXPECT_EQ(bybit::recent_trade_target(bybit::Category::Linear, "BTCUSDT", 1000), "/v5/market/recent-trade?category=linear&symbol=BTCUSDT&limit=1000");
     EXPECT_EQ(bybit::SERVER_TIME_TARGET, "/v5/market/time");
 }

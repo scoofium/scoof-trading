@@ -13,6 +13,7 @@
 #include "protocol/bybit/msg/PositionsPage.h"
 #include "protocol/bybit/msg/RecentTrades.h"
 #include "protocol/bybit/msg/ServerTime.h"
+#include "protocol/bybit/msg/WalletBalance.h"
 #include "protocol/common/ParseBuffers.h"
 #include "protocol/common/ParseError.h"
 
@@ -63,6 +64,10 @@ namespace scoof::bybit {
         // GET /v5/position/list, see positions_target().
         [[nodiscard]]
         std::expected<RestResponse<PositionsPage>, ParseError> positions(std::string_view json);
+
+        // GET /v5/account/wallet-balance, see wallet_balance_target().
+        [[nodiscard]]
+        std::expected<RestResponse<WalletBalance>, ParseError> wallet_balance(std::string_view json);
 
     private:
         protocol::ParseBuffers _buffers;

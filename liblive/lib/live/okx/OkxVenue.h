@@ -48,6 +48,11 @@ namespace scoof::live::okx {
             _context(context) {}
 
         [[nodiscard]]
+        std::string_view id() const noexcept override {
+            return adapter::okx::VENUE;
+        }
+
+        [[nodiscard]]
         VenueKeyVariables key_variables() const noexcept override {
             return {.key = "OKX_API_KEY", .secret = "OKX_API_SECRET", .passphrase = "OKX_API_PASSPHRASE"};
         }

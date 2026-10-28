@@ -1,5 +1,6 @@
 #include "adapter/okx/execution/ExecutionTracker.h"
 
+#include "adapter/common/details/AccountBalances.h"
 #include "adapter/common/details/Decimals.h"
 #include "adapter/okx/details/ExecutionConverter.h"
 #include "adapter/okx/instrument/Symbology.h"
@@ -82,5 +83,15 @@ namespace scoof::adapter::okx {
     std::optional<PositionSnapshot> ExecutionTracker::on_position(const api::Position& update, const std::chrono::milliseconds ts_init) {
         return position_update(instrument(instrument_id(update.inst_id)),
                                [&](const InstrumentSpec& spec) { return details::to_position_snapshot(spec, _sizes, update, ts_init); });
+    }
+
+    std::vector<AccountBalance> ExecutionTracker::on_account(const api::Account& account) const {
+        std::vector<AccountBalance> out;
+        for (const api::Balance& balance: account.details) {
+            if (const auto converted = adapter::details::to_balance(_currencies, balance.ccy, balance.cash_balance, balance.frozen_balance)) {
+                out.push_back(*converted);
+            }
+        }
+        return out;
     }
 }

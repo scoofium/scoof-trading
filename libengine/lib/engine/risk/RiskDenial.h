@@ -20,6 +20,8 @@ namespace scoof {
         OpenOrdersLimit,    // one open order too many, of the instrument or of all
         PriceBand,          // a price too far from the reference price
         NoReferencePrice,   // a limit needs a reference price, and there is none
+        NotHeld,            // a sell of a pair beyond what is held of its base currency
+        NotAffordable,      // a buy of a pair beyond what the free balance of its quote currency pays for
         SubmitRate,         // too many submits in the window
         ModifyRate,         // too many modifies in the window
     };
@@ -54,6 +56,10 @@ namespace scoof {
                 return "price band";
             case RiskDenial::NoReferencePrice:
                 return "no reference price";
+            case RiskDenial::NotHeld:
+                return "not held";
+            case RiskDenial::NotAffordable:
+                return "not affordable";
             case RiskDenial::SubmitRate:
                 return "submit rate";
             case RiskDenial::ModifyRate:

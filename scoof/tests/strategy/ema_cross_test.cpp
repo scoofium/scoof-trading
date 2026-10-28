@@ -10,6 +10,7 @@
 #include "model/bar/Bar.h"
 #include "model/bar/BarType.h"
 #include "model/instrument/CryptoPerpetual.h"
+#include "model/instrument/CurrencyPair.h"
 #include "model/instrument/Instruments.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
@@ -109,4 +110,39 @@ TEST(EmaCrossTest, AnInstrumentNotLoadedIsNotTraded) {
     // It says why it does not trade, and nothing of bars it never took.
     EXPECT_TRUE(said.said(ReportLevel::error, "ETH-PERP.SIM: not loaded"));
     EXPECT_TRUE(said.lines(ReportLevel::detail).empty());
+}
+
+TEST(EmaCrossTest, OnAPairItIsLongOrFlatAsASpotAccountIs) {
+    // A pair of no real venue, as the perpetual above: its minute bars, and dollars to buy with.
+    const scoof::InstrumentId pair = *scoof::InstrumentId::from("BTC-USDT.SIM");
+    static const scoof::BarType pair_bars = *scoof::BarType::from("BTC-USDT.SIM-1-MINUTE-LAST-EXTERNAL");
+    scoof::Instruments traded;
+    const auto spec = *scoof::InstrumentSpec::from(pair, Price<>(1, 1), Quantity<>(1, 3), Quantity<>(1, 3));
+    traded.add(*scoof::CurrencyPair::from(spec, *scoof::Currency::from(8, "BTC"), usdt()));
+
+    RecordingReporter said;
+    Backtest backtest(std::move(traded));
+    ASSERT_NE(backtest.add_venue("SIM", {.deposits = {{.currency = usdt(), .amount = scoof::Money<>(100000, 0)}}}), nullptr);
+    std::vector<Backtest::Data> data;
+    const std::vector<std::int64_t> closes{100, 101, 102, 103, 102, 99, 96, 93};
+    for (std::size_t i = 0; i < closes.size(); ++i) {
+        const auto at = std::chrono::minutes(i);
+        const std::int64_t raw = closes[i] * 10;
+        data.emplace_back(QuoteTick(pair, 1, 3, raw - 1, raw + 1, 1000, 1000, at, at));
+        data.emplace_back(*Bar::from(pair_bars, Price<>(raw, 1), Price<>(raw, 1), Price<>(raw, 1), Price<>(raw, 1), Quantity<>(1000, 3), at, at));
+    }
+    backtest.add_data(std::move(data));
+    backtest.add_strategy(std::make_unique<scoof::strategies::EmaCross>(backtest.context(), said, pair, Quantity<>(1, 3), "1-MINUTE", 2, 3));
+
+    const auto result = backtest.run();
+
+    // Long 0.001 at the third bar; where the perpetual went short at the sixth, the pair is sold, and stays flat.
+    ASSERT_EQ(result.fills.size(), 2u);
+    EXPECT_EQ(result.fills[0].side, scoof::OrderSide::Buy);
+    EXPECT_EQ(result.fills[1].side, scoof::OrderSide::Sell);
+    EXPECT_EQ(result.fills[1].last_quantity, Quantity<>(1, 3));
+    EXPECT_EQ(result.fills[1].ts_event, 5min);
+    EXPECT_TRUE(said.said(ReportLevel::info, "BTC-USDT.SIM is a pair, which is not sold short: holding none instead"));
+    EXPECT_TRUE(said.said(ReportLevel::info, "stopping: 0 orders canceled, flat"));
+    EXPECT_TRUE(said.lines(ReportLevel::error).empty());
 }

@@ -2,9 +2,11 @@
 
 #include <chrono>
 #include <functional>
+#include <span>
 #include <string_view>
 
 #include "connect/ws/error/WSCloseInfo.h"
+#include "model/account/AccountBalance.h"
 #include "model/funding/FundingPayment.h"
 #include "model/order/event/OrderEvent.h"
 #include "model/position/PositionSnapshot.h"
@@ -30,6 +32,9 @@ namespace scoof::adapter {
         std::function<void(const FundingPayment& payment)> on_funding{};
         // The account's balances, as the venue sends them.
         std::function<void(const Balances& balances)> on_balances{};
+        // The same, as the model's, of the currencies the instruments loaded have: for the
+        // engine's ExecutionClient::handle_balances().
+        std::function<void(std::span<const AccountBalance> balances)> on_account_balances{};
         // The connection ended, or could not be made; the next attempt follows after `retry_in`.
         std::function<void(const ws::WSCloseInfo& info, std::chrono::milliseconds retry_in)> on_disconnected{};
         // The venue has no `topic`; it is subscribed to no more.

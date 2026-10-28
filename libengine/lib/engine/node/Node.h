@@ -79,6 +79,7 @@ namespace scoof {
                 // The first client of its id, so the engine takes it.
                 static_cast<void>(_data.register_client(std::make_unique<InternalBars<Ts...>>(_data, _bus, _clock)));
             }
+            _execution.set_reference_prices([this](const InstrumentId& instrument) { return reference_price(instrument); });
             if (_config.risk) {
                 _risk.emplace(_execution, _instruments, _clock, *_config.risk, [this](const InstrumentId& instrument) { return reference_price(instrument); });
             }
@@ -268,7 +269,8 @@ namespace scoof {
             return std::ranges::all_of(checks, [](const Ready& check) { return check(); });
         }
 
-        // What the risk engine values an order of `instrument` at.
+        // What the risk engine values an order of `instrument` at, and the execution engine
+        // seeds a pair's position from a balance at.
         [[nodiscard]]
         std::optional<Price<>> reference_price(const InstrumentId& instrument) const {
             if constexpr (one_of<QuoteTick, Ts...>) {

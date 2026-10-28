@@ -1,6 +1,9 @@
 #pragma once
 
+#include <vector>
+
 #include "adapter/common/Environment.h"
+#include "live/venue/Reserve.h"
 #include "live/venue/VenueCredentials.h"
 
 namespace scoof::live {
@@ -13,5 +16,7 @@ namespace scoof::live {
         VenueCredentials credentials{};
         // Cancel the open orders its client did not place, when it syncs the account.
         bool cancel_foreign_orders = false;
+        // The coins of the account that are not the strategies', one reserve a currency.
+        std::vector<Reserve> reserves{};
     };
 }

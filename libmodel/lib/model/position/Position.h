@@ -15,6 +15,7 @@
 #include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
 #include "model/funding/FundingPayment.h"
+#include "model/instrument/Instrument.h"
 #include "model/instrument/InstrumentSpec.h"
 #include "model/order/OrderSide.h"
 #include "model/order/event/OrderFilled.h"
@@ -36,22 +37,38 @@ namespace scoof {
     // make; inverse contracts settle in the base currency, which this does not work out.
     // Commissions are kept apart, per currency, as venues charge some in the base currency, and
     // so is funding, which is neither profit from trading nor a charge for it.
+    //
+    // A position may hold a coin, as a pair's does its base currency: a commission charged in
+    // that coin is taken from what was bought, so it comes out of the quantity too, and that
+    // part's share of the cost goes with it, at no profit, as the commission already counts it.
+    // What it leaves finer than the size precision is kept as dust(), which no order can trade.
     class Position final {
     public:
-        Position(const InstrumentId& instrument_id, const FixedPrecision price_precision, const FixedPrecision size_precision) noexcept:
+        Position(const InstrumentId& instrument_id, const FixedPrecision price_precision, const FixedPrecision size_precision,
+                 std::optional<Currency> held = std::nullopt) noexcept:
             _instrument_id(instrument_id),
             _price_precision(price_precision),
-            _size_precision(size_precision) {}
+            _size_precision(size_precision),
+            _held(std::move(held)) {}
 
-        explicit Position(const InstrumentSpec& spec) noexcept:
-            Position(spec.id(), spec.price_precision(), spec.size_precision()) {}
+        explicit Position(const InstrumentSpec& spec, std::optional<Currency> held = std::nullopt) noexcept:
+            Position(spec.id(), spec.price_precision(), spec.size_precision(), std::move(held)) {}
+
+        // A position in `instrument`, holding the base currency of a pair, and no coin of a
+        // contract, whose commissions are only charges.
+        [[nodiscard]]
+        static Position of(const Instrument& instrument) noexcept;
 
         // The position `snapshot` reports, as if one fill had opened it at the venue's entry
         // price, which may be finer than the instrument's: its cost is rounded half away from
-        // zero. Profits start at zero. Nothing for a snapshot of another instrument, at another
-        // size precision, open without an entry price, or too large to hold.
+        // zero. Profits start at zero, and so does the dust. Nothing for a snapshot of another
+        // instrument, at another size precision, open without an entry price, or too large to hold.
         [[nodiscard]]
-        static std::optional<Position> from(const InstrumentSpec& spec, const PositionSnapshot& snapshot) noexcept;
+        static std::optional<Position> from(const InstrumentSpec& spec, const PositionSnapshot& snapshot, std::optional<Currency> held = std::nullopt) noexcept;
+
+        // As above, holding what of() would.
+        [[nodiscard]]
+        static std::optional<Position> from(const Instrument& instrument, const PositionSnapshot& snapshot) noexcept;
 
         // Whether `snapshot` has this position's side and size: what a venue and a Position
         // kept from its fills must agree on, whatever their prices and profits.
@@ -122,6 +139,20 @@ namespace scoof {
         [[nodiscard]]
         std::optional<Money<>> unrealized_pnl(const Price<> price) const noexcept;
 
+        // The coin the quantity is of, whose commissions come out of it; nothing for a contract.
+        [[nodiscard]]
+        const std::optional<Currency>& held() const noexcept {
+            return _held;
+        }
+
+        // What the commissions taken from the quantity left of the coin held, finer than the
+        // size precision: on the side of the position, or the one it was on, and at the
+        // finest precision of those commissions. Zero before any, and of a contract always.
+        [[nodiscard]]
+        Money<> dust() const noexcept {
+            return _dust;
+        }
+
         // Commissions paid, per currency, in the order first charged.
         [[nodiscard]]
         std::span<const Commission> commissions() const noexcept {
@@ -166,9 +197,16 @@ namespace scoof {
             return value ? std::optional(value->raw()) : std::nullopt;
         }
 
+        // Takes `commission`, in the coin held, out of `quantity` and `dust`, and that part's
+        // share of `cost`; false, changing nothing, if it does not fit.
+        [[nodiscard]]
+        bool take_held(const Money<>& commission, SignedFixedValue& quantity, SignedFixedValue& cost, Money<>& dust) const noexcept;
+
         InstrumentId _instrument_id;
         FixedPrecision _price_precision;
         FixedPrecision _size_precision;
+        std::optional<Currency> _held;
+        Money<> _dust = Money<>(0, 0);
         SignedFixedValue _quantity = 0; // above zero long, below short
         SignedFixedValue _cost = 0;     // of the open quantity, at the sum of the precisions
         SignedFixedValue _realized = 0; // likewise

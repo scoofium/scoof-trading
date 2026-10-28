@@ -144,6 +144,11 @@ namespace {
                            cursor, category);
     }
 
+    // An answer of GET /v5/account/wallet-balance: a unified account with `coins` in it.
+    std::string wallet(const std::string_view coins = "") {
+        return std::format(R"({{"retCode":0,"retMsg":"OK","result":{{"list":[{{"accountType":"UNIFIED","coin":[{}]}}]}},"retExtInfo":{{}},"time":1}})", coins);
+    }
+
     // An order of BTCUSDT as the REST API has it, without a category: a limit buy of 0.010 at
     // 65000.00.
     std::string rest_order(const std::string_view order_id, const std::string_view order_link_id, const std::string_view status,
@@ -207,6 +212,8 @@ protected:
         instruments.add(*scoof::CryptoPerpetual::from(linear, btc, usdt, usdt, false));
         const auto spot = *scoof::InstrumentSpec::from(*scoof::InstrumentId::from(SPOT), Price<>(1, 2), Quantity<>(1, 6), Quantity<>(1, 6));
         instruments.add(*scoof::CurrencyPair::from(spot, btc, usdt));
+        currencies.add(btc);
+        currencies.add(usdt);
 
         scoof::live::bybit::ExecutionClientConfig config;
         config.feed.credentials = {.key = "the-key", .secret = "the-secret"};
@@ -218,7 +225,7 @@ protected:
         config.sync_retry = 10ms;
         configure(config);
         auto made = std::make_unique<BybitExecutionClient>(
-            context, rest.send(), instruments, std::move(config),
+            context, rest.send(), instruments, currencies, std::move(config),
             scoof::live::bybit::ExecutionClientCallbacks{
                 .on_request_failed = [this](const OrderRequestFailure& failure) { failures.push_back(failure); },
                 .on_synced = [this](const scoof::live::AccountSync& sync) { syncs.push_back(sync); },
@@ -255,13 +262,15 @@ protected:
         ASSERT_TRUE(run_until(context, [&] { return server.received_on(connection).size() == 2; }));
     }
 
-    // Answers the sync's requests: the linear positions and open orders, settled in USDT, and
-    // the spot open orders, as given.
-    void answer_sync(const std::string_view linear_positions = "", const std::string_view linear_orders = "", const std::string_view spot_orders = "") {
-        ASSERT_TRUE(run_until(context, [&] { return rest.count("/v5/position/list") + rest.count("/v5/order/realtime") >= 3; }));
+    // Answers the sync's requests: the linear positions and open orders, settled in USDT, the
+    // spot open orders, and the coins of the wallet, as given.
+    void answer_sync(const std::string_view linear_positions = "", const std::string_view linear_orders = "", const std::string_view spot_orders = "",
+                     const std::string_view coins = "") {
+        ASSERT_TRUE(run_until(context, [&] { return rest.count("/v5/position/list") + rest.count("/v5/order/realtime") + rest.count("/v5/account/wallet-balance") >= 4; }));
         rest.answer(*rest.latest("/v5/position/list?category=linear&settleCoin=USDT"), page("linear", linear_positions));
         rest.answer(*rest.latest("/v5/order/realtime?category=linear&settleCoin=USDT"), page("linear", linear_orders));
         rest.answer(*rest.latest("/v5/order/realtime?category=spot"), page("spot", spot_orders));
+        rest.answer(*rest.latest("/v5/account/wallet-balance"), wallet(coins));
     }
 
     // Logs in, and syncs an account with nothing in it; the requests are forgotten after.
@@ -276,6 +285,7 @@ protected:
     scoof::test::WsTestServer server{certificate};
     scoof::io::IOContext context;
     scoof::Instruments instruments;
+    scoof::Currencies currencies;
     FakeRest rest;
     std::vector<OrderRequestFailure> failures;
     std::vector<scoof::live::AccountSync> syncs;
@@ -461,7 +471,7 @@ TEST_F(BybitExecutionClientTest, AnAnswerAfterTheClientIsGoneIsDropped) {
 
 TEST_F(BybitExecutionClientTest, ALoginSyncsThePositionsAndOpenOrdersBeforeItIsReady) {
     authenticate();
-    ASSERT_TRUE(run_until(context, [&] { return rest.requests.size() == 3; }));
+    ASSERT_TRUE(run_until(context, [&] { return rest.requests.size() == 4; }));
     EXPECT_FALSE(client->ready());
 
     // Signed GETs, of the categories and settle coins of the instruments loaded.
@@ -471,9 +481,11 @@ TEST_F(BybitExecutionClientTest, ALoginSyncsThePositionsAndOpenOrdersBeforeItIsR
     EXPECT_EQ(header(positions, "X-BAPI-SIGN"), api::rest_signature("the-key", "the-secret", NOW, api::DEFAULT_RECV_WINDOW, "category=linear&settleCoin=USDT&limit=200"));
     EXPECT_TRUE(rest.latest("/v5/order/realtime?category=linear&settleCoin=USDT&limit=50"));
     EXPECT_TRUE(rest.latest("/v5/order/realtime?category=spot&limit=50"));
+    EXPECT_TRUE(rest.latest("/v5/account/wallet-balance?accountType=UNIFIED"));
 
-    // A position, and an order left from before.
-    answer_sync(REST_POSITION, rest_order("venue-7", "left-1", "New"));
+    // A position, an order left from before, and a wallet of no BTC, so the pair holds none.
+    answer_sync(REST_POSITION, rest_order("venue-7", "left-1", "New"), "",
+                R"({"coin":"BTC","walletBalance":"0","locked":"0"},{"coin":"USDT","walletBalance":"1000.5","locked":"0"})");
     EXPECT_TRUE(client->ready());
     const scoof::Position* position = engine.position(*scoof::InstrumentId::from(LINEAR));
     ASSERT_NE(position, nullptr);
@@ -481,18 +493,42 @@ TEST_F(BybitExecutionClientTest, ALoginSyncsThePositionsAndOpenOrdersBeforeItIsR
     EXPECT_EQ(position->quantity(), Quantity<>(4, 3));
     ASSERT_EQ(syncs.size(), 1u);
     EXPECT_EQ(syncs[0].positions, 1u);
+    EXPECT_EQ(syncs[0].balances, 2u);
     EXPECT_EQ(syncs[0].open_orders, 1u);
     EXPECT_EQ(syncs[0].foreign_orders, 1u);
     EXPECT_EQ(syncs[0].foreign_canceled, 0u);
     EXPECT_EQ(client->feed().tracker().order(*ClientOrderId::from("left-1"))->status(), OrderStatus::Accepted);
     EXPECT_EQ(rest.count("/v5/order/cancel"), 0u); // not unless asked
+    ASSERT_NE(engine.balance("BYBIT", "USDT"), nullptr);
+    EXPECT_EQ(engine.balance("BYBIT", "USDT")->total(), scoof::Money<>(100050000000, 8));
+    const scoof::Position* spot = engine.position(*scoof::InstrumentId::from(SPOT));
+    ASSERT_NE(spot, nullptr);
+    EXPECT_FALSE(spot->is_open());
+}
+
+TEST_F(BybitExecutionClientTest, TheWalletSeedsThePairsPositionLessTheReserve) {
+    engine.set_reference_prices([](const scoof::InstrumentId&) { return Price<>(6500000, 2); });
+    ASSERT_TRUE(engine.set_reserve("BYBIT", "BTC", scoof::Money<>(1, 1)));
+    authenticate();
+    answer_sync("", "", "", R"({"coin":"BTC","walletBalance":"0.35","locked":"0.05"})");
+    ASSERT_TRUE(client->ready());
+    const scoof::Position* spot = engine.position(*scoof::InstrumentId::from(SPOT));
+    ASSERT_NE(spot, nullptr);
+    EXPECT_EQ(spot->quantity(), Quantity<>(250000, 6));
+    EXPECT_EQ(spot->average_open_price(), Price<>(6500000, 2));
+    EXPECT_EQ(client->stats().unhandled, 0u);
+
+    // A push of the wallet as it changes is checked against it.
+    server.send(R"({"id":"x","topic":"wallet","creationTime":1,"data":[{"accountType":"UNIFIED","coin":[{"coin":"BTC","walletBalance":"0.5"}]}]})");
+    ASSERT_TRUE(run_until(context, [&] { return engine.stats().position_mismatches == 1; }));
 }
 
 TEST_F(BybitExecutionClientTest, ASyncFollowsThePages) {
     authenticate();
-    ASSERT_TRUE(run_until(context, [&] { return rest.requests.size() == 3; }));
+    ASSERT_TRUE(run_until(context, [&] { return rest.requests.size() == 4; }));
     rest.answer(*rest.latest("/v5/position/list"), page("linear"));
     rest.answer(*rest.latest("/v5/order/realtime?category=spot"), page("spot"));
+    rest.answer(*rest.latest("/v5/account/wallet-balance"), wallet());
     rest.answer(*rest.latest("/v5/order/realtime?category=linear"), page("linear", rest_order("venue-7", "left-1", "New"), "page%3D2"));
     EXPECT_FALSE(client->ready());
 
@@ -506,10 +542,11 @@ TEST_F(BybitExecutionClientTest, ASyncFollowsThePages) {
 
 TEST_F(BybitExecutionClientTest, AFailedSyncIsTriedAgain) {
     authenticate();
-    ASSERT_TRUE(run_until(context, [&] { return rest.requests.size() == 3; }));
+    ASSERT_TRUE(run_until(context, [&] { return rest.requests.size() == 4; }));
     rest.answer(*rest.latest("/v5/position/list"), refused(10003, "API key is invalid."));
     rest.answer(*rest.latest("/v5/order/realtime?category=linear"), page("linear"));
     rest.answer(*rest.latest("/v5/order/realtime?category=spot"), page("spot"));
+    rest.answer(*rest.latest("/v5/account/wallet-balance"), wallet());
     ASSERT_EQ(sync_failures.size(), 1u);
     EXPECT_EQ(sync_failures[0], "10003 API key is invalid.");
     EXPECT_FALSE(client->ready());

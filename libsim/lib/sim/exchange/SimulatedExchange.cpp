@@ -8,6 +8,8 @@
 #include <variant>
 
 #include "model/funding/FundingPayment.h"
+#include "model/account/AccountBalance.h"
+#include "model/instrument/CurrencyPair.h"
 #include "model/instrument/Instrument.h"
 #include "model/instrument/InstrumentSpec.h"
 #include "model/position/PositionSide.h"
@@ -40,6 +42,20 @@ namespace scoof::sim {
                 return zero;
             }
             const auto charged = rescale(Money<>(ppm < 0 ? -*raw : *raw, notional->precision()), currency.precision());
+            return charged.value_or(zero);
+        }
+
+        // `ppm` millionths of `quantity` of the base currency a pair's buy receives, at
+        // `currency`'s precision, rounded half away from zero; zero if it does not fit.
+        Money<> commission(const Quantity<> quantity, const std::int64_t ppm, const Currency& currency) {
+            const Money<> zero(0, currency.precision());
+            const auto amount = rescale(Money<>(static_cast<SignedFixedValue>(quantity.raw()), quantity.precision()),
+                                        std::max(quantity.precision(), currency.precision()));
+            if (!amount || ppm == 0) {
+                return zero;
+            }
+            const auto raw = details::mul_div_rounded(amount->raw(), details::magnitude(ppm), 1'000'000);
+            const auto charged = raw ? rescale(Money<>(ppm < 0 ? -*raw : *raw, amount->precision()), currency.precision()) : std::nullopt;
             return charged.value_or(zero);
         }
 
@@ -89,6 +105,16 @@ namespace scoof::sim {
         }
     }
 
+    void SimulatedExchange::start() {
+        for (const Instrument& instrument: _instruments.all()) {
+            if (std::holds_alternative<CurrencyPair>(instrument) && spec_of(instrument).id().venue() == _venue) {
+                _trades_pairs = true;
+            }
+        }
+        _balances_changed = true;
+        flush();
+    }
+
     void SimulatedExchange::reset() {
         _in_flight.clear(); // cancels them
         _outbox.clear();
@@ -99,6 +125,7 @@ namespace scoof::sim {
         _last_funding.reset();
         _account.clear();
         _stats = {};
+        _balances_changed = true;
         for (const Deposit& deposit: _config.deposits) {
             _account.deposit(deposit.currency, deposit.amount, _clock.now());
         }
@@ -234,8 +261,13 @@ namespace scoof::sim {
         if (command.reduce_only && !reduces(command.instrument, command.order.side, command.order.leaves)) {
             return reject("a reduce-only order would not reduce the position");
         }
+        const Instrument* instrument = _instruments.find(command.instrument);
+        if (const auto* pair = instrument ? std::get_if<CurrencyPair>(instrument) : nullptr; pair != nullptr && !covered(*pair, command)) {
+            return reject("insufficient balance");
+        }
         const OrderSide side = command.order.side;
         const Quantity<> quantity = command.order.leaves;
+        const auto locks_at = command.order.price ? command.order.price : command.order.trigger_price;
         std::vector<MatchEvent> events;
         if (const auto added = matcher->add(std::move(command.order), events); !added) {
             return reject(std::string(to_string(added.error())));
@@ -246,7 +278,9 @@ namespace scoof::sim {
                                    .venue_order_id = venue_order_id,
                                    .side = side,
                                    .quantity = quantity,
-                                   .filled = Quantity<>(0, quantity.precision())});
+                                   .filled = Quantity<>(0, quantity.precision()),
+                                   .price = locks_at});
+        _balances_changed = true;
         _outbox.emplace_back(OrderAccepted{.client_order_id = id, .venue_order_id = venue_order_id, .ts_event = now, .ts_init = now});
         record(events);
         flush();
@@ -287,6 +321,10 @@ namespace scoof::sim {
         if (quantity) {
             it->second.quantity = *quantity;
         }
+        if (price || trigger_price) {
+            it->second.price = price ? price : trigger_price;
+        }
+        _balances_changed = true;
         _outbox.emplace_back(OrderUpdated{.client_order_id = command.client_order_id,
                                           .quantity = it->second.quantity,
                                           .price = price,
@@ -304,6 +342,7 @@ namespace scoof::sim {
             return;
         }
         _placed.erase(id);
+        _balances_changed = true;
         const auto now = _clock.now();
         _outbox.emplace_back(OrderCanceled{.client_order_id = id, .ts_event = now, .ts_init = now});
         flush();
@@ -317,6 +356,7 @@ namespace scoof::sim {
         if (found == nullptr || instrument.venue() != _venue) {
             return nullptr;
         }
+        _trades_pairs = _trades_pairs || std::holds_alternative<CurrencyPair>(*found);
         return &_matchers.emplace(instrument, OrderMatcher(spec_of(*found), _config.matching)).first->second;
     }
 
@@ -339,6 +379,7 @@ namespace scoof::sim {
                 _outbox.emplace_back(OrderTriggered{.client_order_id = trigger->id, .ts_event = now, .ts_init = now});
             } else if (const auto* cancel = std::get_if<MatchCancel>(&event)) {
                 _placed.erase(cancel->id);
+                _balances_changed = true;
                 _outbox.emplace_back(OrderCanceled{.client_order_id = cancel->id, .ts_event = now, .ts_init = now});
             }
         }
@@ -357,6 +398,10 @@ namespace scoof::sim {
         const Currency& settlement = settlement_of(*instrument);
         const Fees& fees = fees_of(placed.instrument);
         const std::int64_t ppm = match.liquidity == LiquiditySide::Maker ? fees.maker_ppm : fees.taker_ppm;
+        // A pair's buy pays in the base currency it receives; all else, in the settlement currency.
+        const auto* pair = std::get_if<CurrencyPair>(instrument);
+        const bool in_base = pair != nullptr && placed.side == OrderSide::Buy;
+        const Currency& charged_in = in_base ? pair->base_currency() : settlement;
         const auto now = _clock.now();
         const OrderFilled fill{.client_order_id = match.id,
                                .venue_order_id = placed.venue_order_id,
@@ -366,11 +411,12 @@ namespace scoof::sim {
                                .last_quantity = match.quantity,
                                .last_price = match.price,
                                .liquidity_side = match.liquidity,
-                               .commission = commission(match.price, match.quantity, ppm, settlement),
-                               .commission_currency = settlement,
+                               .commission = in_base ? commission(match.quantity, ppm, charged_in) : commission(match.price, match.quantity, ppm, charged_in),
+                               .commission_currency = charged_in,
                                .ts_event = now,
                                .ts_init = now};
-        if (!_account.apply(spec_of(*instrument), settlement, fill)) {
+        _balances_changed = true;
+        if (!_account.apply(*instrument, settlement, fill)) {
             // Too large for the position or the balance to hold: told as a fill, the engine
             // would have what the account has not. The venue takes the order off instead.
             ++_stats.fills_refused;
@@ -430,12 +476,79 @@ namespace scoof::sim {
         }
     }
 
+    bool SimulatedExchange::covered(const CurrencyPair& pair, const SubmitCommand& command) const {
+        const WorkingOrder& order = command.order;
+        const bool buy = order.side == OrderSide::Buy;
+        const Currency& spent = buy ? pair.quote_currency() : pair.base_currency();
+        const Money<> held = _account.balance(spent.symbol()).value_or(Money<>(0, spent.precision()));
+        const auto free = checked_sub(held, locked(spent));
+        std::optional<Money<>> cost = Money<>(static_cast<SignedFixedValue>(order.leaves.raw()), order.leaves.precision());
+        if (buy) {
+            std::optional<Price<>> at = order.price ? order.price : order.trigger_price;
+            if (const OrderMatcher* market = matcher(command.instrument); !at && market != nullptr) {
+                at = market->ask() ? market->ask() : market->last();
+            }
+            if (!at) {
+                return true; // no price to value it at: its fills are held to the balance instead
+            }
+            const auto paid = checked_mul(*at, order.leaves);
+            cost = paid ? std::optional(*paid) : std::nullopt;
+        }
+        return free && cost && details::at_most(*cost, *free);
+    }
+
+    Money<> SimulatedExchange::locked(const Currency& currency) const {
+        Money<> total(0, currency.precision());
+        for (const auto& [id, placed]: _placed) {
+            const Instrument* instrument = _instruments.find(placed.instrument);
+            const auto* pair = instrument ? std::get_if<CurrencyPair>(instrument) : nullptr;
+            if (pair == nullptr) {
+                continue;
+            }
+            const auto leaves = checked_sub(placed.quantity, placed.filled);
+            std::optional<Money<>> amount;
+            if (placed.side == OrderSide::Sell && pair->base_currency().symbol() == currency.symbol() && leaves) {
+                amount = Money<>(static_cast<SignedFixedValue>(leaves->raw()), leaves->precision());
+            } else if (placed.side == OrderSide::Buy && pair->quote_currency().symbol() == currency.symbol() && leaves && placed.price) {
+                amount = checked_mul(*placed.price, *leaves);
+            }
+            // At the currency's precision, rounded half away from zero, as the venue's figures are.
+            const auto at_precision = amount ? rescale(*amount, currency.precision()) : std::nullopt;
+            const auto sum = at_precision ? checked_add(total, *at_precision) : std::nullopt;
+            total = sum.value_or(total);
+        }
+        return total;
+    }
+
+    void SimulatedExchange::report_balances() {
+        std::vector<AccountBalance> balances;
+        for (const auto& [symbol, balance]: _account.balances()) {
+            const Currency* currency = _account.currency(symbol);
+            const Money<> in_orders = locked(*currency);
+            // A balance below what is locked is the account's to owe: no more can be locked than it holds.
+            const Money<> held_back = in_orders > balance && balance.raw() >= 0 ? balance : in_orders;
+            if (const auto reported = AccountBalance::from_total_locked(*currency, balance, held_back)) {
+                balances.push_back(*reported);
+            }
+        }
+        if (!handle_balances(balances)) {
+            ++_stats.balances_untaken;
+        }
+    }
+
     void SimulatedExchange::flush() {
         if (_flushing) {
             return;
         }
         _flushing = true;
-        while (!_outbox.empty()) {
+        // The orders' reports first, then the balances they moved, as a venue's push of its
+        // wallet follows its orders'; a listener's commands meanwhile join the queue.
+        while (!_outbox.empty() || (_balances_changed && _trades_pairs)) {
+            if (_outbox.empty()) {
+                _balances_changed = false;
+                report_balances();
+                continue;
+            }
             const OrderEvent event = std::move(_outbox.front());
             _outbox.pop_front();
             static_cast<void>(handle_event(event));

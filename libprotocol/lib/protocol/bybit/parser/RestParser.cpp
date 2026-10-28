@@ -69,6 +69,10 @@ namespace scoof::bybit {
         return read_response<PositionsPage>(_buffers.document(), json, details::read_positions_page);
     }
 
+    std::expected<RestResponse<WalletBalance>, ParseError> RestParser::wallet_balance(const std::string_view json) {
+        return read_response<WalletBalance>(_buffers.document(), json, details::read_wallet_balance);
+    }
+
     std::expected<RestResponse<ExecutionsPage>, ParseError> RestParser::executions(const std::string_view json) {
         return read_response<ExecutionsPage>(_buffers.document(), json, details::read_executions_page);
     }

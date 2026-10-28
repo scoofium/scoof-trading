@@ -99,6 +99,13 @@ namespace scoof::bybit {
         return "/v5/position/list" + details::account_query(category, settle_coin, 200, cursor);
     }
 
+    // GET /v5/account/wallet-balance: the balances of the account of `account_type`, each
+    // coin of it; a unified trading account's by default, the only kind the clients trade.
+    [[nodiscard]]
+    inline std::string wallet_balance_target(const std::string_view account_type = "UNIFIED") {
+        return std::format("/v5/account/wallet-balance?accountType={}", account_type);
+    }
+
     // The trading endpoints, POSTs of the bodies in TradeRequests.h, signed.
     inline constexpr std::string_view CREATE_ORDER_PATH = "/v5/order/create";
     inline constexpr std::string_view AMEND_ORDER_PATH = "/v5/order/amend";

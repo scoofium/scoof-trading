@@ -13,6 +13,9 @@
 #include "engine/execution/ExecutionEngine.h"
 #include "engine/risk/RiskEngine.h"
 #include "engine/time/ManualClock.h"
+#include "model/account/AccountBalance.h"
+#include "model/instrument/CurrencyPair.h"
+#include "model/order/OrderParams.h"
 #include "support/execution_support.h"
 
 namespace {
@@ -106,6 +109,94 @@ namespace {
         std::optional<Price<>> reference = Price<>(650000, 1); // 65000.0
         std::optional<RiskEngine> risk;                         // after the execution engine: gone first
     };
+}
+
+namespace {
+    // A spot pair, at prices of 0.1 and sizes of 0.000001 BTC.
+    constexpr std::string_view BTC_SPOT = "BTCUSDT-SPOT.BYBIT";
+
+    class SpotRiskTest: public RiskEngineTest {
+    protected:
+        void SetUp() override {
+            RiskEngineTest::SetUp();
+            const auto spec = *scoof::InstrumentSpec::from(*scoof::InstrumentId::from(BTC_SPOT), Price<>(1, 1), Quantity<>(1, 6), Quantity<>(1, 6));
+            instruments.add(scoof::Instrument(*scoof::CurrencyPair::from(spec, btc, usdt())));
+            execution.set_reference_prices([this](const scoof::InstrumentId&) { return reference; });
+            risk_with();
+        }
+
+        // An order of BTC_SPOT of `quantity` millionths, a limit at `price` tenths if given,
+        // made now, as a strategy makes it.
+        Order spot(const std::string_view id, const OrderSide side, const std::uint64_t quantity, const std::optional<std::int64_t> price = std::nullopt) const {
+            return *Order::from(scoof::spec_of(*instruments.find(BTC_SPOT)),
+                                scoof::OrderParams{.client_order_id = id_of(id), .side = side, .type = price ? scoof::OrderType::Limit : scoof::OrderType::Market,
+                                                   .quantity = Quantity<>(quantity, 6), .price = price ? std::optional(Price<>(*price, 1)) : std::nullopt,
+                                                   .time_in_force = price ? scoof::TimeInForce::GoodTillCancel : scoof::TimeInForce::ImmediateOrCancel},
+                                clock.now());
+        }
+
+        // The venue reports `total` of `currency`, `locked` of it in orders, in hundred-millionths.
+        void balance(const scoof::Currency& currency, const std::int64_t total, const std::int64_t locked = 0) {
+            const std::vector balances{*scoof::AccountBalance::from_total_locked(currency, Money<>(total, 8), Money<>(locked, 8))};
+            ASSERT_TRUE(bybit->report(balances));
+        }
+
+        const scoof::Currency btc = *scoof::Currency::from(8, "BTC");
+    };
+}
+
+TEST_F(SpotRiskTest, ASellOfAPairTakesNoMoreThanIsHeld) {
+    EXPECT_EQ(denial(spot("s0", OrderSide::Sell, 1)), RiskDenial::NotHeld) << "nothing is held";
+    EXPECT_EQ(denial(order(instruments, "p1", OrderSide::Sell, 1000, 650000)), std::nullopt) << "a contract may go short";
+
+    balance(btc, 1000000); // 0.01 BTC
+    EXPECT_EQ(denial(spot("s1", OrderSide::Sell, 10001, 660000)), RiskDenial::NotHeld);
+    EXPECT_EQ(denial(spot("s2", OrderSide::Sell, 6000, 660000)), std::nullopt);
+    // What the open sell may take is not there to sell again.
+    EXPECT_EQ(denial(spot("s3", OrderSide::Sell, 4001)), RiskDenial::NotHeld);
+    EXPECT_EQ(denial(spot("s4", OrderSide::Sell, 4000)), std::nullopt);
+    EXPECT_EQ(denial({.client_order_id = id_of("s2"), .quantity = Quantity<>(6001, 6)}), RiskDenial::NotHeld);
+    EXPECT_EQ(risk->stats().denials(RiskDenial::NotHeld), 4u);
+}
+
+TEST_F(SpotRiskTest, ABuyOfAPairCostsNoMoreThanTheFreeBalanceCanPay) {
+    EXPECT_EQ(denial(spot("b0", OrderSide::Buy, 100000000)), std::nullopt) << "with no balance known, the venue checks it";
+    ASSERT_TRUE(execution.cancel(id_of("b0")));
+    ASSERT_TRUE(bybit->report(canceled("b0")));
+
+    clock.advance_by(1ms);
+    balance(usdt(), 1000'00000000, 100'00000000); // 900 free
+    EXPECT_EQ(denial(spot("b1", OrderSide::Buy, 10000, 650000)), std::nullopt); // 650
+    // The open buy, sent since the balance came, is not in what it has locked yet.
+    EXPECT_EQ(denial(spot("b2", OrderSide::Buy, 4000, 650000)), RiskDenial::NotAffordable); // 650 + 260
+    EXPECT_EQ(denial(spot("b3", OrderSide::Buy, 3000)), std::nullopt);                      // 650 + 195, at the reference
+
+    // A balance reported since has the open buys locked: they cost no more.
+    clock.advance_by(1ms);
+    balance(usdt(), 1000'00000000, 945'00000000); // 55 free
+    EXPECT_EQ(denial(spot("b4", OrderSide::Buy, 800, 650000)), std::nullopt);       // 52
+    EXPECT_EQ(denial(spot("b5", OrderSide::Buy, 100, 650000)), RiskDenial::NotAffordable); // 52 + 6.5
+}
+
+TEST_F(SpotRiskTest, AReserveOfTheQuoteCurrencyIsNotSpent) {
+    ASSERT_TRUE(execution.set_reserve("BYBIT", "USDT", Money<>(500, 0)));
+    balance(usdt(), 900'00000000); // 400 the strategies'
+    EXPECT_EQ(denial(spot("b1", OrderSide::Buy, 10000, 650000)), RiskDenial::NotAffordable);
+    EXPECT_EQ(denial(spot("b2", OrderSide::Buy, 6000, 650000)), std::nullopt); // 390
+}
+
+TEST_F(SpotRiskTest, AModifyThatMakesABuyCostMoreIsChecked) {
+    balance(usdt(), 700'00000000);
+    ASSERT_TRUE(submit(spot("b1", OrderSide::Buy, 10000, 650000))); // 650
+    EXPECT_EQ(denial({.client_order_id = id_of("b1"), .price = Price<>(710000, 1)}), RiskDenial::NotAffordable);
+    EXPECT_EQ(denial({.client_order_id = id_of("b1"), .price = Price<>(690000, 1)}), std::nullopt);
+    EXPECT_EQ(denial({.client_order_id = id_of("b1"), .quantity = Quantity<>(11000, 6)}), RiskDenial::NotAffordable);
+}
+
+TEST_F(SpotRiskTest, ABuyWithNoPriceToValueItAtIsDenied) {
+    balance(usdt(), 700'00000000);
+    reference.reset();
+    EXPECT_EQ(denial(spot("b1", OrderSide::Buy, 1000)), RiskDenial::NoReferencePrice);
 }
 
 TEST_F(RiskEngineTest, ChecksTheExecutionEnginesOrdersForAsLongAsItLives) {

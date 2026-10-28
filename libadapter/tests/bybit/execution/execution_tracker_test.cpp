@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <format>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -9,6 +10,7 @@
 #include <vector>
 
 #include "adapter/bybit/execution/ExecutionTracker.h"
+#include "model/domain/Currencies.h"
 #include "model/instrument/CryptoPerpetual.h"
 #include "model/instrument/CurrencyPair.h"
 #include "protocol/bybit/parser/WSParser.h"
@@ -167,8 +169,39 @@ namespace {
         }
 
         scoof::Instruments instruments;
-        ExecutionTracker tracker{instruments};
+        scoof::Currencies currencies = [] {
+            scoof::Currencies out;
+            out.add(BTC);
+            out.add(USDT);
+            return out;
+        }();
+        ExecutionTracker tracker{instruments, currencies};
     };
+}
+
+TEST_F(ExecutionTrackerTest, AWalletIsTheBalancesOfTheCoinsKnown) {
+    const auto coin = [](const std::string_view name, const std::optional<scoof::protocol::Decimal> total, const std::optional<scoof::protocol::Decimal> locked = {}) {
+        scoof::bybit::CoinBalance out;
+        out.coin = name;
+        out.wallet_balance = total;
+        out.locked = locked;
+        return out;
+    };
+    scoof::bybit::Wallet wallet;
+    wallet.account_type = "UNIFIED";
+    // 0.0245754 BTC, 0.01 of it in a spot sell; USDT finer than its precision, which is not rounded up.
+    wallet.coins.push_back(coin("BTC", scoof::protocol::Decimal(245754, 7), scoof::protocol::Decimal(1, 2)));
+    wallet.coins.push_back(coin("USDT", scoof::protocol::Decimal(1234567899, 9)));
+    wallet.coins.push_back(coin("XYZ", scoof::protocol::Decimal(1, 0))); // no instrument has it
+    wallet.coins.push_back(coin("BTC", std::nullopt));                 // no balance
+    const auto balances = tracker.on_wallet(wallet);
+    ASSERT_EQ(balances.size(), 2u);
+    EXPECT_EQ(balances[0].currency(), BTC);
+    EXPECT_EQ(balances[0].total(), Money<>(2457540, 8));
+    EXPECT_EQ(balances[0].locked(), Money<>(1000000, 8));
+    EXPECT_EQ(balances[1].currency(), USDT);
+    EXPECT_EQ(balances[1].total(), Money<>(123456789, 8));
+    EXPECT_EQ(balances[1].locked(), Money<>(0, 8));
 }
 
 TEST_F(ExecutionTrackerTest, OurOrderMovesThroughItsLife) {

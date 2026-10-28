@@ -62,7 +62,9 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   what strategies, programs and libprotocol's parsers read numbers with).
 - **libmodel** (`model`): the domain's values: prices, quantities, instruments, ticks, bars,
   order books and deltas, orders, fills, positions, funding rates and the payments they make.
-  Nothing runs here. `schema/`: a type's `Schema<T>`, kept with the type (TradeTick, QuoteTick,
+  Nothing runs here. A pair's `Position` holds its base currency (`Position::of()`): a fee
+  charged in it comes out of the quantity, and what is finer than the size precision is kept
+  as `dust()`. `schema/`: a type's `Schema<T>`, kept with the type (TradeTick, QuoteTick,
   Bar, OrderBookDeltas, FundingRate, OrderFilled, and `MarkedPosition`, a position valued at a
   mark): its fields' names and getters (`Field`, `EnumField`) and, for types that can be built
   back, `make()` through the type's own checks, given first what an item needs besides its
@@ -73,8 +75,11 @@ a folder named for the library with its sources and headers), `tests/`, and opti
 - **libengine** (`engine`, header-only, templated over the market-data types): message bus,
   `DataEngine` with its cache and `DataClient`s, bar aggregators, clocks (live and
   `ManualClock`), indicators bound to the bus (and order flow ones, such as `Absorption`, which a
-  strategy feeds its trades and quotes as `FlowEvent`s), `ExecutionEngine`, `RiskEngine` (pre-trade
-  checks, trading state), the `Strategy` base (a strategy that must not act on top of an order
+  strategy feeds its trades and quotes as `FlowEvent`s), `ExecutionEngine` (which also keeps each venue's
+  `AccountBalance`s, from its client's `handle_balances()`: a pair's position is checked against,
+  or seeded from, its base currency's balance, less the `set_reserve()` of coins that are not
+  the strategies'), `RiskEngine` (pre-trade checks, trading state; of a pair, a sell no larger
+  than what is held, a buy no larger than the free quote balance can pay for), the `Strategy` base (a strategy that must not act on top of an order
   of its own under way asks `waiting_for_orders()`, and is called back with `on_orders_done()`
   once they are done, after the position a closing fill moved), and `Node` (`engine/node/Node.h`): the engines, risk and
   strategies wired the one way, with `InternalBars` when bars are among its types, started in
@@ -108,7 +113,8 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   callbacks. It handles reconnecting streams, instrument loading, history (`MarketFeed`, with
   perpetuals' funding rates: Bybit's from its tickers, OKX's from "funding-rate", each passed
   on only when it changes), execution tracking and the private feeds (`PrivateFeed`: login, then the account's orders,
-  fills, positions and balances, and, of Bybit, the funding its positions pay, which the
+  fills, positions and balances, the latter also as the model's `AccountBalance`s, which the
+  trackers make at the precisions of `Currencies`, and, of Bybit, the funding its positions pay, which the
   `ExecutionEngine`'s positions keep apart from their profit; OKX pushes none, so
   `OkxExecutionClient` asks for its funding bills by REST). It does not depend on libengine. `adapter::Environment`
   (`adapter/common/Environment.h`) names mainnet, testnet or demo trading; Bybit has all three, OKX no
@@ -119,13 +125,15 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   is the engine's `Clock` on the event loop; `FeedDataClient` its `DataClient` over a venue's
   `MarketFeed`; `OkxExecutionClient` and `BybitExecutionClient` its `ExecutionClient`s, on the
   shared `RestExecutionClient`: orders placed, amended and canceled over signed REST, their
-  events from the `PrivateFeed`; Bybit's syncs positions and open orders by REST on each login,
+  events from the `PrivateFeed`; Bybit's syncs positions, open orders and, as its wallet topic
+  pushes only changes, the wallet's balances by REST on each login,
   and looks up orders whose outcome was unknown; OKX's asks for the account's funding bills
   every `ExecutionClientConfig::funding_poll`, as OKX pushes no funding. `LiveNode` is `sim::Backtest`'s live
   counterpart: data clients, then execution clients, then strategies, each once the step before
   is ready. `live::Venue<Ts...>` is the engine's `Venue` for a real venue, the same whatever
-  the venue: `configure()` gives it the environment, API key and events, then `attach()` adds
-  its clients to the `LiveNode`'s `node()`. `BybitVenue` and `OkxVenue` make the HTTPS clients
+  the venue: `configure()` gives it the environment, API key and events
+  (`VenueSettings`, with its `Reserve`s, which `attach()` sets on the execution engine under the
+  venue's `id()`), then `attach()` adds its clients to the `LiveNode`'s `node()`. `BybitVenue` and `OkxVenue` make the HTTPS clients
   and both of the engine's clients for the instruments asked for.
 - **libsim** (`sim`): backtesting, by folder under `lib/sim/`: `matching/` (`OrderMatcher`),
   `exchange/` (`SimulatedExchange`), `account/` (`SimAccount`), `data/` (the `DataSource`s
@@ -140,7 +148,12 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   strategies' history requests. A simulated venue fills against quotes
   when it has them, else against the last trade: replaying a recorded book through
   `BookQuoteSource` is what makes orders pay the spread. Takers fill at the top of the book
-  only. A simulated venue charges funding to its open positions at each `FundingRate`'s
+  only. A pair trades as on a spot account: its fills are cash, moving both of its
+  currencies' balances, a buy's fee is charged in the base currency it receives, an order the
+  balance cannot pay for is refused, and a venue that trades pairs reports its balances, what
+  is locked of them too, to the engine as a real one does; its equity values a pair's holding
+  at the mark, and its drawdown takes it at cost, so that buying is no fall. A simulated
+  venue charges funding to its open positions at each `FundingRate`'s
   funding time, kept apart from profit and fees in its account and `VenueResult::funding`.
   A resting limit order fills on a trade at its price as `MatchingOptions::touch` says
   (`TouchFill`: never, always, or by its place in the queue: behind what its price showed
@@ -181,7 +194,8 @@ a folder named for the library with its sources and headers), `tests/`, and opti
     live robot an `AsyncReporter`, which writes through liboutput's `AsyncWriter` from a thread
     of its own, so that trading never waits for the console or a log file; it drops and counts
     what the writer has no room for, and writes errors to the standard error at once.
-  - `robot/live/` (`robot_live`): options, API key, shutdown, on a `LiveNode` through a
+  - `robot/live/` (`robot_live`): options (`--reserve COIN=AMOUNT` for the coins of the account
+    that are not the strategy's, which it would otherwise hold as its position and close), API key, shutdown, on a `LiveNode` through a
     `live::Venue` the program gives (`RobotVenue`: its name and default instrument), and the
     program's addon, if it gives one.
   - `robot/redis/` (`robot_redis`): Redis is the robot's way out to a dashboard of what it
@@ -210,7 +224,9 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   its strategies, each with its factory: `EmaCross` (bars) and `AbsorptionFollow` (trades and
   the quotes of the book's top, through `indicator::Absorption`; in and out with market
   orders), both on `PositionHolder`,
-  the base of a strategy that holds one size of one instrument, long, short or none; and
+  the base of a strategy that holds one size of one instrument, long, short or none (of a
+  pair, long or none: a short asked for is held flat, and a long a fee in the base currency
+  shrank is not bought up again); and
   `BuiltinStrategies.cpp`, the registry the programs offer: a new strategy is written there
   and added there, and nowhere else. `scoof/config/` has a strategy file of each, which a
   test keeps runnable. The

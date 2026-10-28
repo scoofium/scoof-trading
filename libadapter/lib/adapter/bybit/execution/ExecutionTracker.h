@@ -7,6 +7,8 @@
 #include <vector>
 
 #include "adapter/common/execution/ExecutionTrackerBase.h"
+#include "model/account/AccountBalance.h"
+#include "model/domain/Currencies.h"
 #include "model/funding/FundingPayment.h"
 #include "model/instrument/Instruments.h"
 #include "model/order/event/OrderEvent.h"
@@ -14,6 +16,7 @@
 #include "protocol/bybit/msg/Execution.h"
 #include "protocol/bybit/msg/Order.h"
 #include "protocol/bybit/msg/Position.h"
+#include "protocol/bybit/msg/Wallet.h"
 
 namespace scoof::adapter::bybit {
     // Keeps the model's orders and positions from Bybit's private topics: "order", which sends
@@ -30,8 +33,8 @@ namespace scoof::adapter::bybit {
         // The most fills kept for orders not seen yet; older ones are dropped.
         static constexpr std::size_t MAX_WAITING_FILLS = 256;
 
-        // `instruments` must outlive the tracker.
-        explicit ExecutionTracker(const Instruments& instruments);
+        // The registries must outlive the tracker.
+        ExecutionTracker(const Instruments& instruments, const Currencies& currencies);
 
         // The client id the tracker knows `order` by: its orderLinkId, or, for an order without
         // one, its orderId. None for an order with neither.
@@ -56,10 +59,16 @@ namespace scoof::adapter::bybit {
         // Bybit's view of a position; seeds the tracker's when it has none.
         std::optional<PositionSnapshot> on_position(const scoof::bybit::Position& position, std::chrono::milliseconds ts_init);
 
+        // The balances of `wallet`'s coins, of those the currencies know: its wallet balance,
+        // and what of it is locked in spot orders.
+        [[nodiscard]]
+        std::vector<AccountBalance> on_wallet(const scoof::bybit::Wallet& wallet) const;
+
     private:
         // Applies the fills that waited for `tracked`'s order.
         void apply_waiting(Tracked& tracked, std::vector<OrderEvent>& applied);
 
+        const Currencies& _currencies;
         std::deque<OrderFilled> _waiting; // fills of orders not seen yet, oldest first
     };
 }

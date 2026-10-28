@@ -123,7 +123,8 @@ namespace scoof::robot {
             grace = context.after(SHUTDOWN_GRACE, [&] { context.stop(); });
         };
 
-        const VenueSettings settings{.environment = options.environment, .credentials = std::move(*credentials), .cancel_foreign_orders = options.cancel_foreign_orders};
+        const VenueSettings settings{.environment = options.environment, .credentials = std::move(*credentials), .cancel_foreign_orders = options.cancel_foreign_orders,
+                                     .reserves = options.reserves};
         venue.venue->configure(settings, reported_events(venue, options.environment, reporter, [&] {
             failed = true;
             shutdown();

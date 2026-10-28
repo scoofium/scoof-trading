@@ -11,6 +11,7 @@
 #include "protocol/bybit/msg/PositionsPage.h"
 #include "protocol/bybit/msg/RecentTrades.h"
 #include "protocol/bybit/msg/ServerTime.h"
+#include "protocol/bybit/msg/WalletBalance.h"
 #include "protocol/details/JsonFields.h"
 
 namespace scoof::bybit::details {
@@ -25,4 +26,5 @@ namespace scoof::bybit::details {
     void read_orders_page(Fields& fields, Object& result, OrdersPage& out);
     void read_positions_page(Fields& fields, Object& result, PositionsPage& out);
     void read_executions_page(Fields& fields, Object& result, ExecutionsPage& out);
+    void read_wallet_balance(Fields& fields, Object& result, WalletBalance& out);
 }

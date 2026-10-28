@@ -2,6 +2,7 @@
 
 #include "adapter/bybit/details/ExecutionConverter.h"
 #include "adapter/bybit/instrument/Symbology.h"
+#include "adapter/common/details/AccountBalances.h"
 #include "adapter/common/details/Decimals.h"
 
 namespace scoof::adapter::bybit {
@@ -18,8 +19,9 @@ namespace scoof::adapter::bybit {
         }
     }
 
-    ExecutionTracker::ExecutionTracker(const Instruments& instruments):
-        ExecutionTrackerBase(instruments) {}
+    ExecutionTracker::ExecutionTracker(const Instruments& instruments, const Currencies& currencies):
+        ExecutionTrackerBase(instruments),
+        _currencies(currencies) {}
 
     std::optional<ClientOrderId> ExecutionTracker::client_order_id(const api::Order& order) {
         return details::client_order_id(order);
@@ -148,5 +150,15 @@ namespace scoof::adapter::bybit {
     std::optional<PositionSnapshot> ExecutionTracker::on_position(const api::Position& update, const std::chrono::milliseconds ts_init) {
         return position_update(instrument(instrument_id(update.category, update.symbol)),
                                [&](const InstrumentSpec& spec) { return details::to_position_snapshot(spec, update, ts_init); });
+    }
+
+    std::vector<AccountBalance> ExecutionTracker::on_wallet(const api::Wallet& wallet) const {
+        std::vector<AccountBalance> out;
+        for (const api::CoinBalance& coin: wallet.coins) {
+            if (const auto balance = adapter::details::to_balance(_currencies, coin.coin, coin.wallet_balance, coin.locked)) {
+                out.push_back(*balance);
+            }
+        }
+        return out;
     }
 }

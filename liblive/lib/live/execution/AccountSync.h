@@ -8,6 +8,7 @@ namespace scoof::live {
     // down.
     struct AccountSync final {
         std::size_t positions = 0;          // the venue's, passed to the engine
+        std::size_t balances = 0;           // the venue's, of the currencies known, passed to the engine
         std::size_t open_orders = 0;        // on the venue
         std::size_t foreign_orders = 0;     // of those, not placed by this client: left from before, or placed elsewhere
         std::size_t foreign_canceled = 0;   // of those, asked to be canceled

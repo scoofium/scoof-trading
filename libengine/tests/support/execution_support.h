@@ -8,6 +8,7 @@
 #include <format>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -15,6 +16,7 @@
 #include <vector>
 
 #include "engine/execution/ExecutionEngine.h"
+#include "model/account/AccountBalance.h"
 #include "model/domain/Currency.h"
 #include "model/domain/Identifier.h"
 #include "model/domain/InstrumentId.h"
@@ -163,6 +165,10 @@ namespace scoof::test {
 
         bool report(const FundingPayment& payment) {
             return handle_funding(payment);
+        }
+
+        bool report(const std::span<const AccountBalance> balances) {
+            return handle_balances(balances);
         }
 
         // Called with each order submitted, from inside submit(): to answer at once.

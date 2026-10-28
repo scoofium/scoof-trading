@@ -2,8 +2,10 @@
 
 #include <chrono>
 #include <expected>
+#include <format>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <utility>
 
 #include "adapter/common/Environment.h"
@@ -14,6 +16,7 @@
 #include "live/execution/ExecutionClientCallbacks.h"
 #include "live/execution/ExecutionClientStats.h"
 #include "live/venue/VenueEvents.h"
+#include "live/venue/Reserve.h"
 #include "live/venue/VenueKeyVariables.h"
 #include "live/venue/VenueSettings.h"
 #include "model/DataTraits.h"
@@ -54,6 +57,10 @@ namespace scoof::live {
     public:
         using Node = scoof::Node<Ts...>;
 
+        // The engine's name of it: its instruments' venue, and its clients', e.g. "BYBIT".
+        [[nodiscard]]
+        virtual std::string_view id() const noexcept = 0;
+
         [[nodiscard]]
         virtual VenueKeyVariables key_variables() const noexcept = 0;
 
@@ -68,12 +75,18 @@ namespace scoof::live {
 
         // Adds to `node` its market data client, loading the instrument lists `instruments` are
         // among, or those its feed loads by default if there are none, and its execution
-        // client, as configured. Once only; why not, if it cannot: not configured, an
-        // instrument of another venue, or an environment it has not.
+        // client, as configured, and sets the reserves on the node's execution engine. Once
+        // only; why not, if it cannot: not configured, a reserve below zero, an instrument of
+        // another venue, or an environment it has not.
         [[nodiscard]]
         std::expected<void, VenueError> attach(Node& node, std::span<const InstrumentId> instruments) final {
             if (!_settings) {
                 return std::unexpected(VenueError{VenueErrc::not_configured, "the venue is not configured: its environment and API key are not known"});
+            }
+            for (const Reserve& reserve: _settings->reserves) {
+                if (!node.execution().set_reserve(id(), reserve.currency, reserve.amount)) {
+                    return std::unexpected(VenueError{VenueErrc::unsupported, std::format("a reserve of {} below zero", reserve.currency)});
+                }
             }
             return attach_configured(node, instruments, *_settings, _events);
         }

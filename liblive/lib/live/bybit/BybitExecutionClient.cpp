@@ -101,8 +101,8 @@ namespace scoof::live::bybit {
         }
     };
 
-    BybitExecutionClient::BybitExecutionClient(const io::IOContext& context, adapter::RestSend send, const Instruments& instruments, ExecutionClientConfig config,
-                                               ExecutionClientCallbacks callbacks):
+    BybitExecutionClient::BybitExecutionClient(const io::IOContext& context, adapter::RestSend send, const Instruments& instruments, const Currencies& currencies,
+                                               ExecutionClientConfig config, ExecutionClientCallbacks callbacks):
         RestExecutionClient(adapter::bybit::VENUE, context, std::move(send), config.feed.clock,
                             {.on_order_event = callbacks.feed.on_order_event, .on_position = callbacks.feed.on_position,
                              .on_funding = callbacks.feed.on_funding, .on_request_failed = std::move(callbacks.on_request_failed)},
@@ -111,7 +111,7 @@ namespace scoof::live::bybit {
         _config(std::move(config)),
         _on_synced(std::move(callbacks.on_synced)),
         _on_sync_failed(std::move(callbacks.on_sync_failed)),
-        _feed(context, instruments, _config.feed, [&] {
+        _feed(context, instruments, currencies, _config.feed, [&] {
             // Each login syncs the account, after telling the owner.
             adapter::bybit::PrivateFeedCallbacks feed = std::move(callbacks.feed);
             feed.on_logged_in = [this, logged_in = std::move(feed.on_logged_in)] {
@@ -227,7 +227,22 @@ namespace scoof::live::bybit {
             const api::Category category = scope.category;
             const std::string coin = scope.settle_coin;
             if (category == api::Category::Spot) {
-                --run->pending; // spot has no positions, only balances
+                // Spot has no positions, only balances, which the wallet topic sends only as they
+                // change: one answer, of the whole account.
+                get_pages([](const std::string_view /*cursor*/) { return api::wallet_balance_target(); },
+                          [this, run](const https::HttpsResponse& response) -> std::expected<std::string, QueryError> {
+                              auto balance = result_of(_parser.wallet_balance(response.body), response.status);
+                              if (!balance) {
+                                  return std::unexpected(std::move(balance.error()));
+                              }
+                              for (const api::Wallet& wallet: balance->wallets) {
+                                  const std::vector<AccountBalance> balances = _feed.tracker().on_wallet(wallet);
+                                  run->found.balances += balances.size();
+                                  deliver(balances);
+                              }
+                              return std::string{}; // the last page
+                          },
+                          [this, run](std::optional<std::string> error) { part_synced(run, std::move(error)); });
             } else {
                 get_pages([category, coin](const std::string_view cursor) { return api::positions_target(category, coin, cursor); },
                           [this, run](const https::HttpsResponse& response) -> std::expected<std::string, QueryError> {

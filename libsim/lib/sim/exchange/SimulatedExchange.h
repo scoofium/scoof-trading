@@ -17,8 +17,10 @@
 #include "model/domain/Currency.h"
 #include "model/domain/Identifier.h"
 #include "model/domain/InstrumentId.h"
+#include "model/domain/Money.h"
 #include "model/domain/Quantity.h"
 #include "model/funding/FundingRate.h"
+#include "model/instrument/CurrencyPair.h"
 #include "model/instrument/Instruments.h"
 #include "model/order/ModifyOrder.h"
 #include "model/order/Order.h"
@@ -50,6 +52,13 @@ namespace scoof::sim {
     // range, is no fill, and cancels its order. A reduce-only order is refused unless it
     // reduces the account's position, whatever other orders would do.
     //
+    // A pair trades as on a spot account, as Bybit's and OKX's do: its fills are cash, a buy's
+    // fee is charged in the base currency it receives and a sell's in the quote currency, and
+    // an order is refused that the balance it spends cannot pay for, less what the open orders
+    // have locked of it: a buy valued at its price, else its trigger price, else the ask, else
+    // the last trade. A venue that trades pairs reports its balances to the engine as a real
+    // one does: when the engine starts it, and as fills and orders move them.
+    //
     // Funding is charged to the open positions at each funding time, at the last rate given for
     // it: a forecast at the time it falls due, on the clock's timers, and a settled rate as it
     // comes, unless that time was charged already. A position pays, or is paid, its quantity
@@ -67,7 +76,8 @@ namespace scoof::sim {
     public:
         SimulatedExchange(std::string_view venue, const Instruments& instruments, Clock& clock, SimulatedExchangeConfig config = {});
 
-        void start() override {}
+        // Reports the balances of a venue that trades pairs.
+        void start() override;
         void stop() override {}
 
         // Forgets the orders, the market, the account (back to its deposits), the commands in
@@ -138,6 +148,7 @@ namespace scoof::sim {
             OrderSide side = OrderSide::Buy;
             Quantity<> quantity;
             Quantity<> filled;
+            std::optional<Price<>> price{}; // what it is worth at, to lock: its price, or trigger price
         };
 
         // The last rate given for a funding time not charged yet, and the timer that charges it.
@@ -166,6 +177,18 @@ namespace scoof::sim {
         // Whether a reduce-only order on `side` of `quantity` reduces the account's position.
         [[nodiscard]]
         bool reduces(const InstrumentId& instrument, OrderSide side, Quantity<> quantity) const;
+
+        // Of a pair, whether the balance an order spends pays for `command`'s: see above.
+        [[nodiscard]]
+        bool covered(const CurrencyPair& pair, const SubmitCommand& command) const;
+
+        // What the open orders of pairs have locked of `currency`, at its precision: the base
+        // currency of sells, the quote currency of buys at their prices.
+        [[nodiscard]]
+        Money<> locked(const Currency& currency) const;
+
+        // The account's balances, with what is locked of each, to the engine.
+        void report_balances();
 
         [[nodiscard]]
         const Fees& fees_of(const InstrumentId& instrument) const;
@@ -199,6 +222,8 @@ namespace scoof::sim {
 
         std::deque<OrderEvent> _outbox;
         bool _flushing = false;
+        bool _trades_pairs = false;      // of its venue's instruments, some are pairs
+        bool _balances_changed = false;  // since they were last reported
 
         std::map<std::uint64_t, ClockTimer> _in_flight;
         std::uint64_t _next_command = 0;

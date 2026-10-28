@@ -9,6 +9,7 @@
 #include "adapter/common/feed/PrivateFeedStats.h"
 #include "adapter/common/stream/StreamConnection.h"
 #include "io/IOContext.h"
+#include "model/domain/Currencies.h"
 #include "model/instrument/Instruments.h"
 #include "protocol/bybit/OpResponse.h"
 #include "protocol/bybit/msg/Wallet.h"
@@ -37,8 +38,9 @@ namespace scoof::adapter::bybit {
     public:
         using Callbacks = PrivateFeedCallbacks;
 
-        // `instruments` must outlive it.
-        PrivateFeed(const io::IOContext& context, const Instruments& instruments, PrivateFeedConfig config, PrivateFeedCallbacks callbacks);
+        // The registries must outlive it: `currencies` have the precisions of the balances.
+        PrivateFeed(const io::IOContext& context, const Instruments& instruments, const Currencies& currencies, PrivateFeedConfig config,
+                    PrivateFeedCallbacks callbacks);
 
         PrivateFeed(const PrivateFeed&) = delete;
         PrivateFeed& operator=(const PrivateFeed&) = delete;

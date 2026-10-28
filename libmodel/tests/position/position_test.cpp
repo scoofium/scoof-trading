@@ -10,6 +10,10 @@
 #include <vector>
 
 #include "model/domain/Identifier.h"
+#include "model/instrument/CryptoPerpetual.h"
+#include "model/instrument/CurrencyPair.h"
+#include "model/instrument/Instrument.h"
+#include "model/instrument/InstrumentSpec.h"
 #include "model/position/Position.h"
 #include "model/position/PositionError.h"
 #include "model/position/PositionSide.h"
@@ -267,6 +271,110 @@ TEST(Position, RefusesFundingOfAnotherInstrument) {
     const auto other = *scoof::InstrumentId::from("ETHUSDT-LINEAR.BYBIT");
     EXPECT_EQ(position.apply(funding(-2, other)).error(), PositionError::WrongInstrument);
     EXPECT_EQ(position.funding().raw(), 0);
+}
+
+namespace {
+    // A spot pair, at prices of 0.01 and sizes of 0.000001 BTC, whose buys Bybit charges in BTC.
+    constexpr auto BTCUSDT_SPOT = *scoof::InstrumentId::from("BTCUSDT-SPOT.BYBIT");
+    const auto SPOT_SPEC = *scoof::InstrumentSpec::from(BTCUSDT_SPOT, px(1), Quantity<>(1, 6), Quantity<>(1, 6));
+    const scoof::Instrument SPOT = *scoof::CurrencyPair::from(SPOT_SPEC, BTC, USDT);
+
+    constexpr Quantity<> btc_qty(const std::uint64_t raw) {
+        return Quantity<>(raw, 6);
+    }
+
+    constexpr Money<> btc(const std::int64_t raw) {
+        return Money<>(raw, 8);
+    }
+
+    scoof::OrderFilled spot_fill(const OrderSide side, const std::uint64_t quantity, const std::int64_t price, const Money<> commission, const scoof::Currency& currency) {
+        auto made = fill(side, 1, price);
+        made.instrument_id = BTCUSDT_SPOT;
+        made.last_quantity = btc_qty(quantity);
+        made.commission = commission;
+        made.commission_currency = currency;
+        return made;
+    }
+}
+
+TEST(Position, APairHoldsItsBaseAndAContractNothing) {
+    EXPECT_EQ(Position::of(SPOT).held(), BTC);
+    const auto spec = *scoof::InstrumentSpec::from(BTCUSDT, px(1), qty(1), qty(1));
+    const scoof::Instrument perpetual = *scoof::CryptoPerpetual::from(spec, BTC, USDT, USDT, false);
+    EXPECT_FALSE(Position::of(perpetual).held());
+    EXPECT_FALSE(Position(spec).held());
+}
+
+TEST(Position, AFeeInTheCoinHeldComesOutOfTheQuantity) {
+    Position position = Position::of(SPOT);
+    ASSERT_TRUE(position.apply(spot_fill(OrderSide::Buy, 1000000, 10000, btc(100000), BTC))); // 1 BTC at 100.00, 0.001 BTC fee
+    EXPECT_EQ(position.quantity(), btc_qty(999000));
+    // The fee's share of the cost goes with it, so the price paid for the rest stays 100.00.
+    EXPECT_EQ(position.cost_basis(), Money<>(9990000000, 8));
+    EXPECT_EQ(position.average_open_price(), px(10000));
+    EXPECT_EQ(position.realized_pnl(), Money<>(0, 8));
+    EXPECT_EQ(position.dust(), btc(0));
+    ASSERT_EQ(position.commissions().size(), 1u);
+    EXPECT_EQ(position.commissions()[0], (Commission{BTC, btc(100000)}));
+
+    // A sell's fee is in the quote: what is sold is all of it, and the fee is not a loss again.
+    ASSERT_TRUE(position.apply(spot_fill(OrderSide::Sell, 999000, 11000, usd(110), USDT)));
+    EXPECT_FALSE(position.is_open());
+    EXPECT_EQ(position.realized_pnl(), Money<>(999000000, 8)); // 9.99
+    EXPECT_EQ(position.cost_basis(), Money<>(0, 8));
+}
+
+TEST(Position, WhatIsFinerThanTheSizeStaysAsDust) {
+    Position position = Position::of(SPOT);
+    // 0.0123 BTC less 0.0000123: 0.012287 to trade and 0.0000007 left over.
+    ASSERT_TRUE(position.apply(spot_fill(OrderSide::Buy, 12300, 10000, btc(1230), BTC)));
+    EXPECT_EQ(position.quantity(), btc_qty(12287));
+    EXPECT_EQ(position.dust(), btc(70));
+    EXPECT_EQ(position.cost_basis(), Money<>(122870000, 8));
+
+    // The dust is held still, and with the next fee's it comes to a whole size unit.
+    ASSERT_TRUE(position.apply(spot_fill(OrderSide::Buy, 12300, 10000, btc(1230), BTC)));
+    EXPECT_EQ(position.quantity(), btc_qty(24575)); // 0.0246 - 0.0000246 = 0.024575 + 0.0000004
+    EXPECT_EQ(position.dust(), btc(40));
+
+    ASSERT_TRUE(position.apply(spot_fill(OrderSide::Sell, 24575, 10000, usd(0), USDT)));
+    EXPECT_FALSE(position.is_open());
+    EXPECT_EQ(position.dust(), btc(40)) << "no order can sell it";
+}
+
+TEST(Position, AFeeOfAllThatWasBoughtLeavesItFlat) {
+    Position position = Position::of(SPOT);
+    ASSERT_TRUE(position.apply(spot_fill(OrderSide::Buy, 1, 10000, btc(100), BTC)));
+    EXPECT_FALSE(position.is_open());
+    EXPECT_EQ(position.cost_basis(), Money<>(0, 8));
+    EXPECT_EQ(position.dust(), btc(0));
+}
+
+TEST(Position, ARebateInTheCoinHeldAddsAtNoCost) {
+    Position position = Position::of(SPOT);
+    ASSERT_TRUE(position.apply(spot_fill(OrderSide::Buy, 1000000, 10000, btc(-100000), BTC)));
+    EXPECT_EQ(position.quantity(), btc_qty(1001000));
+    EXPECT_EQ(position.cost_basis(), Money<>(10000000000, 8));
+}
+
+TEST(Position, AContractKeepsAFeeInTheBaseApart) {
+    Position position(*scoof::InstrumentSpec::from(BTCUSDT, px(1), qty(1), qty(1)));
+    auto charged = buy(2, 10000);
+    charged.commission = btc(100000);
+    charged.commission_currency = BTC;
+    ASSERT_TRUE(position.apply(charged));
+    EXPECT_EQ(position.quantity(), qty(2));
+    EXPECT_EQ(position.dust(), Money<>(0, 0));
+}
+
+TEST(Position, ASnapshotOfAPairStillHoldsItsBase) {
+    const scoof::PositionSnapshot snapshot{.instrument_id = BTCUSDT_SPOT, .side = PositionSide::Long, .quantity = btc_qty(1000000),
+                                           .entry_price = px(10000)};
+    auto position = Position::from(SPOT, snapshot);
+    ASSERT_TRUE(position);
+    EXPECT_EQ(position->held(), BTC);
+    ASSERT_TRUE(position->apply(spot_fill(OrderSide::Buy, 1000000, 10000, btc(100000), BTC)));
+    EXPECT_EQ(position->quantity(), btc_qty(1999000));
 }
 
 TEST(PositionNames, NameEachValue) {

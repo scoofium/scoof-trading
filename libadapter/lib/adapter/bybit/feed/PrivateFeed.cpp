@@ -9,10 +9,11 @@
 namespace scoof::adapter::bybit {
     namespace api = scoof::bybit;
 
-    PrivateFeed::PrivateFeed(const io::IOContext& context, const Instruments& instruments, PrivateFeedConfig config, PrivateFeedCallbacks callbacks):
+    PrivateFeed::PrivateFeed(const io::IOContext& context, const Instruments& instruments, const Currencies& currencies, PrivateFeedConfig config,
+                             PrivateFeedCallbacks callbacks):
         _config(std::move(config)),
         _callbacks(std::move(callbacks)),
-        _tracker(instruments),
+        _tracker(instruments, currencies),
         _connection(context, _config.endpoint ? *_config.endpoint : private_stream_endpoint(_config.environment), private_stream_protocol([this] { return login(); }),
                     {
                         .on_connected = [this] {
@@ -91,6 +92,9 @@ namespace scoof::adapter::bybit {
         } else if (const auto* wallets = std::get_if<api::WalletUpdate>(&*message)) {
             for (const api::Wallet& wallet: wallets->data) {
                 ++_stats.balances;
+                if (_callbacks.on_account_balances) {
+                    _callbacks.on_account_balances(_tracker.on_wallet(wallet));
+                }
                 if (_callbacks.on_balances) {
                     _callbacks.on_balances(wallet);
                 }

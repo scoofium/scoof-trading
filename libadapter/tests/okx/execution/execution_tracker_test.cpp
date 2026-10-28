@@ -152,6 +152,26 @@ namespace {
     };
 }
 
+TEST_F(OkxExecutionTrackerTest, AnAccountIsTheBalancesOfTheCurrenciesKnown) {
+    const scoof::Currency* btc = currencies.find("BTC");
+    ASSERT_NE(btc, nullptr);
+    scoof::okx::Account account;
+    scoof::okx::Balance held;
+    held.ccy = "BTC";
+    held.cash_balance = scoof::protocol::Decimal(245754, 7);
+    held.frozen_balance = scoof::protocol::Decimal(1, 2);
+    account.details.push_back(held);
+    scoof::okx::Balance unknown; // no instrument has it
+    unknown.ccy = "XYZ";
+    unknown.cash_balance = scoof::protocol::Decimal(1, 0);
+    account.details.push_back(unknown);
+    const auto balances = tracker.on_account(account);
+    ASSERT_EQ(balances.size(), 1u);
+    EXPECT_EQ(balances[0].currency(), *btc);
+    EXPECT_EQ(balances[0].total(), *rescale(Money<>(245754, 7), btc->precision()));
+    EXPECT_EQ(balances[0].locked(), *rescale(Money<>(1, 2), btc->precision()));
+}
+
 TEST_F(OkxExecutionTrackerTest, OurOrderMovesThroughItsLife) {
     track_mine();
     EXPECT_EQ(kinds(tracker.on_order(parse(OkxOrder{}), NOW)), (Kinds{"submitted", "accepted"}));
