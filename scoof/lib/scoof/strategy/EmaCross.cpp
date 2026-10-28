@@ -68,8 +68,26 @@ namespace scoof::strategies {
         const bool crossed = _above.has_value() && *_above != above;
         const bool first = !_above.has_value();
         _above = above;
-        // A cross that cannot be traded, as while an order is open, waits for the next.
-        if ((crossed || first) && !hold(above ? 1 : -1)) {
+        if (!crossed && !first) {
+            return;
+        }
+        // One that cannot be traded while an order is open is once it is done; one the risk
+        // limits refuse waits for the next cross.
+        switch (hold(above ? 1 : -1)) {
+            case Hold::done:
+                break;
+            case Hold::waiting:
+                reporter().detail("  the cross is traded once the open order is done");
+                break;
+            case Hold::refused:
+                reporter().detail("  the cross is not traded");
+                break;
+        }
+    }
+
+    void EmaCross::on_orders_done() {
+        // The side of the last cross, which a later one may have changed meanwhile.
+        if (_above && hold(*_above ? 1 : -1) == Hold::refused) {
             reporter().detail("  the cross is not traded");
         }
     }

@@ -38,6 +38,7 @@ namespace scoof::strategies {
         void on_stop() override;
         void on_trade(const TradeTick& trade) override;
         void on_quote(const QuoteTick& quote) override;
+        void on_orders_done() override;
 
     private:
         // Enters, or leaves, as the indicator now tells.
@@ -51,14 +52,15 @@ namespace scoof::strategies {
         void enter(int side, const indicator::AbsorptionSide& at);
         // Out of the position, saying `why`.
         void leave(std::string_view why);
-        // Closes the position, now, or with the next tick if its order cannot go.
+        // Closes the position, now, or once its open order is done, or with the next tick if the
+        // risk limits refuse its order.
         void close();
         void forget_timer();
 
         AbsorptionTerms _terms;
         indicator::Absorption _absorption;
         int _side = 0;                     // 1 long, -1 short, 0 out
-        bool _leaving = false;             // the order that closes it could not go yet
+        bool _leaving = false;             // the order that closes it has not gone yet
         Price<> _level{0, 0};              // the level followed, while in
         std::optional<Price<>> _last_bid;  // the levels entered at last, not to enter there again at once
         std::optional<Price<>> _last_ask;

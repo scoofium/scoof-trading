@@ -134,9 +134,10 @@ namespace {
 
     // Runs the strategy, of 2 units and following a level that takes 1.5 times what it showed,
     // with `own` options besides, over `market`, on a venue that fills a resting order by its
-    // place in the queue unless told otherwise.
+    // place in the queue unless told otherwise, and that each order reaches `latency` after it
+    // is sent, as a live venue's does.
     scoof::sim::BacktestResult run(const Market& market, RecordingReporter& said, std::vector<std::pair<std::string_view, std::string_view>> own = {},
-                                   const scoof::sim::TouchFill touch = scoof::sim::TouchFill::Queue) {
+                                   const scoof::sim::TouchFill touch = scoof::sim::TouchFill::Queue, const std::chrono::milliseconds latency = {}) {
         own.emplace_back("qty", "2");
         own.emplace_back("ratio", "1.5");
         const auto plan = plan_of(own);
@@ -144,7 +145,8 @@ namespace {
         auto instruments = scoof::robot::backtest_instruments(plan->instruments[0], {});
         EXPECT_TRUE(instruments);
         const auto result = scoof::robot::run_plan(*plan, std::move(*instruments),
-                                                   {.matching = {.touch = touch}, .deposits = {{.currency = *scoof::Currency::from(8, "USDT"), .amount = Money<>(100000, 0)}}},
+                                                   {.latency = latency, .matching = {.touch = touch},
+                                                    .deposits = {{.currency = *scoof::Currency::from(8, "USDT"), .amount = Money<>(100000, 0)}}},
                                                    market.data(), said);
         EXPECT_TRUE(result) << (result ? "" : result.error().detail);
         return result.value_or(scoof::sim::BacktestResult{});
@@ -295,4 +297,25 @@ TEST(AbsorptionFollowTest, GoesShortWithAnAskThatAbsorbs) {
     EXPECT_EQ(result.fills[0].last_price, Price<>(10000, 2)); // at the bid
     EXPECT_EQ(result.fills[0].liquidity_side, LiquiditySide::Taker);
     EXPECT_TRUE(said.said(ReportLevel::info, "sell 2.000 to go short"));
+}
+
+TEST(AbsorptionFollowTest, WhileItsOrderIsUnderWayItWaitsAndActsOnceItIsDone) {
+    // Orders take half a second to reach the venue. The bid it follows gives way at 3.2
+    // seconds, while the order that gets it in, sent at three, is still under way; the market
+    // is next heard of at ten seconds.
+    Market market = selling_absorbed();
+    market.book(3200ms, {level(BookSide::Bid, 10000, 0)}).book(10s, {level(BookSide::Ask, 10002, 15)});
+    RecordingReporter said;
+    const auto result = run(market, said, {}, scoof::sim::TouchFill::Queue, 500ms);
+
+    // It waits the order out, and leaves as soon as it is done, not with the next tick.
+    ASSERT_EQ(result.fills.size(), 2u);
+    EXPECT_EQ(result.fills[0].side, OrderSide::Buy);
+    EXPECT_EQ(result.fills[0].ts_event, 3500ms);
+    EXPECT_EQ(result.fills[1].side, OrderSide::Sell);
+    EXPECT_EQ(result.fills[1].ts_event, 4s); // sent at 3.5 seconds, as the buy was filled
+    ASSERT_EQ(result.venues.size(), 1u);
+    EXPECT_EQ(result.venues[0].stats.orders, 2u); // the move made once, not again with each tick
+    EXPECT_TRUE(said.said(ReportLevel::info, "leaving: the bid it followed gave way"));
+    EXPECT_TRUE(said.lines(ReportLevel::error).empty());
 }

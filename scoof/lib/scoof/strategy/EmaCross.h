@@ -41,6 +41,7 @@ namespace scoof::strategies {
     protected:
         void on_start() override;
         void on_bar(const Bar& bar) override;
+        void on_orders_done() override;
 
     private:
         std::string _bar_type;

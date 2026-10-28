@@ -60,6 +60,11 @@ namespace scoof::strategies {
         if (!_absorption.ready()) {
             return;
         }
+        // While its last order is under way it does nothing: it would trade the same move again.
+        // on_orders_done() looks at the market again once it is done.
+        if (waiting_for_orders()) {
+            return;
+        }
         const indicator::AbsorptionValue& flow = _absorption.value();
         if (_leaving) {
             return close();
@@ -86,10 +91,14 @@ namespace scoof::strategies {
     void AbsorptionFollow::enter(const int side, const indicator::AbsorptionSide& at) {
         reporter().info("{} {} absorbed {:.3f} into {:.3f} shown ({:.1f}x), {:.0f}% kept", side > 0 ? "bid" : "ask", at.level, at.absorbed, at.shown, at.ratio(),
                         100.0 * at.refilled / at.absorbed);
-        // Tried once a level, whether or not the order went: a level that cannot be traded now
-        // is not asked again with every tick.
-        (side > 0 ? _last_bid : _last_ask) = at.level;
-        if (!hold(side)) {
+        const Hold held = hold(side);
+        // Tried once a level, whether or not the risk limits let the order go: a level that
+        // cannot be traded now is not asked again with every tick. Not if an order of its own was
+        // open, which act() waits out, so that it does not lose the level to it.
+        if (held != Hold::waiting) {
+            (side > 0 ? _last_bid : _last_ask) = at.level;
+        }
+        if (held != Hold::done) {
             return;
         }
         _side = side;
@@ -107,11 +116,15 @@ namespace scoof::strategies {
     }
 
     void AbsorptionFollow::close() {
-        // Refused, with an order of its own still open or by the limits, the next tick tries again.
-        _leaving = !hold(0);
+        // With an order of its own open, once it is done; refused by the limits, the next tick.
+        _leaving = hold(0) != Hold::done;
         if (!_leaving) {
             _side = 0;
         }
+    }
+
+    void AbsorptionFollow::on_orders_done() {
+        act();
     }
 
     void AbsorptionFollow::forget_timer() {

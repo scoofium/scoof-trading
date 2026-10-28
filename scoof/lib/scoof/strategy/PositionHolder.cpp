@@ -29,6 +29,9 @@ namespace scoof::strategies {
     }
 
     void PositionHolder::on_stop() {
+        _waiting = false;
+        _done_with_position = false;
+        _stopping = true;
         const std::size_t canceled = cancel_all(_instrument);
         const Position* held = position(_instrument);
         if (held == nullptr || held->side() == PositionSide::Flat) {
@@ -54,16 +57,41 @@ namespace scoof::strategies {
                 _reporter.info("  order {} accepted as {}", order.client_order_id().value(), concrete.venue_order_id.value());
             }
         }, event);
+        // Called back only once waiting: an order that fills inside submit(), as a simulated
+        // venue's may, is done before hold() returns, and the strategy has not yet taken in
+        // what it asked for.
+        if (!_waiting || _stopping || !order.is_closed() || !open_orders().empty()) {
+            return;
+        }
+        _waiting = false;
+        // A fill comes before the position it moves: the strategy is called back with that,
+        // so that it trades from the position the fill made.
+        if (std::holds_alternative<OrderFilled>(event)) {
+            _done_with_position = true;
+            return;
+        }
+        on_orders_done();
     }
 
     void PositionHolder::on_position(const Position& position) {
         _reporter.info("  position {} {} {}", position.instrument_id().value(), to_string(position.side()), position.quantity());
+        if (_done_with_position && !_stopping) {
+            _done_with_position = false;
+            on_orders_done();
+        }
     }
 
-    bool PositionHolder::hold(const int direction) {
-        if (!open_orders().empty()) {
-            _reporter.info("  an order is still open; holding");
+    bool PositionHolder::waiting_for_orders() {
+        if (open_orders().empty()) {
             return false;
+        }
+        _waiting = !_stopping;
+        return true;
+    }
+
+    PositionHolder::Hold PositionHolder::hold(const int direction) {
+        if (waiting_for_orders()) {
+            return Hold::waiting;
         }
         const Position* held = position(_instrument);
         std::int64_t current = 0; // in raw units of the size step
@@ -71,18 +99,18 @@ namespace scoof::strategies {
             const auto at_step = spec_of(*context().instruments.find(_instrument)).make_quantity(held->quantity());
             if (!at_step) {
                 _reporter.error("  the position {} does not fit the size step; not trading", held->quantity());
-                return false;
+                return Hold::refused;
             }
             current = static_cast<std::int64_t>(at_step->raw()) * (held->side() == PositionSide::Long ? 1 : -1);
         }
         const std::int64_t delta = direction * static_cast<std::int64_t>(_qty.raw()) - current;
         if (delta == 0) {
-            return true;
+            return Hold::done;
         }
         const auto side = delta > 0 ? OrderSide::Buy : OrderSide::Sell;
         const Quantity<> size(static_cast<FixedValue>(delta > 0 ? delta : -delta), _qty.precision());
         _reporter.info("  {} {} to go {}", to_string(side), size, direction > 0 ? "long" : direction < 0 ? "short" : "flat");
-        return submitted(market(_instrument, side, size, direction == 0));
+        return submitted(market(_instrument, side, size, direction == 0)) ? Hold::done : Hold::refused;
     }
 
     bool PositionHolder::submitted(const OrderResult& result) {
