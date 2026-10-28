@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <format>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -83,7 +84,8 @@ namespace scoof::robot {
         }
     }
 
-    int run_robot(const io::IOContext& context, const RobotVenue& venue, const RobotOptions& options, Reporter& reporter, const StrategyRegistry& strategies) {
+    int run_robot(const io::IOContext& context, const RobotVenue& venue, const RobotOptions& options, Reporter& reporter, const StrategyRegistry& strategies,
+                  const RobotAddonFactory& addon) {
         if (!venue.venue->supports(options.environment)) {
             reporter.error("error: {} has no {} environment", venue.name, to_string(options.environment));
             return 2;
@@ -125,6 +127,14 @@ namespace scoof::robot {
         if (const auto ready = set_up(node.node(), *venue.venue, *plan, reporter); !ready) {
             reporter.error("error: {}", ready.error().detail);
             return 2;
+        }
+        // After the node, so destroyed before it: an addon listens to its engines.
+        std::unique_ptr<RobotAddon> added;
+        if (addon) {
+            added = addon(node.node(), reporter);
+            if (!added) {
+                return 1;
+            }
         }
 
         auto signals = context.on_signals({SIGINT, SIGTERM}, [&](int) { shutdown(); });

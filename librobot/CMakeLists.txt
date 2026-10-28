@@ -70,6 +70,7 @@ strict_build_mode(robot_backtest)
 file(GLOB REDIS_HEADERS CONFIGURE_DEPENDS lib/robot/redis/*.h)
 
 add_library(robot_redis STATIC
+        lib/robot/redis/RedisAddon.cpp
         lib/robot/redis/RedisPublisher.cpp
 )
 target_sources(robot_redis PUBLIC

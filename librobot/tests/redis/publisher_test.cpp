@@ -38,6 +38,7 @@
 #include "model/position/PositionSnapshot.h"
 #include "model/tick/QuoteTick.h"
 #include "robot/Robot.h"
+#include "robot/redis/RedisAddon.h"
 #include "robot/redis/RedisPublisher.h"
 #include "robot/report/RecordingReporter.h"
 
@@ -151,6 +152,12 @@ namespace {
         bool snapshot_long() {
             return _node.execution().process(PositionSnapshot{.instrument_id = *InstrumentId::from(BTC), .side = PositionSide::Long, .quantity = Quantity<>(1, 3),
                                                               .entry_price = Price<>(670000, 1), .ts_event = 1ms, .ts_init = 1ms});
+        }
+
+        // An addon of redis_addon() for the test's server and node, on the test's loop.
+        std::unique_ptr<robot::RobotAddon> addon(const std::string& prefix) {
+            const auto factory = robot::redis_addon(_context, {.host = "localhost", .port = _server.port()}, {}, {.prefix = prefix, .every = EVERY});
+            return factory(_node, reporter);
         }
 
         void drop_publisher() {
@@ -355,4 +362,17 @@ TEST_F(RedisPublisherTest, ThePublisherMayGoBeforeItsRequestsAreAnswered) {
     ASSERT_EQ(wait_for("XADD").size(), 1u);
     poll_for(50ms);
     EXPECT_TRUE(reporter.lines().empty());
+}
+
+TEST_F(RedisPublisherTest, TheAddonPublishesThroughAClientOfItsOwn) {
+    auto added = addon("addon");
+    ASSERT_NE(added, nullptr);
+    EXPECT_TRUE(reporter.said(ReportLevel::info, "under addon:"));
+    buy("o-1", 1, 670000);
+
+    // Both the test's client and the addon's are connected, but only the addon publishes.
+    const auto xadds = wait_for("XADD");
+    ASSERT_EQ(xadds.size(), 1u);
+    EXPECT_EQ(xadds[0].args[1], "addon:fills");
+    added.reset();
 }

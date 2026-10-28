@@ -25,6 +25,11 @@ namespace scoof::robot {
         bool cancel_foreign_orders = false;  // see VenueSettings
         std::chrono::seconds duration{0}; // until stopped if zero
         bool quiet = false;               // without the details: each bar the strategy takes
+        // The Redis server to publish the trading to for a dashboard, none if the host is empty;
+        // see robot/redis/RedisPublisher.h.
+        std::string redis_host{};
+        std::string redis_port = "6379";
+        std::string redis_prefix = "scoof"; // the keys': name each robot sharing a server
         bool help = false;
     };
 
@@ -32,10 +37,12 @@ namespace scoof::robot {
     // registry's to list, see StrategyRegistry::usage().
     inline constexpr std::string_view USAGE =
         "  [--venue NAME] [--env demo|testnet|mainnet] [--confirm-mainnet] [--cancel-foreign-orders]\n"
-        "  [--config FILE] [--seconds N] [--quiet]\n"
+        "  [--config FILE] [--seconds N] [--quiet] [--redis HOST[:PORT]] [--redis-prefix NAME]\n"
         "  --config: the strategy and its parameters, a JSON file; without it, the first strategy at its fallbacks\n"
         "  defaults: --venue bybit --env demo, until stopped\n"
-        "  --quiet leaves out what happens all the time, each bar a strategy takes";
+        "  --quiet leaves out what happens all the time, each bar a strategy takes\n"
+        "  --redis publishes the fills, positions and equity to Redis (port 6379 by default), for a dashboard,\n"
+        "          under keys starting with --redis-prefix (scoof by default)";
 
     // The options `args` give, the program's name not among them, the strategy and its
     // parameters as the file --config names has them: what they are worth is told when the

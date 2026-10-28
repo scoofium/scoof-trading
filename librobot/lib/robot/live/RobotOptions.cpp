@@ -1,10 +1,51 @@
 #include "robot/live/RobotOptions.h"
 
+#include <cstdint>
 #include <format>
+#include <optional>
+#include <string_view>
+#include <utility>
 
 #include "robot/setup/WholeNumber.h"
 
 namespace scoof::robot {
+    namespace {
+        // "HOST" or "HOST:PORT" as the host and the port, "" for none; "[ADDRESS]:PORT" for an
+        // IPv6 address, which has colons of its own. Nothing for an empty host, or a port that
+        // is no number from 1 to 65535.
+        std::optional<std::pair<std::string_view, std::string_view>> redis_address(const std::string_view text) {
+            std::string_view host = text;
+            std::string_view port;
+            if (text.starts_with('[')) {
+                const auto close = text.find(']');
+                if (close == std::string_view::npos || (close + 1 != text.size() && text[close + 1] != ':')) {
+                    return std::nullopt;
+                }
+                host = text.substr(1, close - 1);
+                port = close + 1 == text.size() ? std::string_view() : text.substr(close + 2);
+                if (close + 1 != text.size() && port.empty()) {
+                    return std::nullopt;
+                }
+            } else if (const auto colon = text.find(':'); colon != std::string_view::npos) {
+                host = text.substr(0, colon);
+                port = text.substr(colon + 1);
+                if (port.empty()) {
+                    return std::nullopt;
+                }
+            }
+            if (host.empty()) {
+                return std::nullopt;
+            }
+            if (!port.empty()) {
+                const auto number = whole_number<std::uint32_t>(port);
+                if (!number || *number == 0 || *number > 65535) {
+                    return std::nullopt;
+                }
+            }
+            return std::pair{host, port};
+        }
+    }
+
     std::expected<RobotOptions, OptionError> parse_options(const std::span<const std::string_view> args) {
         RobotOptions options;
         for (std::size_t i = 0; i < args.size(); ++i) {
@@ -50,6 +91,20 @@ namespace scoof::robot {
                     return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("--seconds {}: a number of seconds", value)});
                 }
                 options.duration = std::chrono::seconds(*seconds);
+            } else if (arg == "--redis") {
+                const auto address = redis_address(value);
+                if (!address) {
+                    return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("--redis {}: a host, and perhaps :port", value)});
+                }
+                options.redis_host = address->first;
+                if (!address->second.empty()) {
+                    options.redis_port = address->second;
+                }
+            } else if (arg == "--redis-prefix") {
+                if (value.empty()) {
+                    return std::unexpected(OptionError{OptionErrc::invalid_value, "--redis-prefix: a name, not nothing"});
+                }
+                options.redis_prefix = value;
             } else {
                 return std::unexpected(OptionError{OptionErrc::unknown_option, std::format("{}: no such option", arg)});
             }

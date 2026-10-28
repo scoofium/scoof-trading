@@ -23,11 +23,12 @@ target_link_libraries(scoof PUBLIC robot PRIVATE protocol)
 strict_build_mode(scoof)
 
 # The programs, as the examples are: not in builds without them. The live one links every
-# venue; the backtest only their adapters, for the loaders that read saved instrument lists.
+# venue, and robot_redis for --redis; the backtest only their adapters, for the loaders that
+# read saved instrument lists.
 if (SCOOF_BUILD_EXAMPLES)
     add_executable(scoof_robot app/main.cpp)
     strict_build_mode(scoof_robot)
-    target_link_libraries(scoof_robot PRIVATE scoof robot_live live_bybit live_okx)
+    target_link_libraries(scoof_robot PRIVATE scoof robot_live robot_redis live_bybit live_okx)
 
     add_executable(scoof_backtest app/backtest_main.cpp)
     strict_build_mode(scoof_backtest)

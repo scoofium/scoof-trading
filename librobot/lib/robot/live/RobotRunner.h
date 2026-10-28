@@ -4,6 +4,7 @@
 #include "robot/live/RobotOptions.h"
 #include "robot/live/RobotVenue.h"
 #include "robot/report/Reporter.h"
+#include "robot/setup/RobotAddon.h"
 #include "robot/strategy/StrategyRegistry.h"
 
 namespace scoof::robot {
@@ -16,7 +17,10 @@ namespace scoof::robot {
     // wrong, is said to `reporter`; it prints nothing itself. Returns the process's exit code:
     // 0, 1 when something failed, 2 for what was asked wrong.
     //
-    // `venue`'s clients run on `context`; the venue must not have been attached yet.
+    // `venue`'s clients run on `context`; the venue must not have been attached yet. `addon`,
+    // if given, is made once the node is set up, and kept until the node stops; when it makes
+    // none, the robot does not run, and 1 is returned.
     [[nodiscard]]
-    int run_robot(const io::IOContext& context, const RobotVenue& venue, const RobotOptions& options, Reporter& reporter, const StrategyRegistry& strategies);
+    int run_robot(const io::IOContext& context, const RobotVenue& venue, const RobotOptions& options, Reporter& reporter, const StrategyRegistry& strategies,
+                  const RobotAddonFactory& addon = {});
 }

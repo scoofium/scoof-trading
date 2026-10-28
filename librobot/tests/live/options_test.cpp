@@ -62,3 +62,36 @@ TEST(RobotOptionsTest, AStrategysParametersAreNoOptionsOfTheCommandLine) {
     EXPECT_EQ(parse(std::to_array<std::string_view>({"--config"})).error().errc, OptionErrc::missing_value);
     EXPECT_EQ(parse(std::to_array<std::string_view>({"--config", "/no/such/strategy.json"})).error().errc, OptionErrc::unreadable_file);
 }
+
+TEST(RobotOptionsTest, RedisIsOffUnlessAHostIsGiven) {
+    const auto none = parse_options({});
+    ASSERT_TRUE(none);
+    EXPECT_TRUE(none->redis_host.empty());
+
+    const auto host = parse(std::to_array<std::string_view>({"--redis", "dash.local"}));
+    ASSERT_TRUE(host) << host.error().detail;
+    EXPECT_EQ(host->redis_host, "dash.local");
+    EXPECT_EQ(host->redis_port, "6379");
+    EXPECT_EQ(host->redis_prefix, "scoof");
+
+    const auto both = parse(std::to_array<std::string_view>({"--redis", "127.0.0.1:6380", "--redis-prefix", "ema-btc"}));
+    ASSERT_TRUE(both) << both.error().detail;
+    EXPECT_EQ(both->redis_host, "127.0.0.1");
+    EXPECT_EQ(both->redis_port, "6380");
+    EXPECT_EQ(both->redis_prefix, "ema-btc");
+
+    const auto ipv6 = parse(std::to_array<std::string_view>({"--redis", "[::1]:7000"}));
+    ASSERT_TRUE(ipv6) << ipv6.error().detail;
+    EXPECT_EQ(ipv6->redis_host, "::1");
+    EXPECT_EQ(ipv6->redis_port, "7000");
+}
+
+TEST(RobotOptionsTest, ARedisAddressThatIsNoneIsSaid) {
+    for (const std::string_view address: {"", ":6379", "host:", "host:0", "host:65536", "host:port", "[::1", "[::1]6379", "[::1]:"}) {
+        const auto options = parse(std::to_array<std::string_view>({"--redis", address}));
+        ASSERT_FALSE(options) << address;
+        EXPECT_EQ(options.error().errc, OptionErrc::invalid_value) << address;
+    }
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--redis", "host:port"})).error().detail, "--redis host:port: a host, and perhaps :port");
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--redis-prefix", ""})).error().errc, OptionErrc::invalid_value);
+}
