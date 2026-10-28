@@ -13,6 +13,8 @@
 #include "engine/strategy/StrategyValue.h"
 #include "engine/time/ClockTimer.h"
 #include "model/domain/InstrumentId.h"
+#include "model/bar/BarSpecification.h"
+#include "model/bar/BarType.h"
 #include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
 #include "model/tick/QuoteTick.h"
@@ -51,11 +53,12 @@ namespace scoof::robot {
     // - `p:strategy:<strategy id>:values`, a stream, for charts: each time some changed, an
     //   entry of ts and the names that did, with their values.
     // - `p:strategies`, a set: the ids of the strategies that showed anything.
-    // - `p:prices:<instrument id>`, a stream, for charts of the market: every
-    //   RedisPublisherConfig::every something traded or was quoted, an entry of ts, the
-    //   interval's open, high, low and close of the trades, their volume and count, and the last
-    //   bid and ask; those it has. Of the trades and quotes the strategies subscribe to.
-    // - `p:instruments`, a set: the ids of those streams.
+    // - `p:bars:<instrument id>`, a stream, for charts of the market: every
+    //   RedisPublisherConfig::every something traded, the interval's trades as a Bar of the
+    //   instrument and the interval, as "BTCUSDT-LINEAR.BYBIT-1-SECOND-LAST-INTERNAL".
+    // - `p:quotes:<instrument id>`, a stream: every interval it was quoted, the last QuoteTick.
+    // - `p:instruments`, a set: the ids of those streams. Of the trades and quotes the
+    //   strategies subscribe to.
     // - `p:position:<instrument id>:history`, a stream, for charts of the position: each
     //   interval it changed or is open, an entry of ts and the position as its hash has it,
     //   its fields without a value left out.
@@ -96,27 +99,28 @@ namespace scoof::robot {
         };
 
         // The market of one instrument over the interval since written: its trades' prices and
-        // volume, and its last quote, which is kept from one interval to the next.
+        // volume, which make a bar of `bar_type`, and its last quote.
         struct Interval final {
+            explicit Interval(const BarType& type) noexcept:
+                bar_type(type) {}
+
+            BarType bar_type; // which the bars refer to, so kept here
             std::optional<Price<>> open;
             std::optional<Price<>> high;
             std::optional<Price<>> low;
             std::optional<Price<>> close;
             std::optional<Quantity<>> volume;
-            std::uint64_t trades = 0;
-            std::optional<Price<>> bid;
-            std::optional<Price<>> ask;
-            bool changed = false;
+            std::optional<QuoteTick> quote;
+            bool quoted = false; // since written
 
-            // Once written: the trades start again; the quote stands until the next.
+            // Once written: the trades start again, and a quote is written again once one comes.
             void start_again() noexcept {
                 open.reset();
                 high.reset();
                 low.reset();
                 close.reset();
                 volume.reset();
-                trades = 0;
-                changed = false;
+                quoted = false;
             }
         };
 
@@ -165,6 +169,7 @@ namespace scoof::robot {
         std::string _positions_key;
         std::vector<Known> _positions;          // known, in the order first seen: few
         CStringMap<StrategyShown> _strategies;  // what each showed, by its id
+        BarSpecification _bars;                 // of the interval, which each instrument's bars are made to
         CStringMap<Interval> _prices;           // of each instrument's market, by its id
         std::optional<std::chrono::milliseconds> _meta_written;
 

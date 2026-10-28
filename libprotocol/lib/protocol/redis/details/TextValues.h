@@ -13,6 +13,7 @@
 #include <string_view>
 #include <system_error>
 #include <type_traits>
+#include <variant>
 #include <vector>
 
 #include "model/bar/BarType.h"
@@ -28,16 +29,18 @@
 // - text as it is; instrument ids and bar types as they are written;
 // - decimals at their precision, trailing zeros and all, so that the precision is read back;
 // - times as milliseconds since the Unix epoch; whole numbers in decimal; flags as "1" or "0";
+//   other numbers (doubles) in the shortest form that reads back the same;
+// - a variant as the value it holds;
 // - lists as their items' text joined by ';', "" for none: book deltas each as
 //   "add,<side>,<price>,<size>", "update,<side>,<price>,<size>", "delete,<side>,<price>" or
 //   "clear", with sides "bid" and "ask"; commissions each as "<currency>=<amount>".
 namespace scoof::redis::details {
     inline constexpr char LIST_SEPARATOR = ';';
 
-    // A whole number, all of `text`.
+    // A number, all of `text`: a whole one, or of a floating type.
     template<typename V>
     [[nodiscard]]
-    std::optional<V> integer_of(const std::string_view text) noexcept {
+    std::optional<V> number_of(const std::string_view text) noexcept {
         V value{};
         const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
         if (error != std::errc{} || end != text.data() + text.size()) {
@@ -80,6 +83,12 @@ namespace scoof::redis::details {
     std::optional<OrderBookDelta> delta_of(std::string_view text) noexcept;
 
     template<typename V>
+    struct VariantOf: std::false_type {};
+
+    template<typename... Vs>
+    struct VariantOf<std::variant<Vs...>>: std::true_type {};
+
+    template<typename V>
     struct ListOf: std::false_type {};
 
     template<typename E>
@@ -103,8 +112,12 @@ namespace scoof::redis::details {
         } else if constexpr (std::is_integral_v<V>) {
             // Promoted first, so that a FixedPrecision, an unsigned char, is a number.
             return std::to_string(+value);
+        } else if constexpr (std::is_floating_point_v<V>) {
+            return std::format("{}", value);
         } else if constexpr (DynamicFixed<V>) {
             return std::format("{}", value);
+        } else if constexpr (VariantOf<V>::value) {
+            return std::visit([](const auto& held) { return text_of(held); }, value);
         } else {
             static_assert(ListOf<V>::value, "a value of a kind the Redis format does not know");
             std::string text;
@@ -130,12 +143,14 @@ namespace scoof::redis::details {
         } else if constexpr (std::is_same_v<V, BarType>) {
             return BarType::from(text);
         } else if constexpr (std::is_same_v<V, std::chrono::milliseconds>) {
-            const auto ms = integer_of<std::int64_t>(text);
+            const auto ms = number_of<std::int64_t>(text);
             return ms ? std::optional(std::chrono::milliseconds(*ms)) : std::nullopt;
         } else if constexpr (std::is_same_v<V, bool>) {
             return text == "1" ? std::optional(true) : text == "0" ? std::optional(false) : std::nullopt;
         } else if constexpr (std::is_integral_v<V>) {
-            return integer_of<V>(text);
+            return number_of<V>(text);
+        } else if constexpr (std::is_floating_point_v<V>) {
+            return number_of<V>(text);
         } else if constexpr (DynamicFixed<V>) {
             return decimal_of<V>(text);
         } else {

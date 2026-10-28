@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cstdint>
 #include <format>
-#include <initializer_list>
 #include <limits>
 #include <optional>
 #include <string>
@@ -14,6 +13,10 @@
 
 #include "connect/redis/message/RedisResult.h"
 #include "model/DataTraits.h"
+#include "model/bar/AggregationSource.h"
+#include "model/bar/Bar.h"
+#include "model/bar/BarAggregation.h"
+#include "model/bar/PriceType.h"
 #include "model/domain/Currency.h"
 #include "model/domain/Money.h"
 #include "model/instrument/Instrument.h"
@@ -24,6 +27,7 @@
 #include "model/tick/TradeTick.h"
 #include "protocol/redis/Absent.h"
 #include "protocol/redis/Codec.h"
+#include "robot/redis/EquitySample.h"
 #include "tools/str/CStringMap.h"
 
 namespace scoof::robot {
@@ -148,33 +152,17 @@ namespace scoof::robot {
         // came to.
         constexpr int VALUE_PRIORITY = std::numeric_limits<int>::min();
 
-        // A value a strategy shows, as text: flags as 1 or 0, which a chart plots too.
-        std::string text_of(const StrategyValue::Value& value) {
-            return std::visit([]<typename V>(const V& shown) -> std::string {
-                if constexpr (std::is_same_v<V, bool>) {
-                    return shown ? "1" : "0";
-                } else if constexpr (std::is_same_v<V, std::string_view>) {
-                    return std::string(shown);
-                } else if constexpr (std::is_same_v<V, std::int64_t>) {
-                    return std::to_string(shown);
-                } else {
-                    return std::format("{}", shown); // the shortest that reads back the same
-                }
-            }, value);
-        }
-
         // How often the meta is written again, as Redis may have been restarted meanwhile.
         constexpr auto META_EVERY = std::chrono::minutes(1);
 
-        // A decimal's text, its name and value appended to `fields`, if it has one.
-        template<typename T>
-        void add_field(std::vector<std::string>& fields, const std::string_view name, const std::optional<T>& value) {
-            if (value) {
-                fields.emplace_back(name);
-                fields.push_back(std::format("{}", *value));
-            }
+        // The bars of an interval of `every`: of whole seconds when it is that, else of
+        // milliseconds; of a second when it is none, as nothing is written then anyway.
+        BarSpecification bars_of(const std::chrono::milliseconds every) {
+            const auto ms = every.count() > 0 ? static_cast<std::uint64_t>(every.count()) : 1000;
+            const auto spec = ms % 1000 == 0 ? BarSpecification::from(ms / 1000, BarAggregation::Second, PriceType::Last)
+                                             : BarSpecification::from(ms, BarAggregation::Millisecond, PriceType::Last);
+            return *spec; // a step of at least one, of a span a millisecond count holds
         }
-
     }
 
     RedisPublisher::RedisPublisher(Node& node, const redis::RedisClient& client, Reporter& reporter, RedisPublisherConfig config):
@@ -184,7 +172,8 @@ namespace scoof::robot {
         _shared(std::make_shared<Shared>(Shared{.reporter = &reporter})),
         _fills_key(_config.prefix + ":fills"),
         _equity_key(_config.prefix + ":equity"),
-        _positions_key(_config.prefix + ":positions") {
+        _positions_key(_config.prefix + ":positions"),
+        _bars(bars_of(_config.every)) {
         _listening = _node.execution().listen_all({
             .on_event = [this](const Order& order, const OrderEvent& event) { on_event(order, event); },
             .on_position = [this](const Position& position) { on_position(position); },
@@ -240,7 +229,7 @@ namespace scoof::robot {
         if (const auto it = _prices.find(instrument.value()); it != _prices.end()) {
             return it->second;
         }
-        return _prices.try_emplace(CString<>(instrument.value())).first->second;
+        return _prices.try_emplace(CString<>(instrument.value()), BarType(instrument, _bars, AggregationSource::Internal)).first->second;
     }
 
     void RedisPublisher::on_trade(const TradeTick& trade) {
@@ -257,34 +246,36 @@ namespace scoof::robot {
         interval.close = price;
         const auto volume = interval.volume ? checked_add(*interval.volume, trade.size()) : std::optional(trade.size());
         interval.volume = volume ? volume : interval.volume;
-        interval.trades += 1;
-        interval.changed = true;
     }
 
     void RedisPublisher::on_quote(const QuoteTick& quote) {
         Interval& interval = interval_of(quote.instrument_id());
-        interval.bid = quote.bid();
-        interval.ask = quote.ask();
-        interval.changed = true;
+        interval.quote.emplace(quote);
+        interval.quoted = true;
     }
 
     void RedisPublisher::add_prices(redis::RedisRequest& request, const std::chrono::milliseconds now) {
         for (auto& [id, interval]: _prices) {
-            if (!interval.changed) {
-                continue;
+            bool written = false;
+            // The bar the interval's trades make, closed now; the bar and the quote have their
+            // times of their own.
+            if (interval.open && interval.volume) {
+                if (const auto bar = Bar::from(interval.bar_type, *interval.open, *interval.high, *interval.low, *interval.close, *interval.volume, now, now)) {
+                    auto entry = stream_entry();
+                    redis::encode(*bar, entry);
+                    request.push_range("XADD", std::format("{}:bars:{}", _config.prefix, id.view()), entry);
+                    written = true;
+                }
             }
-            auto entry = stream_entry(now);
-            add_field(entry, "open", interval.open);
-            add_field(entry, "high", interval.high);
-            add_field(entry, "low", interval.low);
-            add_field(entry, "close", interval.close);
-            add_field(entry, "volume", interval.volume);
-            entry.emplace_back("trades");
-            entry.push_back(std::to_string(interval.trades));
-            add_field(entry, "bid", interval.bid);
-            add_field(entry, "ask", interval.ask);
-            request.push_range("XADD", std::format("{}:prices:{}", _config.prefix, id.view()), entry);
-            request.push("SADD", _config.prefix + ":instruments", id.view());
+            if (interval.quoted && interval.quote) {
+                auto entry = stream_entry();
+                redis::encode(*interval.quote, entry);
+                request.push_range("XADD", std::format("{}:quotes:{}", _config.prefix, id.view()), entry);
+                written = true;
+            }
+            if (written) {
+                request.push("SADD", _config.prefix + ":instruments", id.view());
+            }
             interval.start_again();
         }
     }
@@ -307,7 +298,8 @@ namespace scoof::robot {
         if (strategy == _strategies.end()) {
             strategy = _strategies.try_emplace(CString<>(value.strategy)).first;
         }
-        std::string text = text_of(value.value);
+        // As the records are written: flags as 1 or 0, which a chart plots too.
+        std::string text = redis::field_text(value.value);
         auto shown = strategy->second.values.find(value.name);
         if (shown == strategy->second.values.end()) {
             strategy->second.values.try_emplace(CString<>(value.name), Shown{.text = std::move(text), .changed = true});
@@ -409,19 +401,16 @@ namespace scoof::robot {
             if (!pnl) {
                 continue; // beyond what a Money holds: nothing to show
             }
-            auto entry = stream_entry(now);
-            for (auto [name, value]: std::initializer_list<std::pair<std::string_view, std::string>>{
-                     {"currency", std::string(currency.view())},
-                     {"realized_pnl", std::format("{}", sums.realized)},
-                     {"unrealized_pnl", std::format("{}", sums.unrealized)},
-                     {"funding", std::format("{}", sums.funding)},
-                     {"commissions", std::format("{}", sums.commissions)},
-                     {"pnl", std::format("{}", *pnl)},
-                     {"unmarked", std::to_string(sums.unmarked)},
-                 }) {
-                entry.emplace_back(name);
-                entry.push_back(std::move(value));
-            }
+            const EquitySample sample{.ts = now,
+                                      .currency = std::string(currency.view()),
+                                      .realized_pnl = sums.realized,
+                                      .unrealized_pnl = sums.unrealized,
+                                      .funding = sums.funding,
+                                      .commissions = sums.commissions,
+                                      .pnl = *pnl,
+                                      .unmarked = sums.unmarked};
+            auto entry = stream_entry();
+            redis::encode(sample, entry);
             request.push_range("XADD", _equity_key, entry);
         }
     }
@@ -430,7 +419,7 @@ namespace scoof::robot {
         std::vector<std::string> entry{"MAXLEN", "~", std::to_string(_config.max_len), "*"};
         if (ts) {
             entry.emplace_back("ts");
-            entry.push_back(std::to_string(ts->count()));
+            entry.push_back(redis::field_text(*ts));
         }
         return entry;
     }

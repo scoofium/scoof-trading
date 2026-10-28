@@ -479,41 +479,55 @@ TEST_F(RedisPublisherTest, WhatAStrategyShowsIsWrittenTheLatestOnceEachInterval)
     EXPECT_EQ(wait_for("HSET", 2).size(), 2u); // the two before, and no third
 }
 
-TEST_F(RedisPublisherTest, PricesAreWrittenAnIntervalAtATime) {
+TEST_F(RedisPublisherTest, AnIntervalsTradesAreABarAndItsLastQuoteAQuote) {
     static_cast<void>(publisher());
     trade(670000, 1000, 100ms);
     trade(670050, 2000, 200ms);
     trade(669980, 500, 300ms);
     quote(669990, 670000);
+    quote(669995, 670000); // the last of the interval is the one written
     advance(EVERY);
 
-    const auto entries = wait_for("XADD", std::string("scoof:prices:") + std::string(BTC));
-    ASSERT_EQ(entries.size(), 1u);
-    const auto& entry = entries[0].args;
-    EXPECT_EQ(after(entry, "ts", 6), "1000");
-    EXPECT_EQ(after(entry, "open", 6), "67000.0");
-    EXPECT_EQ(after(entry, "high", 6), "67005.0");
-    EXPECT_EQ(after(entry, "low", 6), "66998.0");
-    EXPECT_EQ(after(entry, "close", 6), "66998.0");
-    EXPECT_EQ(after(entry, "volume", 6), "3.500");
-    EXPECT_EQ(after(entry, "trades", 6), "3");
-    EXPECT_EQ(after(entry, "bid", 6), "66999.0");
-    EXPECT_EQ(after(entry, "ask", 6), "67000.0");
+    const std::string bars_key = std::string("scoof:bars:") + std::string(BTC);
+    const auto bars = wait_for("XADD", bars_key);
+    ASSERT_EQ(bars.size(), 1u);
+    const auto& bar = bars[0].args;
+    EXPECT_EQ(after(bar, "bar_type", 6), std::string(BTC) + "-1-SECOND-LAST-INTERNAL");
+    EXPECT_EQ(after(bar, "open", 6), "67000.0");
+    EXPECT_EQ(after(bar, "high", 6), "67005.0");
+    EXPECT_EQ(after(bar, "low", 6), "66998.0");
+    EXPECT_EQ(after(bar, "close", 6), "66998.0");
+    EXPECT_EQ(after(bar, "volume", 6), "3.500");
+    EXPECT_EQ(after(bar, "ts_event", 6), "1000"); // when it closed
+
+    const std::string quotes_key = std::string("scoof:quotes:") + std::string(BTC);
+    const auto quotes = wait_for("XADD", quotes_key);
+    ASSERT_EQ(quotes.size(), 1u);
+    EXPECT_EQ(after(quotes[0].args, "bid", 6), "66999.5");
+    EXPECT_EQ(after(quotes[0].args, "ask", 6), "67000.0");
+    EXPECT_EQ(after(quotes[0].args, "instrument", 6), BTC);
+
     const auto sadds = wait_for("SADD", "scoof:instruments");
     ASSERT_EQ(sadds.size(), 1u);
     EXPECT_EQ(sadds[0].args[2], BTC);
 
-    // A quote alone: its bid and ask, no trades; then nothing, and nothing is written.
+    // A quote alone makes no bar; then nothing, and nothing is written.
     quote(670010, 670020);
     advance(EVERY);
-    const auto later = wait_for("XADD", std::string("scoof:prices:") + std::string(BTC), 2);
-    ASSERT_EQ(later.size(), 2u);
-    EXPECT_FALSE(after(later[1].args, "open", 6));
-    EXPECT_EQ(after(later[1].args, "trades", 6), "0");
-    EXPECT_EQ(after(later[1].args, "bid", 6), "67001.0");
+    EXPECT_EQ(wait_for("XADD", quotes_key, 2).size(), 2u);
     advance(EVERY);
     poll_for(50ms);
-    EXPECT_EQ(wait_for("XADD", std::string("scoof:prices:") + std::string(BTC), 2).size(), 2u);
+    EXPECT_EQ(wait_for("XADD", bars_key).size(), 1u);
+    EXPECT_EQ(wait_for("XADD", quotes_key, 2).size(), 2u);
+}
+
+TEST_F(RedisPublisherTest, BarsAreOfTheInterval) {
+    static_cast<void>(publisher({.every = 250ms}));
+    trade(670000, 1000, 100ms);
+    advance(250ms);
+    const auto bars = wait_for("XADD", std::string("scoof:bars:") + std::string(BTC));
+    ASSERT_EQ(bars.size(), 1u);
+    EXPECT_EQ(after(bars[0].args, "bar_type", 6), std::string(BTC) + "-250-MILLISECOND-LAST-INTERNAL");
 }
 
 TEST_F(RedisPublisherTest, APositionsHistoryHasAnEntryEachIntervalItIsOpenOrMoved) {

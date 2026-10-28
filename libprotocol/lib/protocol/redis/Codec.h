@@ -25,6 +25,14 @@ namespace scoof::redis {
         details::write_fields(item, absent, out);
     }
 
+    // `value` as encode() writes a field of its kind: for names and values that are no record
+    // of a type, as what a strategy shows, so that they read as the records do.
+    template<typename V>
+    [[nodiscard]]
+    std::string field_text(const V& value) {
+        return details::text_of(value);
+    }
+
     // The `T` of `fields`, as encode() wrote it, for a type its Schema can build: all but
     // OrderFilled and MarkedPosition, which are only written. `context` is what make() takes
     // before the fields' values: for a Bar, the BarType it is of, which must outlive it.

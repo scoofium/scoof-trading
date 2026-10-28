@@ -99,7 +99,8 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   hash, as text (`details/TextValues.h`), an optional field without a value left out or ""
   as `Absent` says (a hash written over needs ""); `decode<T>(fields, context...)` reads back
   any its schema can build, from anything with an entry's fields (`EntryFields`, so
-  libconnect's `RedisStreamEntry`, with no Redis client here).
+  libconnect's `RedisStreamEntry`, with no Redis client here). `field_text()` gives the text of
+  a value that is in no record, as the codec writes its kind.
 - **libadapter** (`adapter_common`, `adapter_bybit`, `adapter_okx`): turns a venue's libconnect
   streams and libprotocol messages into the model's data, orders and positions, handed on through
   callbacks. It handles reconnecting streams, instrument loading, history (`MarketFeed`, with
@@ -182,9 +183,10 @@ a folder named for the library with its sources and headers), `tests/`, and opti
     and writes, under a prefix, each fill to a stream as it comes, and every
     `RedisPublisherConfig::every` each position to a hash and a history stream, the positions'
     profits per currency to an equity stream, valued at the data engine's last quotes, each
-    instrument's trades and quotes of the interval to a prices stream (open, high, low, close,
-    volume, bid, ask), and what strategies show (`publish_value()`); and what the run is to a
-    meta hash. It never waits:
+    instrument's trades of the interval as a `Bar` and its last `QuoteTick` to bars and quotes
+    streams, and what strategies show (`publish_value()`); and what the run is to a meta hash.
+    Every value goes through `protocol_redis` (records by their schemas, `EquitySample`'s too;
+    other values by `field_text()`), so that all of it reads the same. It never waits:
     past `max_pending` requests it drops and counts, and tells the reporter of a failure once.
     `redis_addon()` makes it, with a client of its own, as the `RobotAddon` of `--redis`.
   - `robot/backtest/` (`robot_backtest`): `run_plan()` over any data sources on a `SimVenue`,

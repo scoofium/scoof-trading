@@ -2,10 +2,12 @@
 
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "model/bar/Bar.h"
@@ -367,4 +369,17 @@ TEST(RedisCodecTest, ABarOfAnotherTypeIsInvalidBeforeAnythingElse) {
     const auto decoded = scoof::redis::decode<Bar>(FieldList(with(encoded(bar), "high", "67050.00")), other);
     ASSERT_FALSE(decoded);
     EXPECT_EQ(decoded.error().field, "bar_type");
+}
+
+TEST(RedisCodecTest, NumbersAndVariantsAreWrittenAsTheirValues) {
+    EXPECT_EQ(scoof::redis::field_text(1.75), "1.75");
+    EXPECT_EQ(scoof::redis::field_text(0.1), "0.1"); // the shortest that reads back the same
+    EXPECT_EQ(scoof::redis::field_text(true), "1");
+    EXPECT_EQ(scoof::redis::field_text(std::int64_t{-3}), "-3");
+    using Value = std::variant<bool, std::int64_t, double, std::string_view>;
+    EXPECT_EQ(scoof::redis::field_text(Value(2.5)), "2.5");
+    EXPECT_EQ(scoof::redis::field_text(Value(false)), "0");
+    EXPECT_EQ(scoof::redis::field_text(Value(std::string_view("waiting"))), "waiting");
+    EXPECT_EQ(scoof::redis::details::value_of<double>("1.75"), 1.75);
+    EXPECT_FALSE(scoof::redis::details::value_of<double>("1.75x"));
 }
