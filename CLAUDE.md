@@ -57,7 +57,9 @@ Each `libX/` is one CMake library (some split per venue) with `lib/` (the includ
 a folder named for the library with its sources and headers), `tests/`, and optionally
 `bench/` and `examples/`. Dependencies, bottom up:
 
-- **libtools** (`tools`, header-only): shared utilities, e.g. `tools/str/CString.h`.
+- **libtools** (`tools`, header-only): shared utilities, e.g. `tools/str/CString.h`, and
+  `tools/decimal/` (`Fixed`, and `DecimalText.h`, which reads decimals from their text exactly:
+  what strategies, programs and libprotocol's parsers read numbers with).
 - **libmodel** (`model`): the domain's values: prices, quantities, instruments, ticks, bars,
   order books and deltas, orders, fills, positions, funding rates and the payments they make.
   Nothing runs here. `schema/`: a type's `Schema<T>`, kept with the type (TradeTick, QuoteTick,
@@ -149,9 +151,10 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   both. Separate libraries, so that a live program never links the simulation, nor a backtest
   the venues, nor a program without a dashboard Boost.Redis.
   - `robot/Robot.h`: the market data the robot's strategies take, quotes, trades, bars, order
-    book updates and funding rates, as aliases (`Node`, `RobotStrategy`, `Venue`). The list is spelled out
-    again in `robot/live/RobotVenue.h`, `robot/backtest/BacktestTypes.h` and a program's
-    venues; lists that differ do not compile where they meet.
+    book updates and funding rates, written once as `RobotTypes` (a `TypeList`, from
+    `tools/TypePack.h`), of which every template of them is made with `RobotTypes::apply`:
+    `Node`, `RobotStrategy`, `Venue` here, and those of `robot/live/RobotVenue.h`,
+    `robot/backtest/BacktestTypes.h` and a program's venues.
   - `robot/strategy/`: the `StrategyRegistry` that offers strategies by name. A strategy is a
     `StrategyFactory`: its name, the parameters of its own (`StrategyParam`: a value, a true
     or false, or an instrument that falls back to the program's), `needs()`, which checks

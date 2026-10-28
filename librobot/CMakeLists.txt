@@ -48,8 +48,7 @@ target_link_libraries(robot_live PUBLIC robot live_common)
 strict_build_mode(robot_live)
 
 # Running it in a backtest: over files of past trades, on a simulated venue. libstore is public:
-# a program says how its files are laid out in libstore's terms. libprotocol for its decimal
-# parsing, which reads the amount deposited.
+# a program says how its files are laid out in libstore's terms.
 file(GLOB BACKTEST_HEADERS CONFIGURE_DEPENDS lib/robot/backtest/*.h)
 
 add_library(robot_backtest STATIC
@@ -63,7 +62,7 @@ target_sources(robot_backtest PUBLIC
         BASE_DIRS lib
         FILES ${BACKTEST_HEADERS}
 )
-target_link_libraries(robot_backtest PUBLIC robot sim store PRIVATE protocol)
+target_link_libraries(robot_backtest PUBLIC robot sim store)
 
 strict_build_mode(robot_backtest)
 

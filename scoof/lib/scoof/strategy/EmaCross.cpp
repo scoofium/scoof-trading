@@ -14,7 +14,7 @@
 
 #include "engine/indicator/Inputs.h"
 #include "engine/risk/RateLimit.h"
-#include "protocol/common/DecimalText.h"
+#include "tools/decimal/DecimalText.h"
 #include "robot/setup/OptionError.h"
 #include "robot/setup/WholeNumber.h"
 #include "robot/strategy/StrategyNeeds.h"
@@ -139,7 +139,7 @@ namespace scoof::strategies {
                 return std::unexpected(OptionError{OptionErrc::invalid_value, id.empty() ? std::string("\"instrument\": which instrument to trade") : std::format("{} is no instrument id", id)});
             }
             const std::string_view size = text_of(values, "qty");
-            const auto qty = protocol::parse_decimal(size);
+            const auto qty = parse_decimal(size);
             if (!qty || qty->raw() <= 0) {
                 return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("{} is no quantity", size)});
             }

@@ -41,4 +41,16 @@ namespace scoof {
         }
         return true;
     }
+
+    /// A list of types, kept once and handed whole to the templates made of it, so that it is
+    /// written in one place: TypeList<A, B>::apply<T> is T<A, B>, and apply_after<T, X> is
+    /// T<X, A, B>, for a template that takes something of its own first.
+    template<typename... Ts>
+    struct TypeList final {
+        template<template<typename...> typename T>
+        using apply = T<Ts...>;
+
+        template<template<typename...> typename T, typename... Before>
+        using apply_after = T<Before..., Ts...>;
+    };
 }

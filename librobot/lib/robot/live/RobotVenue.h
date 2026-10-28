@@ -6,18 +6,14 @@
 #include "live/node/LiveNode.h"
 #include "live/venue/Venue.h"
 #include "live/venue/VenueCredentials.h"
-#include "model/bar/Bar.h"
-#include "model/book/OrderBookDeltas.h"
-#include "model/funding/FundingRate.h"
-#include "model/tick/QuoteTick.h"
-#include "model/tick/TradeTick.h"
+#include "robot/Robot.h"
 
 namespace scoof::robot {
-    // liblive's, of the robot's market data; see robot/Robot.h for the list. What runs the
-    // robot's Node live, and a real venue it can trade on, with what it is traded
-    // on with; see live/node/LiveNode.h and live/venue/Venue.h.
-    using LiveNode = live::LiveNode<QuoteTick, TradeTick, Bar, OrderBookDeltas, FundingRate>;
-    using LiveVenue = live::Venue<QuoteTick, TradeTick, Bar, OrderBookDeltas, FundingRate>;
+    // liblive's, of the robot's market data (RobotTypes). What runs the robot's Node live, and
+    // a real venue it can trade on, with what it is traded on with; see live/node/LiveNode.h
+    // and live/venue/Venue.h.
+    using LiveNode = RobotTypes::apply<live::LiveNode>;
+    using LiveVenue = RobotTypes::apply<live::Venue>;
     using live::Environment;
     using live::VenueCredentials;
     using live::VenueEvents;

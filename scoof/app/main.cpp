@@ -25,6 +25,7 @@
 #include "output/sink/FileMode.h"
 #include "output/sink/FileSink.h"
 #include "output/sink/StdoutSink.h"
+#include "robot/Robot.h"
 #include "robot/live/RobotOptions.h"
 #include "robot/live/RobotRunner.h"
 #include "robot/live/RobotVenue.h"
@@ -39,20 +40,16 @@
 namespace {
     // The venues this program trades on, by name: the only place that knows them all.
     std::optional<scoof::robot::RobotVenue> make_venue(const std::string_view name, const scoof::io::IOContext& context) {
-        using scoof::Bar;
-        using scoof::FundingRate;
-        using scoof::OrderBookDeltas;
-        using scoof::QuoteTick;
-        using scoof::TradeTick;
+        using Types = scoof::robot::RobotTypes;
         if (name == "bybit") {
             return scoof::robot::RobotVenue{.name = "bybit",
                                             .default_instrument = "BTCUSDT-LINEAR.BYBIT",
-                                            .venue = std::make_unique<scoof::live::bybit::BybitVenue<QuoteTick, TradeTick, Bar, OrderBookDeltas, FundingRate>>(context)};
+                                            .venue = std::make_unique<Types::apply<scoof::live::bybit::BybitVenue>>(context)};
         }
         if (name == "okx") {
             return scoof::robot::RobotVenue{.name = "okx",
                                             .default_instrument = "BTC-USDT-SWAP.OKX",
-                                            .venue = std::make_unique<scoof::live::okx::OkxVenue<QuoteTick, TradeTick, Bar, OrderBookDeltas, FundingRate>>(context)};
+                                            .venue = std::make_unique<Types::apply<scoof::live::okx::OkxVenue>>(context)};
         }
         return std::nullopt;
     }

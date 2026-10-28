@@ -25,7 +25,7 @@
 #include "model/position/PositionSide.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
-#include "protocol/common/DecimalText.h"
+#include "tools/decimal/DecimalText.h"
 #include "robot/backtest/EquityStats.h"
 #include "robot/backtest/ResultFiles.h"
 #include "robot/backtest/TradeStats.h"
@@ -78,10 +78,10 @@ namespace scoof::robot {
             FileRead* _read;
         };
 
-        // libsim's sources of the files, of the robot's market data; see robot/Robot.h for the list.
-        using TradeFile = sim::ReaderSource<Tracked<store::TradeReader>, QuoteTick, TradeTick, Bar, OrderBookDeltas, FundingRate>;
-        using BookFile = sim::BookQuoteSource<Tracked<store::BookReader>, QuoteTick, TradeTick, Bar, OrderBookDeltas, FundingRate>;
-        using FundingFile = sim::ReaderSource<Tracked<store::FundingReader>, QuoteTick, TradeTick, Bar, OrderBookDeltas, FundingRate>;
+        // libsim's sources of the files, of the robot's market data (RobotTypes).
+        using TradeFile = RobotTypes::apply_after<sim::ReaderSource, Tracked<store::TradeReader>>;
+        using BookFile = RobotTypes::apply_after<sim::BookQuoteSource, Tracked<store::BookReader>>;
+        using FundingFile = RobotTypes::apply_after<sim::ReaderSource, Tracked<store::FundingReader>>;
 
         // Currencies are kept to hundred-millionths, as the venues' are.
         constexpr FixedPrecision CURRENCY_PRECISION = 8;
@@ -302,7 +302,7 @@ namespace scoof::robot {
         const Currency settlement = sim::settlement_of(instrument);
         reporter.info("{}: prices at {}, sizes at {}, at least {}, settled in {}; {}", traded_instrument.value(), spec.price_increment(), spec.size_increment(),
                       spec.min_quantity(), settlement.symbol(), options.instruments.empty() ? "made of the options" : "as its venue lists it");
-        const auto deposit = protocol::parse_decimal(options.deposit);
+        const auto deposit = parse_decimal(options.deposit);
         if (!deposit || deposit->raw() < 0) {
             reporter.error("error: {} is no amount to deposit", options.deposit);
             return 2;

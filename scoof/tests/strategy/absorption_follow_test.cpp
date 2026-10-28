@@ -28,6 +28,7 @@
 #include "model/tick/AggressorSide.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
+#include "robot/Robot.h"
 #include "robot/backtest/BacktestRunner.h"
 #include "robot/backtest/BacktestTypes.h"
 #include "robot/report/RecordingReporter.h"
@@ -82,7 +83,7 @@ namespace {
         std::size_t _next = 0;
     };
 
-    using BookUpdates = scoof::sim::BookQuoteSource<Updates, scoof::QuoteTick, scoof::TradeTick, scoof::Bar, OrderBookDeltas, scoof::FundingRate>;
+    using BookUpdates = scoof::robot::RobotTypes::apply_after<scoof::sim::BookQuoteSource, Updates>;
 
     // A level of PERP's book: `cents`, with `size` whole units; none of it removes the level.
     OrderBookDelta level(const BookSide side, const std::int64_t cents, const std::uint64_t size) {

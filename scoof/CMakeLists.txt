@@ -1,8 +1,7 @@
 # The trading robot this repository ships: its strategies, and the two programs that run them,
 # on librobot, which knows neither.
 
-# The strategies, and the registry of them the programs offer. libprotocol for its decimal
-# parsing, which reads the sizes asked for.
+# The strategies, and the registry of them the programs offer.
 file(GLOB STRATEGY_HEADERS CONFIGURE_DEPENDS lib/scoof/strategy/*.h)
 
 add_library(scoof STATIC
@@ -18,7 +17,7 @@ target_sources(scoof PUBLIC
 )
 target_compile_features(scoof PUBLIC cxx_std_23)
 target_include_directories(scoof PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib)
-target_link_libraries(scoof PUBLIC robot PRIVATE protocol)
+target_link_libraries(scoof PUBLIC robot)
 
 strict_build_mode(scoof)
 
