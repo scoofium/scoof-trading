@@ -35,9 +35,7 @@ namespace scoof::robot {
         for (const auto& factory: _factories) {
             out += std::format("\n    {}: {}", factory->name, factory->about);
             for (const StrategyParam& own: factory->params) {
-                if (own.flag) {
-                    out += std::format("\n      \"{}\": {}  {}", own.name, own.fallback, own.help);
-                } else if (own.instrument) {
+                if (own.instrument) {
                     out += std::format("\n      \"{}\": the program's unless given  {}", own.name, own.help);
                 } else {
                     out += std::format("\n      \"{}\": {}  {}", own.name, own.fallback, own.help);

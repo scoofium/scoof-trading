@@ -1,5 +1,6 @@
 #include "robot/live/RobotOptions.h"
 
+#include <chrono>
 #include <cstdint>
 #include <format>
 #include <optional>
@@ -47,7 +48,11 @@ namespace scoof::robot {
     }
 
     std::expected<RobotOptions, OptionError> parse_options(const std::span<const std::string_view> args) {
+        // The longest run a deadline can be set for: timers count in nanoseconds, which overflow
+        // past about 292 years.
+        constexpr auto LONGEST = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::nanoseconds::max());
         RobotOptions options;
+        bool prefixed = false; // --redis-prefix given
         for (std::size_t i = 0; i < args.size(); ++i) {
             const std::string_view arg = args[i];
             if (arg == "--help" || arg == "-h") {
@@ -87,7 +92,7 @@ namespace scoof::robot {
                 options.environment = *environment;
             } else if (arg == "--seconds") {
                 const auto seconds = whole_number<std::int64_t>(value);
-                if (!seconds || *seconds < 0) {
+                if (!seconds || *seconds < 0 || *seconds > LONGEST.count()) {
                     return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("--seconds {}: a number of seconds", value)});
                 }
                 options.duration = std::chrono::seconds(*seconds);
@@ -105,9 +110,13 @@ namespace scoof::robot {
                     return std::unexpected(OptionError{OptionErrc::invalid_value, "--redis-prefix: a name, not nothing"});
                 }
                 options.redis_prefix = value;
+                prefixed = true;
             } else {
                 return std::unexpected(OptionError{OptionErrc::unknown_option, std::format("{}: no such option", arg)});
             }
+        }
+        if (prefixed && options.redis_host.empty()) {
+            return std::unexpected(OptionError{OptionErrc::conflict, "--redis-prefix names Redis keys, but no --redis says where to write them"});
         }
         return options;
     }

@@ -95,3 +95,19 @@ TEST(RobotOptionsTest, ARedisAddressThatIsNoneIsSaid) {
     EXPECT_EQ(parse(std::to_array<std::string_view>({"--redis", "host:port"})).error().detail, "--redis host:port: a host, and perhaps :port");
     EXPECT_EQ(parse(std::to_array<std::string_view>({"--redis-prefix", ""})).error().errc, OptionErrc::invalid_value);
 }
+
+TEST(RobotOptionsTest, ARedisPrefixWantsARedis) {
+    const auto alone = parse(std::to_array<std::string_view>({"--redis-prefix", "ema-btc"}));
+    ASSERT_FALSE(alone);
+    EXPECT_EQ(alone.error().errc, OptionErrc::conflict);
+    // In either order with --redis.
+    EXPECT_TRUE(parse(std::to_array<std::string_view>({"--redis-prefix", "ema-btc", "--redis", "localhost"})));
+}
+
+TEST(RobotOptionsTest, ARunLongerThanATimerCanCountIsRefused) {
+    // Timers count nanoseconds: some 292 years.
+    EXPECT_TRUE(parse(std::to_array<std::string_view>({"--seconds", "9000000000"})));
+    const auto too_long = parse(std::to_array<std::string_view>({"--seconds", "10000000000"}));
+    ASSERT_FALSE(too_long);
+    EXPECT_EQ(too_long.error().errc, OptionErrc::invalid_value);
+}

@@ -12,14 +12,17 @@ namespace scoof::robot {
         if (i + 1 == args.size()) {
             return std::unexpected(OptionError{OptionErrc::missing_value, "--config needs the strategy's JSON file"});
         }
-        if (options.strategy || !options.params.given().empty()) {
+        // A file read before, even one that set nothing, as {} does.
+        if (options.file) {
             return std::unexpected(OptionError{OptionErrc::conflict, "--config is given twice: one strategy is run"});
         }
-        auto read = read_strategy_file(args[++i]);
+        const std::string_view path = args[++i];
+        auto read = read_strategy_file(path);
         if (!read) {
             return std::unexpected(std::move(read.error()));
         }
         options = std::move(*read);
+        options.file = std::string(path);
         return true;
     }
 }

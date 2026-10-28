@@ -19,6 +19,7 @@ namespace scoof::robot {
     struct StrategyOptions final {
         std::optional<std::string> strategy{}; // its name; the registry's first if not given
         StrategyValues params{};               // the strategy's own parameters, as given
+        std::optional<std::string> file{};     // the strategy file they were read from, if any
     };
 
     inline constexpr std::string_view STRATEGY_USAGE = "[--config FILE]";

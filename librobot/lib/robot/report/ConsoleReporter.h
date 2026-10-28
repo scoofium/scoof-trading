@@ -7,7 +7,8 @@
 
 namespace scoof::robot {
     // Prints the lines of `least` and above: errors to the standard error, the rest to the
-    // standard output, each as it comes.
+    // standard output, each as it comes, flushed, so that a log of a run's output has its lines
+    // when they happened and in their order.
     class ConsoleReporter final: public Reporter {
     public:
         explicit ConsoleReporter(const ReportLevel least = ReportLevel::info) noexcept:

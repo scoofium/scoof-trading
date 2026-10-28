@@ -109,6 +109,7 @@ TEST(StrategyFileTest, ConfigReadsTheFileItNames) {
     EXPECT_EQ(i, 1u); // at the file's name
     EXPECT_EQ(options.strategy, "buyandhold");
     EXPECT_EQ(*options.params.find("lots"), "20");
+    EXPECT_EQ(options.file, path); // what it was read from
 
     // Any other argument is left for the program's own options.
     i = 2;
@@ -148,4 +149,21 @@ TEST(StrategyFileTest, AFileThatCannotBeUsedIsSaidWithItsName) {
     EXPECT_EQ(invalid.error().errc, OptionErrc::invalid_file);
     EXPECT_TRUE(invalid.error().detail.starts_with(path)) << invalid.error().detail;
     EXPECT_FALSE(options.strategy); // nothing was taken of it
+}
+
+TEST(StrategyFileTest, ASecondConfigIsRefusedThoughTheFirstSetNothing) {
+    // {} asks for the first strategy at its fallbacks: nothing set, but a file read all the same.
+    const TempFile empty("{}");
+    const TempFile other(R"({"strategy": "buyandhold"})");
+    const std::string first = empty.path.string();
+    const std::string second = other.path.string();
+    const std::array<std::string_view, 4> args{"--config", first, "--config", second};
+    StrategyOptions options;
+    std::size_t i = 0;
+    ASSERT_TRUE(take_strategy_option(args, i, options));
+    i = 2;
+    const auto again = take_strategy_option(args, i, options);
+    ASSERT_FALSE(again);
+    EXPECT_EQ(again.error().errc, OptionErrc::conflict);
+    EXPECT_FALSE(options.strategy); // the second was not read
 }

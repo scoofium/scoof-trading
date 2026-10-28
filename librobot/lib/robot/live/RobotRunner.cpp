@@ -109,6 +109,7 @@ namespace scoof::robot {
 
         // Stops the strategy, which closes its position, then lets its requests go out and ends.
         bool stopping = false;
+        bool failed = false; // stopped as the venue refused the robot, not as it was asked to
         io::Timer grace;
         const auto shutdown = [&] {
             if (stopping) {
@@ -117,13 +118,16 @@ namespace scoof::robot {
             stopping = true;
             reporter.info("shutting down");
             if (!node.stop()) {
-                reporter.error("the node had not started");
+                reporter.info("  nothing had started yet");
             }
             grace = context.after(SHUTDOWN_GRACE, [&] { context.stop(); });
         };
 
         const VenueSettings settings{.environment = options.environment, .credentials = std::move(*credentials), .cancel_foreign_orders = options.cancel_foreign_orders};
-        venue.venue->configure(settings, reported_events(venue, options.environment, reporter, shutdown));
+        venue.venue->configure(settings, reported_events(venue, options.environment, reporter, [&] {
+            failed = true;
+            shutdown();
+        }));
         if (const auto ready = set_up(node.node(), *venue.venue, *plan, reporter); !ready) {
             reporter.error("error: {}", ready.error().detail);
             return 2;
@@ -171,6 +175,6 @@ namespace scoof::robot {
         if (const RiskEngine* checks = node.risk()) {
             reporter.info("risk: {} denied", checks->stats().denied);
         }
-        return 0;
+        return failed ? 1 : 0;
     }
 }

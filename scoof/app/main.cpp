@@ -91,6 +91,9 @@ int main(const int argc, char** argv) {
         return 0;
     }
 
+    // What the robot and its strategy say goes to the console: every bar too, unless --quiet.
+    // Before the venue, whose events say what they tell to it, so that it outlives them.
+    scoof::robot::ConsoleReporter reporter(options->quiet ? scoof::robot::ReportLevel::info : scoof::robot::ReportLevel::detail);
     // The loop first, so that it outlives the venue, whose clients run on it.
     const scoof::io::IOContext context;
     const auto venue = make_venue(options->venue, context);
@@ -98,7 +101,5 @@ int main(const int argc, char** argv) {
         std::println(stderr, "error: no venue {}: bybit or okx\n{}", options->venue, usage());
         return 2;
     }
-    // What the robot and its strategy say goes to the console: every bar too, unless --quiet.
-    scoof::robot::ConsoleReporter reporter(options->quiet ? scoof::robot::ReportLevel::info : scoof::robot::ReportLevel::detail);
     return scoof::robot::run_robot(context, *venue, *options, reporter, strategies, redis_addon(*options, context));
 }

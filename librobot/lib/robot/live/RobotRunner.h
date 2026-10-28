@@ -15,7 +15,7 @@ namespace scoof::robot {
     // position, and the loop runs a few seconds more for those requests to go out. The API key
     // is read from the environment variables the venue names. What it does, and what goes
     // wrong, is said to `reporter`; it prints nothing itself. Returns the process's exit code:
-    // 0, 1 when something failed, 2 for what was asked wrong.
+    // 0, 1 when something failed, as the venue refusing the API key, 2 for what was asked wrong.
     //
     // `venue`'s clients run on `context`; the venue must not have been attached yet. `addon`,
     // if given, is made once the node is set up, and kept until the node stops; when it makes
