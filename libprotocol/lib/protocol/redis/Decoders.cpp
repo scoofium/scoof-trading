@@ -18,9 +18,7 @@
 #include "model/domain/InstrumentId.h"
 #include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
-#include "model/domain/Rate.h"
-#include "model/tick/AggressorSide.h"
-#include "protocol/common/DecimalText.h"
+#include "protocol/redis/details/TextValues.h"
 #include "tools/decimal/DynamicPrecision.h"
 #include "tools/decimal/FixedValue.h"
 
@@ -67,25 +65,11 @@ namespace scoof::redis::details {
             std::optional<ParseError> _error;
         };
 
-        template<typename T>
-        [[nodiscard]]
-        std::optional<T> integer_of(const std::string_view text) noexcept {
-            T value{};
-            const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-            if (error != std::errc{} || end != text.data() + text.size()) {
-                return std::nullopt;
-            }
-            return value;
-        }
-
-        [[nodiscard]]
-        std::optional<std::chrono::milliseconds> time_of(const std::string_view text) noexcept {
-            const auto ms = integer_of<std::int64_t>(text);
-            if (!ms) {
-                return std::nullopt;
-            }
-            return std::chrono::milliseconds(*ms);
-        }
+        // Times and decimals as TextValues.h reads them, for FieldReader::get().
+        constexpr auto time_of = value_of<std::chrono::milliseconds>;
+        constexpr auto instrument_of = value_of<InstrumentId>;
+        constexpr auto price_of = value_of<Price<>>;
+        constexpr auto quantity_of = value_of<Quantity<>>;
 
         [[nodiscard]]
         std::optional<FixedPrecision> precision_of(const std::string_view text) noexcept {
@@ -108,63 +92,13 @@ namespace scoof::redis::details {
         }
 
         [[nodiscard]]
-        std::optional<InstrumentId> instrument_of(const std::string_view text) noexcept {
-            return InstrumentId::from(text);
-        }
-
-        // Decimals at the precision they were written with, as the encoders write them.
-        [[nodiscard]]
-        std::optional<Price<>> price_of(const std::string_view text) noexcept {
-            const auto value = protocol::parse_decimal(text);
-            if (!value) {
-                return std::nullopt;
-            }
-            return Price<>(value->raw(), value->precision());
-        }
-
-        [[nodiscard]]
-        std::optional<Quantity<>> quantity_of(const std::string_view text) noexcept {
-            const auto value = protocol::parse_decimal(text);
-            if (!value || value->raw() < 0) {
-                return std::nullopt;
-            }
-            return Quantity<>(static_cast<FixedValue>(value->raw()), value->precision());
-        }
-
-        [[nodiscard]]
-        std::optional<Rate<>> rate_of(const std::string_view text) noexcept {
-            const auto value = protocol::parse_decimal(text);
-            if (!value) {
-                return std::nullopt;
-            }
-            return Rate<>(value->raw(), value->precision());
-        }
-
-        // The enumerator of `all` whose model name is `text`: the encoders write those names.
-        template<typename E, std::size_t N>
-        [[nodiscard]]
-        std::optional<E> named(const std::string_view text, const std::array<E, N>& all) noexcept {
-            for (const E value: all) {
-                if (to_string(value) == text) {
-                    return value;
-                }
-            }
-            return std::nullopt;
-        }
-
-        [[nodiscard]]
-        std::optional<AggressorSide> aggressor_of(const std::string_view text) noexcept {
-            return named(text, std::array{AggressorSide::Buyer, AggressorSide::Seller, AggressorSide::NoAggressor});
-        }
-
-        [[nodiscard]]
         std::optional<BookSide> side_of(const std::string_view text) noexcept {
-            return named(text, std::array{BookSide::Bid, BookSide::Ask});
+            return enum_of(text, std::array{BookSide::Bid, BookSide::Ask});
         }
 
         [[nodiscard]]
         std::optional<BookAction> action_of(const std::string_view text) noexcept {
-            return named(text, std::array{BookAction::Add, BookAction::Update, BookAction::Delete, BookAction::Clear});
+            return enum_of(text, std::array{BookAction::Add, BookAction::Update, BookAction::Delete, BookAction::Clear});
         }
 
         // Up to four parts of a delta, split at ','; nothing for more.
@@ -243,51 +177,6 @@ namespace scoof::redis::details {
         }
     }
 
-    std::expected<TradeTick, ParseError> decode_trade(const Found<TRADE_FIELDS.size()>& found) {
-        const auto& [instrument, price, size, aggressor, trade_id, ts_event, ts_init] = found;
-        FieldReader reader;
-        const auto id = reader.get(instrument, INSTRUMENT, instrument_of);
-        const auto at = reader.get(price, PRICE, price_of);
-        const auto amount = reader.get(size, SIZE, quantity_of);
-        const auto side = reader.get(aggressor, AGGRESSOR, aggressor_of);
-        const auto trade = reader.get(trade_id, TRADE_ID, [](const std::string_view text) { return std::optional(text); });
-        const auto event = reader.get(ts_event, TS_EVENT, time_of);
-        const auto init = reader.get(ts_init, TS_INIT, time_of);
-        if (reader.error()) {
-            return std::unexpected(*reader.error());
-        }
-
-        auto tick = TradeTick::from(*id, *at, *amount, *side, *trade, *event, *init);
-        if (!tick) {
-            return std::unexpected(ParseError{.errc = ParseErrc::invalid_field, .field = TRADE_ID}); // empty or too long
-        }
-        return std::move(*tick);
-    }
-
-    std::expected<QuoteTick, ParseError> decode_quote(const Found<QUOTE_FIELDS.size()>& found) {
-        const auto& [instrument, bid, ask, bid_size, ask_size, ts_event, ts_init] = found;
-        FieldReader reader;
-        const auto id = reader.get(instrument, INSTRUMENT, instrument_of);
-        const auto bid_price = reader.get(bid, BID, price_of);
-        const auto ask_price = reader.get(ask, ASK, price_of);
-        const auto bid_amount = reader.get(bid_size, BID_SIZE, quantity_of);
-        const auto ask_amount = reader.get(ask_size, ASK_SIZE, quantity_of);
-        const auto event = reader.get(ts_event, TS_EVENT, time_of);
-        const auto init = reader.get(ts_init, TS_INIT, time_of);
-        // A quote has one precision for its prices and one for its sizes.
-        if (bid_price && ask_price && bid_price->precision() != ask_price->precision()) {
-            reader.invalid(ASK);
-        }
-        if (bid_amount && ask_amount && bid_amount->precision() != ask_amount->precision()) {
-            reader.invalid(ASK_SIZE);
-        }
-        if (reader.error()) {
-            return std::unexpected(*reader.error());
-        }
-
-        return QuoteTick(*id, bid_price->precision(), bid_amount->precision(), bid_price->raw(), ask_price->raw(), bid_amount->raw(), ask_amount->raw(), *event, *init);
-    }
-
     std::expected<Bar, ParseError> decode_bar(const Found<BAR_FIELDS.size()>& found, const BarType& bar_type) {
         const auto& [type, open, high, low, close, volume, ts_event, ts_init] = found;
         FieldReader reader;
@@ -317,25 +206,6 @@ namespace scoof::redis::details {
             return std::unexpected(ParseError{.errc = ParseErrc::invalid_field, .field = HIGH}); // the high and low do not bound the others
         }
         return *bar;
-    }
-
-    std::expected<FundingRate, ParseError> decode_funding(const Found<FUNDING_FIELDS.size()>& found) {
-        const auto& [instrument, rate, funding_time, mark_price, ts_event, ts_init] = found;
-        FieldReader reader;
-        const auto id = reader.get(instrument, INSTRUMENT, instrument_of);
-        const auto value = reader.get(rate, RATE, rate_of);
-        const auto when = reader.get(funding_time, FUNDING_TIME, time_of);
-        std::optional<Price<>> mark;
-        if (mark_price) {
-            mark = reader.get(mark_price, MARK_PRICE, price_of);
-        }
-        const auto event = reader.get(ts_event, TS_EVENT, time_of);
-        const auto init = reader.get(ts_init, TS_INIT, time_of);
-        if (reader.error()) {
-            return std::unexpected(*reader.error());
-        }
-
-        return FundingRate(*id, *value, *when, mark, *event, *init);
     }
 
     std::expected<OrderBookDeltas, ParseError> decode_book(const Found<BOOK_FIELDS.size()>& found) {

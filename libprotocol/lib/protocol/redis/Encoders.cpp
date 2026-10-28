@@ -8,10 +8,7 @@
 
 #include "model/book/BookAction.h"
 #include "model/book/BookSide.h"
-#include "model/order/LiquiditySide.h"
-#include "model/order/OrderSide.h"
 #include "model/position/PositionSide.h"
-#include "model/tick/AggressorSide.h"
 #include "protocol/redis/details/Fields.h"
 
 namespace scoof::redis {
@@ -77,24 +74,6 @@ namespace scoof::redis {
         }
     }
 
-    void encode(const TradeTick& trade, std::vector<std::string>& out) {
-        field(out, INSTRUMENT, std::string(trade.instrument_id().value()));
-        decimal(out, PRICE, trade.price());
-        decimal(out, SIZE, trade.size());
-        field(out, AGGRESSOR, std::string(to_string(trade.aggressor())));
-        field(out, TRADE_ID, std::string(trade.trade_id()));
-        times(out, trade);
-    }
-
-    void encode(const QuoteTick& quote, std::vector<std::string>& out) {
-        field(out, INSTRUMENT, std::string(quote.instrument_id().value()));
-        decimal(out, BID, quote.bid());
-        decimal(out, ASK, quote.ask());
-        decimal(out, BID_SIZE, quote.bid_size());
-        decimal(out, ASK_SIZE, quote.ask_size());
-        times(out, quote);
-    }
-
     void encode(const Bar& bar, std::vector<std::string>& out) {
         field(out, BAR_TYPE, bar.bar_type().to_string());
         decimal(out, OPEN, bar.open());
@@ -105,16 +84,6 @@ namespace scoof::redis {
         times(out, bar);
     }
 
-    void encode(const FundingRate& funding, std::vector<std::string>& out) {
-        field(out, INSTRUMENT, std::string(funding.instrument_id().value()));
-        decimal(out, RATE, funding.rate());
-        field(out, FUNDING_TIME, std::to_string(funding.funding_time().count()));
-        if (const auto& mark = funding.mark_price()) {
-            decimal(out, MARK_PRICE, *mark);
-        }
-        times(out, funding);
-    }
-
     void encode(const OrderBookDeltas& deltas, std::vector<std::string>& out) {
         field(out, INSTRUMENT, std::string(deltas.instrument_id().value()));
         field(out, SNAPSHOT, deltas.is_snapshot() ? "1" : "0");
@@ -123,21 +92,6 @@ namespace scoof::redis {
         field(out, SIZE_PRECISION, std::to_string(deltas.size_precision()));
         field(out, DELTAS, deltas_text(deltas));
         times(out, deltas);
-    }
-
-    void encode(const OrderFilled& fill, std::vector<std::string>& out) {
-        field(out, CLIENT_ORDER_ID, std::string(fill.client_order_id.value()));
-        field(out, VENUE_ORDER_ID, std::string(fill.venue_order_id.value()));
-        field(out, INSTRUMENT, std::string(fill.instrument_id.value()));
-        field(out, TRADE_ID, std::string(fill.trade_id.value()));
-        field(out, SIDE, std::string(to_string(fill.side)));
-        decimal(out, QUANTITY, fill.last_quantity);
-        decimal(out, PRICE, fill.last_price);
-        field(out, LIQUIDITY, std::string(to_string(fill.liquidity_side)));
-        decimal(out, COMMISSION, fill.commission);
-        field(out, COMMISSION_CURRENCY, std::string(fill.commission_currency.symbol()));
-        field(out, TS_EVENT, std::to_string(fill.ts_event.count()));
-        field(out, TS_INIT, std::to_string(fill.ts_init.count()));
     }
 
     void encode(const Position& position, const std::optional<Price<>> mark, std::vector<std::string>& out) {

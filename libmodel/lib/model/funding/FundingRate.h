@@ -1,14 +1,19 @@
 #pragma once
 
 #include <chrono>
+#include <expected>
 #include <optional>
 #include <string_view>
+#include <tuple>
 
 #include "model/DataTraits.h"
 #include "model/Message.h"
 #include "model/domain/InstrumentId.h"
 #include "model/domain/Price.h"
 #include "model/domain/Rate.h"
+#include "model/schema/Field.h"
+#include "model/schema/FieldError.h"
+#include "model/schema/Schema.h"
 
 namespace scoof {
     // The funding rate of a perpetual: what holders of it pay each other at `funding_time`, as a
@@ -60,6 +65,27 @@ namespace scoof {
         Rate<> _rate;
         std::optional<Price<>> _mark_price;
         std::chrono::milliseconds _funding_time;
+    };
+
+    template<>
+    struct Schema<FundingRate> {
+        static constexpr std::string_view name = "funding";
+
+        static constexpr std::tuple fields{
+            Field{"instrument", [](const FundingRate& funding) { return funding.instrument_id(); }},
+            Field{"rate", [](const FundingRate& funding) { return funding.rate(); }},
+            Field{"funding_time", [](const FundingRate& funding) { return funding.funding_time(); }},
+            Field{"mark_price", [](const FundingRate& funding) { return funding.mark_price(); }},
+            Field{"ts_event", [](const FundingRate& funding) { return funding.ts_event(); }},
+            Field{"ts_init", [](const FundingRate& funding) { return funding.ts_init(); }},
+        };
+
+        [[nodiscard]]
+        static std::expected<FundingRate, FieldError> make(const InstrumentId& instrument_id, const Rate<> rate, const std::chrono::milliseconds funding_time,
+                                                           const std::optional<Price<>> mark_price, const std::chrono::milliseconds ts_event,
+                                                           const std::chrono::milliseconds ts_init) noexcept {
+            return FundingRate(instrument_id, rate, funding_time, mark_price, ts_event, ts_init);
+        }
     };
 
     template<>

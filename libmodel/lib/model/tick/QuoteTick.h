@@ -1,14 +1,19 @@
 #pragma once
 
 #include <chrono>
+#include <expected>
 #include <optional>
 #include <string_view>
+#include <tuple>
 
 #include "model/DataTraits.h"
 #include "model/Message.h"
 #include "model/domain/InstrumentId.h"
 #include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
+#include "model/schema/Field.h"
+#include "model/schema/FieldError.h"
+#include "model/schema/Schema.h"
 #include "tools/decimal/DynamicPrecision.h"
 #include "tools/decimal/Fixed.h"
 #include "tools/decimal/FixedValue.h"
@@ -78,6 +83,34 @@ namespace scoof {
         SignedFixedValue _ask_price;
         FixedValue _bid_size;
         FixedValue _ask_size;
+    };
+
+    template<>
+    struct Schema<QuoteTick> {
+        static constexpr std::string_view name = "quote";
+
+        static constexpr std::tuple fields{
+            Field{"instrument", [](const QuoteTick& quote) { return quote.instrument_id(); }},
+            Field{"bid", [](const QuoteTick& quote) { return quote.bid(); }},
+            Field{"ask", [](const QuoteTick& quote) { return quote.ask(); }},
+            Field{"bid_size", [](const QuoteTick& quote) { return quote.bid_size(); }},
+            Field{"ask_size", [](const QuoteTick& quote) { return quote.ask_size(); }},
+            Field{"ts_event", [](const QuoteTick& quote) { return quote.ts_event(); }},
+            Field{"ts_init", [](const QuoteTick& quote) { return quote.ts_init(); }},
+        };
+
+        // A quote has one precision for its prices and one for its sizes.
+        [[nodiscard]]
+        static std::expected<QuoteTick, FieldError> make(const InstrumentId& instrument_id, const Price<> bid, const Price<> ask, const Quantity<> bid_size, const Quantity<> ask_size,
+                                                         const std::chrono::milliseconds ts_event, const std::chrono::milliseconds ts_init) noexcept {
+            if (ask.precision() != bid.precision()) {
+                return std::unexpected(FieldError{"ask"});
+            }
+            if (ask_size.precision() != bid_size.precision()) {
+                return std::unexpected(FieldError{"ask_size"});
+            }
+            return QuoteTick(instrument_id, bid.precision(), bid_size.precision(), bid.raw(), ask.raw(), bid_size.raw(), ask_size.raw(), ts_event, ts_init);
+        }
     };
 
     template<>

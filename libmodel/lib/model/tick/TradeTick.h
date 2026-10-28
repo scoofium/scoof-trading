@@ -1,9 +1,12 @@
 #pragma once
 
+#include <array>
 #include <chrono>
 #include <cstddef>
+#include <expected>
 #include <optional>
 #include <string_view>
+#include <tuple>
 
 #include "model/DataTraits.h"
 #include "model/Message.h"
@@ -11,6 +14,10 @@
 #include "model/domain/InstrumentId.h"
 #include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
+#include "model/schema/EnumField.h"
+#include "model/schema/Field.h"
+#include "model/schema/FieldError.h"
+#include "model/schema/Schema.h"
 #include "model/tick/AggressorSide.h"
 #include "tools/decimal/FixedValue.h"
 
@@ -73,6 +80,32 @@ namespace scoof {
         FixedPrecision _size_precision;
         AggressorSide _aggressor;
         TradeId _trade_id;
+    };
+
+    template<>
+    struct Schema<TradeTick> {
+        static constexpr std::string_view name = "trade";
+
+        static constexpr std::tuple fields{
+            Field{"instrument", [](const TradeTick& trade) { return trade.instrument_id(); }},
+            Field{"price", [](const TradeTick& trade) { return trade.price(); }},
+            Field{"size", [](const TradeTick& trade) { return trade.size(); }},
+            EnumField{"aggressor", [](const TradeTick& trade) { return trade.aggressor(); },
+                      std::array{AggressorSide::Buyer, AggressorSide::Seller, AggressorSide::NoAggressor}},
+            Field{"trade_id", [](const TradeTick& trade) { return trade.trade_id(); }},
+            Field{"ts_event", [](const TradeTick& trade) { return trade.ts_event(); }},
+            Field{"ts_init", [](const TradeTick& trade) { return trade.ts_init(); }},
+        };
+
+        [[nodiscard]]
+        static std::expected<TradeTick, FieldError> make(const InstrumentId& instrument_id, const Price<> price, const Quantity<> size, const AggressorSide aggressor,
+                                                         const std::string_view trade_id, const std::chrono::milliseconds ts_event, const std::chrono::milliseconds ts_init) noexcept {
+            auto trade = TradeTick::from(instrument_id, price, size, aggressor, trade_id, ts_event, ts_init);
+            if (!trade) {
+                return std::unexpected(FieldError{"trade_id"}); // empty, or too long
+            }
+            return *trade;
+        }
     };
 
     template<>

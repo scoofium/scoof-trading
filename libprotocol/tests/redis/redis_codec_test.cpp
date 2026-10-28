@@ -117,7 +117,7 @@ TEST(RedisCodecTest, TradeRoundTrips) {
     EXPECT_EQ(value_of(parts, "aggressor"), "seller");
     EXPECT_EQ(value_of(parts, "ts_event"), "1700000000123");
 
-    const auto decoded = scoof::redis::decode_trade(FieldList(parts));
+    const auto decoded = scoof::redis::decode<TradeTick>(FieldList(parts));
     ASSERT_TRUE(decoded) << to_string(decoded.error().errc) << " " << decoded.error().field;
     EXPECT_EQ(decoded->instrument_id(), BTC);
     EXPECT_EQ(decoded->price(), Price<>(6700050, 2));
@@ -133,7 +133,7 @@ TEST(RedisCodecTest, QuoteRoundTrips) {
     EXPECT_EQ(value_of(parts, "bid"), "67000.0");
     EXPECT_EQ(value_of(parts, "ask_size"), "0.020");
 
-    const auto decoded = scoof::redis::decode_quote(FieldList(parts));
+    const auto decoded = scoof::redis::decode<QuoteTick>(FieldList(parts));
     ASSERT_TRUE(decoded);
     EXPECT_EQ(decoded->instrument_id(), BTC);
     EXPECT_EQ(decoded->bid(), Price<>(670000, 1));
@@ -146,7 +146,7 @@ TEST(RedisCodecTest, QuoteRoundTrips) {
 
 TEST(RedisCodecTest, QuoteOfPricesAtTwoPrecisionsIsInvalid) {
     const auto parts = with(encoded(quote()), "ask", "67000.55");
-    const auto decoded = scoof::redis::decode_quote(FieldList(parts));
+    const auto decoded = scoof::redis::decode<QuoteTick>(FieldList(parts));
     ASSERT_FALSE(decoded);
     EXPECT_EQ(decoded.error().errc, ParseErrc::invalid_field);
     EXPECT_EQ(decoded.error().field, "ask");
@@ -181,7 +181,7 @@ TEST(RedisCodecTest, BarRoundTripsOfItsType) {
 TEST(RedisCodecTest, FundingRoundTripsWithAndWithoutAMarkPrice) {
     const auto marked = encoded(funding(Price<>(670012, 1)));
     EXPECT_EQ(value_of(marked, "rate"), "-0.000125");
-    const auto decoded = scoof::redis::decode_funding(FieldList(marked));
+    const auto decoded = scoof::redis::decode<FundingRate>(FieldList(marked));
     ASSERT_TRUE(decoded);
     EXPECT_EQ(decoded->rate(), Rate<>(-125, 6));
     EXPECT_EQ(decoded->funding_time(), 1'700'006'400'000ms);
@@ -189,11 +189,11 @@ TEST(RedisCodecTest, FundingRoundTripsWithAndWithoutAMarkPrice) {
 
     const auto unmarked = encoded(funding(std::nullopt));
     EXPECT_FALSE(value_of(unmarked, "mark_price"));
-    const auto without = scoof::redis::decode_funding(FieldList(unmarked));
+    const auto without = scoof::redis::decode<FundingRate>(FieldList(unmarked));
     ASSERT_TRUE(without);
     EXPECT_FALSE(without->mark_price());
 
-    const auto malformed = scoof::redis::decode_funding(FieldList(with(marked, "mark_price", "abc")));
+    const auto malformed = scoof::redis::decode<FundingRate>(FieldList(with(marked, "mark_price", "abc")));
     ASSERT_FALSE(malformed);
     EXPECT_EQ(malformed.error().field, "mark_price");
 }
@@ -240,7 +240,7 @@ TEST(RedisCodecTest, BookOfMalformedOrMisplacedDeltasIsInvalid) {
 }
 
 TEST(RedisCodecTest, AMissingFieldIsNamed) {
-    const auto decoded = scoof::redis::decode_trade(FieldList(with(encoded(trade()), "ts_init", std::nullopt)));
+    const auto decoded = scoof::redis::decode<TradeTick>(FieldList(with(encoded(trade()), "ts_init", std::nullopt)));
     ASSERT_FALSE(decoded);
     EXPECT_EQ(decoded.error().errc, ParseErrc::missing_field);
     EXPECT_EQ(decoded.error().field, "ts_init");
@@ -249,13 +249,13 @@ TEST(RedisCodecTest, AMissingFieldIsNamed) {
 TEST(RedisCodecTest, TheFirstErrorIsTheOneReported) {
     auto parts = with(encoded(trade()), "price", "x");
     parts = with(std::move(parts), "size", "-1");
-    const auto decoded = scoof::redis::decode_trade(FieldList(parts));
+    const auto decoded = scoof::redis::decode<TradeTick>(FieldList(parts));
     ASSERT_FALSE(decoded);
     EXPECT_EQ(decoded.error().field, "price");
 }
 
 TEST(RedisCodecTest, ASizeBelowZeroIsInvalid) {
-    const auto decoded = scoof::redis::decode_trade(FieldList(with(encoded(trade()), "size", "-1.200")));
+    const auto decoded = scoof::redis::decode<TradeTick>(FieldList(with(encoded(trade()), "size", "-1.200")));
     ASSERT_FALSE(decoded);
     EXPECT_EQ(decoded.error().field, "size");
 }
@@ -264,7 +264,7 @@ TEST(RedisCodecTest, UnknownFieldsArePassedOverAndTheFirstOfANameCounts) {
     auto parts = encoded(trade());
     parts.insert(parts.begin(), {"venue_seq", "991"});
     parts.insert(parts.end(), {"price", "1.00"}); // a second price, after the first
-    const auto decoded = scoof::redis::decode_trade(FieldList(parts));
+    const auto decoded = scoof::redis::decode<TradeTick>(FieldList(parts));
     ASSERT_TRUE(decoded);
     EXPECT_EQ(decoded->price(), Price<>(6700050, 2));
 }
