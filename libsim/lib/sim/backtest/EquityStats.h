@@ -8,7 +8,7 @@
 #include "model/domain/Money.h"
 #include "sim/backtest/EquityPoint.h"
 
-namespace scoof::robot {
+namespace scoof::sim {
     // What an account's equity curve in one currency came to.
     struct EquityStats final {
         std::string currency;
@@ -22,5 +22,5 @@ namespace scoof::robot {
 
     // Of each currency of `curve`, in the order first met.
     [[nodiscard]]
-    std::vector<EquityStats> equity_stats(std::span<const sim::EquityPoint> curve);
+    std::vector<EquityStats> equity_stats(std::span<const EquityPoint> curve);
 }

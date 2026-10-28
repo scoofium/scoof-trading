@@ -17,23 +17,23 @@
 #include "model/domain/Money.h"
 #include "model/domain/Quantity.h"
 #include "model/position/PositionSide.h"
-#include "robot/backtest/EquityStats.h"
-#include "robot/backtest/ResultFiles.h"
-#include "robot/backtest/TradeStats.h"
-#include "robot/setup/OptionErrc.h"
 #include "sim/backtest/BacktestResult.h"
 #include "sim/backtest/EquityPoint.h"
+#include "sim/backtest/EquityStats.h"
+#include "sim/backtest/ResultFiles.h"
+#include "sim/backtest/ResultsErrc.h"
 #include "sim/backtest/RoundTrip.h"
+#include "sim/backtest/TradeStats.h"
 #include "sim/backtest/VenueResult.h"
 
 namespace {
     using scoof::Money;
     using scoof::PositionSide;
     using scoof::Quantity;
-    using scoof::robot::equity_stats;
-    using scoof::robot::trade_stats;
     using scoof::sim::EquityPoint;
+    using scoof::sim::equity_stats;
     using scoof::sim::RoundTrip;
+    using scoof::sim::trade_stats;
     using namespace std::chrono_literals;
 
     // A round trip of SOLUSDT-PERP.BINANCE that made `profit` cents before `commission` cents,
@@ -134,8 +134,8 @@ TEST(ResultFilesTest, WritesTheRoundTripsAndTheEquityCurveAsCsv) {
     result.trades = {trip(1000, 100, 10s), trip(-400, 100, 30s, true)};
     result.venues.push_back(scoof::sim::VenueResult{.venue = "BINANCE", .balances = {}, .max_drawdowns = {}, .funding = {}, .equity = {point(0, 100000), point(60, 100900)}, .stats = {}});
 
-    const auto directory = std::filesystem::temp_directory_path() / std::format("librobot_results_{:08x}", std::random_device{}()) / "run";
-    const auto written = scoof::robot::write_results(directory, result);
+    const auto directory = std::filesystem::temp_directory_path() / std::format("libsim_results_{:08x}", std::random_device{}()) / "run";
+    const auto written = scoof::sim::write_results(directory, result);
     ASSERT_TRUE(written) << written.error().detail;
 
     EXPECT_EQ(contents_of(directory / "trades.csv"),
@@ -151,10 +151,10 @@ TEST(ResultFilesTest, WritesTheRoundTripsAndTheEquityCurveAsCsv) {
 
 TEST(ResultFilesTest, ADirectoryThatCannotBeMadeIsSaid) {
     // A file where the directory should be.
-    const auto blocker = std::filesystem::temp_directory_path() / std::format("librobot_results_{:08x}", std::random_device{}());
+    const auto blocker = std::filesystem::temp_directory_path() / std::format("libsim_results_{:08x}", std::random_device{}());
     std::ofstream(blocker) << "in the way";
-    const auto refused = scoof::robot::write_results(blocker / "run", scoof::sim::BacktestResult{});
+    const auto refused = scoof::sim::write_results(blocker / "run", scoof::sim::BacktestResult{});
     ASSERT_FALSE(refused);
-    EXPECT_EQ(refused.error().errc, scoof::robot::OptionErrc::unwritable_file);
+    EXPECT_EQ(refused.error().errc, scoof::sim::ResultsErrc::unwritable_directory);
     std::filesystem::remove(blocker);
 }

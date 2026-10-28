@@ -26,16 +26,18 @@
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
 #include "tools/decimal/DecimalText.h"
-#include "robot/backtest/EquityStats.h"
-#include "robot/backtest/ResultFiles.h"
-#include "robot/backtest/TradeStats.h"
 #include "sim/backtest/Backtest.h"
+#include "sim/backtest/EquityStats.h"
+#include "sim/backtest/ResultFiles.h"
 #include "sim/backtest/RoundTrip.h"
 #include "sim/backtest/SimVenue.h"
+#include "sim/backtest/TradeStats.h"
 #include "sim/data/BookQuoteSource.h"
 #include "sim/data/BookQuoteStats.h"
 #include "sim/data/DataSource.h"
+#include "sim/data/ReadProgress.h"
 #include "sim/data/ReaderSource.h"
+#include "sim/data/TrackedReader.h"
 #include "store/BookReader.h"
 #include "store/FundingReader.h"
 #include "store/StoreError.h"
@@ -44,44 +46,13 @@
 
 namespace scoof::robot {
     namespace {
-        // How far a file was read: what its reader counted, and why it stopped early.
-        struct FileRead final {
-            std::uint64_t items = 0;
-            std::uint64_t skipped = 0; // rows the reader left out, of those it can
-            std::optional<store::StoreError> error{};
-        };
-
-        // A reader of a file that writes down in `read`, which must outlive it, how far it got:
-        // a backtest keeps its sources, and they are gone with it.
-        template<typename Reader>
-        class Tracked final {
-        public:
-            Tracked(Reader reader, FileRead& read):
-                _reader(std::move(reader)),
-                _read(&read) {}
-
-            [[nodiscard]]
-            auto next() {
-                auto item = _reader.next();
-                _read->items = _reader.count();
-                if constexpr (requires { _reader.skipped(); }) {
-                    _read->skipped = _reader.skipped();
-                }
-                if (!item) {
-                    _read->error = _reader.error();
-                }
-                return item;
-            }
-
-        private:
-            Reader _reader;
-            FileRead* _read;
-        };
+        // How far each file was read: the same for every reader of the store.
+        using FileRead = sim::ReadProgress<store::StoreError>;
 
         // libsim's sources of the files, of the robot's market data (RobotTypes).
-        using TradeFile = RobotTypes::apply_after<sim::ReaderSource, Tracked<store::TradeReader>>;
-        using BookFile = RobotTypes::apply_after<sim::BookQuoteSource, Tracked<store::BookReader>>;
-        using FundingFile = RobotTypes::apply_after<sim::ReaderSource, Tracked<store::FundingReader>>;
+        using TradeFile = RobotTypes::apply_after<sim::ReaderSource, sim::TrackedReader<store::TradeReader>>;
+        using BookFile = RobotTypes::apply_after<sim::BookQuoteSource, sim::TrackedReader<store::BookReader>>;
+        using FundingFile = RobotTypes::apply_after<sim::ReaderSource, sim::TrackedReader<store::FundingReader>>;
 
         // Currencies are kept to hundred-millionths, as the venues' are.
         constexpr FixedPrecision CURRENCY_PRECISION = 8;
@@ -232,7 +203,7 @@ namespace scoof::robot {
             reporter.info("position {}: {} {}, realized {}", position.instrument_id().value(), to_string(position.side()), position.quantity(),
                           position.realized_pnl());
         }
-        const TradeStats trades = trade_stats(result.trades);
+        const sim::TradeStats trades = sim::trade_stats(result.trades);
         if (trades.closed != 0) {
             const auto factor = trades.profit_factor();
             reporter.info("trades: {} closed, {} won and {} lost ({:.0f}% won), net {:.8g} after {:.8g} of commissions", trades.closed, trades.won, trades.lost,
@@ -267,7 +238,7 @@ namespace scoof::robot {
                 reporter.info("  {} funding times passed uncharged, with no price to value the position at", venue.stats.funding_unpriced);
             }
             // Of the account's worth, open positions counted: the balance moves only as they close.
-            for (const EquityStats& equity: equity_stats(venue.equity)) {
+            for (const sim::EquityStats& equity: sim::equity_stats(venue.equity)) {
                 reporter.info("  equity in {}: {} to {}, low {}, high {}, max drawdown {}, over {} points", equity.currency, equity.first, equity.last, equity.low,
                               equity.high, equity.max_drawdown, equity.points);
             }
@@ -334,7 +305,7 @@ namespace scoof::robot {
                 reporter.error("error: {}: {}", paths[i], reader.error().detail);
                 return 2;
             }
-            books.push_back(std::make_unique<BookFile>(Tracked<store::BookReader>(std::move(*reader), reads[i]), book_stats[i]));
+            books.push_back(std::make_unique<BookFile>(sim::TrackedReader<store::BookReader>(std::move(*reader), reads[i]), book_stats[i]));
         }
         for (std::size_t i = trades_from; i < funding_from; ++i) {
             auto reader = store::TradeReader::open(paths[i], inputs.trade_columns(spec));
@@ -342,7 +313,7 @@ namespace scoof::robot {
                 reporter.error("error: {}: {}", paths[i], reader.error().detail);
                 return 2;
             }
-            data.push_back(std::make_unique<TradeFile>(Tracked<store::TradeReader>(std::move(*reader), reads[i])));
+            data.push_back(std::make_unique<TradeFile>(sim::TrackedReader<store::TradeReader>(std::move(*reader), reads[i])));
         }
         std::ranges::move(books, std::back_inserter(data));
         for (std::size_t i = funding_from; i < paths.size(); ++i) {
@@ -351,7 +322,7 @@ namespace scoof::robot {
                 reporter.error("error: {}: {}", paths[i], reader.error().detail);
                 return 2;
             }
-            data.push_back(std::make_unique<FundingFile>(Tracked<store::FundingReader>(std::move(*reader), reads[i])));
+            data.push_back(std::make_unique<FundingFile>(sim::TrackedReader<store::FundingReader>(std::move(*reader), reads[i])));
         }
         if (options.books.empty()) {
             reporter.info("no order books: market orders fill at the last trade's price, the spread not paid");
@@ -387,7 +358,7 @@ namespace scoof::robot {
 
         int code = 0;
         if (options.out) {
-            if (const auto written = write_results(*options.out, *result); !written) {
+            if (const auto written = sim::write_results(*options.out, *result); !written) {
                 reporter.error("error: {}", written.error().detail);
                 code = 1;
             } else {

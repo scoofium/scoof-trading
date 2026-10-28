@@ -7,7 +7,10 @@ file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS lib/*.h)
 # never links it.
 add_library(sim STATIC
         lib/sim/account/SimAccount.cpp
+        lib/sim/backtest/EquityStats.cpp
+        lib/sim/backtest/ResultFiles.cpp
         lib/sim/backtest/RoundTrips.cpp
+        lib/sim/backtest/TradeStats.cpp
         lib/sim/exchange/SimulatedExchange.cpp
         lib/sim/matching/OrderMatcher.cpp
 )

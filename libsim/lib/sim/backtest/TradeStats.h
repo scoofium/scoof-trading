@@ -7,7 +7,7 @@
 
 #include "sim/backtest/RoundTrip.h"
 
-namespace scoof::robot {
+namespace scoof::sim {
     // What a backtest's round trips came to, counted on those that closed, each by its profit
     // less its commissions. In doubles: these are for reading and comparing, not for accounts.
     struct TradeStats final {
@@ -47,5 +47,5 @@ namespace scoof::robot {
     };
 
     [[nodiscard]]
-    TradeStats trade_stats(std::span<const sim::RoundTrip> trades);
+    TradeStats trade_stats(std::span<const RoundTrip> trades);
 }

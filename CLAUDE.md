@@ -129,9 +129,12 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   and both of the engine's clients for the instruments asked for.
 - **libsim** (`sim`): backtesting, by folder under `lib/sim/`: `matching/` (`OrderMatcher`),
   `exchange/` (`SimulatedExchange`), `account/` (`SimAccount`), `data/` (the `DataSource`s
-  replayed, `BacktestDataClient`) and `backtest/` (`Backtest`, its config and result: the
+  replayed, `BacktestDataClient`, and `TrackedReader`, which writes down how far a file's reader
+  got) and `backtest/` (`Backtest`, its config and result: the
   fills, the `RoundTrip`s they made, and each venue's equity curve, valued after every fill,
-  at every funding charge and every `BacktestConfig::equity_every`, open positions at the price they would close at), which
+  at every funding charge and every `BacktestConfig::equity_every`, open positions at the price they would close at; what they
+  come to, `TradeStats` and `EquityStats`, and `write_results()`, which writes them as
+  `trades.csv` and `equity.csv`), which
   replays data through the engines on a `ManualClock`, reading its sources as it goes and
   keeping only the newest `BacktestConfig::history` items of each type and instrument, for the
   strategies' history requests. A simulated venue fills against quotes
@@ -193,9 +196,8 @@ a folder named for the library with its sources and headers), `tests/`, and opti
     past `max_pending` requests it drops and counts, and tells the reporter of a failure once.
     `redis_addon()` makes it, with a client of its own, as the `RobotAddon` of `--redis`.
   - `robot/backtest/` (`robot_backtest`): `run_plan()` over any data sources on a `SimVenue`,
-    which the tests use, `report()` for the summary (`TradeStats` of the round trips,
-    `EquityStats` of each curve), `write_results()` for `trades.csv` and `equity.csv`
-    (`--out DIR`), and `run_backtest()`, which reads
+    which the tests use, `report()` for the summary, with libsim's statistics of it,
+    `write_results()` for `--out DIR`, and `run_backtest()`, which reads
     Parquet files of one instrument's trades (`--trades`), order books (`--books`) and funding
     rates (`--funding`). The program says what is its to know in
     `BacktestInputs`: its default instrument, how its files are laid out, and the venues whose
