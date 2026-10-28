@@ -26,7 +26,8 @@ namespace scoof::live::okx::details {
     // The request that places `order` of `instrument`, OKX's `inst_id`; it refers to `order` and
     // `inst_id`, which must outlive it. Sizes go out as OKX takes them: linear contracts' in
     // contracts, and a spot market order's in the base currency, as the model sizes it, though
-    // OKX sizes a market buy in the quote currency by default.
+    // OKX sizes a market buy in the quote currency by default. Reduce-only goes out but for spot
+    // in cash mode, which OKX has it for no order of: it is for margin and derivatives.
     //
     // Why not, for an order OKX could not take as it is: stop orders, which are OKX's algo
     // orders; a post-only order that is not good till canceled; a client id OKX does not take; a

@@ -370,6 +370,15 @@ TEST_F(BybitExecutionClientTest, SpotMarketOrdersAreSizedInTheBaseCoin) {
                                      R"("marketUnit":"baseCoin"})");
 }
 
+TEST_F(BybitExecutionClientTest, ASpotOrderIsNoReduceOnlyOne) {
+    ASSERT_TRUE(engine.submit(make(SPOT, {.client_order_id = *ClientOrderId::from("sell1"), .side = OrderSide::Sell, .type = OrderType::Market,
+                                          .quantity = Quantity<>(1500, 6), .time_in_force = TimeInForce::ImmediateOrCancel, .reduce_only = true}),
+                              OWNER));
+    ASSERT_EQ(rest.requests.size(), 1u);
+    EXPECT_EQ(rest.requests[0].body, R"({"category":"spot","symbol":"BTCUSDT","side":"Sell","orderType":"Market","qty":"0.001500","orderLinkId":"sell1",)"
+                                     R"("marketUnit":"baseCoin"})");
+}
+
 TEST_F(BybitExecutionClientTest, OrdersBybitCannotTakeAreRejectedWithoutBeingSent) {
     // A stop on spot, and an id Bybit does not take.
     ASSERT_TRUE(engine.submit(make(SPOT, {.client_order_id = *ClientOrderId::from("stop1"), .side = OrderSide::Sell, .type = OrderType::StopMarket,

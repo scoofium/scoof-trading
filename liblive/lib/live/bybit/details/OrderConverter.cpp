@@ -77,7 +77,8 @@ namespace scoof::live::bybit::details {
             .order_type = has_price(order.type()) ? api::OrderType::Limit : api::OrderType::Market,
             .qty = *qty,
             .order_link_id = id,
-            .reduce_only = order.reduce_only(),
+            // Bybit's reduceOnly is for contracts; a spot order sells what is held regardless.
+            .reduce_only = order.reduce_only() && !spot,
         };
         if (has_price(order.type())) {
             if (!order.price()) {

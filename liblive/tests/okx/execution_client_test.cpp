@@ -175,6 +175,7 @@ protected:
         config.feed.stream.backoff = {.initial = 20ms, .jitter = 0.0};
         config.feed.clock = [] { return NOW; };
         config.funding_poll = funding_poll;
+        config.spot_trade_mode = spot_trade_mode;
         auto made = std::make_unique<OkxExecutionClient>(context, rest.send(), instruments, currencies, sizes, std::move(config),
                                                          scoof::live::okx::ExecutionClientCallbacks{
                                                              .on_request_failed = [this](const OrderRequestFailure& failure) { failures.push_back(failure); },
@@ -209,6 +210,7 @@ protected:
 
     static inline scoof::test::Certificate certificate;
     std::chrono::milliseconds funding_poll{0}; // none, unless a test asks for them
+    api::TradeMode spot_trade_mode = api::TradeMode::Cash;
     scoof::test::WsTestServer server{certificate};
     scoof::io::IOContext context;
     scoof::Instruments instruments;
@@ -299,6 +301,37 @@ TEST_F(OkxExecutionClientTest, SpotMarketOrdersAreSizedInTheBaseCurrency) {
                               OWNER));
     ASSERT_EQ(rest.requests.size(), 1u);
     EXPECT_EQ(rest.requests[0].body, R"({"instId":"BTC-USDT","tdMode":"cash","clOrdId":"mkt1","side":"buy","ordType":"market","sz":"0.00150000","tgtCcy":"base_ccy"})");
+}
+
+TEST_F(OkxExecutionClientTest, ASpotOrderInCashModeIsNoReduceOnlyOne) {
+    ASSERT_TRUE(engine.submit(make("sell1", SPOT,
+                                   {.client_order_id = *ClientOrderId::from("sell1"), .side = OrderSide::Sell, .type = OrderType::Market,
+                                    .quantity = Quantity<>(150000, 8), .time_in_force = TimeInForce::ImmediateOrCancel, .reduce_only = true}),
+                              OWNER));
+    ASSERT_TRUE(engine.submit(make("swap1", SWAP,
+                                   {.client_order_id = *ClientOrderId::from("swap1"), .side = OrderSide::Sell, .type = OrderType::Market,
+                                    .quantity = Quantity<>(10, 3), .time_in_force = TimeInForce::ImmediateOrCancel, .reduce_only = true}),
+                              OWNER));
+    ASSERT_EQ(rest.requests.size(), 2u);
+    EXPECT_EQ(rest.requests[0].body.find("reduceOnly"), std::string::npos) << rest.requests[0].body;
+    EXPECT_NE(rest.requests[1].body.find(R"("reduceOnly":true)"), std::string::npos) << rest.requests[1].body;
+}
+
+class OkxSpotMarginTest: public OkxExecutionClientTest {
+protected:
+    OkxSpotMarginTest() {
+        spot_trade_mode = api::TradeMode::Cross;
+    }
+};
+
+TEST_F(OkxSpotMarginTest, ASpotOrderOnMarginKeepsReduceOnly) {
+    ASSERT_TRUE(engine.submit(make("sell1", SPOT,
+                                   {.client_order_id = *ClientOrderId::from("sell1"), .side = OrderSide::Sell, .type = OrderType::Market,
+                                    .quantity = Quantity<>(150000, 8), .time_in_force = TimeInForce::ImmediateOrCancel, .reduce_only = true}),
+                              OWNER));
+    ASSERT_EQ(rest.requests.size(), 1u);
+    EXPECT_NE(rest.requests[0].body.find(R"("tdMode":"cross")"), std::string::npos) << rest.requests[0].body;
+    EXPECT_NE(rest.requests[0].body.find(R"("reduceOnly":true)"), std::string::npos) << rest.requests[0].body;
 }
 
 TEST_F(OkxExecutionClientTest, ModifyAndCancelAreSentAndTheirRefusalsTold) {

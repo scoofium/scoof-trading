@@ -19,7 +19,8 @@ namespace scoof::live::bybit::details {
     // Quantities go out as the model has them, which Bybit sizes alike, but for a spot market
     // order's, which is said to be in the base coin, as Bybit sizes a market buy in the quote
     // coin by default. A stop is a conditional order, triggered as the market rises to it for
-    // a buy and falls to it for a sell.
+    // a buy and falls to it for a sell. Reduce-only goes out for contracts only: Bybit has it
+    // for no spot order.
     //
     // Why not, for an order Bybit could not take as it is: an option's; a stop on spot, whose
     // conditional orders this client does not place; an order link id Bybit does not take.

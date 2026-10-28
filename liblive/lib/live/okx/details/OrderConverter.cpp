@@ -79,14 +79,16 @@ namespace scoof::live::okx::details {
             return std::unexpected(size.error());
         }
         const bool spot = is_spot(instrument);
+        const api::TradeMode td_mode = spot ? modes.spot : modes.derivatives;
         api::PlaceOrder request{
             .inst_id = inst_id,
-            .td_mode = spot ? modes.spot : modes.derivatives,
+            .td_mode = td_mode,
             .cl_ord_id = id,
             .side = order.side() == OrderSide::Buy ? api::Side::Buy : api::Side::Sell,
             .ord_type = *type,
             .size = *size,
-            .reduce_only = order.reduce_only(),
+            // OKX's reduceOnly is for margin and derivatives: spot in cash mode sells only what is held.
+            .reduce_only = order.reduce_only() && !(spot && td_mode == api::TradeMode::Cash),
         };
         if (*type == api::OrderType::Market) {
             if (spot) {
