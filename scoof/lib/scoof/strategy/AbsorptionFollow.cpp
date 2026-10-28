@@ -60,12 +60,15 @@ namespace scoof::strategies {
         if (!_absorption.ready()) {
             return;
         }
+        const indicator::AbsorptionValue& flow = _absorption.value();
+        // For a dashboard: how much each side has taken of what it showed, whatever it does.
+        publish_value("bid_ratio", flow.bid.ratio());
+        publish_value("ask_ratio", flow.ask.ratio());
         // While its last order is under way it does nothing: it would trade the same move again.
         // on_orders_done() looks at the market again once it is done.
         if (waiting_for_orders()) {
             return;
         }
-        const indicator::AbsorptionValue& flow = _absorption.value();
         if (_leaving) {
             return close();
         }
@@ -103,6 +106,8 @@ namespace scoof::strategies {
         }
         _side = side;
         _level = at.level;
+        publish_value("side", side);
+        publish_value("level", std::format("{}", at.level));
         _timer = this->at(now() + _terms.hold, [this] {
             _timer.reset();
             leave("held long enough");
@@ -120,6 +125,8 @@ namespace scoof::strategies {
         _leaving = hold(0) != Hold::done;
         if (!_leaving) {
             _side = 0;
+            publish_value("side", 0);
+            publish_value("level", "");
         }
     }
 

@@ -13,6 +13,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <concepts>
 #include <type_traits>
 #include <utility>
 #include <variant>
@@ -24,6 +25,7 @@
 #include "engine/indicator/IndicatorBinding.h"
 #include "engine/strategy/HistoryRange.h"
 #include "engine/strategy/StrategyContext.h"
+#include "engine/strategy/StrategyValue.h"
 #include "engine/time/Clock.h"
 #include "model/bar/Bar.h"
 #include "model/bar/BarType.h"
@@ -60,6 +62,7 @@ namespace scoof {
     // instrument. Its id names it as their owner, so each strategy needs one of its own. A
     // strategy that must not act while an order of its own is under way asks
     // waiting_for_orders(), and is called back with on_orders_done() once they are all done.
+    // What it shows of itself, for a dashboard, it gives to publish_value().
     //
     // Time is the context's Clock's, never the system's, so that a strategy behaves the same
     // live and in a backtest.
@@ -360,6 +363,37 @@ namespace scoof {
             return _context.execution.position(instrument);
         }
 
+        // ---- What it shows of itself -------------------------------------------------------
+
+        // Shows `value` by `name`, for whoever subscribes to "strategy.<its id>.<name>" on the
+        // bus, as a dashboard does: a flag, a whole number, a number, or text. Nothing unless
+        // running, and nothing done when no one subscribes. `name` is a word of its own, without
+        // '.', '*' or '?', which topics and their patterns are made of. A value goes to the
+        // subscribers before this returns, and is theirs to copy: shown again, it replaces the one
+        // before, as far as they keep only the latest.
+        template<typename V> requires std::is_arithmetic_v<V> || std::convertible_to<const V&, std::string_view>
+        void publish_value(const std::string_view name, const V& value) {
+            if (_state != ComponentState::Running) {
+                return;
+            }
+            _value_topic.assign(STRATEGY_VALUE_TOPIC);
+            _value_topic.append(_id);
+            _value_topic.push_back('.');
+            _value_topic.append(name);
+            StrategyValue::Value shown;
+            if constexpr (std::is_same_v<V, bool>) {
+                shown = value;
+            } else if constexpr (std::is_integral_v<V>) {
+                shown = static_cast<std::int64_t>(value);
+            } else if constexpr (std::is_floating_point_v<V>) {
+                shown = static_cast<double>(value);
+            } else {
+                shown = std::string_view(value);
+            }
+            // As many subscribers as there are, none among them.
+            static_cast<void>(_context.bus.publish(_value_topic, StrategyValue{.strategy = _id, .name = name, .value = shown, .ts = now()}));
+        }
+
         // ---- Time ---------------------------------------------------------------------------
 
         [[nodiscard]]
@@ -578,6 +612,7 @@ namespace scoof {
         std::string _id;
         Context _context;
         ComponentState _state = ComponentState::Ready;
+        std::string _value_topic; // publish_value()'s, kept so as not to allocate one each time
         bool _waiting_for_orders = false; // for its orders to be done, to call on_orders_done()
         bool _done_with_position = false; // done by a fill: on_orders_done() comes with its position
         bool _stopping = false;           // on_stop() runs: nothing is called back

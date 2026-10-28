@@ -97,7 +97,7 @@ namespace {
         }
 
         // Bars published on `bar_type`'s topic.
-        scoof::MessageBus<QuoteTick, TradeTick, Bar>::Subscription collect(const std::string_view bar_type, std::vector<Bar>& bars) {
+        Engine::Bus::Subscription collect(const std::string_view bar_type, std::vector<Bar>& bars) {
             return bus.subscribe<Bar>(Engine::topic<Bar>(bar_type), [&bars](const Bar& bar) { bars.push_back(bar); });
         }
 

@@ -1,8 +1,12 @@
 #include "robot/redis/RedisPublisher.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <format>
+#include <limits>
+#include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <variant>
 
@@ -26,7 +30,8 @@ namespace scoof::robot {
         Reporter* reporter;
         RedisPublisherStats stats{};
         std::size_t pending = 0;
-        bool failing = false; // told the reporter of a failure, and not yet of a success since
+        bool failing = false;  // told the reporter of a failure, and not yet of a success since
+        bool dropping = false; // told the reporter that requests are dropped, and not yet that one went
         bool alive = true;
 
         void answered(const redis::RedisResult& result) {
@@ -102,6 +107,25 @@ namespace scoof::robot {
             }, instrument);
         }
 
+        // Last of all that takes the strategies' values on the bus, so that it writes what they
+        // came to.
+        constexpr int VALUE_PRIORITY = std::numeric_limits<int>::min();
+
+        // A value a strategy shows, as text: flags as 1 or 0, which a chart plots too.
+        std::string text_of(const StrategyValue::Value& value) {
+            return std::visit([]<typename V>(const V& shown) -> std::string {
+                if constexpr (std::is_same_v<V, bool>) {
+                    return shown ? "1" : "0";
+                } else if constexpr (std::is_same_v<V, std::string_view>) {
+                    return std::string(shown);
+                } else if constexpr (std::is_same_v<V, std::int64_t>) {
+                    return std::to_string(shown);
+                } else {
+                    return std::format("{}", shown); // the shortest that reads back the same
+                }
+            }, value);
+        }
+
         // "MAXLEN ~ <max_len> *", which comes before an entry's fields in XADD.
         std::vector<std::string> xadd_args(const std::size_t max_len) {
             return {"MAXLEN", "~", std::to_string(max_len), "*"};
@@ -120,6 +144,8 @@ namespace scoof::robot {
             .on_event = [this](const Order& order, const OrderEvent& event) { on_event(order, event); },
             .on_position = [this](const Position& position) { on_position(position); },
         });
+        _values = _node.bus().template subscribe<StrategyValue>(std::string(STRATEGY_VALUE_TOPIC) + "*",
+                                                                [this](const StrategyValue& value) { on_value(value); }, VALUE_PRIORITY);
         schedule();
     }
 
@@ -151,6 +177,51 @@ namespace scoof::robot {
         }
     }
 
+    void RedisPublisher::on_value(const StrategyValue& value) {
+        auto strategy = _strategies.find(value.strategy);
+        if (strategy == _strategies.end()) {
+            strategy = _strategies.try_emplace(CString<>(value.strategy)).first;
+        }
+        std::string text = text_of(value.value);
+        auto shown = strategy->second.values.find(value.name);
+        if (shown == strategy->second.values.end()) {
+            strategy->second.values.try_emplace(CString<>(value.name), Shown{.text = std::move(text), .changed = true});
+        } else if (shown->second.text != text) {
+            shown->second.text = std::move(text);
+            shown->second.changed = true;
+        } else {
+            return;
+        }
+        strategy->second.changed = true;
+    }
+
+    void RedisPublisher::add_values(redis::RedisRequest& request) {
+        const auto now = std::to_string(_node.clock().now().count());
+        std::vector<std::string> fields;
+        for (auto& [id, strategy]: _strategies) {
+            if (!strategy.changed) {
+                continue;
+            }
+            strategy.changed = false;
+            fields.clear();
+            for (auto& [name, shown]: strategy.values) {
+                if (shown.changed) {
+                    shown.changed = false;
+                    fields.emplace_back(name.view());
+                    fields.push_back(shown.text);
+                }
+            }
+            const std::string key = std::format("{}:strategy:{}", _config.prefix, id.view());
+            request.push_range("HSET", key, fields);
+            auto entry = xadd_args(_config.max_len);
+            entry.emplace_back("ts");
+            entry.push_back(now);
+            entry.insert(entry.end(), fields.begin(), fields.end());
+            request.push_range("XADD", key + ":values", entry);
+            request.push("SADD", _config.prefix + ":strategies", id.view());
+        }
+    }
+
     void RedisPublisher::schedule() {
         if (_config.every.count() <= 0) {
             return;
@@ -174,10 +245,15 @@ namespace scoof::robot {
     }
 
     void RedisPublisher::publish() {
+        redis::RedisRequest request;
+        add_values(request);
+        // The positions and their equity, once one is known.
         if (_instruments.empty()) {
+            if (!request.empty()) {
+                send(std::move(request));
+            }
             return;
         }
-        redis::RedisRequest request;
         CurrencyTotals totals;
         std::vector<std::string> fields;
         for (const InstrumentId& id: _instruments) {
@@ -237,12 +313,21 @@ namespace scoof::robot {
     }
 
     void RedisPublisher::send(redis::RedisRequest request) {
-        if (_shared->pending >= _config.max_pending) {
-            _shared->stats.dropped += 1;
+        Shared& shared = *_shared;
+        if (shared.pending >= _config.max_pending) {
+            shared.stats.dropped += 1;
+            if (!shared.dropping) {
+                shared.dropping = true;
+                shared.reporter->error("redis: {} requests unanswered; dropping what comes until they are", shared.pending);
+            }
             return;
         }
-        _shared->pending += 1;
-        _shared->stats.sent += 1;
+        if (shared.dropping) {
+            shared.dropping = false;
+            shared.reporter->info("redis: sending again, {} requests dropped so far", shared.stats.dropped);
+        }
+        shared.pending += 1;
+        shared.stats.sent += 1;
         _client.execute(std::move(request), [shared = _shared](const redis::RedisResult& result) { shared->answered(result); });
     }
 }

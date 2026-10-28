@@ -1,6 +1,5 @@
 #pragma once
 
-#include "engine/bus/MessageBus.h"
 #include "engine/data/DataEngine.h"
 #include "engine/execution/ExecutionEngine.h"
 #include "engine/time/Clock.h"
@@ -15,7 +14,7 @@ namespace scoof {
     template<MarketData... Ts>
     struct StrategyContext final {
         DataEngine<Ts...>& data;
-        MessageBus<Ts...>& bus;
+        typename DataEngine<Ts...>::Bus& bus;
         ExecutionEngine& execution;
         const Instruments& instruments;
         Clock& clock;

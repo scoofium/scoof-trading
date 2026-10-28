@@ -26,6 +26,7 @@
 #include "engine/data/DataType.h"
 #include "engine/data/RequestData.h"
 #include "engine/data/SubscriptionInfo.h"
+#include "engine/strategy/StrategyValue.h"
 #include "model/DataTraits.h"
 #include "tools/str/CString.h"
 #include "tools/str/CStringMap.h"
@@ -49,7 +50,8 @@ namespace scoof {
 
     public:
         using Data             = std::variant<Ts...>;
-        using Bus              = MessageBus<Ts...>;
+        // The node's bus: the market data, and what strategies show of themselves on it.
+        using Bus              = MessageBus<Ts..., StrategyValue>;
         using DataType         = scoof::DataType<Ts...>;
         using Client           = DataClient<Ts...>;
         using Subscribe        = SubscribeData<Ts...>;

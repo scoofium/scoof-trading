@@ -4,6 +4,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <format>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -20,6 +21,7 @@
 #include "RedisTestServer.h"
 #include "connect/redis/RedisClient.h"
 #include "engine/execution/ExecutionClient.h"
+#include "engine/strategy/StrategyValue.h"
 #include "engine/time/ManualClock.h"
 #include "io/IOContext.h"
 #include "model/domain/Currency.h"
@@ -49,6 +51,7 @@ namespace {
     using robot::RedisPublisher;
     using robot::RedisPublisherConfig;
     using robot::ReportLevel;
+    using scoof::StrategyValue;
     using test::RedisTestServer;
 
     constexpr std::string_view BTC = "BTCUSDT-LINEAR.BYBIT"; // prices at 0.1, sizes at 0.001
@@ -158,6 +161,11 @@ namespace {
         std::unique_ptr<robot::RobotAddon> addon(const std::string& prefix) {
             const auto factory = robot::redis_addon(_context, {.host = "localhost", .port = _server.port()}, {}, {.prefix = prefix, .every = EVERY});
             return factory(_node, reporter);
+        }
+
+        // `strategy` shows `value` by `name`, as Strategy::publish_value() puts it on the bus.
+        void show(const std::string_view strategy, const std::string_view name, const StrategyValue::Value value) {
+            static_cast<void>(_node.bus().publish(std::format("strategy.{}.{}", strategy, name), StrategyValue{.strategy = strategy, .name = name, .value = value, .ts = _clock.now()}));
         }
 
         void drop_publisher() {
@@ -336,6 +344,22 @@ TEST_F(RedisPublisherTest, WhatWouldWaitPastMaxPendingIsDropped) {
 
     EXPECT_EQ(published.stats().sent, 1u);
     EXPECT_EQ(published.stats().dropped, 2u);
+    // Told once, for both.
+    EXPECT_EQ(reporter.lines(ReportLevel::error).size(), 1u);
+    EXPECT_TRUE(reporter.said(ReportLevel::error, "dropping"));
+}
+
+TEST_F(RedisPublisherTest, SendingAgainAfterDroppingIsSaid) {
+    mode = Mode::answer;
+    const auto& published = publisher({.every = EVERY, .max_pending = 1});
+    buy("o-1", 1, 670000);
+    buy("o-2", 1, 670000); // the first is not answered yet
+    EXPECT_EQ(published.stats().dropped, 1u);
+    ASSERT_EQ(wait_for("XADD").size(), 1u);
+    poll_for(50ms); // for the first's answer to come back
+    buy("o-3", 1, 670000);
+    EXPECT_EQ(published.stats().sent, 2u);
+    EXPECT_TRUE(reporter.said(ReportLevel::info, "sending again, 1 requests dropped so far"));
 }
 
 TEST_F(RedisPublisherTest, AFailureIsToldOnceUntilPublishingWorksAgain) {
@@ -375,4 +399,46 @@ TEST_F(RedisPublisherTest, TheAddonPublishesThroughAClientOfItsOwn) {
     ASSERT_EQ(xadds.size(), 1u);
     EXPECT_EQ(xadds[0].args[1], "addon:fills");
     added.reset();
+}
+
+TEST_F(RedisPublisherTest, WhatAStrategyShowsIsWrittenTheLatestOnceEachInterval) {
+    static_cast<void>(publisher());
+    show("ema", "fast", 1.5);
+    show("ema", "fast", 1.75); // the same name again before the write: only the latest is written
+    show("ema", "long", true);
+    show("ema", "state", std::string_view("waiting"));
+    advance(EVERY);
+
+    // Written though no position is known.
+    const auto hsets = wait_for("HSET");
+    ASSERT_EQ(hsets.size(), 1u);
+    const auto& hash = hsets[0].args;
+    EXPECT_EQ(hash[1], "scoof:strategy:ema");
+    EXPECT_EQ(hash.size(), 2u + 2 * 3); // HSET, the key, and three names with their values
+    EXPECT_EQ(after(hash, "fast", 2), "1.75");
+    EXPECT_EQ(after(hash, "long", 2), "1");
+    EXPECT_EQ(after(hash, "state", 2), "waiting");
+
+    const auto xadds = wait_for("XADD");
+    ASSERT_EQ(xadds.size(), 1u);
+    EXPECT_EQ(xadds[0].args[1], "scoof:strategy:ema:values");
+    EXPECT_EQ(after(xadds[0].args, "ts", 6), "1000");
+    EXPECT_EQ(after(xadds[0].args, "fast", 6), "1.75");
+
+    const auto sadds = wait_for("SADD");
+    ASSERT_EQ(sadds.size(), 1u);
+    EXPECT_EQ(sadds[0].args, (std::vector<std::string>{"SADD", "scoof:strategies", "ema"}));
+
+    // Next time, only what changed: the same value shown again is no change.
+    show("ema", "fast", 1.75);
+    show("ema", "state", std::string_view("in"));
+    advance(EVERY);
+    const auto later = wait_for("HSET", 2);
+    ASSERT_EQ(later.size(), 2u);
+    EXPECT_EQ(later[1].args, (std::vector<std::string>{"HSET", "scoof:strategy:ema", "state", "in"}));
+
+    // And nothing when nothing changed.
+    advance(EVERY);
+    poll_for(50ms);
+    EXPECT_EQ(wait_for("HSET", 2).size(), 2u); // the two before, and no third
 }

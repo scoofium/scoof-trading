@@ -9,6 +9,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 #include "engine/data/DataEngine.h"
@@ -110,6 +111,7 @@ namespace {
         using Strategy::subscribe;
         using Strategy::unsubscribe;
         using Strategy::waiting_for_orders;
+        using Strategy::publish_value;
 
         bool cancel_on_stop = false;
         // Called from on_stop(), after it cancels.
@@ -498,4 +500,40 @@ TEST_F(StrategyTest, NothingIsCalledBackWhileItStops) {
     // Started again, it waits afresh.
     watcher.start();
     EXPECT_FALSE(watcher.waiting_for_orders());
+}
+
+TEST_F(StrategyTest, AValueShownGoesOnTheBusUnderTheStrategysTopic) {
+    std::vector<std::string> topics;
+    std::vector<std::string> shown;
+    auto subscription = bus.subscribe<scoof::StrategyValue>("strategy.*", [&](const scoof::StrategyValue& value) {
+        shown.push_back(std::format("{} {} {}", value.strategy, value.name, value.ts.count()));
+        topics.push_back(std::visit([](const auto& v) { return std::format("{}", v); }, value.value));
+    });
+    auto fast_only = bus.subscribe<scoof::StrategyValue>("strategy.watcher.fast", [&](const scoof::StrategyValue&) { topics.push_back("fast only"); });
+
+    Watcher watcher(context);
+    watcher.publish_value("fast", 1.5); // not running: nothing
+    EXPECT_TRUE(shown.empty());
+
+    clock.advance_to(5000ms);
+    watcher.start();
+    watcher.publish_value("fast", 1.5);
+    watcher.publish_value("long", true);
+    watcher.publish_value("fills", 3);
+    watcher.publish_value("state", std::string("waiting"));
+    EXPECT_EQ(shown, (std::vector<std::string>{"watcher fast 5000", "watcher long 5000", "watcher fills 5000", "watcher state 5000"}));
+    // Each of its kind: a number, a flag, a whole number, text; the name its topic's last part.
+    EXPECT_EQ(topics, (std::vector<std::string>{"1.5", "fast only", "true", "3", "waiting"}));
+}
+
+TEST_F(StrategyTest, AValueKeepsItsKind) {
+    std::vector<std::size_t> kinds;
+    auto subscription = bus.subscribe<scoof::StrategyValue>("strategy.*", [&](const scoof::StrategyValue& value) { kinds.push_back(value.value.index()); });
+    Watcher watcher(context);
+    watcher.start();
+    watcher.publish_value("a", true);
+    watcher.publish_value("b", std::uint8_t{7}); // whole numbers of any width are one kind
+    watcher.publish_value("c", 2.5f);
+    watcher.publish_value("d", "text");
+    EXPECT_EQ(kinds, (std::vector<std::size_t>{0, 1, 2, 3}));
 }

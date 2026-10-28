@@ -8,6 +8,7 @@
 #include "connect/redis/RedisClient.h"
 #include "connect/redis/message/RedisRequest.h"
 #include "engine/execution/ExecutionEngine.h"
+#include "engine/strategy/StrategyValue.h"
 #include "engine/time/ClockTimer.h"
 #include "model/domain/InstrumentId.h"
 #include "model/domain/Price.h"
@@ -16,12 +17,14 @@
 #include "robot/redis/RedisPublisherConfig.h"
 #include "robot/redis/RedisPublisherStats.h"
 #include "robot/report/Reporter.h"
+#include "tools/str/CStringMap.h"
 
 namespace scoof::robot {
     // Writes what the robot's trading comes to into Redis, for a dashboard to show: its fills,
-    // its positions, and their equity. A dashboard reads; nothing here waits for it, nor for
-    // Redis: a request past RedisPublisherConfig::max_pending is dropped, and a failure is
-    // told to the reporter, once until requests succeed again, never to the trading.
+    // its positions, their equity, and what its strategies show of themselves. A dashboard reads; nothing here waits for it, nor for
+    // Redis: a request past RedisPublisherConfig::max_pending is dropped, and that and a failure
+    // are told to the reporter, each once until requests go and succeed again, never to the
+    // trading.
     //
     // With `p` the prefix:
     //
@@ -37,6 +40,15 @@ namespace scoof::robot {
     //   the robot started; not the account's balance, which the engines do not keep. unmarked
     //   counts the open positions left out of unrealized_pnl, as there was no price to value
     //   them at.
+    // - `p:strategy:<strategy id>`, a hash: what the strategy shows of itself with
+    //   Strategy::publish_value(), the latest value of each name, flags as 1 or 0, numbers as
+    //   written; every RedisPublisherConfig::every, the names that changed since are written.
+    // - `p:strategy:<strategy id>:values`, a stream, for charts: each time some changed, an
+    //   entry of ts and the names that did, with their values.
+    // - `p:strategies`, a set: the ids of the strategies that showed anything.
+    //
+    // What a strategy shows comes from the bus, after everything else that takes it there: a
+    // value shown many times between two writes is written once, the latest.
     //
     // Positions are those the execution engine has, as fills and the venue's snapshots make
     // them, of every strategy. The positions and the equity wait until the first position is
@@ -63,8 +75,23 @@ namespace scoof::robot {
     private:
         struct Shared;
 
+        // The latest of what a strategy showed of a name, and whether it changed since written.
+        struct Shown final {
+            std::string text;
+            bool changed = false;
+        };
+
+        // What a strategy showed, by name.
+        struct StrategyShown final {
+            CStringMap<Shown> values;
+            bool changed = false;
+        };
+
         void on_event(const Order& order, const OrderEvent& event);
         void on_position(const Position& position);
+        void on_value(const StrategyValue& value);
+        // Adds to `request` what changed of what the strategies show.
+        void add_values(redis::RedisRequest& request);
         void schedule();
         [[nodiscard]]
         std::optional<Price<>> mark(const Position& position) const;
@@ -79,8 +106,10 @@ namespace scoof::robot {
         std::string _equity_key;
         std::string _positions_key;
         std::vector<InstrumentId> _instruments; // of the positions known, in the order first seen: few
+        CStringMap<StrategyShown> _strategies;  // what each showed, by its id
 
         ExecutionEngine::Listening _listening;
+        Node::Bus::Subscription _values;
         ClockTimer _timer;
     };
 }
