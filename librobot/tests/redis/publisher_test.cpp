@@ -38,10 +38,15 @@
 #include "model/order/event/OrderFilled.h"
 #include "model/position/PositionSide.h"
 #include "model/position/PositionSnapshot.h"
+#include "model/tick/AggressorSide.h"
 #include "model/tick/QuoteTick.h"
+#include "model/tick/TradeTick.h"
 #include "robot/Robot.h"
 #include "robot/redis/RedisAddon.h"
 #include "robot/redis/RedisPublisher.h"
+#include "robot/setup/RobotRun.h"
+#include "robot/setup/TradingPlan.h"
+#include "robot/strategy/StrategyFactory.h"
 #include "robot/report/RecordingReporter.h"
 
 namespace {
@@ -157,15 +162,23 @@ namespace {
                                                               .entry_price = Price<>(670000, 1), .ts_event = 1ms, .ts_init = 1ms});
         }
 
-        // An addon of redis_addon() for the test's server and node, on the test's loop.
+        // An addon of redis_addon() for the test's server and node, on the test's loop, of a run
+        // of the test's plan.
         std::unique_ptr<robot::RobotAddon> addon(const std::string& prefix) {
             const auto factory = robot::redis_addon(_context, {.host = "localhost", .port = _server.port()}, {}, {.prefix = prefix, .every = EVERY});
-            return factory(_node, reporter);
+            return factory(_node, _run, reporter);
         }
 
         // `strategy` shows `value` by `name`, as Strategy::publish_value() puts it on the bus.
         void show(const std::string_view strategy, const std::string_view name, const StrategyValue::Value value) {
             static_cast<void>(_node.bus().publish(std::format("strategy.{}.{}", strategy, name), StrategyValue{.strategy = strategy, .name = name, .value = value, .ts = _clock.now()}));
+        }
+
+        // Flat, as the venue reports it on syncing.
+        [[nodiscard]]
+        bool snapshot_flat() {
+            return _node.execution().process(PositionSnapshot{.instrument_id = *InstrumentId::from(BTC), .side = PositionSide::Flat, .quantity = Quantity<>(0, 3), .ts_event = 1ms,
+                                                              .ts_init = 1ms});
         }
 
         void drop_publisher() {
@@ -191,6 +204,27 @@ namespace {
                 }
             }
             return _server.commands(name);
+        }
+
+        // The commands of `name` to the key `key`, once there are `count` of them, or after a few
+        // seconds; those there are.
+        std::vector<RedisTestServer::Command> wait_for(const std::string_view name, const std::string_view key, const std::size_t count = 1) {
+            const auto of_key = [&] {
+                std::vector<RedisTestServer::Command> out;
+                for (auto& command: _server.commands(name)) {
+                    if (command.args.size() > 1 && command.args[1] == key) {
+                        out.push_back(std::move(command));
+                    }
+                }
+                return out;
+            };
+            static_cast<void>(poll_until([&] { return of_key().size() >= count; }));
+            return of_key();
+        }
+
+        void trade(const std::int64_t price, const std::uint64_t size, const std::chrono::milliseconds at) {
+            ASSERT_TRUE(_node.data().process(*TradeTick::from(*InstrumentId::from(BTC), Price<>(price, 1), Quantity<>(size, 3), scoof::AggressorSide::Buyer,
+                                                               std::format("t{}", at.count()), at, at)));
         }
 
         // Polls the loop until `done`, or for at most a few seconds.
@@ -234,6 +268,9 @@ namespace {
         redis::RedisClient _client;
         ManualClock _clock;
         robot::Node _node;
+        robot::StrategyFactory _factory{.name = "ema", .about = "", .params = {}, .needs = {}, .make = {}};
+        robot::TradingPlan _plan{.strategy = &_factory, .instruments = {*InstrumentId::from(BTC)}};
+        robot::RobotRun _run{.plan = _plan, .venue = "bybit", .environment = "demo", .started = 1700000000000ms};
         std::unique_ptr<RedisPublisher> _publisher;
     };
 }
@@ -242,7 +279,7 @@ TEST_F(RedisPublisherTest, AFillGoesOutAsItComes) {
     static_cast<void>(publisher({.prefix = "bot", .every = EVERY, .max_len = 500}));
     buy("o-1", 2, 670005);
 
-    const auto xadds = wait_for("XADD");
+    const auto xadds = wait_for("XADD", "bot:fills");
     ASSERT_EQ(xadds.size(), 1u);
     const auto& args = xadds[0].args;
     ASSERT_GE(args.size(), 6u);
@@ -286,13 +323,13 @@ TEST_F(RedisPublisherTest, PositionsAndEquityGoOutEveryInterval) {
     EXPECT_EQ(after(position, "commissions", 2), "USDT=0.00000010");
     EXPECT_EQ(after(position, "fills", 2), "1");
 
-    const auto sadds = wait_for("SADD");
+    const auto sadds = wait_for("SADD", "scoof:positions");
     ASSERT_EQ(sadds.size(), 1u);
     EXPECT_EQ(sadds[0].args, (std::vector<std::string>{"SADD", "scoof:positions", std::string(BTC)}));
 
-    const auto xadds = wait_for("XADD", 2);
-    ASSERT_EQ(xadds.size(), 2u);
-    const auto& equity = xadds[1].args;
+    const auto xadds = wait_for("XADD", "scoof:equity");
+    ASSERT_EQ(xadds.size(), 1u);
+    const auto& equity = xadds[0].args;
     EXPECT_EQ(equity[1], "scoof:equity");
     EXPECT_EQ(after(equity, "ts", 6), "1000");
     EXPECT_EQ(after(equity, "currency", 6), "USDT");
@@ -329,7 +366,7 @@ TEST_F(RedisPublisherTest, APositionWithoutAPriceIsLeftOutOfTheEquity) {
     EXPECT_EQ(after(hsets[0].args, "mark", 2), "");
     EXPECT_EQ(after(hsets[0].args, "unrealized_pnl", 2), "");
 
-    const auto xadds = wait_for("XADD");
+    const auto xadds = wait_for("XADD", "scoof:equity");
     ASSERT_EQ(xadds.size(), 1u);
     EXPECT_EQ(after(xadds[0].args, "unmarked", 6), "1");
     EXPECT_EQ(after(xadds[0].args, "unrealized_pnl", 6), "0");
@@ -419,9 +456,8 @@ TEST_F(RedisPublisherTest, WhatAStrategyShowsIsWrittenTheLatestOnceEachInterval)
     EXPECT_EQ(after(hash, "long", 2), "1");
     EXPECT_EQ(after(hash, "state", 2), "waiting");
 
-    const auto xadds = wait_for("XADD");
+    const auto xadds = wait_for("XADD", "scoof:strategy:ema:values");
     ASSERT_EQ(xadds.size(), 1u);
-    EXPECT_EQ(xadds[0].args[1], "scoof:strategy:ema:values");
     EXPECT_EQ(after(xadds[0].args, "ts", 6), "1000");
     EXPECT_EQ(after(xadds[0].args, "fast", 6), "1.75");
 
@@ -441,4 +477,90 @@ TEST_F(RedisPublisherTest, WhatAStrategyShowsIsWrittenTheLatestOnceEachInterval)
     advance(EVERY);
     poll_for(50ms);
     EXPECT_EQ(wait_for("HSET", 2).size(), 2u); // the two before, and no third
+}
+
+TEST_F(RedisPublisherTest, PricesAreWrittenAnIntervalAtATime) {
+    static_cast<void>(publisher());
+    trade(670000, 1000, 100ms);
+    trade(670050, 2000, 200ms);
+    trade(669980, 500, 300ms);
+    quote(669990, 670000);
+    advance(EVERY);
+
+    const auto entries = wait_for("XADD", std::string("scoof:prices:") + std::string(BTC));
+    ASSERT_EQ(entries.size(), 1u);
+    const auto& entry = entries[0].args;
+    EXPECT_EQ(after(entry, "ts", 6), "1000");
+    EXPECT_EQ(after(entry, "open", 6), "67000.0");
+    EXPECT_EQ(after(entry, "high", 6), "67005.0");
+    EXPECT_EQ(after(entry, "low", 6), "66998.0");
+    EXPECT_EQ(after(entry, "close", 6), "66998.0");
+    EXPECT_EQ(after(entry, "volume", 6), "3.500");
+    EXPECT_EQ(after(entry, "trades", 6), "3");
+    EXPECT_EQ(after(entry, "bid", 6), "66999.0");
+    EXPECT_EQ(after(entry, "ask", 6), "67000.0");
+    const auto sadds = wait_for("SADD", "scoof:instruments");
+    ASSERT_EQ(sadds.size(), 1u);
+    EXPECT_EQ(sadds[0].args[2], BTC);
+
+    // A quote alone: its bid and ask, no trades; then nothing, and nothing is written.
+    quote(670010, 670020);
+    advance(EVERY);
+    const auto later = wait_for("XADD", std::string("scoof:prices:") + std::string(BTC), 2);
+    ASSERT_EQ(later.size(), 2u);
+    EXPECT_FALSE(after(later[1].args, "open", 6));
+    EXPECT_EQ(after(later[1].args, "trades", 6), "0");
+    EXPECT_EQ(after(later[1].args, "bid", 6), "67001.0");
+    advance(EVERY);
+    poll_for(50ms);
+    EXPECT_EQ(wait_for("XADD", std::string("scoof:prices:") + std::string(BTC), 2).size(), 2u);
+}
+
+TEST_F(RedisPublisherTest, APositionsHistoryHasAnEntryEachIntervalItIsOpenOrMoved) {
+    static_cast<void>(publisher());
+    buy("o-1", 2, 670000);
+    quote(670100, 670105);
+    advance(EVERY);
+    const std::string history = std::string("scoof:position:") + std::string(BTC) + ":history";
+    const auto first = wait_for("XADD", history);
+    ASSERT_EQ(first.size(), 1u);
+    EXPECT_EQ(after(first[0].args, "ts", 6), "1000");
+    EXPECT_EQ(after(first[0].args, "side", 6), "long");
+    EXPECT_EQ(after(first[0].args, "quantity", 6), "0.002");
+    EXPECT_EQ(after(first[0].args, "unrealized_pnl", 6), "0.0200");
+
+    // Open, so again the next interval.
+    advance(EVERY);
+    EXPECT_EQ(wait_for("XADD", history, 2).size(), 2u);
+}
+
+TEST_F(RedisPublisherTest, AFlatPositionUnmovedHasNoMoreHistory) {
+    static_cast<void>(publisher());
+    ASSERT_TRUE(snapshot_flat()); // known, and flat
+    advance(EVERY);
+    const std::string history = std::string("scoof:position:") + std::string(BTC) + ":history";
+    ASSERT_EQ(wait_for("XADD", history).size(), 1u); // it moved: from nothing
+    EXPECT_EQ(after(wait_for("XADD", history)[0].args, "side", 6), "flat");
+    advance(EVERY);
+    poll_for(50ms);
+    EXPECT_EQ(wait_for("XADD", history, 2).size(), 1u);
+}
+
+TEST_F(RedisPublisherTest, TheAddonWritesWhatTheRunIs) {
+    auto added = addon("bot");
+    const auto meta = wait_for("HSET", "bot:meta");
+    ASSERT_EQ(meta.size(), 1u);
+    EXPECT_EQ(after(meta[0].args, "strategy", 2), "ema");
+    EXPECT_EQ(after(meta[0].args, "instruments", 2), BTC);
+    EXPECT_EQ(after(meta[0].args, "venue", 2), "bybit");
+    EXPECT_EQ(after(meta[0].args, "environment", 2), "demo");
+    EXPECT_EQ(after(meta[0].args, "started", 2), "1700000000000");
+
+    // Again each minute, as Redis may have started over meanwhile.
+    advance(EVERY);
+    poll_for(50ms);
+    EXPECT_EQ(wait_for("HSET", "bot:meta").size(), 1u);
+    advance(60s);
+    EXPECT_EQ(wait_for("HSET", "bot:meta", 2).size(), 2u);
+    added.reset();
 }

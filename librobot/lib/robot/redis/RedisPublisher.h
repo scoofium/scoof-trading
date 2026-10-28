@@ -1,5 +1,7 @@
 #pragma once
 
+#include <chrono>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -12,6 +14,9 @@
 #include "engine/time/ClockTimer.h"
 #include "model/domain/InstrumentId.h"
 #include "model/domain/Price.h"
+#include "model/domain/Quantity.h"
+#include "model/tick/QuoteTick.h"
+#include "model/tick/TradeTick.h"
 #include "model/position/Position.h"
 #include "robot/Robot.h"
 #include "robot/redis/RedisPublisherConfig.h"
@@ -46,6 +51,15 @@ namespace scoof::robot {
     // - `p:strategy:<strategy id>:values`, a stream, for charts: each time some changed, an
     //   entry of ts and the names that did, with their values.
     // - `p:strategies`, a set: the ids of the strategies that showed anything.
+    // - `p:prices:<instrument id>`, a stream, for charts of the market: every
+    //   RedisPublisherConfig::every something traded or was quoted, an entry of ts, the
+    //   interval's open, high, low and close of the trades, their volume and count, and the last
+    //   bid and ask; those it has. Of the trades and quotes the strategies subscribe to.
+    // - `p:instruments`, a set: the ids of those streams.
+    // - `p:position:<instrument id>:history`, a stream, for charts of the position: each
+    //   interval it changed or is open, an entry of ts and the position as its hash has it,
+    //   its fields without a value left out.
+    // - `p:meta`, a hash: RedisPublisherConfig::meta, what the run is, at once and each minute.
     //
     // What a strategy shows comes from the bus, after everything else that takes it there: a
     // value shown many times between two writes is written once, the latest.
@@ -75,6 +89,26 @@ namespace scoof::robot {
     private:
         struct Shared;
 
+        // A position known, and whether a fill or the venue moved it since written.
+        struct Known final {
+            InstrumentId id;
+            bool changed = false;
+        };
+
+        // The market of one instrument over the interval since written: its trades' prices and
+        // volume, and its last quote, which is kept from one interval to the next.
+        struct Interval final {
+            std::optional<Price<>> open;
+            std::optional<Price<>> high;
+            std::optional<Price<>> low;
+            std::optional<Price<>> close;
+            std::optional<Quantity<>> volume;
+            std::uint64_t trades = 0;
+            std::optional<Price<>> bid;
+            std::optional<Price<>> ask;
+            bool changed = false;
+        };
+
         // The latest of what a strategy showed of a name, and whether it changed since written.
         struct Shown final {
             std::string text;
@@ -90,8 +124,13 @@ namespace scoof::robot {
         void on_event(const Order& order, const OrderEvent& event);
         void on_position(const Position& position);
         void on_value(const StrategyValue& value);
-        // Adds to `request` what changed of what the strategies show.
+        void on_trade(const TradeTick& trade);
+        void on_quote(const QuoteTick& quote);
+        // Adds to `request` what changed of what the strategies show, of the prices, and the
+        // meta when it is due.
         void add_values(redis::RedisRequest& request);
+        void add_prices(redis::RedisRequest& request);
+        void add_meta(redis::RedisRequest& request);
         void schedule();
         [[nodiscard]]
         std::optional<Price<>> mark(const Position& position) const;
@@ -105,11 +144,15 @@ namespace scoof::robot {
         std::string _fills_key;
         std::string _equity_key;
         std::string _positions_key;
-        std::vector<InstrumentId> _instruments; // of the positions known, in the order first seen: few
+        std::vector<Known> _positions;          // known, in the order first seen: few
         CStringMap<StrategyShown> _strategies;  // what each showed, by its id
+        CStringMap<Interval> _prices;           // of each instrument's market, by its id
+        std::optional<std::chrono::milliseconds> _meta_written;
 
         ExecutionEngine::Listening _listening;
         Node::Bus::Subscription _values;
+        Node::Bus::Subscription _trades;
+        Node::Bus::Subscription _quotes;
         ClockTimer _timer;
     };
 }

@@ -1,8 +1,10 @@
 #include "robot/redis/RedisAddon.h"
 
 #include <memory>
+#include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "connect/redis/RedisClient.h"
 #include "robot/redis/RedisPublisher.h"
@@ -20,10 +22,32 @@ namespace scoof::robot {
             redis::RedisClient _client;
             RedisPublisher _publisher;
         };
+
+        // What `run` is, for `<prefix>:meta`: the strategy and each of its parameters, prefixed
+        // "param.", where it trades, and when it started, in milliseconds since the epoch.
+        std::vector<std::pair<std::string, std::string>> meta_of(const RobotRun& run) {
+            std::string instruments;
+            for (const InstrumentId& instrument: run.plan.instruments) {
+                instruments += instruments.empty() ? "" : ",";
+                instruments += instrument.value();
+            }
+            std::vector<std::pair<std::string, std::string>> meta{
+                {"strategy", std::string(run.plan.strategy->name)},
+                {"instruments", std::move(instruments)},
+                {"venue", std::string(run.venue)},
+                {"environment", std::string(run.environment)},
+                {"started", std::to_string(run.started.count())},
+            };
+            for (const auto& [name, value]: run.plan.params.given()) {
+                meta.emplace_back("param." + name, value);
+            }
+            return meta;
+        }
     }
 
     RobotAddonFactory redis_addon(const io::IOContext& context, redis::RedisEndpoint endpoint, redis::RedisOptions options, RedisPublisherConfig config) {
-        return [&context, endpoint = std::move(endpoint), options = std::move(options), config = std::move(config)](Node& node, Reporter& reporter) -> std::unique_ptr<RobotAddon> {
+        return [&context, endpoint = std::move(endpoint), options = std::move(options), config = std::move(config)](Node& node, const RobotRun& run,
+                                                                                                                    Reporter& reporter) -> std::unique_ptr<RobotAddon> {
             redis::RedisOptions with_log = options;
             if (!with_log.log) {
                 with_log.log = [&reporter](const std::string_view line) { reporter.detail("redis: {}", line); };
@@ -34,7 +58,11 @@ namespace scoof::robot {
                 return nullptr;
             }
             reporter.info("publishing to Redis at {}:{}, under {}:", endpoint.host, endpoint.port, config.prefix);
-            return std::make_unique<RedisAddon>(std::move(*client), node, reporter, config);
+            RedisPublisherConfig with_meta = config;
+            if (with_meta.meta.empty()) {
+                with_meta.meta = meta_of(run);
+            }
+            return std::make_unique<RedisAddon>(std::move(*client), node, reporter, std::move(with_meta));
         };
     }
 }

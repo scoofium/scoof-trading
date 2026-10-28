@@ -3,6 +3,8 @@
 #include <chrono>
 #include <cstddef>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace scoof::robot {
     // What a RedisPublisher writes where, and how much it lets wait.
@@ -17,5 +19,8 @@ namespace scoof::robot {
         // Requests sent and not yet answered. Past it, what would be sent is dropped and
         // counted, rather than queued for a server that does not keep up, or is not there.
         std::size_t max_pending = 16;
+        // What the run is, names and values, written to `<prefix>:meta` at once and each minute:
+        // the strategy, its parameters, where it trades, since when. None if empty.
+        std::vector<std::pair<std::string, std::string>> meta{};
     };
 }

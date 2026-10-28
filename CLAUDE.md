@@ -166,7 +166,8 @@ a folder named for the library with its sources and headers), `tests/`, and opti
     `Venue` to a `Node` for the plan's instruments and adds the strategy. Both runners go
     through these, so what should be the same live and in a backtest goes there.
     `RobotAddon.h`: what a program adds to the node besides the venue and the strategy, made
-    by its `RobotAddonFactory` once the node is set up and destroyed before it.
+    by its `RobotAddonFactory` once the node is set up, told what the run is (`RobotRun`: the
+    plan, the venue, the environment, the start), and destroyed before the node.
   - `robot/report/`: the `Reporter` everything speaks through, at three levels (`detail` for
     what happens all the time, such as each bar; `info`; `error`). Nothing in librobot or in
     a strategy prints: a program gives a `ConsoleReporter`, a test a `RecordingReporter`, the
@@ -179,8 +180,11 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   - `robot/redis/` (`robot_redis`): Redis is the robot's way out to a dashboard of what it
     does, not a source of its market data. `RedisPublisher` listens to the execution engine
     and writes, under a prefix, each fill to a stream as it comes, and every
-    `RedisPublisherConfig::every` each position to a hash and the positions' profits per
-    currency to an equity stream, valued at the data engine's last quotes. It never waits:
+    `RedisPublisherConfig::every` each position to a hash and a history stream, the positions'
+    profits per currency to an equity stream, valued at the data engine's last quotes, each
+    instrument's trades and quotes of the interval to a prices stream (open, high, low, close,
+    volume, bid, ask), and what strategies show (`publish_value()`); and what the run is to a
+    meta hash. It never waits:
     past `max_pending` requests it drops and counts, and tells the reporter of a failure once.
     `redis_addon()` makes it, with a client of its own, as the `RobotAddon` of `--redis`.
   - `robot/backtest/` (`robot_backtest`): `run_plan()` over any data sources on a `SimVenue`,

@@ -11,6 +11,7 @@
 #include <variant>
 
 #include "connect/redis/message/RedisResult.h"
+#include "model/DataTraits.h"
 #include "model/domain/Currency.h"
 #include "model/domain/Money.h"
 #include "model/instrument/Instrument.h"
@@ -126,6 +127,18 @@ namespace scoof::robot {
             }, value);
         }
 
+        // How often the meta is written again, as Redis may have been restarted meanwhile.
+        constexpr auto META_EVERY = std::chrono::minutes(1);
+
+        // A decimal's text, its name and value appended to `fields`, if it has one.
+        template<typename T>
+        void add_field(std::vector<std::string>& fields, const std::string_view name, const std::optional<T>& value) {
+            if (value) {
+                fields.emplace_back(name);
+                fields.push_back(std::format("{}", *value));
+            }
+        }
+
         // "MAXLEN ~ <max_len> *", which comes before an entry's fields in XADD.
         std::vector<std::string> xadd_args(const std::size_t max_len) {
             return {"MAXLEN", "~", std::to_string(max_len), "*"};
@@ -146,6 +159,16 @@ namespace scoof::robot {
         });
         _values = _node.bus().template subscribe<StrategyValue>(std::string(STRATEGY_VALUE_TOPIC) + "*",
                                                                 [this](const StrategyValue& value) { on_value(value); }, VALUE_PRIORITY);
+        // The market the strategies subscribe to, as they take it: after them.
+        _trades = _node.bus().template subscribe<TradeTick>(std::format("data.{}.*", DataTraits<TradeTick>::name),
+                                                            [this](const TradeTick& trade) { on_trade(trade); }, VALUE_PRIORITY);
+        _quotes = _node.bus().template subscribe<QuoteTick>(std::format("data.{}.*", DataTraits<QuoteTick>::name),
+                                                            [this](const QuoteTick& quote) { on_quote(quote); }, VALUE_PRIORITY);
+        redis::RedisRequest meta;
+        add_meta(meta);
+        if (!meta.empty()) {
+            send(std::move(meta));
+        }
         schedule();
     }
 
@@ -172,9 +195,89 @@ namespace scoof::robot {
     }
 
     void RedisPublisher::on_position(const Position& position) {
-        if (std::ranges::find(_instruments, position.instrument_id()) == _instruments.end()) {
-            _instruments.push_back(position.instrument_id());
+        const auto known = std::ranges::find(_positions, position.instrument_id(), &Known::id);
+        if (known == _positions.end()) {
+            _positions.push_back(Known{.id = position.instrument_id(), .changed = true});
+        } else {
+            known->changed = true;
         }
+    }
+
+    void RedisPublisher::on_trade(const TradeTick& trade) {
+        auto at = _prices.find(trade.instrument_id().value());
+        if (at == _prices.end()) {
+            at = _prices.try_emplace(CString<>(trade.instrument_id().value())).first;
+        }
+        Interval& interval = at->second;
+        const Price<> price = trade.price();
+        // The prices of one instrument share its precision; one that does not is taken as the
+        // close alone, rather than compared with the others.
+        if (!interval.open || interval.open->precision() != price.precision()) {
+            interval.open = interval.high = interval.low = price;
+        } else {
+            interval.high = std::max(*interval.high, price);
+            interval.low = std::min(*interval.low, price);
+        }
+        interval.close = price;
+        const auto volume = interval.volume ? checked_add(*interval.volume, trade.size()) : std::optional(trade.size());
+        interval.volume = volume ? volume : interval.volume;
+        interval.trades += 1;
+        interval.changed = true;
+    }
+
+    void RedisPublisher::on_quote(const QuoteTick& quote) {
+        auto at = _prices.find(quote.instrument_id().value());
+        if (at == _prices.end()) {
+            at = _prices.try_emplace(CString<>(quote.instrument_id().value())).first;
+        }
+        at->second.bid = quote.bid();
+        at->second.ask = quote.ask();
+        at->second.changed = true;
+    }
+
+    void RedisPublisher::add_prices(redis::RedisRequest& request) {
+        const auto now = std::to_string(_node.clock().now().count());
+        for (auto& [id, interval]: _prices) {
+            if (!interval.changed) {
+                continue;
+            }
+            auto entry = xadd_args(_config.max_len);
+            entry.emplace_back("ts");
+            entry.push_back(now);
+            add_field(entry, "open", interval.open);
+            add_field(entry, "high", interval.high);
+            add_field(entry, "low", interval.low);
+            add_field(entry, "close", interval.close);
+            add_field(entry, "volume", interval.volume);
+            entry.emplace_back("trades");
+            entry.push_back(std::to_string(interval.trades));
+            add_field(entry, "bid", interval.bid);
+            add_field(entry, "ask", interval.ask);
+            request.push_range("XADD", std::format("{}:prices:{}", _config.prefix, id.view()), entry);
+            request.push("SADD", _config.prefix + ":instruments", id.view());
+            // The trades start again; the quote stands until the next.
+            interval.open.reset();
+            interval.high.reset();
+            interval.low.reset();
+            interval.close.reset();
+            interval.volume.reset();
+            interval.trades = 0;
+            interval.changed = false;
+        }
+    }
+
+    void RedisPublisher::add_meta(redis::RedisRequest& request) {
+        const auto now = _node.clock().now();
+        if (_config.meta.empty() || (_meta_written && now - *_meta_written < META_EVERY)) {
+            return;
+        }
+        _meta_written = now;
+        std::vector<std::string> fields;
+        for (const auto& [name, value]: _config.meta) {
+            fields.push_back(name);
+            fields.push_back(value);
+        }
+        request.push_range("HSET", _config.prefix + ":meta", fields);
     }
 
     void RedisPublisher::on_value(const StrategyValue& value) {
@@ -246,9 +349,11 @@ namespace scoof::robot {
 
     void RedisPublisher::publish() {
         redis::RedisRequest request;
+        add_meta(request);
         add_values(request);
+        add_prices(request);
         // The positions and their equity, once one is known.
-        if (_instruments.empty()) {
+        if (_positions.empty()) {
             if (!request.empty()) {
                 send(std::move(request));
             }
@@ -256,7 +361,9 @@ namespace scoof::robot {
         }
         CurrencyTotals totals;
         std::vector<std::string> fields;
-        for (const InstrumentId& id: _instruments) {
+        const auto stamp = std::to_string(_node.clock().now().count());
+        for (Known& known: _positions) {
+            const InstrumentId& id = known.id;
             const Position* position = _node.execution().position(id);
             const Instrument* instrument = _node.instruments().find(id);
             if (position == nullptr || instrument == nullptr) {
@@ -268,6 +375,15 @@ namespace scoof::robot {
             redis::encode(marked, fields, redis::Absent::empty);
             request.push_range("HSET", std::format("{}:position:{}", _config.prefix, id.value()), fields);
             request.push("SADD", _positions_key, id.value());
+            // Its history: each interval it moved, or is open, and so worth something else.
+            if (known.changed || position->is_open()) {
+                known.changed = false;
+                auto entry = xadd_args(_config.max_len);
+                entry.emplace_back("ts");
+                entry.push_back(stamp);
+                redis::encode(marked, entry);
+                request.push_range("XADD", std::format("{}:position:{}:history", _config.prefix, id.value()), entry);
+            }
 
             Totals& quoted = totals_of(totals, quote_currency_of(*instrument).symbol());
             quoted.add(quoted.realized, position->realized_pnl());

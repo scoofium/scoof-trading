@@ -5,6 +5,7 @@
 
 #include "robot/Robot.h"
 #include "robot/report/Reporter.h"
+#include "robot/setup/RobotRun.h"
 
 namespace scoof::robot {
     // Something a program adds to the robot's node besides the venue's clients and the
@@ -16,7 +17,7 @@ namespace scoof::robot {
         virtual ~RobotAddon() = default;
     };
 
-    // Makes a program's addon for `node`; null, having told `reporter` why, when it cannot,
-    // and the robot does not run then. Both outlive the addon.
-    using RobotAddonFactory = std::function<std::unique_ptr<RobotAddon>(Node& node, Reporter& reporter)>;
+    // Makes a program's addon for `node`, of the run `run`; null, having told `reporter` why,
+    // when it cannot, and the robot does not run then. All three outlive the addon.
+    using RobotAddonFactory = std::function<std::unique_ptr<RobotAddon>(Node& node, const RobotRun& run, Reporter& reporter)>;
 }

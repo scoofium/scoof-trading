@@ -133,9 +133,10 @@ namespace scoof::robot {
             return 2;
         }
         // After the node, so destroyed before it: an addon listens to its engines.
+        const RobotRun run{.plan = *plan, .venue = venue.name, .environment = to_string(options.environment), .started = node.node().clock().now()};
         std::unique_ptr<RobotAddon> added;
         if (addon) {
-            added = addon(node.node(), reporter);
+            added = addon(node.node(), run, reporter);
             if (!added) {
                 return 1;
             }
