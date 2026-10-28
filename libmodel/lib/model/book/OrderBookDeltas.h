@@ -2,9 +2,11 @@
 
 #include <chrono>
 #include <cstdint>
+#include <expected>
 #include <optional>
 #include <span>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -13,6 +15,10 @@
 #include "model/book/BookAction.h"
 #include "model/book/OrderBookDelta.h"
 #include "model/domain/InstrumentId.h"
+#include "model/schema/Field.h"
+#include "model/schema/FieldError.h"
+#include "model/schema/Schema.h"
+#include "tools/decimal/DynamicPrecision.h"
 #include "tools/decimal/FixedValue.h"
 
 namespace scoof {
@@ -78,6 +84,41 @@ namespace scoof {
         FixedPrecision _price_precision;
         FixedPrecision _size_precision;
         bool _snapshot;
+    };
+
+    // The precisions are fields of their own, as a book may have no level to show them.
+    template<>
+    struct Schema<OrderBookDeltas> {
+        static constexpr std::string_view name = "book";
+
+        static constexpr std::tuple fields{
+            Field{"instrument", [](const OrderBookDeltas& book) { return book.instrument_id(); }},
+            Field{"snapshot", [](const OrderBookDeltas& book) { return book.is_snapshot(); }},
+            Field{"sequence", [](const OrderBookDeltas& book) { return book.sequence(); }},
+            Field{"price_precision", [](const OrderBookDeltas& book) { return book.price_precision(); }},
+            Field{"size_precision", [](const OrderBookDeltas& book) { return book.size_precision(); }},
+            Field{"deltas", [](const OrderBookDeltas& book) { return book.deltas(); }},
+            Field{"ts_event", [](const OrderBookDeltas& book) { return book.ts_event(); }},
+            Field{"ts_init", [](const OrderBookDeltas& book) { return book.ts_init(); }},
+        };
+
+        [[nodiscard]]
+        static std::expected<OrderBookDeltas, FieldError> make(const InstrumentId& instrument_id, const bool snapshot, const std::uint64_t sequence,
+                                                               const FixedPrecision price_precision, const FixedPrecision size_precision, std::vector<OrderBookDelta> deltas,
+                                                               const std::chrono::milliseconds ts_event, const std::chrono::milliseconds ts_init) {
+            // DYNAMIC_PRECISION marks a precision known at run time, and is none itself.
+            if (price_precision >= DYNAMIC_PRECISION) {
+                return std::unexpected(FieldError{"price_precision"});
+            }
+            if (size_precision >= DYNAMIC_PRECISION) {
+                return std::unexpected(FieldError{"size_precision"});
+            }
+            auto book = OrderBookDeltas::from(instrument_id, price_precision, size_precision, std::move(deltas), snapshot, sequence, ts_event, ts_init);
+            if (!book) {
+                return std::unexpected(FieldError{"deltas"}); // a level not at the book's precisions
+            }
+            return std::move(*book);
+        }
     };
 
     template<>

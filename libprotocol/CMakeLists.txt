@@ -43,8 +43,7 @@ strict_build_mode(protocol)
 file(GLOB_RECURSE REDIS_HEADERS CONFIGURE_DEPENDS lib/protocol/redis/*.h)
 
 add_library(protocol_redis STATIC
-        lib/protocol/redis/Decoders.cpp
-        lib/protocol/redis/Encoders.cpp
+        lib/protocol/redis/details/TextValues.cpp
 )
 target_sources(protocol_redis PUBLIC
         FILE_SET HEADERS

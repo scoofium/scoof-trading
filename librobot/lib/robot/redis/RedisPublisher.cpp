@@ -11,10 +11,12 @@
 #include "model/domain/Money.h"
 #include "model/instrument/Instrument.h"
 #include "model/order/event/OrderFilled.h"
+#include "model/position/MarkedPosition.h"
 #include "model/position/PositionSide.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
-#include "protocol/redis/Encoders.h"
+#include "protocol/redis/Absent.h"
+#include "protocol/redis/Codec.h"
 #include "tools/str/CStringMap.h"
 
 namespace scoof::robot {
@@ -184,16 +186,16 @@ namespace scoof::robot {
             if (position == nullptr || instrument == nullptr) {
                 continue; // forgotten since, as by a reset
             }
-            const auto at = mark(*position);
+            // Every field, "" for none, so that the hash keeps nothing of the position before.
+            const MarkedPosition marked(*position, mark(*position));
             fields.clear();
-            redis::encode(*position, at, fields);
+            redis::encode(marked, fields, redis::Absent::empty);
             request.push_range("HSET", std::format("{}:position:{}", _config.prefix, id.value()), fields);
             request.push("SADD", _positions_key, id.value());
 
             Totals& quoted = totals_of(totals, quote_currency_of(*instrument).symbol());
             quoted.add(quoted.realized, position->realized_pnl());
-            const auto unrealized = at ? position->unrealized_pnl(*at) : std::nullopt;
-            if (unrealized) {
+            if (const auto unrealized = marked.unrealized_pnl()) {
                 quoted.add(quoted.unrealized, *unrealized);
             } else if (position->is_open()) {
                 quoted.unmarked += 1;

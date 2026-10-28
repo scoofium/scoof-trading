@@ -23,8 +23,9 @@
 #include "model/position/Position.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
-#include "protocol/redis/Decoders.h"
-#include "protocol/redis/Encoders.h"
+#include "model/position/MarkedPosition.h"
+#include "protocol/redis/Absent.h"
+#include "protocol/redis/Codec.h"
 #include "protocol/redis/FieldList.h"
 
 namespace {
@@ -56,7 +57,7 @@ namespace {
 
     std::vector<std::string> encoded_position(const scoof::Position& position, const std::optional<Price<>> mark) {
         std::vector<std::string> parts;
-        scoof::redis::encode(position, mark, parts);
+        scoof::redis::encode(scoof::MarkedPosition(position, mark), parts, scoof::redis::Absent::empty);
         return parts;
     }
 
@@ -158,7 +159,7 @@ TEST(RedisCodecTest, BarRoundTripsOfItsType) {
     const auto parts = encoded(bar);
     EXPECT_EQ(value_of(parts, "bar_type"), "BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL");
 
-    const auto decoded = scoof::redis::decode_bar(FieldList(parts), type);
+    const auto decoded = scoof::redis::decode<Bar>(FieldList(parts), type);
     ASSERT_TRUE(decoded);
     EXPECT_EQ(&decoded->bar_type(), &type);
     EXPECT_EQ(decoded->open(), Price<>(670000, 1));
@@ -169,11 +170,11 @@ TEST(RedisCodecTest, BarRoundTripsOfItsType) {
     EXPECT_EQ(decoded->ts_event(), 1'700'000'060'000ms);
 
     const auto other = *BarType::from("BTCUSDT-LINEAR.BYBIT-5-MINUTE-LAST-EXTERNAL");
-    const auto mismatched = scoof::redis::decode_bar(FieldList(parts), other);
+    const auto mismatched = scoof::redis::decode<Bar>(FieldList(parts), other);
     ASSERT_FALSE(mismatched);
     EXPECT_EQ(mismatched.error().field, "bar_type");
 
-    const auto unbounded = scoof::redis::decode_bar(FieldList(with(parts, "high", "66000.0")), type);
+    const auto unbounded = scoof::redis::decode<Bar>(FieldList(with(parts, "high", "66000.0")), type);
     ASSERT_FALSE(unbounded);
     EXPECT_EQ(unbounded.error().errc, ParseErrc::invalid_field);
 }
@@ -203,7 +204,7 @@ TEST(RedisCodecTest, BookRoundTripsEveryAction) {
     EXPECT_EQ(value_of(parts, "deltas"), "clear;add,bid,67000.0,1.200;update,ask,67001.0,0.000;delete,ask,67002.0");
     EXPECT_EQ(value_of(parts, "snapshot"), "1");
 
-    const auto decoded = scoof::redis::decode_book(FieldList(parts));
+    const auto decoded = scoof::redis::decode<OrderBookDeltas>(FieldList(parts));
     ASSERT_TRUE(decoded) << to_string(decoded.error().errc) << " " << decoded.error().field;
     const auto original = book();
     EXPECT_EQ(decoded->instrument_id(), BTC);
@@ -222,7 +223,7 @@ TEST(RedisCodecTest, BookOfNoLevelsKeepsItsPrecisions) {
     const auto parts = encoded(empty);
     EXPECT_EQ(value_of(parts, "deltas"), "");
 
-    const auto decoded = scoof::redis::decode_book(FieldList(parts));
+    const auto decoded = scoof::redis::decode<OrderBookDeltas>(FieldList(parts));
     ASSERT_TRUE(decoded);
     EXPECT_TRUE(decoded->deltas().empty());
     EXPECT_EQ(decoded->price_precision(), 1);
@@ -232,7 +233,7 @@ TEST(RedisCodecTest, BookOfNoLevelsKeepsItsPrecisions) {
 TEST(RedisCodecTest, BookOfMalformedOrMisplacedDeltasIsInvalid) {
     const auto parts = encoded(book());
     for (const std::string_view deltas: {"add,bid,67000.0", "delete,ask,67002.0,1.000", "clear,bid", "add,top,67000.0,1.000", "move,bid,67000.0,1.000", "add,bid,67000.0,1.000;", "add,bid,67000.00,1.000"}) {
-        const auto decoded = scoof::redis::decode_book(FieldList(with(parts, "deltas", deltas)));
+        const auto decoded = scoof::redis::decode<OrderBookDeltas>(FieldList(with(parts, "deltas", deltas)));
         ASSERT_FALSE(decoded) << deltas;
         EXPECT_EQ(decoded.error().errc, ParseErrc::invalid_field) << deltas;
         EXPECT_EQ(decoded.error().field, "deltas") << deltas;
@@ -269,7 +270,7 @@ TEST(RedisCodecTest, UnknownFieldsArePassedOverAndTheFirstOfANameCounts) {
     EXPECT_EQ(decoded->price(), Price<>(6700050, 2));
 }
 
-TEST(RedisCodecTest, EncodersAppendToWhatIsThere) {
+TEST(RedisCodecTest, EncodeAppendsToWhatIsThere) {
     std::vector<std::string> command{"md:trades:BTCUSDT-LINEAR.BYBIT", "*"};
     scoof::redis::encode(trade(), command);
     ASSERT_GT(command.size(), 2u);
@@ -322,4 +323,48 @@ TEST(RedisCodecTest, APositionHasEveryFieldEmptyOnesToo) {
     // A mark at another precision than the instrument's values nothing, so is no mark.
     const auto mismatched = encoded_position(flat, Price<>(67000, 0));
     EXPECT_EQ(value_of(mismatched, "mark"), "");
+}
+
+TEST(RedisCodecTest, AnOptionalFieldWithoutAValueIsLeftOutOrEmptyAsAsked) {
+    const auto omitted = encoded(funding(std::nullopt));
+    EXPECT_FALSE(value_of(omitted, "mark_price"));
+
+    std::vector<std::string> emptied;
+    scoof::redis::encode(funding(std::nullopt), emptied, scoof::redis::Absent::empty);
+    EXPECT_EQ(value_of(emptied, "mark_price"), "");
+
+    // Either reads back as no value.
+    for (const auto& parts: {omitted, emptied}) {
+        const auto decoded = scoof::redis::decode<FundingRate>(FieldList(parts));
+        ASSERT_TRUE(decoded) << decoded.error().field;
+        EXPECT_FALSE(decoded->mark_price());
+    }
+}
+
+TEST(RedisCodecTest, APositionLeavesOutWhatItHasNotWhenAsked) {
+    const scoof::Position flat(BTC, 1, 3);
+    std::vector<std::string> parts;
+    scoof::redis::encode(scoof::MarkedPosition(flat, std::nullopt), parts);
+    EXPECT_FALSE(value_of(parts, "average_price"));
+    EXPECT_FALSE(value_of(parts, "mark"));
+    EXPECT_EQ(value_of(parts, "commissions"), ""); // a list, empty, is still written
+    EXPECT_EQ(FieldList(parts).size(), 9u);
+}
+
+TEST(RedisCodecTest, ABookOfAPrecisionThatIsNoneIsInvalid) {
+    // 255 marks a precision known at run time, and no precision a book can have.
+    const auto decoded = scoof::redis::decode<OrderBookDeltas>(FieldList(with(encoded(book()), "price_precision", "255")));
+    ASSERT_FALSE(decoded);
+    EXPECT_EQ(decoded.error().errc, ParseErrc::invalid_field);
+    EXPECT_EQ(decoded.error().field, "price_precision");
+}
+
+TEST(RedisCodecTest, ABarOfAnotherTypeIsInvalidBeforeAnythingElse) {
+    // Its make() checks the type first: an entry of another stream is refused as such.
+    const auto type = *BarType::from("BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL");
+    const auto bar = *Bar::from(type, Price<>(670000, 1), Price<>(670500, 1), Price<>(669800, 1), Price<>(670100, 1), Quantity<>(12345, 3), 1ms, 2ms);
+    const auto other = *BarType::from("ETHUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL");
+    const auto decoded = scoof::redis::decode<Bar>(FieldList(with(encoded(bar), "high", "67050.00")), other);
+    ASSERT_FALSE(decoded);
+    EXPECT_EQ(decoded.error().field, "bar_type");
 }

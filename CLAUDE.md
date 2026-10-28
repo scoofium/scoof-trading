@@ -61,9 +61,11 @@ a folder named for the library with its sources and headers), `tests/`, and opti
 - **libmodel** (`model`): the domain's values: prices, quantities, instruments, ticks, bars,
   order books and deltas, orders, fills, positions, funding rates and the payments they make.
   Nothing runs here. `schema/`: a type's `Schema<T>`, kept with the type (TradeTick, QuoteTick,
-  FundingRate, OrderFilled): its fields' names and getters (`Field`, `EnumField`) and, for
-  types that can be built back, `make()` through the type's own checks, refusing with a
-  `FieldError`. It writes nothing: each format (Redis now, Parquet next) walks the fields, so
+  Bar, OrderBookDeltas, FundingRate, OrderFilled, and `MarkedPosition`, a position valued at a
+  mark): its fields' names and getters (`Field`, `EnumField`) and, for types that can be built
+  back, `make()` through the type's own checks, given first what an item needs besides its
+  fields (a bar, its `BarType`), refusing with a `FieldError`. Lists are shown as spans and
+  built of vectors (`ReadValue`). It writes nothing: each format (Redis now, Parquet next) walks the fields, so
   that the same type has the same fields everywhere. Mostly in headers; the larger methods of `Order`, `Position`,
   `OrderBook`, `OrderBookDeltas::from` and `Instruments::add` are compiled in their `.cpp`s.
 - **libengine** (`engine`, header-only, templated over the market-data types): message bus,
@@ -90,13 +92,12 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   server (`RedisTestServer`) and localhost certificate for tests of this and higher libraries.
 - **libprotocol** (`protocol`): per-venue parsers (simdjson) and request builders (HMAC
   signing), with no IO: bytes in, messages out. `protocol_redis` (`protocol/redis/`, namespace
-  `scoof::redis`), a target of its own as the one part made of the model's types: the model's
-  market data, fills and positions as the fields of a Redis stream entry or hash, as text
-  (`Encoders.h`), and the market data read back (`Decoders.h`, templates over anything with an
-  entry's fields, `EntryFields`, so libconnect's `RedisStreamEntry` with no Redis client here).
-  Types with a model `Schema` go through the generic `encode()` and `decode<T>()`
-  (`details/SchemaText.h`, values as `details/TextValues.h` writes them); bars, books and
-  positions, which no schema fits yet, are written by hand.
+  `scoof::redis`), a target of its own as the one part made of the model's types: `Codec.h`'s
+  `encode()` writes any type with a model `Schema` as the fields of a Redis stream entry or
+  hash, as text (`details/TextValues.h`), an optional field without a value left out or ""
+  as `Absent` says (a hash written over needs ""); `decode<T>(fields, context...)` reads back
+  any its schema can build, from anything with an entry's fields (`EntryFields`, so
+  libconnect's `RedisStreamEntry`, with no Redis client here).
 - **libadapter** (`adapter_common`, `adapter_bybit`, `adapter_okx`): turns a venue's libconnect
   streams and libprotocol messages into the model's data, orders and positions, handed on through
   callbacks. It handles reconnecting streams, instrument loading, history (`MarketFeed`, with

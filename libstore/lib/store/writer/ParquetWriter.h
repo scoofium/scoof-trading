@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "model/bar/BarType.h"
 #include "model/domain/InstrumentId.h"
 #include "model/schema/Schema.h"
 #include "store/StoreError.h"
@@ -25,8 +26,8 @@ namespace scoof::store {
     // Writes items of `T` to a Parquet file, a row each, a column for each field of its model
     // Schema, under the field's name, in its order. Values are as other tools read them too:
     //
-    // - instrument ids, ids and other text, and enums by the names their to_string() gives, as
-    //   UTF-8 strings;
+    // - instrument ids, bar types, ids and other text, and enums by the names their to_string()
+    //   gives, as UTF-8 strings;
     // - times as TIMESTAMP in milliseconds, UTC;
     // - prices, sizes, rates and money as DECIMAL of 18 digits, each column at one scale: see
     //   ParquetWriterOptions::scales, and details::ParquetSink for how it is chosen.
@@ -102,8 +103,8 @@ namespace scoof::store {
             } else if constexpr (DynamicFixed<V>) {
                 return details::ColumnType::decimal;
             } else {
-                static_assert(std::is_same_v<V, InstrumentId> || std::is_same_v<V, std::string_view> || std::is_enum_v<V>,
-                              "a value of a type the Parquet writer does not know");
+                static_assert(std::is_same_v<V, InstrumentId> || std::is_same_v<V, BarType> || std::is_same_v<V, std::string_view> || std::is_enum_v<V>,
+                              "a value of a kind the Parquet writer does not know: flags, whole numbers and lists are not yet written");
                 return details::ColumnType::text;
             }
         }
@@ -138,6 +139,8 @@ namespace scoof::store {
                 }
             } else if constexpr (std::is_same_v<V, InstrumentId>) {
                 _sink->text(column, value.value());
+            } else if constexpr (std::is_same_v<V, BarType>) {
+                _sink->text(column, value.to_string());
             } else if constexpr (std::is_enum_v<V>) {
                 _sink->text(column, to_string(value));
             } else {

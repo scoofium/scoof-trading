@@ -18,6 +18,8 @@
 #include <arrow/util/decimal.h>
 #include <parquet/arrow/reader.h>
 
+#include "model/bar/Bar.h"
+#include "model/bar/BarType.h"
 #include "model/domain/Currency.h"
 #include "model/domain/Identifier.h"
 #include "model/domain/InstrumentId.h"
@@ -293,4 +295,15 @@ TEST_F(ParquetWriterTest, AFileThatCannotBeOpenedIsSaid) {
     const auto writer = ParquetWriter<TradeTick>::create(path / "no" / "such" / "directory.parquet");
     ASSERT_FALSE(writer);
     EXPECT_EQ(writer.error().errc, StoreErrc::open_failed);
+}
+
+TEST_F(ParquetWriterTest, BarsAreWrittenWithTheirType) {
+    const auto type = *BarType::from("BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL");
+    write_all(std::vector{*Bar::from(type, Price<>(670000, 1), Price<>(670500, 1), Price<>(669800, 1), Price<>(670100, 1), Quantity<>(12345, 3), 60'000ms, 60'010ms)});
+
+    const auto table = table_of(path);
+    ASSERT_EQ(table->num_columns(), 8);
+    EXPECT_EQ(std::static_pointer_cast<arrow::StringArray>(table->GetColumnByName("bar_type")->chunk(0))->GetView(0), "BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL");
+    EXPECT_EQ(decimal_at(*table, "high", 0), (std::pair<std::string, std::int32_t>{"670500", 1}));
+    EXPECT_EQ(decimal_at(*table, "volume", 0), (std::pair<std::string, std::int32_t>{"12345", 3}));
 }

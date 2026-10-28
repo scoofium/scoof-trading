@@ -3,20 +3,28 @@
 #include <array>
 #include <chrono>
 #include <optional>
+#include <span>
 #include <string_view>
 #include <type_traits>
+#include <vector>
 
 #include "model/bar/Bar.h"
+#include "model/bar/BarType.h"
+#include "model/book/OrderBookDelta.h"
+#include "model/book/OrderBookDeltas.h"
 #include "model/domain/InstrumentId.h"
+#include "model/domain/Money.h"
 #include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
 #include "model/domain/Rate.h"
 #include "model/funding/FundingRate.h"
 #include "model/order/event/OrderFilled.h"
+#include "model/position/MarkedPosition.h"
 #include "model/position/Position.h"
 #include "model/schema/Schema.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
+#include "tools/decimal/DynamicPrecision.h"
 
 namespace {
     using namespace std::chrono_literals;
@@ -26,8 +34,13 @@ namespace {
 
     // What each type has a schema for: written, and read back.
     static_assert(MadeFromFields<TradeTick> && MadeFromFields<QuoteTick> && MadeFromFields<FundingRate>);
+    static_assert(MadeFromFields<Bar> && MadeFromFields<OrderBookDeltas>);
     static_assert(HasSchema<OrderFilled> && !MadeFromFields<OrderFilled>); // its currency's precision is not shown
-    static_assert(!HasSchema<Bar> && !HasSchema<Position>);
+    static_assert(HasSchema<MarkedPosition> && !MadeFromFields<MarkedPosition>); // made of fills
+    static_assert(!HasSchema<Position>); // shown marked
+    // A list is shown as a view of what the item holds, and built of a vector.
+    static_assert(std::is_same_v<FieldValue<OrderBookDeltas, std::tuple_element_t<5, decltype(Schema<OrderBookDeltas>::fields)>>, std::span<const OrderBookDelta>>);
+    static_assert(std::is_same_v<ReadValue<std::span<const OrderBookDelta>>, std::vector<OrderBookDelta>>);
 
     // The values its fields read are the model's own types, for each format to write as it does.
     static_assert(std::is_same_v<FieldValue<TradeTick, std::tuple_element_t<1, decltype(Schema<TradeTick>::fields)>>, Price<>>);
@@ -71,4 +84,32 @@ TEST(SchemaTest, MakeBuildsThroughTheTypesOwnChecks) {
     const auto funding = Schema<FundingRate>::make(BTC, Rate<>(1, 4), 8h, std::nullopt, 1ms, 2ms);
     ASSERT_TRUE(funding);
     EXPECT_FALSE(funding->mark_price());
+}
+
+TEST(SchemaTest, ABarIsMadeOfTheTypeItsReaderGives) {
+    const auto type = *BarType::from("BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL");
+    const auto other = *BarType::from("BTCUSDT-LINEAR.BYBIT-5-MINUTE-LAST-EXTERNAL");
+    const auto bar = Schema<Bar>::make(type, type, Price<>(10, 1), Price<>(12, 1), Price<>(9, 1), Price<>(11, 1), Quantity<>(5, 3), 1ms, 2ms);
+    ASSERT_TRUE(bar);
+    EXPECT_EQ(&bar->bar_type(), &type); // the one given, which outlives it, not the one read
+    EXPECT_EQ(Schema<Bar>::make(type, other, Price<>(10, 1), Price<>(12, 1), Price<>(9, 1), Price<>(11, 1), Quantity<>(5, 3), 1ms, 2ms).error(), FieldError{"bar_type"});
+    EXPECT_EQ(Schema<Bar>::make(type, type, Price<>(10, 1), Price<>(12, 1), Price<>(90, 2), Price<>(11, 1), Quantity<>(5, 3), 1ms, 2ms).error(), FieldError{"low"});
+    EXPECT_EQ(Schema<Bar>::make(type, type, Price<>(10, 1), Price<>(8, 1), Price<>(9, 1), Price<>(11, 1), Quantity<>(5, 3), 1ms, 2ms).error(), FieldError{"high"});
+}
+
+TEST(SchemaTest, ABookRefusesAPrecisionThatIsNone) {
+    EXPECT_EQ(Schema<OrderBookDeltas>::make(BTC, true, 0, DYNAMIC_PRECISION, 3, {}, 1ms, 2ms).error(), FieldError{"price_precision"});
+    EXPECT_EQ(Schema<OrderBookDeltas>::make(BTC, true, 0, 1, DYNAMIC_PRECISION, {}, 1ms, 2ms).error(), FieldError{"size_precision"});
+    EXPECT_EQ(Schema<OrderBookDeltas>::make(BTC, false, 0, 1, 3, {OrderBookDelta::add(BookSide::Bid, Price<>(1, 2), Quantity<>(1, 3))}, 1ms, 2ms).error(), FieldError{"deltas"});
+    EXPECT_TRUE(Schema<OrderBookDeltas>::make(BTC, true, 7, 1, 3, {}, 1ms, 2ms));
+}
+
+TEST(SchemaTest, AMarkThePositionCannotBeValuedAtIsNone) {
+    const Position flat(BTC, 1, 3);
+    const MarkedPosition at(flat, Price<>(670000, 1));
+    EXPECT_EQ(at.mark(), Price<>(670000, 1));
+    EXPECT_EQ(at.unrealized_pnl(), Money<>(0, 4));
+    const MarkedPosition finer(flat, Price<>(6700000, 2)); // not at the instrument's precision
+    EXPECT_FALSE(finer.mark());
+    EXPECT_FALSE(finer.unrealized_pnl());
 }

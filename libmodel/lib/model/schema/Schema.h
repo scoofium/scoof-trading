@@ -4,10 +4,12 @@
 #include <concepts>
 #include <cstddef>
 #include <optional>
+#include <span>
 #include <string_view>
 #include <tuple>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 #include "model/schema/EnumField.h"
 #include "model/schema/Field.h"
@@ -23,9 +25,15 @@ namespace scoof {
     // - `name`, the type's, e.g. "trade".
     // - `fields`, a std::tuple of Field and EnumField, in the order they are written.
     // - perhaps `make()`, which builds an item from the fields' values, given in that order,
-    //   through the type's own checks: an std::expected of it, or the FieldError at fault. A type
-    //   that cannot be built from what it shows, such as one that refers to something it does
-    //   not hold, has none, and is only written.
+    //   through the type's own checks: an std::expected of it, or the FieldError at fault. What
+    //   an item needs besides its fields comes first, from the reader's caller: a bar, the
+    //   BarType it refers to. A type that cannot be built from what it shows has none, and is
+    //   only written.
+    //
+    // A field's value is a value of the model (a Price<>, an InstrumentId, a BarType, ...), a
+    // time, a flag, a whole number, text (std::string_view), an std::optional of one, or a list
+    // (an std::span of the items its type holds), which make() takes as an std::vector: see
+    // ReadValue. Each format takes the kinds it can hold, and refuses the others as it compiles.
     template<typename T>
     struct Schema;
 
@@ -60,6 +68,21 @@ namespace scoof {
         }
         throw "not a field of the schema";
     }
+
+    // What make() takes for a field whose value is `V`: the same, but for a list, which an item
+    // shows as a view of what it holds, and is built of what is read into a vector.
+    template<typename V>
+    struct ReadValueOf {
+        using type = V;
+    };
+
+    template<typename E>
+    struct ReadValueOf<std::span<const E>> {
+        using type = std::vector<E>;
+    };
+
+    template<typename V>
+    using ReadValue = typename ReadValueOf<V>::type;
 
     // The value a field `F` reads from a `T`.
     template<typename T, typename F>

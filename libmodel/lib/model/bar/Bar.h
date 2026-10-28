@@ -2,14 +2,20 @@
 
 #include <algorithm>
 #include <chrono>
+#include <expected>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <tuple>
 
 #include "model/DataTraits.h"
 #include "model/Message.h"
 #include "model/bar/BarType.h"
 #include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
+#include "model/schema/Field.h"
+#include "model/schema/FieldError.h"
+#include "model/schema/Schema.h"
 #include "tools/decimal/FixedValue.h"
 
 namespace scoof {
@@ -84,6 +90,47 @@ namespace scoof {
         FixedValue _volume;
         FixedPrecision _price_precision;
         FixedPrecision _volume_precision;
+    };
+
+    template<>
+    struct Schema<Bar> {
+        static constexpr std::string_view name = "bar";
+
+        static constexpr std::tuple fields{
+            Field{"bar_type", [](const Bar& bar) { return bar.bar_type(); }},
+            Field{"open", [](const Bar& bar) { return bar.open(); }},
+            Field{"high", [](const Bar& bar) { return bar.high(); }},
+            Field{"low", [](const Bar& bar) { return bar.low(); }},
+            Field{"close", [](const Bar& bar) { return bar.close(); }},
+            Field{"volume", [](const Bar& bar) { return bar.volume(); }},
+            Field{"ts_event", [](const Bar& bar) { return bar.ts_event(); }},
+            Field{"ts_init", [](const Bar& bar) { return bar.ts_init(); }},
+        };
+
+        // A bar refers to its BarType rather than holding one, so the reader's caller gives the
+        // type its bars are of, `of`, which must outlive them: a bar written of another is refused.
+        [[nodiscard]]
+        static std::expected<Bar, FieldError> make(const BarType& of, const BarType& bar_type, const Price<> open, const Price<> high, const Price<> low, const Price<> close,
+                                                   const Quantity<> volume, const std::chrono::milliseconds ts_event, const std::chrono::milliseconds ts_init) noexcept {
+            if (bar_type != of) {
+                return std::unexpected(FieldError{"bar_type"});
+            }
+            // Bar::from() refuses prices of different precisions too; this names the one at fault.
+            if (high.precision() != open.precision()) {
+                return std::unexpected(FieldError{"high"});
+            }
+            if (low.precision() != open.precision()) {
+                return std::unexpected(FieldError{"low"});
+            }
+            if (close.precision() != open.precision()) {
+                return std::unexpected(FieldError{"close"});
+            }
+            const auto bar = Bar::from(of, open, high, low, close, volume, ts_event, ts_init);
+            if (!bar) {
+                return std::unexpected(FieldError{"high"}); // the high and low do not bound the others
+            }
+            return *bar;
+        }
     };
 
     template<>
