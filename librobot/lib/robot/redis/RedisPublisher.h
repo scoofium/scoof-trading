@@ -107,6 +107,17 @@ namespace scoof::robot {
             std::optional<Price<>> bid;
             std::optional<Price<>> ask;
             bool changed = false;
+
+            // Once written: the trades start again; the quote stands until the next.
+            void start_again() noexcept {
+                open.reset();
+                high.reset();
+                low.reset();
+                close.reset();
+                volume.reset();
+                trades = 0;
+                changed = false;
+            }
         };
 
         // The latest of what a strategy showed of a name, and whether it changed since written.
@@ -126,11 +137,19 @@ namespace scoof::robot {
         void on_value(const StrategyValue& value);
         void on_trade(const TradeTick& trade);
         void on_quote(const QuoteTick& quote);
-        // Adds to `request` what changed of what the strategies show, of the prices, and the
-        // meta when it is due.
-        void add_values(redis::RedisRequest& request);
-        void add_prices(redis::RedisRequest& request);
-        void add_meta(redis::RedisRequest& request);
+        Interval& interval_of(const InstrumentId& instrument);
+
+        // What publish() adds to its request, as of `now`: the meta when it is due, what changed
+        // of what the strategies show and of the prices, and the positions with their equity.
+        void add_meta(redis::RedisRequest& request, std::chrono::milliseconds now);
+        void add_values(redis::RedisRequest& request, std::chrono::milliseconds now);
+        void add_prices(redis::RedisRequest& request, std::chrono::milliseconds now);
+        void add_positions(redis::RedisRequest& request, std::chrono::milliseconds now);
+
+        // XADD's arguments after the key, before an entry's fields: "MAXLEN ~ <max_len> *", and
+        // the entry's `ts`, if given.
+        [[nodiscard]]
+        std::vector<std::string> stream_entry(std::optional<std::chrono::milliseconds> ts = std::nullopt) const;
         void schedule();
         [[nodiscard]]
         std::optional<Price<>> mark(const Position& position) const;

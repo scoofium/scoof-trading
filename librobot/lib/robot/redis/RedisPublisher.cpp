@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <cstdint>
 #include <format>
+#include <initializer_list>
 #include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -69,34 +71,6 @@ namespace scoof::robot {
     };
 
     namespace {
-        // What one currency's profits come to over the positions.
-        struct Totals final {
-            Money<> realized{0, 0};
-            Money<> unrealized{0, 0};
-            Money<> funding{0, 0};
-            Money<> commissions{0, 0};
-            std::size_t unmarked = 0;
-            bool overflowed = false;
-
-            void add(Money<>& to, const Money<> amount) {
-                if (const auto sum = checked_add_finer(to, amount)) {
-                    to = *sum;
-                } else {
-                    overflowed = true;
-                }
-            }
-        };
-
-        using CurrencyTotals = CStringMap<Totals, Currency::MAX_SYM_LEN>;
-
-        Totals& totals_of(CurrencyTotals& totals, const std::string_view currency) {
-            const auto it = totals.find(currency);
-            if (it != totals.end()) {
-                return it->second;
-            }
-            return totals.emplace(CString<Currency::MAX_SYM_LEN>::from_unchecked(currency), Totals{}).first->second;
-        }
-
         // The currency funding is paid in: a contract's settlement currency, else its prices'.
         const Currency& funding_currency_of(const Instrument& instrument) {
             return std::visit([](const auto& kind) -> const Currency& {
@@ -107,6 +81,68 @@ namespace scoof::robot {
                 }
             }, instrument);
         }
+
+        // What the positions' profits come to in one currency: realized, unrealized at their
+        // marks, funding, and commissions, which pnl() sums.
+        struct Totals final {
+            Money<> realized{0, 0};
+            Money<> unrealized{0, 0};
+            Money<> funding{0, 0};
+            Money<> commissions{0, 0};
+            std::size_t unmarked = 0; // open positions without a mark, left out of unrealized
+            bool overflowed = false;  // a sum beyond what a Money holds: nothing to show
+
+            void sum(Money<>& into, const Money<> amount) {
+                if (const auto total = checked_add_finer(into, amount)) {
+                    into = *total;
+                } else {
+                    overflowed = true;
+                }
+            }
+
+            [[nodiscard]]
+            std::optional<Money<>> pnl() const {
+                if (overflowed) {
+                    return std::nullopt;
+                }
+                auto total = checked_add_finer(realized, unrealized);
+                total = total ? checked_add_finer(*total, funding) : std::nullopt;
+                return total ? checked_add_finer(*total, -commissions) : std::nullopt;
+            }
+        };
+
+        // The Totals of each currency the positions' profits are in.
+        class EquityTotals final {
+        public:
+            void add(const Instrument& instrument, const MarkedPosition& marked) {
+                const Position& position = marked.position();
+                Totals& quoted = of(quote_currency_of(instrument).symbol());
+                quoted.sum(quoted.realized, position.realized_pnl());
+                if (const auto unrealized = marked.unrealized_pnl()) {
+                    quoted.sum(quoted.unrealized, *unrealized);
+                } else if (position.is_open()) {
+                    quoted.unmarked += 1;
+                }
+                Totals& funded = of(funding_currency_of(instrument).symbol());
+                funded.sum(funded.funding, position.funding());
+                for (const Commission& commission: position.commissions()) {
+                    Totals& charged = of(commission.currency.symbol());
+                    charged.sum(charged.commissions, commission.amount);
+                }
+            }
+
+            [[nodiscard]]
+            const CStringMap<Totals, Currency::MAX_SYM_LEN>& by_currency() const noexcept {
+                return _totals;
+            }
+
+        private:
+            Totals& of(const std::string_view currency) {
+                return _totals.try_emplace(CString<Currency::MAX_SYM_LEN>::from_unchecked(currency)).first->second;
+            }
+
+            CStringMap<Totals, Currency::MAX_SYM_LEN> _totals;
+        };
 
         // Last of all that takes the strategies' values on the bus, so that it writes what they
         // came to.
@@ -139,10 +175,6 @@ namespace scoof::robot {
             }
         }
 
-        // "MAXLEN ~ <max_len> *", which comes before an entry's fields in XADD.
-        std::vector<std::string> xadd_args(const std::size_t max_len) {
-            return {"MAXLEN", "~", std::to_string(max_len), "*"};
-        }
     }
 
     RedisPublisher::RedisPublisher(Node& node, const redis::RedisClient& client, Reporter& reporter, RedisPublisherConfig config):
@@ -165,7 +197,7 @@ namespace scoof::robot {
         _quotes = _node.bus().template subscribe<QuoteTick>(std::format("data.{}.*", DataTraits<QuoteTick>::name),
                                                             [this](const QuoteTick& quote) { on_quote(quote); }, VALUE_PRIORITY);
         redis::RedisRequest meta;
-        add_meta(meta);
+        add_meta(meta, _node.clock().now());
         if (!meta.empty()) {
             send(std::move(meta));
         }
@@ -185,7 +217,7 @@ namespace scoof::robot {
         if (fill == nullptr) {
             return;
         }
-        auto args = xadd_args(_config.max_len);
+        auto args = stream_entry(); // the fill has times of its own
         redis::encode(*fill, args);
         args.emplace_back("strategy");
         args.emplace_back(_node.execution().owner(order.client_order_id()).value_or(""));
@@ -203,12 +235,16 @@ namespace scoof::robot {
         }
     }
 
-    void RedisPublisher::on_trade(const TradeTick& trade) {
-        auto at = _prices.find(trade.instrument_id().value());
-        if (at == _prices.end()) {
-            at = _prices.try_emplace(CString<>(trade.instrument_id().value())).first;
+    RedisPublisher::Interval& RedisPublisher::interval_of(const InstrumentId& instrument) {
+        // Found first: a key of an id that long is a heap block to make.
+        if (const auto it = _prices.find(instrument.value()); it != _prices.end()) {
+            return it->second;
         }
-        Interval& interval = at->second;
+        return _prices.try_emplace(CString<>(instrument.value())).first->second;
+    }
+
+    void RedisPublisher::on_trade(const TradeTick& trade) {
+        Interval& interval = interval_of(trade.instrument_id());
         const Price<> price = trade.price();
         // The prices of one instrument share its precision; one that does not is taken as the
         // close alone, rather than compared with the others.
@@ -226,24 +262,18 @@ namespace scoof::robot {
     }
 
     void RedisPublisher::on_quote(const QuoteTick& quote) {
-        auto at = _prices.find(quote.instrument_id().value());
-        if (at == _prices.end()) {
-            at = _prices.try_emplace(CString<>(quote.instrument_id().value())).first;
-        }
-        at->second.bid = quote.bid();
-        at->second.ask = quote.ask();
-        at->second.changed = true;
+        Interval& interval = interval_of(quote.instrument_id());
+        interval.bid = quote.bid();
+        interval.ask = quote.ask();
+        interval.changed = true;
     }
 
-    void RedisPublisher::add_prices(redis::RedisRequest& request) {
-        const auto now = std::to_string(_node.clock().now().count());
+    void RedisPublisher::add_prices(redis::RedisRequest& request, const std::chrono::milliseconds now) {
         for (auto& [id, interval]: _prices) {
             if (!interval.changed) {
                 continue;
             }
-            auto entry = xadd_args(_config.max_len);
-            entry.emplace_back("ts");
-            entry.push_back(now);
+            auto entry = stream_entry(now);
             add_field(entry, "open", interval.open);
             add_field(entry, "high", interval.high);
             add_field(entry, "low", interval.low);
@@ -255,19 +285,11 @@ namespace scoof::robot {
             add_field(entry, "ask", interval.ask);
             request.push_range("XADD", std::format("{}:prices:{}", _config.prefix, id.view()), entry);
             request.push("SADD", _config.prefix + ":instruments", id.view());
-            // The trades start again; the quote stands until the next.
-            interval.open.reset();
-            interval.high.reset();
-            interval.low.reset();
-            interval.close.reset();
-            interval.volume.reset();
-            interval.trades = 0;
-            interval.changed = false;
+            interval.start_again();
         }
     }
 
-    void RedisPublisher::add_meta(redis::RedisRequest& request) {
-        const auto now = _node.clock().now();
+    void RedisPublisher::add_meta(redis::RedisRequest& request, const std::chrono::milliseconds now) {
         if (_config.meta.empty() || (_meta_written && now - *_meta_written < META_EVERY)) {
             return;
         }
@@ -298,8 +320,7 @@ namespace scoof::robot {
         strategy->second.changed = true;
     }
 
-    void RedisPublisher::add_values(redis::RedisRequest& request) {
-        const auto now = std::to_string(_node.clock().now().count());
+    void RedisPublisher::add_values(redis::RedisRequest& request, const std::chrono::milliseconds now) {
         std::vector<std::string> fields;
         for (auto& [id, strategy]: _strategies) {
             if (!strategy.changed) {
@@ -316,9 +337,7 @@ namespace scoof::robot {
             }
             const std::string key = std::format("{}:strategy:{}", _config.prefix, id.view());
             request.push_range("HSET", key, fields);
-            auto entry = xadd_args(_config.max_len);
-            entry.emplace_back("ts");
-            entry.push_back(now);
+            auto entry = stream_entry(now);
             entry.insert(entry.end(), fields.begin(), fields.end());
             request.push_range("XADD", key + ":values", entry);
             request.push("SADD", _config.prefix + ":strategies", id.view());
@@ -348,84 +367,72 @@ namespace scoof::robot {
     }
 
     void RedisPublisher::publish() {
+        const auto now = _node.clock().now();
         redis::RedisRequest request;
-        add_meta(request);
-        add_values(request);
-        add_prices(request);
-        // The positions and their equity, once one is known.
-        if (_positions.empty()) {
-            if (!request.empty()) {
-                send(std::move(request));
-            }
-            return;
-        }
-        CurrencyTotals totals;
-        std::vector<std::string> fields;
-        const auto stamp = std::to_string(_node.clock().now().count());
-        for (Known& known: _positions) {
-            const InstrumentId& id = known.id;
-            const Position* position = _node.execution().position(id);
-            const Instrument* instrument = _node.instruments().find(id);
-            if (position == nullptr || instrument == nullptr) {
-                continue; // forgotten since, as by a reset
-            }
-            // Every field, "" for none, so that the hash keeps nothing of the position before.
-            const MarkedPosition marked(*position, mark(*position));
-            fields.clear();
-            redis::encode(marked, fields, redis::Absent::empty);
-            request.push_range("HSET", std::format("{}:position:{}", _config.prefix, id.value()), fields);
-            request.push("SADD", _positions_key, id.value());
-            // Its history: each interval it moved, or is open, and so worth something else.
-            if (known.changed || position->is_open()) {
-                known.changed = false;
-                auto entry = xadd_args(_config.max_len);
-                entry.emplace_back("ts");
-                entry.push_back(stamp);
-                redis::encode(marked, entry);
-                request.push_range("XADD", std::format("{}:position:{}:history", _config.prefix, id.value()), entry);
-            }
-
-            Totals& quoted = totals_of(totals, quote_currency_of(*instrument).symbol());
-            quoted.add(quoted.realized, position->realized_pnl());
-            if (const auto unrealized = marked.unrealized_pnl()) {
-                quoted.add(quoted.unrealized, *unrealized);
-            } else if (position->is_open()) {
-                quoted.unmarked += 1;
-            }
-            Totals& funded = totals_of(totals, funding_currency_of(*instrument).symbol());
-            funded.add(funded.funding, position->funding());
-            for (const Commission& commission: position->commissions()) {
-                Totals& charged = totals_of(totals, commission.currency.symbol());
-                charged.add(charged.commissions, commission.amount);
-            }
-        }
-
-        const auto now = std::to_string(_node.clock().now().count());
-        for (auto& [currency, sums]: totals) {
-            auto pnl = checked_add_finer(sums.realized, sums.unrealized);
-            pnl = pnl ? checked_add_finer(*pnl, sums.funding) : std::nullopt;
-            pnl = pnl ? checked_add_finer(*pnl, -sums.commissions) : std::nullopt;
-            if (!pnl || sums.overflowed) {
-                continue; // beyond what a Money holds: nothing to show
-            }
-            auto args = xadd_args(_config.max_len);
-            const auto field = [&args](const std::string_view name, std::string value) {
-                args.emplace_back(name);
-                args.push_back(std::move(value));
-            };
-            field("ts", now);
-            field("currency", std::string(currency.view()));
-            field("realized_pnl", std::format("{}", sums.realized));
-            field("unrealized_pnl", std::format("{}", sums.unrealized));
-            field("funding", std::format("{}", sums.funding));
-            field("commissions", std::format("{}", sums.commissions));
-            field("pnl", std::format("{}", *pnl));
-            field("unmarked", std::to_string(sums.unmarked));
-            request.push_range("XADD", _equity_key, args);
-        }
+        add_meta(request, now);
+        add_values(request, now);
+        add_prices(request, now);
+        add_positions(request, now);
         if (!request.empty()) {
             send(std::move(request));
         }
+    }
+
+    void RedisPublisher::add_positions(redis::RedisRequest& request, const std::chrono::milliseconds now) {
+        EquityTotals totals;
+        std::vector<std::string> fields;
+        for (Known& known: _positions) {
+            const Position* position = _node.execution().position(known.id);
+            const Instrument* instrument = _node.instruments().find(known.id);
+            if (position == nullptr || instrument == nullptr) {
+                continue; // forgotten since, as by a reset
+            }
+            const MarkedPosition marked(*position, mark(*position));
+            const std::string key = std::format("{}:position:{}", _config.prefix, known.id.value());
+            // Every field, "" for none, so that the hash keeps nothing of the position before.
+            fields.clear();
+            redis::encode(marked, fields, redis::Absent::empty);
+            request.push_range("HSET", key, fields);
+            request.push("SADD", _positions_key, known.id.value());
+            // Its history: each interval it moved, or is open, and so worth something else.
+            if (known.changed || position->is_open()) {
+                known.changed = false;
+                auto entry = stream_entry(now);
+                redis::encode(marked, entry);
+                request.push_range("XADD", key + ":history", entry);
+            }
+            totals.add(*instrument, marked);
+        }
+
+        for (const auto& [currency, sums]: totals.by_currency()) {
+            const auto pnl = sums.pnl();
+            if (!pnl) {
+                continue; // beyond what a Money holds: nothing to show
+            }
+            auto entry = stream_entry(now);
+            for (auto [name, value]: std::initializer_list<std::pair<std::string_view, std::string>>{
+                     {"currency", std::string(currency.view())},
+                     {"realized_pnl", std::format("{}", sums.realized)},
+                     {"unrealized_pnl", std::format("{}", sums.unrealized)},
+                     {"funding", std::format("{}", sums.funding)},
+                     {"commissions", std::format("{}", sums.commissions)},
+                     {"pnl", std::format("{}", *pnl)},
+                     {"unmarked", std::to_string(sums.unmarked)},
+                 }) {
+                entry.emplace_back(name);
+                entry.push_back(std::move(value));
+            }
+            request.push_range("XADD", _equity_key, entry);
+        }
+    }
+
+    std::vector<std::string> RedisPublisher::stream_entry(const std::optional<std::chrono::milliseconds> ts) const {
+        std::vector<std::string> entry{"MAXLEN", "~", std::to_string(_config.max_len), "*"};
+        if (ts) {
+            entry.emplace_back("ts");
+            entry.push_back(std::to_string(ts->count()));
+        }
+        return entry;
     }
 
     void RedisPublisher::send(redis::RedisRequest request) {
