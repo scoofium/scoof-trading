@@ -5,6 +5,7 @@
 #include <cmath>
 #include <format>
 #include <ratio>
+#include <string>
 #include <system_error>
 #include <utility>
 
@@ -12,10 +13,36 @@
 #include <arrow/io/file.h>
 #include <arrow/memory_pool.h>
 #include <arrow/type.h>
+#include <arrow/util/decimal.h>
 #include <parquet/arrow/schema.h>
 
 namespace scoof::store::details {
     namespace {
+        // A decimal column's value as digits with a point, `scale` of them after it, as Fixed
+        // parses: never with an exponent, which Arrow's own formatting uses for small values
+        // ("-2.5E-7" for -0.00000025).
+        template<typename Decimal, typename Array>
+        std::string_view plain_decimal(const arrow::Array& values, const std::int64_t row, std::string& out) {
+            const auto& array = static_cast<const Array&>(values);
+            std::string digits = Decimal(array.GetValue(row)).ToIntegerString();
+            const std::int32_t scale = static_cast<const arrow::DecimalType&>(*array.type()).scale();
+            const bool negative = digits.starts_with('-');
+            if (negative) {
+                digits.erase(0, 1);
+            }
+            if (scale <= 0) {
+                digits.append(static_cast<std::size_t>(-scale), '0');
+            } else {
+                const auto decimals = static_cast<std::size_t>(scale);
+                if (digits.size() <= decimals) {
+                    digits.insert(0, decimals - digits.size() + 1, '0');
+                }
+                digits.insert(digits.size() - decimals, 1, '.');
+            }
+            out = negative ? "-" + digits : std::move(digits);
+            return out;
+        }
+
         // Whether a column of `type` can be read as `kind`: a dictionary's by its values' type.
         bool readable_as(const arrow::DataType& type, const ColumnKind kind) noexcept {
             if (type.id() == arrow::Type::DICTIONARY) {
@@ -278,17 +305,13 @@ namespace scoof::store::details {
                 return shortest(number, _scratch);
             }
             case arrow::Type::DECIMAL32:
-                _scratch = static_cast<const arrow::Decimal32Array&>(values).FormatValue(row);
-                return _scratch;
+                return plain_decimal<arrow::Decimal32, arrow::Decimal32Array>(values, row, _scratch);
             case arrow::Type::DECIMAL64:
-                _scratch = static_cast<const arrow::Decimal64Array&>(values).FormatValue(row);
-                return _scratch;
+                return plain_decimal<arrow::Decimal64, arrow::Decimal64Array>(values, row, _scratch);
             case arrow::Type::DECIMAL128:
-                _scratch = static_cast<const arrow::Decimal128Array&>(values).FormatValue(row);
-                return _scratch;
+                return plain_decimal<arrow::Decimal128, arrow::Decimal128Array>(values, row, _scratch);
             case arrow::Type::DECIMAL256:
-                _scratch = static_cast<const arrow::Decimal256Array&>(values).FormatValue(row);
-                return _scratch;
+                return plain_decimal<arrow::Decimal256, arrow::Decimal256Array>(values, row, _scratch);
             default:
                 return text(column);
         }

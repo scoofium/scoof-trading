@@ -92,6 +92,9 @@ namespace {
         scoof::store::FundingColumns columns;
         columns.instrument.id = spec.id();
         columns.time.ts_event = "funding_time";
+        columns.time.ts_init.reset(); // none: each rate arrived when charged
+        columns.rate = "funding_rate";
+        columns.funding_time.reset(); // every rate is the one charged at its ts_event
         columns.price_precision = spec.price_precision();
         return columns;
     }

@@ -49,9 +49,14 @@ namespace {
     const InstrumentId BTC = *InstrumentId::from("BTCUSDT.BYBIT");
 
     // Trades of BTC, prices at precision 2 and sizes at 3, columns as named by default.
+    // A file of BTC's trades as other tools write them: the aggressor in "side", no ts_init,
+    // and an "instrument_id" column where the instrument is not given.
     TradeColumns btc_trades() {
         TradeColumns columns;
         columns.instrument.id = BTC;
+        columns.instrument.column = "instrument_id";
+        columns.time.ts_init.reset();
+        columns.aggressor = "side";
         columns.price_precision = 2;
         columns.size_precision = 3;
         return columns;
@@ -450,6 +455,9 @@ TEST_F(StoreReaderTest, QuotesComeBackWithEveryField) {
 
     QuoteColumns columns;
     columns.instrument.id = BTC;
+    columns.time.ts_init.reset();
+    columns.bid_price = "bid_price";
+    columns.ask_price = "ask_price";
     columns.price_precision = 1;
     columns.size_precision = 3;
     auto reader = QuoteReader::open(path, columns);

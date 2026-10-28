@@ -1,9 +1,11 @@
 # Reading market data from files, for backtests: Parquet files of trades, quotes, order books or
 # funding rates, read a row at a time into the model's values, as a backtest's data sources take
-# them (sim::ReaderSource).
-# Arrow, which reads them, stays private: its headers are only in details/ and the sources.
+# them (sim::ReaderSource). And writing them: a ParquetWriter of any type with a model Schema.
+# Arrow stays private: its headers are only in the sources, and details/ParquetRows.h.
 file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS lib/*.h)
 list(FILTER HEADERS EXCLUDE REGEX "/details/")
+# Except the sink ParquetWriter's template writes to, which has nothing of Arrow.
+list(APPEND HEADERS lib/store/details/ParquetSink.h)
 
 add_library(store STATIC
         lib/store/BookReader.cpp
@@ -11,6 +13,7 @@ add_library(store STATIC
         lib/store/QuoteReader.cpp
         lib/store/TradeReader.cpp
         lib/store/details/ParquetRows.cpp
+        lib/store/details/ParquetSink.cpp
 )
 target_sources(store PUBLIC
         FILE_SET HEADERS

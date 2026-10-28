@@ -27,6 +27,10 @@ namespace {
     FundingColumns sol_funding() {
         FundingColumns columns;
         columns.instrument.id = SOL;
+        // As Binance gives them: the rate in "funding_rate", no ts_init, no funding time apart.
+        columns.time.ts_init.reset();
+        columns.rate = "funding_rate";
+        columns.funding_time.reset();
         columns.price_precision = 2;
         return columns;
     }

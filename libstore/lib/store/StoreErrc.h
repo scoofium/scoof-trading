@@ -12,6 +12,7 @@ namespace scoof::store {
         null_value,              // a column the field needs a value from holds a null
         invalid_value,           // a value outside its field's range or precision, or not one of it
         time_went_backwards,     // a ts_event before the one of the row before
+        write_failed,            // writing a file failed: the disk, or Arrow's writer
     };
 
     // In words, for error messages.
@@ -25,6 +26,7 @@ namespace scoof::store {
             case StoreErrc::null_value:              return "null value";
             case StoreErrc::invalid_value:           return "invalid value";
             case StoreErrc::time_went_backwards:     return "time went backwards";
+            case StoreErrc::write_failed:            return "write failed";
         }
         return "?";
     }

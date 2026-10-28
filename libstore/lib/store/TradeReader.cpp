@@ -47,11 +47,15 @@ namespace scoof::store {
             if (text.empty()) {
                 return AggressorSide::NoAggressor;
             }
-            if (equals_ignoring_case(text, "buy") || equals_ignoring_case(text, "b")) {
+            if (equals_ignoring_case(text, "buy") || equals_ignoring_case(text, "b") || equals_ignoring_case(text, to_string(AggressorSide::Buyer))) {
                 return AggressorSide::Buyer;
             }
-            if (equals_ignoring_case(text, "sell") || equals_ignoring_case(text, "s")) {
+            if (equals_ignoring_case(text, "sell") || equals_ignoring_case(text, "s") || equals_ignoring_case(text, to_string(AggressorSide::Seller))) {
                 return AggressorSide::Seller;
+            }
+            // As ParquetWriter writes a trade without one, the model's name of it.
+            if (equals_ignoring_case(text, to_string(AggressorSide::NoAggressor))) {
+                return AggressorSide::NoAggressor;
             }
             return std::nullopt;
         }

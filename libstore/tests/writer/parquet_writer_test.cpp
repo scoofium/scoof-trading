@@ -1,0 +1,296 @@
+// Tests for ParquetWriter: what it writes for each type with a model Schema, read back by the
+// store's own readers and by Arrow, as other tools would.
+
+#include <gtest/gtest.h>
+
+#include <chrono>
+#include <cstdint>
+#include <filesystem>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include <arrow/api.h>
+#include <arrow/io/file.h>
+#include <arrow/util/decimal.h>
+#include <parquet/arrow/reader.h>
+
+#include "model/domain/Currency.h"
+#include "model/domain/Identifier.h"
+#include "model/domain/InstrumentId.h"
+#include "model/domain/Money.h"
+#include "model/domain/Price.h"
+#include "model/domain/Quantity.h"
+#include "model/domain/Rate.h"
+#include "model/funding/FundingRate.h"
+#include "model/order/event/OrderFilled.h"
+#include "model/tick/QuoteTick.h"
+#include "model/tick/TradeTick.h"
+#include "store/FundingReader.h"
+#include "store/QuoteReader.h"
+#include "store/TradeReader.h"
+#include "store/writer/ParquetWriter.h"
+#include "support/parquet_files.h"
+
+namespace {
+    using namespace std::chrono_literals;
+    using namespace scoof;
+    using store::ParquetWriter;
+    using store::ParquetWriterOptions;
+    using store::StoreErrc;
+    using store::test::check;
+    using store::test::temp_path;
+
+    const InstrumentId BTC = *InstrumentId::from("BTCUSDT-LINEAR.BYBIT"); // prices at 0.1, sizes at 0.001
+
+    TradeTick trade(const std::int64_t price, const AggressorSide aggressor, const std::string_view id, const std::chrono::milliseconds at) {
+        return *TradeTick::from(BTC, Price<>(price, 1), Quantity<>(1200, 3), aggressor, id, at, at + 1ms);
+    }
+
+    // A decimal column's value as its unscaled digits and its column's scale, as Arrow's own
+    // formatting writes small ones with an exponent.
+    std::pair<std::string, std::int32_t> decimal_at(const arrow::Table& table, const std::string_view column, const std::int64_t row) {
+        const auto array = std::static_pointer_cast<arrow::Decimal128Array>(table.GetColumnByName(std::string(column))->chunk(0));
+        return {arrow::Decimal128(array->GetValue(row)).ToIntegerString(), static_cast<const arrow::Decimal128Type&>(*array->type()).scale()};
+    }
+
+    // The whole file at `path`, as Arrow reads it.
+    std::shared_ptr<arrow::Table> table_of(const std::filesystem::path& path) {
+        auto file = check(arrow::io::ReadableFile::Open(path.string()));
+        auto reader = check(parquet::arrow::OpenFile(file, arrow::default_memory_pool()));
+        return check(reader->ReadTable());
+    }
+
+    int row_groups_of(const std::filesystem::path& path) {
+        auto file = check(arrow::io::ReadableFile::Open(path.string()));
+        auto reader = check(parquet::arrow::OpenFile(file, arrow::default_memory_pool()));
+        return reader->num_row_groups();
+    }
+
+    class ParquetWriterTest: public testing::Test {
+    protected:
+        void TearDown() override {
+            std::filesystem::remove(path);
+        }
+
+        template<typename T>
+        void write_all(const std::vector<T>& items, ParquetWriterOptions options = {}) {
+            auto writer = ParquetWriter<T>::create(path, std::move(options));
+            ASSERT_TRUE(writer) << writer.error().detail;
+            for (const T& item: items) {
+                const auto written = writer->write(item);
+                ASSERT_TRUE(written) << written.error().detail;
+            }
+            EXPECT_EQ(writer->rows(), items.size());
+            const auto closed = writer->close();
+            ASSERT_TRUE(closed) << closed.error().detail;
+        }
+
+        // The trades of the file at `path`, as TradeReader reads a file ParquetWriter wrote: by
+        // its default columns, given only the precisions.
+        std::vector<TradeTick> read_trades() {
+            store::TradeColumns columns;
+            columns.price_precision = 1;
+            columns.size_precision = 3;
+            auto reader = store::TradeReader::open(path, columns);
+            EXPECT_TRUE(reader) << reader.error().detail;
+            std::vector<TradeTick> trades;
+            while (reader) {
+                auto next = reader->next();
+                if (!next) {
+                    EXPECT_FALSE(reader->error()) << reader->error()->detail;
+                    break;
+                }
+                trades.push_back(std::move(*next));
+            }
+            return trades;
+        }
+
+        std::filesystem::path path = temp_path("libstore_parquet_writer");
+    };
+}
+
+TEST(SchemaColumnsTest, TheReadersDefaultToTheSchemasNames) {
+    const store::TradeColumns trades;
+    EXPECT_EQ(trades.instrument.column, "instrument");
+    EXPECT_EQ(trades.time.ts_event, "ts_event");
+    EXPECT_EQ(trades.time.ts_init, "ts_init");
+    EXPECT_EQ(trades.aggressor, "aggressor");
+    EXPECT_EQ(trades.trade_id, "trade_id");
+
+    const store::QuoteColumns quotes;
+    EXPECT_EQ(quotes.bid_price, "bid");
+    EXPECT_EQ(quotes.ask_size, "ask_size");
+
+    const store::FundingColumns funding;
+    EXPECT_EQ(funding.rate, "rate");
+    EXPECT_EQ(funding.funding_time, "funding_time");
+    EXPECT_EQ(funding.mark_price, "mark_price");
+}
+
+TEST_F(ParquetWriterTest, TradesAreReadBackByTheTradeReader) {
+    write_all(std::vector{trade(670005, AggressorSide::Buyer, "t-1", 1000ms), trade(670010, AggressorSide::Seller, "t-2", 1001ms),
+                          trade(670000, AggressorSide::NoAggressor, "t-3", 1002ms)});
+
+    const auto trades = read_trades();
+    ASSERT_EQ(trades.size(), 3u);
+    EXPECT_EQ(trades[0].instrument_id(), BTC);
+    EXPECT_EQ(trades[0].price(), Price<>(670005, 1));
+    EXPECT_EQ(trades[0].size(), Quantity<>(1200, 3));
+    EXPECT_EQ(trades[0].aggressor(), AggressorSide::Buyer);
+    EXPECT_EQ(trades[0].trade_id(), "t-1");
+    EXPECT_EQ(trades[0].ts_event(), 1000ms);
+    EXPECT_EQ(trades[0].ts_init(), 1001ms);
+    EXPECT_EQ(trades[1].aggressor(), AggressorSide::Seller);
+    EXPECT_EQ(trades[2].aggressor(), AggressorSide::NoAggressor);
+}
+
+TEST_F(ParquetWriterTest, ColumnsAreOfTypesOtherToolsRead) {
+    write_all(std::vector{trade(670005, AggressorSide::Buyer, "t-1", 1000ms)});
+
+    const auto table = table_of(path);
+    const auto& schema = *table->schema();
+    ASSERT_EQ(schema.num_fields(), 7);
+    EXPECT_EQ(schema.field(0)->name(), "instrument");
+    EXPECT_TRUE(schema.field(0)->type()->Equals(arrow::utf8()));
+    EXPECT_TRUE(schema.field(1)->type()->Equals(arrow::decimal128(18, 1))); // price
+    EXPECT_TRUE(schema.field(2)->type()->Equals(arrow::decimal128(18, 3))); // size
+    EXPECT_TRUE(schema.field(3)->type()->Equals(arrow::utf8()));            // aggressor
+    EXPECT_TRUE(schema.field(5)->type()->Equals(arrow::timestamp(arrow::TimeUnit::MILLI, "UTC")));
+    EXPECT_FALSE(schema.field(1)->nullable());
+
+    const auto aggressor = std::static_pointer_cast<arrow::StringArray>(table->column(3)->chunk(0));
+    EXPECT_EQ(aggressor->GetView(0), "buyer");
+    const auto price = std::static_pointer_cast<arrow::Decimal128Array>(table->column(1)->chunk(0));
+    EXPECT_EQ(price->FormatValue(0), "67000.5");
+}
+
+TEST_F(ParquetWriterTest, QuotesAreReadBackByTheQuoteReader) {
+    write_all(std::vector{QuoteTick(BTC, 1, 3, 670000, 670005, 1500, 20, 5ms, 6ms)});
+
+    store::QuoteColumns columns; // its defaults are the schema's columns
+    columns.price_precision = 1;
+    columns.size_precision = 3;
+    auto reader = store::QuoteReader::open(path, columns);
+    ASSERT_TRUE(reader) << reader.error().detail;
+    const auto quote = reader->next();
+    ASSERT_TRUE(quote) << (reader->error() ? reader->error()->detail : "no quote");
+    EXPECT_EQ(quote->bid(), Price<>(670000, 1));
+    EXPECT_EQ(quote->ask(), Price<>(670005, 1));
+    EXPECT_EQ(quote->ask_size(), Quantity<>(20, 3));
+    EXPECT_EQ(quote->ts_init(), 6ms);
+    EXPECT_FALSE(reader->next());
+}
+
+TEST_F(ParquetWriterTest, AFundingRateWithoutAMarkPriceHasANull) {
+    // The second rate's 0.0000001 is one Arrow writes with an exponent; the reader must not.
+    write_all(std::vector{FundingRate(BTC, Rate<>(-125, 6), 8h, Price<>(670012, 1), 1ms, 2ms), FundingRate(BTC, Rate<>(1, 7), 16h, std::nullopt, 3ms, 4ms)});
+
+    const auto table = table_of(path);
+    EXPECT_TRUE(table->schema()->GetFieldByName("mark_price")->nullable());
+    EXPECT_FALSE(table->schema()->GetFieldByName("rate")->nullable());
+
+    store::FundingColumns columns; // its defaults are the schema's columns
+    columns.rate_precision = 7;
+    columns.price_precision = 1;
+    auto reader = store::FundingReader::open(path, columns);
+    ASSERT_TRUE(reader) << reader.error().detail;
+    const auto marked = reader->next();
+    const auto unmarked = reader->next();
+    ASSERT_TRUE(marked && unmarked) << (reader->error() ? reader->error()->detail : "too few rates");
+    EXPECT_EQ(marked->rate(), Rate<>(-1250, 7));
+    EXPECT_EQ(unmarked->rate(), Rate<>(1, 7));
+    EXPECT_EQ(marked->funding_time(), 8h);
+    EXPECT_EQ(marked->mark_price(), Price<>(670012, 1));
+    EXPECT_FALSE(unmarked->mark_price());
+}
+
+TEST_F(ParquetWriterTest, FillsAreWrittenThoughNotReadBack) {
+    const OrderFilled fill{.client_order_id = *ClientOrderId::from("o-1"),
+                           .venue_order_id = *VenueOrderId::from("v-1"),
+                           .instrument_id = BTC,
+                           .trade_id = *TradeId::from("t-1"),
+                           .side = OrderSide::Sell,
+                           .last_quantity = Quantity<>(1200, 3),
+                           .last_price = Price<>(670005, 1),
+                           .liquidity_side = LiquiditySide::Maker,
+                           .commission = Money<>(-25, 8),
+                           .commission_currency = *Currency::from(8, "USDT"),
+                           .ts_event = 7ms,
+                           .ts_init = 8ms};
+    write_all(std::vector{fill});
+
+    const auto table = table_of(path);
+    ASSERT_EQ(table->num_rows(), 1);
+    ASSERT_EQ(table->num_columns(), 12);
+    EXPECT_EQ(std::static_pointer_cast<arrow::StringArray>(table->GetColumnByName("side")->chunk(0))->GetView(0), "sell");
+    EXPECT_EQ(std::static_pointer_cast<arrow::StringArray>(table->GetColumnByName("liquidity")->chunk(0))->GetView(0), "maker");
+    EXPECT_EQ(decimal_at(*table, "commission", 0), (std::pair<std::string, std::int32_t>{"-25", 8})); // -0.00000025
+    EXPECT_EQ(std::static_pointer_cast<arrow::StringArray>(table->GetColumnByName("commission_currency")->chunk(0))->GetView(0), "USDT");
+}
+
+TEST_F(ParquetWriterTest, ADecimalColumnTakesTheFinestPrecisionOfTheFirstRowGroup) {
+    // A price at 0 decimals before one at 1, in one row group: the column is at 1, and the
+    // first is rescaled, exactly.
+    const auto whole = *TradeTick::from(BTC, Price<>(67001, 0), Quantity<>(1, 3), AggressorSide::Buyer, "t-1", 1ms, 1ms);
+    write_all(std::vector{whole, trade(670005, AggressorSide::Buyer, "t-2", 2ms)});
+
+    const auto price = std::static_pointer_cast<arrow::Decimal128Array>(table_of(path)->column(1)->chunk(0));
+    EXPECT_EQ(price->FormatValue(0), "67001.0");
+    EXPECT_EQ(price->FormatValue(1), "67000.5");
+}
+
+TEST_F(ParquetWriterTest, AValueFinerThanItsColumnFailsUnlessTheScaleIsGiven) {
+    const auto finer = *TradeTick::from(BTC, Price<>(6700055, 2), Quantity<>(1, 3), AggressorSide::Buyer, "t-2", 2ms, 2ms);
+    {
+        // Each row its own row group: the first sets the column at 1 decimal.
+        auto writer = ParquetWriter<TradeTick>::create(path, {.row_group_rows = 1});
+        ASSERT_TRUE(writer);
+        ASSERT_TRUE(writer->write(trade(670005, AggressorSide::Buyer, "t-1", 1ms)));
+        const auto refused = writer->write(finer);
+        ASSERT_FALSE(refused);
+        EXPECT_EQ(refused.error().errc, StoreErrc::invalid_value);
+        EXPECT_NE(refused.error().detail.find("price, row 1"), std::string::npos) << refused.error().detail;
+    }
+
+    ParquetWriterOptions options{.row_group_rows = 1};
+    options.scales.emplace("price", 2);
+    write_all(std::vector{trade(670005, AggressorSide::Buyer, "t-1", 1ms), finer}, std::move(options));
+    const auto price = std::static_pointer_cast<arrow::Decimal128Array>(table_of(path)->column(1)->chunk(0));
+    EXPECT_EQ(price->FormatValue(0), "67000.50");
+}
+
+TEST_F(ParquetWriterTest, RowsAreWrittenInRowGroupsOfTheSizeAsked) {
+    std::vector<TradeTick> trades;
+    for (int i = 0; i < 5; ++i) {
+        trades.push_back(trade(670000 + i, AggressorSide::Buyer, "t-" + std::to_string(i), std::chrono::milliseconds(1000 + i)));
+    }
+    write_all(trades, {.row_group_rows = 2});
+    EXPECT_EQ(row_groups_of(path), 3);
+    EXPECT_EQ(read_trades().size(), 5u);
+}
+
+TEST_F(ParquetWriterTest, AFileOfNoRowsIsReadable) {
+    write_all(std::vector<TradeTick>{});
+    const auto table = table_of(path);
+    EXPECT_EQ(table->num_rows(), 0);
+    EXPECT_EQ(table->num_columns(), 7);
+}
+
+TEST_F(ParquetWriterTest, AWriterLetGoClosesItsFile) {
+    {
+        auto writer = ParquetWriter<TradeTick>::create(path);
+        ASSERT_TRUE(writer);
+        ASSERT_TRUE(writer->write(trade(670005, AggressorSide::Buyer, "t-1", 1ms)));
+    }
+    EXPECT_EQ(read_trades().size(), 1u);
+}
+
+TEST_F(ParquetWriterTest, AFileThatCannotBeOpenedIsSaid) {
+    const auto writer = ParquetWriter<TradeTick>::create(path / "no" / "such" / "directory.parquet");
+    ASSERT_FALSE(writer);
+    EXPECT_EQ(writer.error().errc, StoreErrc::open_failed);
+}

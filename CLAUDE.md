@@ -60,7 +60,11 @@ a folder named for the library with its sources and headers), `tests/`, and opti
 - **libtools** (`tools`, header-only): shared utilities, e.g. `tools/str/CString.h`.
 - **libmodel** (`model`): the domain's values: prices, quantities, instruments, ticks, bars,
   order books and deltas, orders, fills, positions, funding rates and the payments they make.
-  Nothing runs here. Mostly in headers; the larger methods of `Order`, `Position`,
+  Nothing runs here. `schema/`: a type's `Schema<T>`, kept with the type (TradeTick, QuoteTick,
+  FundingRate, OrderFilled): its fields' names and getters (`Field`, `EnumField`) and, for
+  types that can be built back, `make()` through the type's own checks, refusing with a
+  `FieldError`. It writes nothing: each format (Redis now, Parquet next) walks the fields, so
+  that the same type has the same fields everywhere. Mostly in headers; the larger methods of `Order`, `Position`,
   `OrderBook`, `OrderBookDeltas::from` and `Instruments::add` are compiled in their `.cpp`s.
 - **libengine** (`engine`, header-only, templated over the market-data types): message bus,
   `DataEngine` with its cache and `DataClient`s, bar aggregators, clocks (live and
@@ -90,6 +94,9 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   market data, fills and positions as the fields of a Redis stream entry or hash, as text
   (`Encoders.h`), and the market data read back (`Decoders.h`, templates over anything with an
   entry's fields, `EntryFields`, so libconnect's `RedisStreamEntry` with no Redis client here).
+  Types with a model `Schema` go through the generic `encode()` and `decode<T>()`
+  (`details/SchemaText.h`, values as `details/TextValues.h` writes them); bars, books and
+  positions, which no schema fits yet, are written by hand.
 - **libadapter** (`adapter_common`, `adapter_bybit`, `adapter_okx`): turns a venue's libconnect
   streams and libprotocol messages into the model's data, orders and positions, handed on through
   callbacks. It handles reconnecting streams, instrument loading, history (`MarketFeed`, with
@@ -199,7 +206,15 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   `FundingReader` read Parquet files into model ticks, order book updates and funding rates,
   with the columns described by `TradeColumns`, `QuoteColumns`, `BookColumns` and
   `FundingColumns`. A book file has a level a row; `BookReader` gives the rows
-  of one update together as `OrderBookDeltas`. Arrow is private to it (`details/ParquetRows`).
+  of one update together as `OrderBookDeltas`. `writer/ParquetWriter<T>` writes any type with
+  a model `Schema`, a column a field: text, TIMESTAMP in milliseconds (UTC), and `DECIMAL(18)`
+  at one scale a column, the finest of the first row group's unless
+  `ParquetWriterOptions::scales` gives it; a finer value later fails, never rounded. The trade,
+  quote and funding columns default to their schemas' names (`columns/SchemaColumns.h`,
+  checked by `field_name<T>()` when they compile), so what the writer writes reads back given
+  only the precisions; files of other layouts, such as the recordings in `data/`, name their
+  columns. Arrow is private to it (`details/ParquetRows`, and the `.cpp` of
+  `details/ParquetSink`, which the writer's template hands its values to).
   `sim::ReaderSource` turns a reader into a backtest `DataSource`, and `sim::BookQuoteSource`
   a reader of books into one that also gives a `QuoteTick` each time the top of the book
   changes, so libsim doesn't depend on Arrow.
@@ -219,13 +234,13 @@ Conventions visible across the code:
   way too. Namespaces are not the prefixes: libprotocol's venues are `scoof::bybit`.
 - Under that, sources are grouped in folders by what they are about:
   - model: `tick/`, `bar/`, `book/`, `order/` (its events in `order/event/`), `position/`,
-    `funding/`, `instrument/`, `domain/`, `account/`.
+    `funding/`, `instrument/`, `domain/`, `account/`, `schema/`.
   - connect: `https/` (`message/`, `error/`), `ws/` (`error/`), `redis/` (`message/`, `error/`, `stream/`), `tls/`.
   - protocol, per venue: `enums/`, `msg/`, `parser/`, `trade/` (the order requests).
   - adapter: `common/` (`stream/`, `feed/`, `history/`, `instrument/`, `execution/`, `rest/`),
     and per venue `feed/`, `instrument/`, `execution/`, `rest/`.
   - live: `node/`, `venue/`, `execution/`, `data/`, then the venues.
-  - output: `writer/`, `sink/`, `record/`. store: `columns/`. sim: see libsim above.
+  - output: `writer/`, `sink/`, `record/`. store: `columns/`, `writer/`. sim: see libsim above.
 - Tests mirror the folders of what they test (`tests/feed/market_feed_test.cpp` for
   `lib/.../feed/MarketFeed.h`), with the helpers they share in `tests/support/`, included as
   `"support/<helper>.h"`. libadapter's are shared with liblive's tests through
