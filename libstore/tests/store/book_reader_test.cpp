@@ -40,10 +40,12 @@ namespace {
 
     const InstrumentId BTC = *InstrumentId::from("BTCUSDT.BYBIT");
 
-    // Books of BTC, prices at precision 1 and sizes at 3, columns as named by default.
+    // Books of BTC, prices at precision 1 and sizes at 3, columns as named by default, but for
+    // the arrival times the files here have none of.
     BookColumns btc_books() {
         BookColumns columns;
         columns.instrument.id = BTC;
+        columns.time.ts_init.reset();
         columns.price_precision = 1;
         columns.size_precision = 3;
         return columns;

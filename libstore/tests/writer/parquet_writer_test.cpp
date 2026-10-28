@@ -19,6 +19,10 @@
 #include <parquet/arrow/reader.h>
 
 #include "model/bar/Bar.h"
+#include "model/book/BookSide.h"
+#include "model/book/OrderBook.h"
+#include "model/book/OrderBookDelta.h"
+#include "model/book/OrderBookDeltas.h"
 #include "model/bar/BarType.h"
 #include "model/domain/Currency.h"
 #include "model/domain/Identifier.h"
@@ -31,9 +35,11 @@
 #include "model/order/event/OrderFilled.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
+#include "store/BookReader.h"
 #include "store/FundingReader.h"
 #include "store/QuoteReader.h"
 #include "store/TradeReader.h"
+#include "store/writer/BookWriter.h"
 #include "store/writer/ParquetWriter.h"
 #include "support/parquet_files.h"
 
@@ -131,6 +137,14 @@ TEST(SchemaColumnsTest, TheReadersDefaultToTheSchemasNames) {
     EXPECT_EQ(funding.rate, "rate");
     EXPECT_EQ(funding.funding_time, "funding_time");
     EXPECT_EQ(funding.mark_price, "mark_price");
+
+    const store::BookColumns books;
+    EXPECT_EQ(books.instrument.column, "instrument");
+    EXPECT_EQ(books.time.ts_init, "ts_init");
+    EXPECT_EQ(books.kind, "kind");
+    EXPECT_EQ(books.snapshot_kind, "snapshot");
+    EXPECT_EQ(books.sequence, "sequence");
+    EXPECT_EQ(books.side, "side");
 }
 
 TEST_F(ParquetWriterTest, TradesAreReadBackByTheTradeReader) {
@@ -306,4 +320,101 @@ TEST_F(ParquetWriterTest, BarsAreWrittenWithTheirType) {
     EXPECT_EQ(std::static_pointer_cast<arrow::StringArray>(table->GetColumnByName("bar_type")->chunk(0))->GetView(0), "BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL");
     EXPECT_EQ(decimal_at(*table, "high", 0), (std::pair<std::string, std::int32_t>{"670500", 1}));
     EXPECT_EQ(decimal_at(*table, "volume", 0), (std::pair<std::string, std::int32_t>{"12345", 3}));
+}
+
+namespace {
+    // A book of BTC at its precisions: `deltas`, a snapshot or an update numbered `sequence`.
+    OrderBookDeltas book(std::vector<OrderBookDelta> deltas, const bool snapshot, const std::uint64_t sequence, const std::chrono::milliseconds at) {
+        return *OrderBookDeltas::from(BTC, 1, 3, std::move(deltas), snapshot, sequence, at, at + 1ms);
+    }
+
+    // The books written to `path` by a BookWriter, as BookReader reads them by its default columns.
+    std::vector<OrderBookDeltas> read_books(const std::filesystem::path& path) {
+        store::BookColumns columns;
+        columns.price_precision = 1;
+        columns.size_precision = 3;
+        auto reader = store::BookReader::open(path, columns);
+        EXPECT_TRUE(reader) << reader.error().detail;
+        std::vector<OrderBookDeltas> books;
+        while (reader) {
+            auto next = reader->next();
+            if (!next) {
+                EXPECT_FALSE(reader->error()) << reader->error()->detail;
+                break;
+            }
+            books.push_back(std::move(*next));
+        }
+        return books;
+    }
+}
+
+TEST_F(ParquetWriterTest, BooksAreReadBackByTheBookReaderALevelARow) {
+    auto writer = store::BookWriter::create(path, 1, 3);
+    ASSERT_TRUE(writer) << writer.error().detail;
+    // A snapshot of two bids and an ask; a bid resized and the ask gone; a level added.
+    const std::vector books{
+        book({OrderBookDelta::add(BookSide::Bid, Price<>(649990, 1), Quantity<>(1500, 3)), OrderBookDelta::add(BookSide::Bid, Price<>(649980, 1), Quantity<>(200, 3)),
+              OrderBookDelta::add(BookSide::Ask, Price<>(650000, 1), Quantity<>(700, 3))},
+             true, 10, 1000ms),
+        book({OrderBookDelta::update(BookSide::Bid, Price<>(649990, 1), Quantity<>(1200, 3)), OrderBookDelta::remove(BookSide::Ask, Price<>(650000, 1))}, false, 11, 1005ms),
+        book({OrderBookDelta::add(BookSide::Ask, Price<>(650010, 1), Quantity<>(300, 3))}, false, 12, 1005ms),
+    };
+    for (const OrderBookDeltas& written: books) {
+        const auto taken = writer->write(written);
+        ASSERT_TRUE(taken) << taken.error().detail;
+    }
+    EXPECT_EQ(writer->rows(), 6u);
+    EXPECT_EQ(writer->updates(), 3u);
+    ASSERT_TRUE(writer->close());
+
+    const auto read = read_books(path);
+    ASSERT_EQ(read.size(), 3u) << "two updates of one time are told apart by their numbers";
+    EXPECT_TRUE(read[0].is_snapshot());
+    EXPECT_EQ(read[0].sequence(), 10u);
+    EXPECT_EQ(read[0].instrument_id(), BTC);
+    ASSERT_EQ(read[0].deltas().size(), 3u);
+    EXPECT_EQ(read[0].deltas()[1].price(), Price<>(649980, 1));
+    EXPECT_EQ(read[0].deltas()[2].side(), BookSide::Ask);
+    EXPECT_EQ(read[0].ts_event(), 1000ms);
+    EXPECT_EQ(read[0].ts_init(), 1001ms);
+    EXPECT_FALSE(read[1].is_snapshot());
+    ASSERT_EQ(read[1].deltas().size(), 2u);
+    EXPECT_EQ(read[1].deltas()[0].size(), Quantity<>(1200, 3));
+    EXPECT_EQ(read[1].deltas()[1].size(), Quantity<>(0, 3)) << "a level that went is one of no size";
+    EXPECT_EQ(read[2].sequence(), 12u);
+
+    // Replayed, the book is the one recorded.
+    OrderBook recorded(BTC, 1, 3);
+    OrderBook replayed(BTC, 1, 3);
+    for (std::size_t i = 0; i < books.size(); ++i) {
+        ASSERT_TRUE(recorded.apply(books[i]));
+        ASSERT_TRUE(replayed.apply(read[i]));
+    }
+    EXPECT_EQ(replayed.best_bid(), recorded.best_bid());
+    EXPECT_EQ(replayed.best_ask(), recorded.best_ask());
+    EXPECT_EQ(replayed.best_ask()->price, Price<>(650010, 1));
+}
+
+TEST_F(ParquetWriterTest, ABookNoRowsCanSayIsRefusedAndOneOfNoChangeIsNotWritten) {
+    auto writer = store::BookWriter::create(path, 1, 3);
+    ASSERT_TRUE(writer) << writer.error().detail;
+    const auto level = OrderBookDelta::add(BookSide::Bid, Price<>(649990, 1), Quantity<>(1500, 3));
+
+    const auto other_precisions = writer->write(*OrderBookDeltas::from(BTC, 2, 3, {OrderBookDelta::add(BookSide::Bid, Price<>(6499900, 2), Quantity<>(1, 3))}, true, 1, 1ms, 1ms));
+    ASSERT_FALSE(other_precisions);
+    EXPECT_EQ(other_precisions.error().errc, StoreErrc::invalid_value);
+    const auto clearing = writer->write(book({OrderBookDelta::clear(), level}, false, 2, 2ms));
+    ASSERT_FALSE(clearing);
+    EXPECT_EQ(clearing.error().errc, StoreErrc::invalid_value);
+    const auto empty = writer->write(book({}, true, 3, 3ms));
+    ASSERT_FALSE(empty);
+    EXPECT_EQ(empty.error().errc, StoreErrc::invalid_value);
+
+    // A snapshot's clear is what it is anyway; an update of no levels changes nothing.
+    ASSERT_TRUE(writer->write(book({OrderBookDelta::clear(), level}, true, 4, 4ms)));
+    ASSERT_TRUE(writer->write(book({}, false, 5, 5ms)));
+    EXPECT_EQ(writer->rows(), 1u);
+    EXPECT_EQ(writer->updates(), 1u);
+    ASSERT_TRUE(writer->close());
+    EXPECT_EQ(read_books(path).size(), 1u);
 }
