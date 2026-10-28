@@ -111,3 +111,9 @@ TEST(RobotOptionsTest, ARunLongerThanATimerCanCountIsRefused) {
     ASSERT_FALSE(too_long);
     EXPECT_EQ(too_long.error().errc, OptionErrc::invalid_value);
 }
+
+TEST(RobotOptionsTest, ALogIsAFile) {
+    EXPECT_TRUE(parse_options({})->log.empty());
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--log", "robot.log"}))->log, "robot.log");
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--log", ""})).error().errc, OptionErrc::invalid_value);
+}

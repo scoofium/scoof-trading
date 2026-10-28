@@ -105,6 +105,11 @@ namespace scoof::robot {
                 if (!address->second.empty()) {
                     options.redis_port = address->second;
                 }
+            } else if (arg == "--log") {
+                if (value.empty()) {
+                    return std::unexpected(OptionError{OptionErrc::invalid_value, "--log: a file, not nothing"});
+                }
+                options.log = value;
             } else if (arg == "--redis-prefix") {
                 if (value.empty()) {
                     return std::unexpected(OptionError{OptionErrc::invalid_value, "--redis-prefix: a name, not nothing"});

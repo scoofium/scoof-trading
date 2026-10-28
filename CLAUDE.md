@@ -169,7 +169,10 @@ a folder named for the library with its sources and headers), `tests/`, and opti
     by its `RobotAddonFactory` once the node is set up and destroyed before it.
   - `robot/report/`: the `Reporter` everything speaks through, at three levels (`detail` for
     what happens all the time, such as each bar; `info`; `error`). Nothing in librobot or in
-    a strategy prints: a program gives a `ConsoleReporter`, a test a `RecordingReporter`.
+    a strategy prints: a program gives a `ConsoleReporter`, a test a `RecordingReporter`, the
+    live robot an `AsyncReporter`, which writes through liboutput's `AsyncWriter` from a thread
+    of its own, so that trading never waits for the console or a log file; it drops and counts
+    what the writer has no room for, and writes errors to the standard error at once.
   - `robot/live/` (`robot_live`): options, API key, shutdown, on a `LiveNode` through a
     `live::Venue` the program gives (`RobotVenue`: its name and default instrument), and the
     program's addon, if it gives one.
@@ -201,7 +204,8 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   and added there, and nowhere else. `scoof/config/` has a strategy file of each, which a
   test keeps runnable. The
   programs are all that know the venues: `app/main.cpp` links `live_bybit` and `live_okx` and
-  gives each its name and default instrument, and `robot_redis` for `--redis HOST[:PORT]`
+  gives each its name and default instrument, `--log FILE` for the report in a file, each line
+  stamped, and `robot_redis` for `--redis HOST[:PORT]`
   (`--redis-prefix`; the password from `SCOOF_REDIS_PASSWORD`); `app/backtest_main.cpp` links the adapters, reads
   saved instrument lists with the venues' `InstrumentLoader::read_saved()`, and knows the
   layout of the recordings in `data/`.

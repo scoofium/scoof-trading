@@ -30,6 +30,7 @@ namespace scoof::robot {
         std::string redis_host{};
         std::string redis_port = "6379";
         std::string redis_prefix = "scoof"; // the keys': name each robot sharing a server
+        std::string log{};                  // a file to append the report to; the console's if empty
         bool help = false;
     };
 
@@ -37,10 +38,11 @@ namespace scoof::robot {
     // registry's to list, see StrategyRegistry::usage().
     inline constexpr std::string_view USAGE =
         "  [--venue NAME] [--env demo|testnet|mainnet] [--confirm-mainnet] [--cancel-foreign-orders]\n"
-        "  [--config FILE] [--seconds N] [--quiet] [--redis HOST[:PORT]] [--redis-prefix NAME]\n"
+        "  [--config FILE] [--seconds N] [--quiet] [--log FILE] [--redis HOST[:PORT]] [--redis-prefix NAME]\n"
         "  --config: the strategy and its parameters, a JSON file; without it, the first strategy at its fallbacks\n"
         "  defaults: --venue bybit --env demo, until stopped\n"
         "  --quiet leaves out what happens all the time, each bar a strategy takes\n"
+        "  --log appends the report to FILE instead, each line with its UTC time; errors still show on the console\n"
         "  --redis publishes the fills, positions and equity to Redis (port 6379 by default), for a dashboard,\n"
         "          under keys starting with --redis-prefix (scoof by default)";
 

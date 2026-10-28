@@ -11,6 +11,7 @@
 file(GLOB ROBOT_HEADERS CONFIGURE_DEPENDS lib/robot/*.h lib/robot/report/*.h lib/robot/setup/*.h lib/robot/strategy/*.h)
 
 add_library(robot STATIC
+        lib/robot/report/AsyncReporter.cpp
         lib/robot/report/ConsoleReporter.cpp
         lib/robot/setup/Setup.cpp
         lib/robot/setup/StrategyFile.cpp
@@ -24,8 +25,9 @@ target_sources(robot PUBLIC
 )
 target_compile_features(robot PUBLIC cxx_std_23)
 target_include_directories(robot PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib)
-# simdjson reads the strategy file, and stays out of the headers.
-target_link_libraries(robot PUBLIC engine model PRIVATE simdjson)
+# simdjson reads the strategy file, and stays out of the headers. liboutput writes the
+# AsyncReporter's lines; it uses only the standard library.
+target_link_libraries(robot PUBLIC engine model output PRIVATE simdjson)
 
 strict_build_mode(robot)
 
