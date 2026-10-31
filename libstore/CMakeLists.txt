@@ -15,6 +15,7 @@ add_library(store STATIC
         lib/store/details/ParquetRows.cpp
         lib/store/details/ParquetSink.cpp
         lib/store/writer/BookWriter.cpp
+        lib/store/writer/RotatingBookWriter.cpp
 )
 target_sources(store PUBLIC
         FILE_SET HEADERS

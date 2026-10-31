@@ -244,7 +244,11 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   of one update together as `OrderBookDeltas`. `writer/ParquetWriter<T>` writes any type with
   a model `Schema`, a column a field: text, TIMESTAMP in milliseconds (UTC), and `DECIMAL(18)`
   at one scale a column, the finest of the first row group's unless
-  `ParquetWriterOptions::scales` gives it; a finer value later fails, never rounded. The trade,
+  `ParquetWriterOptions::scales` gives it (`instrument_scales<T>()` gives them from the
+  instrument); a finer value later fails, never rounded. `RotatingWriter<T>` and
+  `RotatingBookWriter` write a recording to a file each period of ts_init (`PeriodFiles`,
+  as `RotationOptions` says, named like `data/`'s), each a `.part` until its footer is written,
+  each file of books begun with a snapshot of the book kept, so that it replays alone. The trade,
   quote and funding columns default to their schemas' names (`columns/SchemaColumns.h`,
   checked by `field_name<T>()` when they compile), so what the writer writes reads back given
   only the precisions; files of other layouts, such as the recordings in `data/`, name their

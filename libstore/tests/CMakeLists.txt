@@ -3,3 +3,4 @@ add_test_executable(store_reader_test      store/reader_test.cpp      LIBS store
 add_test_executable(store_book_reader_test store/book_reader_test.cpp LIBS store Parquet::parquet)
 add_test_executable(store_funding_reader_test store/funding_reader_test.cpp LIBS store Parquet::parquet)
 add_test_executable(store_parquet_writer_test writer/parquet_writer_test.cpp LIBS store Parquet::parquet)
+add_test_executable(store_rotating_writer_test writer/rotating_writer_test.cpp LIBS store)
