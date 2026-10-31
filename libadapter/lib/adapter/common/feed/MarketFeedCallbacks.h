@@ -3,6 +3,7 @@
 #include <functional>
 #include <string_view>
 
+#include "adapter/common/feed/FeedOutage.h"
 #include "model/bar/Bar.h"
 #include "model/book/OrderBookDeltas.h"
 #include "model/funding/FundingRate.h"
@@ -28,5 +29,12 @@ namespace scoof::adapter {
         std::function<void(std::string_view topic)> on_refused{};
         // A load of the instrument lists failed; it is tried again after a delay.
         std::function<void(const LoadError&)> on_instrument_error{};
+        // A stream that was connected lost its connection: what its subscriptions push is lost
+        // until on_reconnected tells of the same stream, with the outage's end. Once an outage,
+        // however many attempts to connect again fail; a stop() is none.
+        std::function<void(const FeedOutage&)> on_disconnected{};
+        // The stream of an outage on_disconnected told of is connected again, its subscriptions
+        // sent: the outage, now with its end. Not for streams reset() destroys meanwhile.
+        std::function<void(const FeedOutage&)> on_reconnected{};
     };
 }

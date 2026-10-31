@@ -8,6 +8,7 @@
 #include "adapter/common/details/Decimals.h"
 #include "adapter/common/details/FeedDelivery.h"
 #include "adapter/common/details/FundingChanges.h"
+#include "adapter/common/details/StreamOutage.h"
 #include "adapter/common/details/StringHash.h"
 #include "adapter/common/stream/StreamConnection.h"
 #include "adapter/okx/details/HistoryLoader.h"
@@ -49,18 +50,23 @@ namespace scoof::adapter::okx {
     // One of OKX's streams, with where its books stand.
     struct MarketFeed::Stream final {
         Stream(MarketFeed& owner, const StreamKind kind):
+            outage(to_string(kind)),
             connection(owner._context, owner._config.endpoint ? owner._config.endpoint(kind)
                                        : kind == StreamKind::Public ? public_stream_endpoint(owner._config.demo) : business_stream_endpoint(owner._config.demo),
                        stream_protocol(), {
                            // A new connection's first pushes are snapshots: the old books are stale.
-                           .on_connected = [this] {
+                           .on_connected = [this, &owner] {
                                for (auto& [inst_id, sync]: books) {
                                    sync.lose();
                                }
                                funding.clear(); // what the old connection passed on may have changed since
+                               outage.connected(adapter::now(owner._config.clock), owner._callbacks.on_reconnected);
                            },
                            .on_message = [this, &owner](const std::string_view frame) { owner.on_message(*this, frame); },
-                           .on_disconnected = [&owner](const ws::WSCloseInfo&, std::chrono::milliseconds) { ++owner._stats.disconnects; },
+                           .on_disconnected = [this, &owner](const ws::WSCloseInfo&, std::chrono::milliseconds) {
+                               ++owner._stats.disconnects;
+                               outage.disconnected(adapter::now(owner._config.clock), connection, owner._bars, owner._callbacks.on_disconnected);
+                           },
                            .on_refused = [&owner](const std::string_view topic) {
                                ++owner._stats.refused_topics;
                                if (owner._callbacks.on_refused) {
@@ -69,6 +75,7 @@ namespace scoof::adapter::okx {
                            },
                        }, owner._config.stream) {}
 
+        adapter::details::StreamOutage outage; // before the connection, whose callbacks use it
         StreamConnection connection;
         api::WSParser parser;
         adapter::details::StringMap<adapter::details::BookSync> books; // subscribe_book()'s, by inst_id
@@ -117,7 +124,7 @@ namespace scoof::adapter::okx {
         return _streams.get(static_cast<std::size_t>(kind), _startup.live(), [&] { return std::make_unique<Stream>(*this, kind); });
     }
 
-    bool MarketFeed::change(const std::string_view instrument_id, const std::string_view channel, const StreamKind kind, const bool subscribe) {
+    bool MarketFeed::change(const std::string_view instrument_id, const std::string_view channel, const StreamKind kind, const FeedData data, const bool subscribe) {
         const auto id = InstrumentId::from(instrument_id);
         const auto inst = id ? okx::inst_id(*id) : std::nullopt;
         if (!inst) {
@@ -125,7 +132,9 @@ namespace scoof::adapter::okx {
         }
         const std::string named = topic(channel, *inst);
         if (subscribe) {
-            stream(kind).connection.subscribe(named);
+            Stream& target = stream(kind);
+            target.connection.subscribe(named);
+            target.outage.track(named, data, id->value());
         } else if (Stream* target = _streams.find(static_cast<std::size_t>(kind))) {
             // A stream never made has nothing to unsubscribe from; making it would connect it.
             target->connection.unsubscribe(named);
@@ -134,11 +143,11 @@ namespace scoof::adapter::okx {
     }
 
     bool MarketFeed::subscribe_quotes(const std::string_view instrument_id) {
-        return change(instrument_id, QUOTES, StreamKind::Public, true);
+        return change(instrument_id, QUOTES, StreamKind::Public, FeedData::Quotes, true);
     }
 
     bool MarketFeed::unsubscribe_quotes(const std::string_view instrument_id) {
-        return change(instrument_id, QUOTES, StreamKind::Public, false);
+        return change(instrument_id, QUOTES, StreamKind::Public, FeedData::Quotes, false);
     }
 
     bool MarketFeed::change_book(const std::string_view instrument_id, const bool subscribe) {
@@ -154,6 +163,7 @@ namespace scoof::adapter::okx {
             // has yet to go out, which the subscribe would only cancel.
             const bool fresh = target.books.try_emplace(std::string(*inst)).second;
             target.connection.subscribe(named);
+            target.outage.track(named, FeedData::Book, id->value());
             if (fresh) {
                 target.connection.resubscribe(named);
             }
@@ -179,12 +189,12 @@ namespace scoof::adapter::okx {
     }
 
     bool MarketFeed::subscribe_funding(const std::string_view instrument_id) {
-        return swap_of(instrument_id) && change(instrument_id, FUNDING, StreamKind::Public, true);
+        return swap_of(instrument_id) && change(instrument_id, FUNDING, StreamKind::Public, FeedData::Funding, true);
     }
 
     bool MarketFeed::unsubscribe_funding(const std::string_view instrument_id) {
         const auto inst = swap_of(instrument_id);
-        if (!inst || !change(instrument_id, FUNDING, StreamKind::Public, false)) {
+        if (!inst || !change(instrument_id, FUNDING, StreamKind::Public, FeedData::Funding, false)) {
             return false;
         }
         // One subscribed to again has its rate passed on again, as its first push.
@@ -195,11 +205,11 @@ namespace scoof::adapter::okx {
     }
 
     bool MarketFeed::subscribe_trades(const std::string_view instrument_id) {
-        return change(instrument_id, TRADES, StreamKind::Business, true);
+        return change(instrument_id, TRADES, StreamKind::Business, FeedData::Trades, true);
     }
 
     bool MarketFeed::unsubscribe_trades(const std::string_view instrument_id) {
-        return change(instrument_id, TRADES, StreamKind::Business, false);
+        return change(instrument_id, TRADES, StreamKind::Business, FeedData::Trades, false);
     }
 
     std::optional<MarketFeed::CandleBars> MarketFeed::candle_bars(const BarType* type) const {
@@ -217,7 +227,9 @@ namespace scoof::adapter::okx {
             return false;
         }
         _bars.subscribe(bars->topic, *bars->type);
-        stream(StreamKind::Business).connection.subscribe(bars->topic);
+        Stream& target = stream(StreamKind::Business);
+        target.connection.subscribe(bars->topic);
+        target.outage.track(bars->topic, FeedData::Bars, bar_type);
         return true;
     }
 

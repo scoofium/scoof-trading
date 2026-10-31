@@ -12,6 +12,7 @@
 #include "model/book/OrderBook.h"
 #include "protocol/bybit/Endpoints.h"
 #include "support/adapter_test_utils.h"
+#include "support/recorded_outage.h"
 
 namespace {
     namespace api = scoof::bybit;
@@ -23,11 +24,15 @@ namespace {
     using scoof::Quantity;
     using scoof::QuoteTick;
     using scoof::TradeTick;
+    using scoof::adapter::FeedData;
+    using scoof::adapter::FeedOutage;
+    using scoof::adapter::FeedSubscription;
     using scoof::adapter::FetchHandler;
     using scoof::adapter::bybit::InstrumentLoadError;
     using scoof::adapter::bybit::MarketFeed;
     using scoof::adapter::bybit::MarketFeedConfig;
     using scoof::adapter::test::run_for;
+    using scoof::adapter::test::RecordedOutage;
     using scoof::adapter::test::run_until;
     using scoof::https::HttpsResponse;
     using scoof::https::HttpsResult;
@@ -105,6 +110,8 @@ namespace {
                 .on_funding = [this](const FundingRate& funding) { funding_rates.push_back(funding); },
                 .on_refused = [this](const std::string_view topic) { refused.emplace_back(topic); },
                 .on_instrument_error = [this](const InstrumentLoadError& error) { load_errors.push_back(error); },
+                .on_disconnected = [this](const FeedOutage& outage) { disconnected.emplace_back(outage); },
+                .on_reconnected = [this](const FeedOutage& outage) { reconnected.emplace_back(outage); },
             });
             return *feed;
         }
@@ -125,6 +132,8 @@ namespace {
         std::vector<FundingRate> funding_rates;
         std::vector<std::string> refused;
         std::vector<InstrumentLoadError> load_errors;
+        std::vector<RecordedOutage> disconnected;
+        std::vector<RecordedOutage> reconnected;
         unsigned book_depth = 50;
         std::optional<MarketFeed> feed; // last, so it goes first
     };
@@ -488,4 +497,56 @@ TEST_F(MarketFeedTest, SpotHasNoFunding) {
     EXPECT_FALSE(market.subscribe_funding("BTCUSDT-SPOT.BYBIT"));
     EXPECT_FALSE(market.subscribe_funding("BTC-29DEC23-80000-C-OPTION.BYBIT"));
     EXPECT_FALSE(market.unsubscribe_funding("BTCUSDT-SPOT.BYBIT"));
+}
+
+TEST_F(MarketFeedTest, ALostConnectionIsToldWithWhatItCarriedAndAgainOnceItIsBack) {
+    auto& market = make();
+    ASSERT_TRUE(market.subscribe_trades("BTCUSDT-LINEAR.BYBIT"));
+    ASSERT_TRUE(market.subscribe_quotes("BTCUSDT-LINEAR.BYBIT"));
+    ASSERT_TRUE(market.subscribe_book("BTCUSDT-LINEAR.BYBIT"));
+    ASSERT_TRUE(market.subscribe_funding("BTCUSDT-LINEAR.BYBIT"));
+    ASSERT_TRUE(market.subscribe_bars("BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL"));
+    ASSERT_TRUE(market.subscribe_bars("BTCUSDT-LINEAR.BYBIT-60-SECOND-LAST-EXTERNAL")); // the same kline
+    market.start();
+    ASSERT_TRUE(run_until(context, [&] { return !server.received_on(0).empty(); }));
+    EXPECT_TRUE(disconnected.empty()); // the first connection ends no outage
+    EXPECT_TRUE(reconnected.empty());
+
+    // What is no longer subscribed to was not lost.
+    ASSERT_TRUE(market.unsubscribe_funding("BTCUSDT-LINEAR.BYBIT"));
+    ASSERT_TRUE(run_until(context, [&] { return server.received_on(0).size() == 2; }));
+
+    server.drop();
+    ASSERT_TRUE(run_until(context, [&] { return !reconnected.empty(); }));
+    const std::vector<FeedSubscription> lost{
+        {.data = FeedData::Quotes, .key = "BTCUSDT-LINEAR.BYBIT"},
+        {.data = FeedData::Trades, .key = "BTCUSDT-LINEAR.BYBIT"},
+        {.data = FeedData::Bars, .key = "BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL"},
+        {.data = FeedData::Bars, .key = "BTCUSDT-LINEAR.BYBIT-60-SECOND-LAST-EXTERNAL"},
+        {.data = FeedData::Book, .key = "BTCUSDT-LINEAR.BYBIT"},
+    };
+    ASSERT_EQ(disconnected.size(), 1u);
+    EXPECT_EQ(disconnected[0].stream, "linear");
+    EXPECT_EQ(disconnected[0].since, NOW);
+    EXPECT_FALSE(disconnected[0].until);
+    EXPECT_EQ(disconnected[0].subscriptions, lost);
+    ASSERT_EQ(reconnected.size(), 1u);
+    EXPECT_EQ(reconnected[0].stream, "linear");
+    EXPECT_EQ(reconnected[0].since, NOW);
+    EXPECT_EQ(reconnected[0].until, NOW);
+    EXPECT_EQ(reconnected[0].subscriptions, lost);
+}
+
+TEST_F(MarketFeedTest, AStopIsNoOutage) {
+    auto& market = make();
+    ASSERT_TRUE(market.subscribe_trades("BTCUSDT-LINEAR.BYBIT"));
+    market.start();
+    ASSERT_TRUE(run_until(context, [&] { return !server.received_on(0).empty(); }));
+
+    market.stop();
+    market.start();
+    ASSERT_TRUE(run_until(context, [&] { return server.connections() == 2 && !server.received_on(1).empty(); }));
+    run_for(context, 50ms);
+    EXPECT_TRUE(disconnected.empty());
+    EXPECT_TRUE(reconnected.empty());
 }

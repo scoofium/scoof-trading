@@ -12,6 +12,7 @@
 #include "model/book/OrderBook.h"
 #include "protocol/okx/Endpoints.h"
 #include "support/adapter_test_utils.h"
+#include "support/recorded_outage.h"
 #include "support/okx_test_data.h"
 
 namespace {
@@ -25,10 +26,14 @@ namespace {
     using scoof::Quantity;
     using scoof::QuoteTick;
     using scoof::TradeTick;
+    using scoof::adapter::FeedData;
+    using scoof::adapter::FeedOutage;
+    using scoof::adapter::FeedSubscription;
     using scoof::adapter::FetchHandler;
     using scoof::adapter::okx::MarketFeed;
     using scoof::adapter::okx::MarketFeedConfig;
     using scoof::adapter::test::run_for;
+    using scoof::adapter::test::RecordedOutage;
     using scoof::adapter::test::run_until;
     using scoof::https::HttpsResponse;
     using scoof::https::HttpsResult;
@@ -81,6 +86,8 @@ namespace {
                              .on_book = [this](const OrderBookDeltas& deltas) { books.push_back(deltas); },
                              .on_funding = [this](const FundingRate& funding) { funding_rates.push_back(funding); },
                              .on_refused = [this](const std::string_view topic) { refused.emplace_back(topic); },
+                             .on_disconnected = [this](const FeedOutage& outage) { disconnected.emplace_back(outage); },
+                             .on_reconnected = [this](const FeedOutage& outage) { reconnected.emplace_back(outage); },
                          });
             return *feed;
         }
@@ -109,6 +116,8 @@ namespace {
         std::vector<OrderBookDeltas> books;
         std::vector<FundingRate> funding_rates;
         std::vector<std::string> refused;
+        std::vector<RecordedOutage> disconnected;
+        std::vector<RecordedOutage> reconnected;
         std::optional<MarketFeed> feed; // last, so it goes first
     };
 }
@@ -363,4 +372,46 @@ TEST_F(OkxMarketFeedTest, OnlySwapsHaveFunding) {
 TEST(StreamKindTest, NamesEachStream) {
     EXPECT_EQ(to_string(scoof::adapter::okx::StreamKind::Public), "public");
     EXPECT_EQ(std::format("{} stream", scoof::adapter::okx::StreamKind::Business), "business stream");
+}
+
+TEST_F(OkxMarketFeedTest, ALostConnectionIsToldWithWhatItCarriedAndAgainOnceItIsBack) {
+    auto& market = make();
+    // All on the public stream, so on the server's one connection.
+    ASSERT_TRUE(market.subscribe_quotes("BTC-USDT-SWAP.OKX"));
+    ASSERT_TRUE(market.subscribe_book("BTC-USDT-SWAP.OKX"));
+    ASSERT_TRUE(market.subscribe_funding("BTC-USDT-SWAP.OKX"));
+    market.start();
+    ASSERT_TRUE(run_until(context, [&] { return !received().empty(); }));
+    EXPECT_TRUE(disconnected.empty());
+
+    server.drop();
+    ASSERT_TRUE(run_until(context, [&] { return !reconnected.empty(); }));
+    const std::vector<FeedSubscription> lost{
+        {.data = FeedData::Quotes, .key = "BTC-USDT-SWAP.OKX"},
+        {.data = FeedData::Book, .key = "BTC-USDT-SWAP.OKX"},
+        {.data = FeedData::Funding, .key = "BTC-USDT-SWAP.OKX"},
+    };
+    ASSERT_EQ(disconnected.size(), 1u);
+    EXPECT_EQ(disconnected[0].stream, "public");
+    EXPECT_EQ(disconnected[0].since, NOW);
+    EXPECT_FALSE(disconnected[0].until);
+    EXPECT_EQ(disconnected[0].subscriptions, lost);
+    ASSERT_EQ(reconnected.size(), 1u);
+    EXPECT_EQ(reconnected[0].stream, "public");
+    EXPECT_EQ(reconnected[0].until, NOW);
+    EXPECT_EQ(reconnected[0].subscriptions, lost);
+}
+
+TEST_F(OkxMarketFeedTest, AStopIsNoOutage) {
+    auto& market = make();
+    ASSERT_TRUE(market.subscribe_quotes("BTC-USDT-SWAP.OKX"));
+    market.start();
+    ASSERT_TRUE(run_until(context, [&] { return !received().empty(); }));
+
+    market.stop();
+    market.start();
+    ASSERT_TRUE(run_until(context, [&] { return server.connections() == 2 && !server.received_on(1).empty(); }));
+    run_for(context, 50ms);
+    EXPECT_TRUE(disconnected.empty());
+    EXPECT_TRUE(reconnected.empty());
 }

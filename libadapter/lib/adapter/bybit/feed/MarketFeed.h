@@ -12,6 +12,7 @@
 #include "adapter/common/details/BarSubscriptions.h"
 #include "adapter/common/details/FeedStartup.h"
 #include "adapter/common/details/FeedStreams.h"
+#include "adapter/common/feed/FeedData.h"
 #include "adapter/common/feed/MarketFeedCallbacks.h"
 #include "adapter/common/feed/MarketFeedStats.h"
 #include "adapter/common/history/HistoryOutcome.h"
@@ -120,7 +121,7 @@ namespace scoof::adapter::bybit {
         };
         std::optional<KlineBars> kline_bars(const BarType* type) const;
 
-        bool change(std::string_view instrument_id, std::string_view topic_prefix, bool subscribe);
+        bool change(std::string_view instrument_id, std::string_view topic_prefix, FeedData data, bool subscribe);
         bool change_book(std::string_view instrument_id, bool subscribe);
         Stream& stream(scoof::bybit::Category category);
         void on_message(Stream& stream, std::string_view frame);

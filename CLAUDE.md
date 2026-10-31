@@ -112,7 +112,8 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   streams and libprotocol messages into the model's data, orders and positions, handed on through
   callbacks. It handles reconnecting streams, instrument loading, history (`MarketFeed`, with
   perpetuals' funding rates: Bybit's from its tickers, OKX's from "funding-rate", each passed
-  on only when it changes), execution tracking and the private feeds (`PrivateFeed`: login, then the account's orders,
+  on only when it changes, and each stream's outages, as `FeedOutage`s of what it carried, from
+  `on_disconnected` to `on_reconnected`), execution tracking and the private feeds (`PrivateFeed`: login, then the account's orders,
   fills, positions and balances, the latter also as the model's `AccountBalance`s, which the
   trackers make at the precisions of `Currencies`, and, of Bybit, the funding its positions pay, which the
   `ExecutionEngine`'s positions keep apart from their profit; OKX pushes none, so
