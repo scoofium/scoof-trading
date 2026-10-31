@@ -121,6 +121,17 @@ namespace scoof::store {
             return {};
         }
 
+        // Closes the file being written, as close() does, if its period ended at `now` or
+        // before: so that the file of an instrument quiet since is not left a .part until its
+        // next item. Nothing to do otherwise.
+        [[nodiscard]]
+        std::expected<void, StoreError> close_ended(const std::chrono::milliseconds now) {
+            if (_writer && now >= _end) {
+                return close();
+            }
+            return {};
+        }
+
         // The file being written, as it is to be named once closed; empty if none is.
         [[nodiscard]]
         const std::filesystem::path& path() const noexcept {

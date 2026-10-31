@@ -40,6 +40,13 @@ namespace scoof::store {
             return _files.close();
         }
 
+        // Closes the file being written if its period ended at `now`; see PeriodFiles::close_ended().
+        // The book is still kept, for the next file's snapshot.
+        [[nodiscard]]
+        std::expected<void, StoreError> close_ended(const std::chrono::milliseconds now) {
+            return _files.close_ended(now);
+        }
+
         // Updates written so far, to every file, snapshots that began them among them.
         [[nodiscard]]
         std::uint64_t updates() const noexcept {

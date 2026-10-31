@@ -60,6 +60,12 @@ namespace scoof::store {
             return _files.close();
         }
 
+        // Closes the file being written if its period ended at `now`; see PeriodFiles::close_ended().
+        [[nodiscard]]
+        std::expected<void, StoreError> close_ended(const std::chrono::milliseconds now) {
+            return _files.close_ended(now);
+        }
+
         // Items written so far, to every file.
         [[nodiscard]]
         std::uint64_t rows() const noexcept {

@@ -30,6 +30,7 @@
 #include "store/writer/InstrumentScales.h"
 #include "store/writer/RotatingBookWriter.h"
 #include "store/writer/RotatingWriter.h"
+#include "support/recordings.h"
 
 namespace {
     using namespace std::chrono_literals;
@@ -39,74 +40,33 @@ namespace {
     using store::RotationOptions;
     using store::StoreErrc;
 
-    const InstrumentId SOL = *InstrumentId::from("SOLUSDT-LINEAR.BYBIT");
-    const InstrumentSpec SPEC = *InstrumentSpec::from(SOL, Price<>(1, 3), Quantity<>(1, 1), Quantity<>(1, 1)); // prices at 0.001, sizes at 0.1
-
-    // 2026-10-07 at `time` past midnight, UTC, in milliseconds since the epoch.
-    std::chrono::milliseconds on_7th(const std::chrono::milliseconds time) {
-        return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::sys_days{std::chrono::year(2026) / 10 / 7}.time_since_epoch()) + time;
-    }
-
-    TradeTick trade(const std::int64_t price, const std::string_view id, const std::chrono::milliseconds received) {
-        return *TradeTick::from(SOL, Price<>(price, 3), Quantity<>(15, 1), AggressorSide::Buyer, id, received - 2ms, received);
-    }
-
-    OrderBookDeltas book(std::vector<OrderBookDelta> deltas, const bool snapshot, const std::uint64_t sequence, const std::chrono::milliseconds received) {
-        return *OrderBookDeltas::from(SOL, 3, 1, std::move(deltas), snapshot, sequence, received - 2ms, received);
-    }
-
-    template<typename Reader, typename Columns>
-    auto read_all(const std::filesystem::path& path, const Columns& columns) {
-        auto reader = Reader::open(path, columns);
-        EXPECT_TRUE(reader) << reader.error().detail;
-        std::vector<std::remove_cvref_t<decltype(*reader->next())>> out;
-        while (reader) {
-            auto next = reader->next();
-            if (!next) {
-                EXPECT_FALSE(reader->error()) << reader->error()->detail;
-                break;
-            }
-            out.push_back(std::move(*next));
-        }
-        return out;
-    }
-
-    std::vector<TradeTick> read_trades(const std::filesystem::path& path) {
-        store::TradeColumns columns;
-        columns.price_precision = 3;
-        columns.size_precision = 1;
-        return read_all<store::TradeReader>(path, columns);
-    }
-
-    std::vector<OrderBookDeltas> read_books(const std::filesystem::path& path) {
-        store::BookColumns columns;
-        columns.price_precision = 3;
-        columns.size_precision = 1;
-        return read_all<store::BookReader>(path, columns);
-    }
+    using store::test::book;
+    using store::test::file_names;
+    using store::test::on_7th;
+    using store::test::read_all;
+    using store::test::read_books;
+    using store::test::read_trades;
+    using store::test::SOL;
+    using store::test::SPEC;
+    using store::test::temp_directory;
+    using store::test::trade;
 
     class RotatingWriterTest: public testing::Test {
     protected:
         void TearDown() override {
-            std::filesystem::remove_all(directory);
+            std::filesystem::remove_all(directory.parent_path());
         }
 
         RotationOptions rotation(const std::string_view name = "SOLUSDT_trades", const std::chrono::minutes period = 1h) const {
             return {.directory = directory, .name = std::string(name), .period = period};
         }
 
-        // The names of the files in `directory`, in order.
         std::vector<std::string> names() const {
-            std::vector<std::string> out;
-            for (const auto& entry: std::filesystem::directory_iterator(directory)) {
-                out.push_back(entry.path().filename().string());
-            }
-            std::ranges::sort(out);
-            return out;
+            return file_names(directory);
         }
 
         // Not made yet: the writer makes it.
-        std::filesystem::path directory = std::filesystem::temp_directory_path() / std::format("libstore_rotating_{:08x}", std::random_device{}()) / "SOLUSDT";
+        std::filesystem::path directory = temp_directory("libstore_rotating");
     };
 }
 
