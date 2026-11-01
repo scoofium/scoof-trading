@@ -3,6 +3,8 @@
 #include <chrono>
 #include <concepts>
 #include <csignal>
+#include <expected>
+#include <filesystem>
 #include <cstdint>
 #include <format>
 #include <functional>
@@ -18,6 +20,7 @@
 #include "adapter/common/feed/MarketFeedStats.h"
 #include "io/IOContext.h"
 #include "io/Timer.h"
+#include "model/domain/InstrumentId.h"
 #include "model/instrument/CryptoPerpetual.h"
 #include "model/instrument/Instrument.h"
 #include "model/instrument/InstrumentSpec.h"
@@ -50,6 +53,12 @@ namespace scoof::recorder {
         // How often to look whether the feed has loaded its instruments.
         std::chrono::milliseconds ready_poll = std::chrono::milliseconds(100);
     };
+
+    // Saves beside the recording of `instrument`, in `directory`, the venue's instruments that
+    // list it, as InstrumentPages kept them: what a backtest of the recording reads its
+    // instrument from. The program's to give, as only it knows which of the venue's lists an
+    // instrument is in.
+    using SaveInstruments = std::function<std::expected<void, RecorderError>(const InstrumentId& instrument, const std::filesystem::path& directory)>;
 
     // The callbacks of a venue's MarketFeed that record what it hands on to `recorder`, and say
     // what goes wrong to `log`: outages above all, as what a stream carried while it was down
@@ -89,13 +98,15 @@ namespace scoof::recorder {
     // Once the feed has loaded its instruments, from `instruments`, each instrument's data is
     // added to the recorder, which then starts, and subscribed to; then every
     // `plan.stats_every` what was recorded is said, with the errors writing. Everything
-    // recorded is written, and the files closed, before it returns.
+    // recorded is written, and the files closed, before it returns. Each instrument's list
+    // is saved beside its recording by `save`, if given, once the feed has loaded it; a list
+    // that cannot be saved is told, and the recording goes on without it.
     //
     // 0 once stopped, all of it recorded; 1 if an instrument is not the venue's, or anything
     // failed to be written, or was dropped as the writer fell behind. Runs `context` on the calling thread.
     template<RecordableFeed Feed>
     int run_recording(const io::IOContext& context, Feed& feed, const Instruments& instruments, MarketRecorder& recorder, const RecordingPlan& plan,
-                      const RecorderLog& log) {
+                      const RecorderLog& log, const SaveInstruments& save = {}) {
         const auto info = [&](const std::string& line) {
             if (log.info) {
                 log.info(line);
@@ -148,6 +159,12 @@ namespace scoof::recorder {
                 const Instrument* instrument = instruments.find(id);
                 if (instrument == nullptr) {
                     return std::unexpected(RecorderError{RecorderErrc::unknown_instrument, std::format("{}: the venue lists no such instrument", id)});
+                }
+                if (save) {
+                    const InstrumentId& instrument_id = spec_of(*instrument).id();
+                    if (const auto saved = save(instrument_id, recorder.directory_of(instrument_id)); !saved) {
+                        error(std::format("{}: its instrument is not saved with the recording, so a backtest needs it given: {}", id, saved.error().detail));
+                    }
                 }
                 for (const adapter::FeedData data: plan.data) {
                     if (data == adapter::FeedData::Funding && !std::holds_alternative<CryptoPerpetual>(*instrument)) {

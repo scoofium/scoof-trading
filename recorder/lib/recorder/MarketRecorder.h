@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <filesystem>
@@ -13,10 +15,12 @@
 #include "model/instrument/InstrumentSpec.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
+#include "recorder/DataSeen.h"
 #include "recorder/MarketRecorderConfig.h"
 #include "recorder/MarketRecorderStats.h"
 #include "recorder/RecorderError.h"
 #include "store/StoreError.h"
+#include "store/recording/RecordedData.h"
 #include "store/writer/AsyncRecorder.h"
 #include "tools/str/CStringMap.h"
 
@@ -78,6 +82,20 @@ namespace scoof::recorder {
         [[nodiscard]]
         std::filesystem::path directory_of(const InstrumentId& instrument) const;
 
+        // Calls `visit(instrument id, data, seen)` for each kind of each instrument's data that
+        // was added, with what record() was given of it since: for what watches the recording.
+        template<typename Visit>
+        void each_seen(Visit&& visit) const {
+            for (const auto& [id, sinks]: _sinks) {
+                const bool added[]{sinks.trades.has_value(), sinks.quotes.has_value(), sinks.books.has_value(), sinks.funding.has_value()};
+                for (std::size_t i = 0; i < sinks.seen.size(); ++i) {
+                    if (added[i]) {
+                        visit(id.view(), static_cast<store::RecordedData>(i), sinks.seen[i]);
+                    }
+                }
+            }
+        }
+
     private:
         // What record() writes each kind of an instrument's data to, if it was added.
         struct Sinks final {
@@ -85,10 +103,11 @@ namespace scoof::recorder {
             std::optional<Recorder::Sink<QuoteTick>> quotes;
             std::optional<Recorder::Sink<OrderBookDeltas>> books;
             std::optional<Recorder::Sink<FundingRate>> funding;
+            std::array<DataSeen, 4> seen{}; // by store::RecordedData
         };
 
         template<typename T>
-        void record(const T& item, std::optional<Recorder::Sink<T>> Sinks::* sink);
+        void record(const T& item, std::optional<Recorder::Sink<T>> Sinks::* sink, store::RecordedData data);
 
         MarketRecorderConfig _config;
         CStringMap<Sinks> _sinks; // by instrument id, unchanged once started

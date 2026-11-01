@@ -16,10 +16,10 @@
 #include "model/tick/QuoteTick.h"
 #include "recorder/MarketRecorder.h"
 #include "recorder/RecorderErrc.h"
-#include "store/BookReader.h"
-#include "store/FundingReader.h"
-#include "store/QuoteReader.h"
-#include "store/TradeReader.h"
+#include "store/reader/BookReader.h"
+#include "store/reader/FundingReader.h"
+#include "store/reader/QuoteReader.h"
+#include "store/reader/TradeReader.h"
 #include "support/recorder_test_support.h"
 
 namespace {

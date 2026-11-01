@@ -32,8 +32,8 @@
 #include "sim/backtest/Backtest.h"
 #include "sim/data/BookQuoteSource.h"
 #include "sim/data/ReaderSource.h"
-#include "store/BookReader.h"
-#include "store/TradeReader.h"
+#include "store/reader/BookReader.h"
+#include "store/reader/TradeReader.h"
 
 namespace {
     using scoof::OrderBookDeltas;

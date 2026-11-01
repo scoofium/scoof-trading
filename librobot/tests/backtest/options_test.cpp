@@ -66,6 +66,52 @@ TEST(BacktestOptionsTest, OrderBooksAreGivenWithOrWithoutTrades) {
     EXPECT_TRUE(alone->trades.empty());
 }
 
+TEST(BacktestOptionsTest, ARecordingIsGivenByItsDirectory) {
+    const auto options = parse(std::to_array<std::string_view>({"--data", "recordings/BTCUSDT-LINEAR.BYBIT", "--from", "2026-10-01", "--to", "2026-10-07"}));
+    ASSERT_TRUE(options) << options.error().detail;
+    EXPECT_EQ(options->data, "recordings/BTCUSDT-LINEAR.BYBIT");
+    using namespace std::chrono;
+    EXPECT_EQ(options->from, sys_days(2026y / October / 1));
+    EXPECT_EQ(options->to, sys_days(2026y / October / 7));
+    EXPECT_TRUE(options->trades.empty()); // found in it, when run
+
+    // Alone, it is enough; its days are all of it.
+    const auto alone = parse(std::to_array<std::string_view>({"--data", "rec/X.BYBIT"}));
+    ASSERT_TRUE(alone) << alone.error().detail;
+    EXPECT_FALSE(alone->from);
+    EXPECT_FALSE(alone->to);
+
+    // The options that make an instrument are kept to be refused if the recording has its own.
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--data", "d", "--size-precision", "2", "--base", "BTC"}))->makes_instrument, "--size-precision");
+}
+
+TEST(BacktestOptionsTest, ARecordingIsNotGivenWithFilesOrDaysWithoutOne) {
+    const auto files = parse(std::to_array<std::string_view>({"--data", "d", "--trades", "a.parquet"}));
+    ASSERT_FALSE(files);
+    EXPECT_EQ(files.error().errc, OptionErrc::conflict);
+    EXPECT_EQ(files.error().detail, "--data finds the recording's files itself: no --trades, --quotes, --books or --funding with it");
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--data", "d", "--funding", "f.parquet"})).error().errc, OptionErrc::conflict);
+
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--trades", "a.parquet", "--to", "2026-10-01"})).error().detail,
+              "--to chooses the days of a recording: give one with --data");
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--data", "d", "--from", "2026-10-02", "--to", "2026-10-01"})).error().detail,
+              "--to 2026-10-01 is before --from 2026-10-02");
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--data", "d", "--from", "1 October"})).error().detail, "--from 1 October: a day, as 2026-10-01");
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--data", "d", "--from", "2026-10-01T10"})).error().errc, OptionErrc::invalid_value);
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--data", "d", "--from", "2026-02-30"})).error().errc, OptionErrc::invalid_value);
+}
+
+TEST(BacktestOptionsTest, QuotesAreGivenWithoutBooks) {
+    const auto quotes = parse(std::to_array<std::string_view>({"--quotes", "q.parquet", "--trades", "t.parquet"}));
+    ASSERT_TRUE(quotes) << quotes.error().detail;
+    EXPECT_EQ(quotes->quotes, std::vector<std::string>{"q.parquet"});
+    EXPECT_TRUE(parse(std::to_array<std::string_view>({"--quotes", "q.parquet"}))); // alone too
+
+    // Books make quotes of their own.
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--quotes", "q.parquet", "--books", "b.parquet"})).error().detail,
+              "--books make the quotes of their best bid and ask: no --quotes with them");
+}
+
 TEST(BacktestOptionsTest, EveryOptionIsTaken) {
     const auto options = parse(std::to_array<std::string_view>(
         {"--trades", "a.parquet", "--trades", "b.parquet", "--base", "BTC", "--quote", "USDC", "--price-precision", "1", "--size-precision", "4", "--deposit", "2500.5",
@@ -91,7 +137,7 @@ TEST(BacktestOptionsTest, EveryOptionIsTaken) {
 }
 
 TEST(BacktestOptionsTest, WhatIsAskedWrongIsSaid) {
-    EXPECT_EQ(parse_backtest_options({}).error().detail, "no file of trades or order books: give one with --trades or --books");
+    EXPECT_EQ(parse_backtest_options({}).error().detail, "nothing to replay: give a recording with --data, or files with --trades, --quotes or --books");
     EXPECT_EQ(parse(std::to_array<std::string_view>({"--venue", "bybit"})).error().detail, "--venue: no such option");
     EXPECT_EQ(parse(std::to_array<std::string_view>({"--trades"})).error().detail, "--trades needs a value, or is no option");
     EXPECT_EQ(parse(std::to_array<std::string_view>({"--price-precision", "-1"})).error().detail, "--price-precision -1: a number, not below zero");

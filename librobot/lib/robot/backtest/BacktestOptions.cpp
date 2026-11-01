@@ -1,14 +1,30 @@
 #include "robot/backtest/BacktestOptions.h"
 
+#include <chrono>
 #include <cstddef>
 #include <format>
+#include <optional>
+#include <sstream>
+#include <string>
 
 #include "robot/setup/WholeNumber.h"
 
 namespace scoof::robot {
+    namespace {
+        // The day `text` is, as 2026-10-01; nothing if it is none.
+        std::optional<std::chrono::sys_days> day_of(const std::string_view text) {
+            std::istringstream in{std::string(text)};
+            std::chrono::sys_days day;
+            in >> std::chrono::parse("%F", day);
+            if (!in || in.peek() != std::char_traits<char>::eof()) {
+                return std::nullopt;
+            }
+            return day;
+        }
+    }
+
     std::expected<BacktestOptions, OptionError> parse_backtest_options(const std::span<const std::string_view> args) {
         BacktestOptions options;
-        std::string_view made; // an option given that makes the instrument, when none is saved
         for (std::size_t i = 0; i < args.size(); ++i) {
             const std::string_view arg = args[i];
             if (arg == "--help" || arg == "-h") {
@@ -30,11 +46,21 @@ namespace scoof::robot {
                 return std::unexpected(OptionError{OptionErrc::missing_value, std::format("{} needs a value, or is no option", arg)});
             }
             const std::string_view value = args[++i];
-            if (arg == "--base" || arg == "--quote" || arg == "--price-precision" || arg == "--size-precision") {
-                made = arg;
+            if ((arg == "--base" || arg == "--quote" || arg == "--price-precision" || arg == "--size-precision") && options.makes_instrument.empty()) {
+                options.makes_instrument = arg;
             }
-            if (arg == "--trades") {
+            if (arg == "--data") {
+                options.data = std::string(value);
+            } else if (arg == "--from" || arg == "--to") {
+                const auto day = day_of(value);
+                if (!day) {
+                    return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("{} {}: a day, as 2026-10-01", arg, value)});
+                }
+                (arg == "--from" ? options.from : options.to) = *day;
+            } else if (arg == "--trades") {
                 options.trades.emplace_back(value);
+            } else if (arg == "--quotes") {
+                options.quotes.emplace_back(value);
             } else if (arg == "--books") {
                 options.books.emplace_back(value);
             } else if (arg == "--funding") {
@@ -77,11 +103,29 @@ namespace scoof::robot {
                 return std::unexpected(OptionError{OptionErrc::unknown_option, std::format("{}: no such option", arg)});
             }
         }
-        if (!options.instruments.empty() && !made.empty()) {
-            return std::unexpected(OptionError{OptionErrc::conflict, std::format("{} makes an instrument, but --instruments gives the venue's own: one or the other", made)});
+        if (options.help) {
+            return options;
         }
-        if (options.trades.empty() && options.books.empty() && !options.help) {
-            return std::unexpected(OptionError{OptionErrc::missing_option, "no file of trades or order books: give one with --trades or --books"});
+        if (!options.instruments.empty() && !options.makes_instrument.empty()) {
+            return std::unexpected(OptionError{OptionErrc::conflict,
+                                               std::format("{} makes an instrument, but --instruments gives the venue's own: one or the other", options.makes_instrument)});
+        }
+        const bool files = !options.trades.empty() || !options.quotes.empty() || !options.books.empty() || !options.funding.empty();
+        if (options.data && files) {
+            return std::unexpected(OptionError{OptionErrc::conflict, "--data finds the recording's files itself: no --trades, --quotes, --books or --funding with it"});
+        }
+        if ((options.from || options.to) && !options.data) {
+            return std::unexpected(OptionError{OptionErrc::conflict, std::format("{} chooses the days of a recording: give one with --data", options.from ? "--from" : "--to")});
+        }
+        if (options.from && options.to && *options.to < *options.from) {
+            return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("--to {:%F} is before --from {:%F}", *options.to, *options.from)});
+        }
+        if (!options.quotes.empty() && !options.books.empty()) {
+            return std::unexpected(OptionError{OptionErrc::conflict, "--books make the quotes of their best bid and ask: no --quotes with them"});
+        }
+        if (!options.data && options.trades.empty() && options.quotes.empty() && options.books.empty()) {
+            return std::unexpected(OptionError{OptionErrc::missing_option,
+                                               "nothing to replay: give a recording with --data, or files with --trades, --quotes or --books"});
         }
         return options;
     }

@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "model/funding/FundingRate.h"
-#include "store/FundingReader.h"
+#include "store/reader/FundingReader.h"
 #include "support/parquet_files.h"
 
 namespace {

@@ -21,7 +21,7 @@
 #include "model/tick/TradeTick.h"
 #include "sim/backtest/Backtest.h"
 #include "sim/data/ReaderSource.h"
-#include "store/TradeReader.h"
+#include "store/reader/TradeReader.h"
 
 namespace {
     using scoof::Bar;

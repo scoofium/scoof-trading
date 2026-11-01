@@ -23,22 +23,33 @@ namespace scoof::recorder {
         std::chrono::minutes period = std::chrono::hours(1); // of each file
         std::chrono::seconds stats_every = std::chrono::minutes(1); // none if zero
         std::chrono::seconds duration{0}; // until stopped if zero
+        // The Redis server to write how the recording goes to, for a dashboard, none if the host
+        // is empty; see recorder/redis/RecorderPublisher.h.
+        std::string redis_host{};
+        std::string redis_port = "6379";
+        std::string redis_prefix = "recorder"; // the keys': name each recorder sharing a server
         bool help = false;
     };
 
     // The options, for a program's usage after its own name.
     inline constexpr std::string_view RECORDER_USAGE =
         "  [--venue NAME] [--instrument ID ...] [--data LIST] [--out DIR] [--period MINUTES] [--stats SECONDS] [--seconds N]\n"
+        "  [--redis HOST[:PORT]] [--redis-prefix NAME]\n"
         "  defaults: --venue bybit, its default instrument, --data trades,quotes,book,funding --out recordings\n"
         "            --period 60 --stats 60, until stopped\n"
         "  --instrument, given again, records another instrument too\n"
         "  --data: of trades, quotes, book, funding, comma separated; funding is recorded of perpetuals only\n"
         "  --out: a directory of each instrument's under it, a file in it each --period of each data, as\n"
-        "         BTCUSDT-LINEAR.BYBIT/BTCUSDT-LINEAR_trades_20261101_10.parquet; .part until complete\n"
-        "  --period: minutes each file covers, that divide a day; --stats: how often to say what was recorded, 0 never";
+        "         BTCUSDT-LINEAR.BYBIT/BTCUSDT-LINEAR_trades_20261101_10.parquet; .part until complete; the venue's\n"
+        "         instruments list beside them, as instruments_1.json, so that scoof_backtest --data DIR replays it\n"
+        "  --period: minutes each file covers, that divide a day; --stats: how often to say what was recorded, 0 never\n"
+        "  --redis: writes how the recording goes to Redis (port 6379 by default), for a dashboard: a heartbeat\n"
+        "         that expires when the recorder is gone, how fresh each instrument's data is, and the counters,\n"
+        "         under keys starting with --redis-prefix (recorder by default)";
 
     // The options `args` give, the program's name not among them. Why not, for an argument it
-    // does not know, a value missing or not what its option takes.
+    // does not know, a value missing or not what its option takes, or --redis-prefix without
+    // --redis.
     [[nodiscard]]
     std::expected<RecorderOptions, RecorderError> parse_recorder_options(std::span<const std::string_view> args);
 }

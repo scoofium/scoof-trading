@@ -21,8 +21,8 @@
 #include "model/domain/Quantity.h"
 #include "model/instrument/InstrumentSpec.h"
 #include "model/tick/TradeTick.h"
-#include "store/BookReader.h"
-#include "store/TradeReader.h"
+#include "store/reader/BookReader.h"
+#include "store/reader/TradeReader.h"
 
 // What the tests of the writers of recordings share: an instrument, items of it on one day,
 // and the files they write, read back.

@@ -12,6 +12,7 @@ namespace scoof::recorder {
         conflict,           // what is asked for twice, or too late: once the recording has started
         unknown_instrument, // an instrument the venue does not list
         not_recordable,     // data the recorder does not write, or the feed does not give of an instrument
+        write_failed,       // a file beside the recording, as the saved instruments, could not be written
     };
 
     // In words, for error messages.
@@ -24,6 +25,7 @@ namespace scoof::recorder {
             case RecorderErrc::conflict:           return "conflict";
             case RecorderErrc::unknown_instrument: return "unknown instrument";
             case RecorderErrc::not_recordable:     return "not recordable";
+            case RecorderErrc::write_failed:       return "write failed";
         }
         return "?";
     }

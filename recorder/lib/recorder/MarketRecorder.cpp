@@ -1,9 +1,11 @@
 #include "recorder/MarketRecorder.h"
 
+#include <cstddef>
 #include <format>
-#include <string>
 #include <utility>
 
+#include "store/recording/RecordedData.h"
+#include "store/recording/RecordingLayout.h"
 #include "store/writer/InstrumentScales.h"
 #include "store/writer/RotatingBookWriter.h"
 #include "store/writer/RotatingWriter.h"
@@ -12,17 +14,16 @@
 
 namespace scoof::recorder {
     namespace {
-        // What a file's name says it holds, after the symbol: "orderbook" as data/'s recordings
-        // name theirs.
-        std::string_view file_kind(const adapter::FeedData data) noexcept {
+        // What the recording keeps of `data`; bars are none of it, refused before.
+        store::RecordedData recorded(const adapter::FeedData data) noexcept {
             switch (data) {
-                case adapter::FeedData::Trades:  return "trades";
-                case adapter::FeedData::Quotes:  return "quotes";
-                case adapter::FeedData::Book:    return "orderbook";
-                case adapter::FeedData::Funding: return "funding";
-                case adapter::FeedData::Bars:    return "bars";
+                case adapter::FeedData::Trades:  return store::RecordedData::Trades;
+                case adapter::FeedData::Quotes:  return store::RecordedData::Quotes;
+                case adapter::FeedData::Book:    return store::RecordedData::Book;
+                case adapter::FeedData::Funding: return store::RecordedData::Funding;
+                case adapter::FeedData::Bars:    break;
             }
-            return "?";
+            return store::RecordedData::Trades;
         }
 
         RecorderError not_made(const InstrumentSpec& instrument, const adapter::FeedData data, const store::StoreError& error) {
@@ -41,7 +42,7 @@ namespace scoof::recorder {
         _recorder(_config.async) {}
 
     std::filesystem::path MarketRecorder::directory_of(const InstrumentId& instrument) const {
-        return _config.directory / std::string(instrument.value());
+        return store::recording_directory(_config.directory, instrument);
     }
 
     std::expected<void, RecorderError> MarketRecorder::add(const InstrumentSpec& instrument, const adapter::FeedData data) {
@@ -63,7 +64,7 @@ namespace scoof::recorder {
 
         store::RotationOptions rotation{
             .directory = directory_of(id),
-            .name = std::format("{}_{}", id.symbol(), file_kind(data)),
+            .name = store::recording_name(id, recorded(data)),
             .period = _config.period,
         };
         // A writer the recorder takes is never refused but once started, which add() is not.
@@ -112,12 +113,16 @@ namespace scoof::recorder {
     }
 
     template<typename T>
-    void MarketRecorder::record(const T& item, std::optional<Recorder::Sink<T>> Sinks::* sink) {
+    void MarketRecorder::record(const T& item, std::optional<Recorder::Sink<T>> Sinks::* sink, const store::RecordedData data) {
         const auto it = _sinks.find(item.instrument_id().value());
         if (it == _sinks.end() || !(it->second.*sink)) {
             ++_unrecorded;
             return;
         }
+        // Seen, whether or not the writer has room for it: the feed is what is watched here.
+        DataSeen& seen = it->second.seen[static_cast<std::size_t>(data)];
+        ++seen.items;
+        seen.last = item.ts_init();
         // A full queue drops the item, which the recorder counts: dropped() says how many.
         if (_recorder.record(*(it->second.*sink), item)) {
             ++_recorded;
@@ -125,19 +130,19 @@ namespace scoof::recorder {
     }
 
     void MarketRecorder::record(const TradeTick& trade) {
-        record(trade, &Sinks::trades);
+        record(trade, &Sinks::trades, store::RecordedData::Trades);
     }
 
     void MarketRecorder::record(const QuoteTick& quote) {
-        record(quote, &Sinks::quotes);
+        record(quote, &Sinks::quotes, store::RecordedData::Quotes);
     }
 
     void MarketRecorder::record(const OrderBookDeltas& book) {
-        record(book, &Sinks::books);
+        record(book, &Sinks::books, store::RecordedData::Book);
     }
 
     void MarketRecorder::record(const FundingRate& funding) {
-        record(funding, &Sinks::funding);
+        record(funding, &Sinks::funding, store::RecordedData::Funding);
     }
 
     MarketRecorderStats MarketRecorder::stats() const noexcept {

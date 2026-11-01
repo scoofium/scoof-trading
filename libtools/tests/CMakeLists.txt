@@ -7,3 +7,4 @@ add_test_executable(fixed_cstring_test    str/fixed_cstring_test.cpp        LIBS
 add_test_executable(cstring_test          str/cstring_test.cpp              LIBS tools)
 add_test_executable(string_hash_test      str/string_hash_test.cpp          LIBS tools)
 add_test_executable(cstream_test          str/cstream_test.cpp              LIBS tools)
+add_test_executable(host_port_test        net/host_port_test.cpp            LIBS tools)

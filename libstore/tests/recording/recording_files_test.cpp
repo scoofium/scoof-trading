@@ -1,0 +1,187 @@
+// Tests for a recording's layout read back: the names of the files of a period, the files of a
+// recording found in its directory, and a ChainedReader reading them one after the other.
+
+#include <gtest/gtest.h>
+
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "model/tick/TradeTick.h"
+#include "store/StoreErrc.h"
+#include "store/reader/TradeReader.h"
+#include "store/columns/TradeColumns.h"
+#include "store/reader/ChainedReader.h"
+#include "store/recording/PeriodName.h"
+#include "store/recording/RecordedData.h"
+#include "store/recording/RecordingFiles.h"
+#include "store/recording/RecordingLayout.h"
+#include "store/writer/InstrumentScales.h"
+#include "store/writer/RotatingWriter.h"
+#include "support/recordings.h"
+
+namespace {
+    using namespace std::chrono_literals;
+    using namespace scoof;
+    using store::ChainedReader;
+    using store::PeriodName;
+    using store::RecordedData;
+    using store::test::on_7th;
+    using store::test::SOL;
+    using store::test::SPEC;
+    using store::test::trade;
+    using Minutes = std::chrono::sys_time<std::chrono::minutes>;
+
+    // 2026-10-07 at `time` past midnight, UTC.
+    Minutes at_7th(const std::chrono::minutes time) {
+        return Minutes(std::chrono::sys_days{std::chrono::year(2026) / 10 / 7}) + time;
+    }
+
+    store::TradeColumns trade_columns() {
+        store::TradeColumns columns;
+        columns.price_precision = 3;
+        columns.size_precision = 1;
+        return columns;
+    }
+
+    class RecordingFilesTest: public testing::Test {
+    protected:
+        void TearDown() override {
+            std::filesystem::remove_all(root);
+        }
+
+        // Writes trades received at `times` past midnight of the 7th, an hour's to a file.
+        void record_trades(const std::vector<std::chrono::milliseconds>& times) const {
+            auto writer = store::RotatingWriter<TradeTick>::create(
+                {.directory = directory, .name = store::recording_name(SOL, RecordedData::Trades), .period = 1h},
+                {.scales = store::instrument_scales<TradeTick>(SPEC)});
+            ASSERT_TRUE(writer) << writer.error().detail;
+            for (std::size_t i = 0; i < times.size(); ++i) {
+                ASSERT_TRUE(writer->write(trade(142500 + static_cast<std::int64_t>(i), std::to_string(i + 1), on_7th(times[i]))));
+            }
+            ASSERT_TRUE(writer->close());
+        }
+
+        void touch(const std::string& name) const {
+            std::filesystem::create_directories(directory);
+            std::ofstream(directory / name) << "{}";
+        }
+
+        std::filesystem::path root = store::test::temp_directory("libstore_recording").parent_path();
+        std::filesystem::path directory = store::recording_directory(root, SOL);
+    };
+}
+
+TEST(PeriodNameTest, NamesAreReadBackAsTheyAreGiven) {
+    const PeriodName hour{.begin = at_7th(10h)};
+    EXPECT_EQ(store::period_file_name("SOL_trades", hour, true), "SOL_trades_20261007_10.parquet");
+    EXPECT_EQ(store::parse_period_file_name("SOL_trades_20261007_10.parquet", "SOL_trades"), hour);
+
+    const PeriodName again{.begin = at_7th(10h + 15min), .again = 2};
+    EXPECT_EQ(store::period_file_name("SOL_trades", again, false), "SOL_trades_20261007_1015-2.parquet");
+    EXPECT_EQ(store::parse_period_file_name("SOL_trades_20261007_1015-2.parquet", "SOL_trades"), again);
+    EXPECT_EQ(store::parse_period_file_name("SOL_trades_20261007_10-1.parquet", "SOL_trades"), (PeriodName{.begin = at_7th(10h), .again = 1}));
+}
+
+TEST(PeriodNameTest, OtherNamesAreNoPeriods) {
+    for (const auto* name: {"SOL_trades_20261007_10.parquet.part", "SOL_quotes_20261007_10.parquet", "SOL_trades_20261007.parquet",
+                            "SOL_trades_20261307_10.parquet", "SOL_trades_20261007_24.parquet", "SOL_trades_20261007_1060.parquet",
+                            "SOL_trades_20261007_10-0.parquet", "SOL_trades_20261007_10-.parquet", "SOL_trades_20261007_10x.parquet",
+                            "SOL_trades_20260901_20260930.parquet", "SOL_tradesX_20261007_10.parquet"}) {
+        EXPECT_FALSE(store::parse_period_file_name(name, "SOL_trades")) << name;
+    }
+}
+
+TEST(RecordingLayoutTest, ADirectoryIsNamedForItsInstrument) {
+    EXPECT_EQ(store::recording_directory("rec", SOL), std::filesystem::path("rec") / "SOLUSDT-LINEAR.BYBIT");
+    EXPECT_EQ(store::recording_instrument("rec/SOLUSDT-LINEAR.BYBIT"), SOL);
+    EXPECT_EQ(store::recording_instrument("rec/SOLUSDT-LINEAR.BYBIT/"), SOL);
+    EXPECT_FALSE(store::recording_instrument("rec/SOLUSDT"));
+    EXPECT_EQ(store::recording_name(SOL, RecordedData::Book), "SOLUSDT-LINEAR_orderbook");
+    EXPECT_EQ(store::instruments_file_name(1), "instruments_1.json");
+}
+
+TEST_F(RecordingFilesTest, EachKindsFilesAreFoundInTheOrderOfTheirPeriods) {
+    record_trades({11h, 12h});
+    record_trades({9h, 11h + 30min}); // a second run's: of the 11 o'clock period, "-1"
+    touch("SOLUSDT-LINEAR_funding_20261007_00.parquet");
+    touch("SOLUSDT-LINEAR_orderbook_20261007_12.parquet.part");
+    touch("instruments_2.json");
+    touch("instruments_1.json");
+    touch("notes.txt");
+    touch("SOLUSDT_trades_20261007_10.parquet"); // another symbol's
+
+    const auto files = store::find_recording(directory, SOL);
+    ASSERT_TRUE(files) << files.error().detail;
+    EXPECT_EQ(files->trades, (std::vector{directory / "SOLUSDT-LINEAR_trades_20261007_09.parquet", directory / "SOLUSDT-LINEAR_trades_20261007_11.parquet",
+                                          directory / "SOLUSDT-LINEAR_trades_20261007_11-1.parquet", directory / "SOLUSDT-LINEAR_trades_20261007_12.parquet"}));
+    EXPECT_EQ(files->funding, std::vector{directory / "SOLUSDT-LINEAR_funding_20261007_00.parquet"});
+    EXPECT_TRUE(files->books.empty());
+    EXPECT_TRUE(files->quotes.empty());
+    EXPECT_EQ(files->incomplete, std::vector{directory / "SOLUSDT-LINEAR_orderbook_20261007_12.parquet.part"});
+    EXPECT_EQ(files->instruments, (std::vector{directory / "instruments_1.json", directory / "instruments_2.json"}));
+    EXPECT_EQ(&files->of(RecordedData::Funding), &files->funding);
+    EXPECT_FALSE(files->empty());
+}
+
+TEST_F(RecordingFilesTest, ARangeTakesThePeriodsThatStartInIt) {
+    record_trades({9h, 10h, 11h});
+    const auto from = store::find_recording(directory, SOL, {.from = at_7th(10h)});
+    ASSERT_TRUE(from);
+    EXPECT_EQ(from->trades.size(), 2u);
+    const auto until = store::find_recording(directory, SOL, {.from = at_7th(10h), .until = at_7th(11h)});
+    ASSERT_TRUE(until);
+    EXPECT_EQ(until->trades, std::vector{directory / "SOLUSDT-LINEAR_trades_20261007_10.parquet"});
+    const auto none = store::find_recording(directory, SOL, {.from = at_7th(24h)});
+    ASSERT_TRUE(none);
+    EXPECT_TRUE(none->empty());
+}
+
+TEST_F(RecordingFilesTest, ADirectoryThatIsNoneIsSaid) {
+    const auto files = store::find_recording(directory, SOL);
+    ASSERT_FALSE(files);
+    EXPECT_EQ(files.error().errc, store::StoreErrc::open_failed);
+}
+
+TEST_F(RecordingFilesTest, AChainedReaderReadsTheFilesAsOne) {
+    record_trades({9h, 9h + 1min, 10h, 11h + 30min});
+    const auto files = store::find_recording(directory, SOL);
+    ASSERT_TRUE(files);
+    auto reader = ChainedReader<store::TradeReader, store::TradeColumns>::open(files->trades, trade_columns());
+    ASSERT_TRUE(reader) << reader.error().detail;
+    EXPECT_EQ(reader->files(), 3u);
+    std::vector<std::string> ids;
+    while (auto next = reader->next()) {
+        ids.emplace_back(next->trade_id());
+    }
+    EXPECT_FALSE(reader->error());
+    EXPECT_EQ(ids, (std::vector<std::string>{"1", "2", "3", "4"}));
+    EXPECT_EQ(reader->count(), 4u);
+    EXPECT_EQ(reader->path(), files->trades.back());
+    EXPECT_FALSE(reader->next()); // and stays done
+}
+
+TEST_F(RecordingFilesTest, AChainedReaderStopsAtAFileItCannotRead) {
+    record_trades({9h, 10h});
+    touch("SOLUSDT-LINEAR_trades_20261007_11.parquet"); // no Parquet file
+    const auto files = store::find_recording(directory, SOL);
+    ASSERT_TRUE(files);
+    ASSERT_EQ(files->trades.size(), 3u);
+    auto reader = ChainedReader<store::TradeReader, store::TradeColumns>::open(files->trades, trade_columns());
+    ASSERT_TRUE(reader);
+    EXPECT_TRUE(reader->next());
+    EXPECT_TRUE(reader->next());
+    EXPECT_FALSE(reader->next());
+    ASSERT_TRUE(reader->error());
+    EXPECT_EQ(reader->error()->errc, store::StoreErrc::open_failed);
+    EXPECT_TRUE(reader->error()->detail.starts_with((directory / "SOLUSDT-LINEAR_trades_20261007_11.parquet").string() + ": ")) << reader->error()->detail;
+    EXPECT_EQ(reader->path(), files->trades.back());
+    EXPECT_EQ(reader->count(), 2u);
+
+    // The first is opened at once, and none at all is nothing to read.
+    EXPECT_FALSE((ChainedReader<store::TradeReader, store::TradeColumns>::open({directory / "SOLUSDT-LINEAR_trades_20261007_11.parquet"}, trade_columns())));
+    EXPECT_FALSE((ChainedReader<store::TradeReader, store::TradeColumns>::open({}, trade_columns())));
+}

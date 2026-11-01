@@ -17,7 +17,7 @@
 #include "model/domain/InstrumentId.h"
 #include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
-#include "store/BookReader.h"
+#include "store/reader/BookReader.h"
 #include "store/StoreErrc.h"
 #include "store/columns/BookColumns.h"
 #include "support/parquet_files.h"

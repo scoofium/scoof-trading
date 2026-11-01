@@ -1,3 +1,6 @@
 add_test_executable(recorder_market_recorder_test market_recorder_test.cpp LIBS recorder)
 add_test_executable(recorder_options_test recorder_options_test.cpp LIBS recorder)
 add_test_executable(recorder_recording_test recording_test.cpp LIBS recorder)
+add_test_executable(recorder_instrument_pages_test instrument_pages_test.cpp LIBS recorder)
+# Against a local Redis-speaking server (connect_test_support's RedisTestServer).
+add_test_executable(recorder_publisher_test redis/recorder_publisher_test.cpp LIBS recorder_redis connect_test_support TIMEOUT 60)

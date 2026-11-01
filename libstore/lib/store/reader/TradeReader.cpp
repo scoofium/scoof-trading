@@ -1,4 +1,4 @@
-#include "store/TradeReader.h"
+#include "store/reader/TradeReader.h"
 
 #include <algorithm>
 #include <cctype>

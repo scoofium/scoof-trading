@@ -4,9 +4,9 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <format>
 #include <fstream>
-#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
@@ -38,21 +38,95 @@
 #include "sim/data/ReadProgress.h"
 #include "sim/data/ReaderSource.h"
 #include "sim/data/TrackedReader.h"
-#include "store/BookReader.h"
-#include "store/FundingReader.h"
+#include "store/reader/BookReader.h"
+#include "store/reader/FundingReader.h"
+#include "store/reader/QuoteReader.h"
 #include "store/StoreError.h"
-#include "store/TradeReader.h"
+#include "store/reader/TradeReader.h"
+#include "store/columns/BookColumns.h"
+#include "store/columns/FundingColumns.h"
+#include "store/columns/QuoteColumns.h"
 #include "store/columns/TradeColumns.h"
+#include "store/reader/ChainedReader.h"
+#include "store/recording/RecordedData.h"
+#include "store/recording/RecordingFiles.h"
+#include "store/recording/RecordingLayout.h"
 
 namespace scoof::robot {
     namespace {
         // How far each file was read: the same for every reader of the store.
         using FileRead = sim::ReadProgress<store::StoreError>;
 
+        // Files of one kind read as one, a period after another, written down how far.
+        template<typename Reader, typename Columns>
+        using Files = sim::TrackedReader<store::ChainedReader<Reader, Columns>>;
+
         // libsim's sources of the files, of the robot's market data (RobotTypes).
-        using TradeFile = RobotTypes::apply_after<sim::ReaderSource, sim::TrackedReader<store::TradeReader>>;
-        using BookFile = RobotTypes::apply_after<sim::BookQuoteSource, sim::TrackedReader<store::BookReader>>;
-        using FundingFile = RobotTypes::apply_after<sim::ReaderSource, sim::TrackedReader<store::FundingReader>>;
+        using TradeFile = RobotTypes::apply_after<sim::ReaderSource, Files<store::TradeReader, store::TradeColumns>>;
+        using QuoteFile = RobotTypes::apply_after<sim::ReaderSource, Files<store::QuoteReader, store::QuoteColumns>>;
+        using BookFile = RobotTypes::apply_after<sim::BookQuoteSource, Files<store::BookReader, store::BookColumns>>;
+        using FundingFile = RobotTypes::apply_after<sim::ReaderSource, Files<store::FundingReader, store::FundingColumns>>;
+
+        // What is replayed of one kind: a file given, or a recording's files of the kind, read
+        // as one; how far it was read is kept here, as its source goes with the backtest.
+        struct Replayed final {
+            store::RecordedData data = store::RecordedData::Trades;
+            std::vector<std::filesystem::path> paths{};
+            std::string name{}; // for the user: the file, or the recording's files of the kind
+            FileRead read{};
+            sim::BookQuoteStats book{}; // of books
+        };
+
+        // What the items of `data` are called.
+        std::string_view items_of(const store::RecordedData data) {
+            switch (data) {
+                case store::RecordedData::Trades:  return "trades";
+                case store::RecordedData::Quotes:  return "quotes";
+                case store::RecordedData::Book:    return "book updates";
+                case store::RecordedData::Funding: return "funding rates";
+            }
+            return "items";
+        }
+
+        // How the recorder's files are laid out: as libstore writes the types, by their schemas,
+        // at the instrument's precisions.
+        BacktestInputs recorded_layout() {
+            BacktestInputs layout;
+            layout.trade_columns = [](const InstrumentSpec& spec) {
+                store::TradeColumns columns;
+                columns.price_precision = spec.price_precision();
+                columns.size_precision = spec.size_precision();
+                return columns;
+            };
+            layout.quote_columns = [](const InstrumentSpec& spec) {
+                store::QuoteColumns columns;
+                columns.price_precision = spec.price_precision();
+                columns.size_precision = spec.size_precision();
+                return columns;
+            };
+            layout.book_columns = [](const InstrumentSpec& spec) {
+                store::BookColumns columns;
+                columns.price_precision = spec.price_precision();
+                columns.size_precision = spec.size_precision();
+                return columns;
+            };
+            layout.funding_columns = [](const InstrumentSpec& spec) {
+                store::FundingColumns columns;
+                columns.price_precision = spec.price_precision();
+                return columns;
+            };
+            return layout;
+        }
+
+        // A source of `files`, read as `columns` say, or why it cannot be opened.
+        template<typename Source, typename Reader, typename Columns, typename... Stats>
+        std::expected<std::unique_ptr<BacktestData>, store::StoreError> source_of(Replayed& files, Columns columns, Stats&... stats) {
+            auto reader = store::ChainedReader<Reader, Columns>::open(files.paths, std::move(columns));
+            if (!reader) {
+                return std::unexpected(std::move(reader.error()));
+            }
+            return std::make_unique<Source>(Files<Reader, Columns>(std::move(*reader), files.read), stats...);
+        }
 
         // Currencies are kept to hundred-millionths, as the venues' are.
         constexpr FixedPrecision CURRENCY_PRECISION = 8;
@@ -72,7 +146,7 @@ namespace scoof::robot {
         }
 
         // The whole of the file at `path`; nothing if it cannot be read.
-        std::optional<std::string> contents_of(const std::string& path) {
+        std::optional<std::string> contents_of(const std::filesystem::path& path) {
             std::ifstream file(path, std::ios::binary);
             if (!file) {
                 return std::nullopt;
@@ -81,21 +155,28 @@ namespace scoof::robot {
             return file.bad() ? std::nullopt : std::optional(std::move(contents));
         }
 
-        // The instruments the options ask for: the venue's own, of the files saved, or one made.
-        std::expected<Instruments, InstrumentsError> instruments_of(const InstrumentId& instrument, const BacktestOptions& options, const std::span<const BacktestVenue> venues) {
-            if (options.instruments.empty()) {
+        // The instruments the options ask for: the venue's own, of `saved`, its instruments
+        // request's responses saved, or else one made of the options.
+        std::expected<Instruments, InstrumentsError> instruments_of(const InstrumentId& instrument, const BacktestOptions& options, const std::span<const std::filesystem::path> saved,
+                                                                    const std::span<const BacktestVenue> venues) {
+            if (saved.empty()) {
                 return backtest_instruments(instrument, options);
             }
             std::vector<std::string> bodies;
-            for (const std::string& path: options.instruments) {
+            for (const std::filesystem::path& path: saved) {
                 auto body = contents_of(path);
                 if (!body) {
-                    return std::unexpected(InstrumentsError{InstrumentsErrc::unreadable_file, std::format("{} cannot be read", path)});
+                    return std::unexpected(InstrumentsError{InstrumentsErrc::unreadable_file, std::format("{} cannot be read", path.string())});
                 }
                 bodies.push_back(std::move(*body));
             }
             const std::vector<std::string_view> responses(bodies.begin(), bodies.end());
             return saved_instruments(instrument, responses, venues);
+        }
+
+        // The day `day` starts, as the recording's periods are told.
+        std::chrono::sys_time<std::chrono::minutes> start_of(const std::chrono::sys_days day) {
+            return std::chrono::sys_time<std::chrono::minutes>(day);
         }
 
         // The plan's instruments, named for the user.
@@ -246,7 +327,17 @@ namespace scoof::robot {
     }
 
     int run_backtest(const BacktestOptions& options, const BacktestInputs& inputs, Reporter& reporter, const StrategyRegistry& strategies) {
-        const auto plan = plan_of(options.strategy, inputs.default_instrument, strategies);
+        // A recording is of the instrument its directory is named for, the one traded unless the
+        // strategy names another, which the recording cannot be of.
+        std::optional<InstrumentId> recorded;
+        if (options.data) {
+            recorded = store::recording_instrument(*options.data);
+            if (!recorded) {
+                reporter.error("error: {} is no recording: its directory is named for its instrument's id, as BTCUSDT-LINEAR.BYBIT", *options.data);
+                return 2;
+            }
+        }
+        const auto plan = plan_of(options.strategy, recorded ? recorded->value() : inputs.default_instrument, strategies);
         if (!plan) {
             reporter.error("error: {}", plan.error().detail);
             return 2;
@@ -256,14 +347,94 @@ namespace scoof::robot {
             reporter.error("error: the files of trades are one instrument's, and the strategy {} trades {}", plan->strategy->name, traded(*plan));
             return 2;
         }
-        const bool unknown_trades = !options.trades.empty() && !inputs.trade_columns;
-        const bool unknown_books = !options.books.empty() && !inputs.book_columns;
-        if (unknown_trades || unknown_books || (!options.funding.empty() && !inputs.funding_columns)) {
-            reporter.error("error: the program does not say how its files of {} are laid out", unknown_trades ? "trades" : unknown_books ? "order books" : "funding rates");
+        const InstrumentId& traded_instrument = plan->instruments.front();
+        if (recorded && *recorded != traded_instrument) {
+            reporter.error("error: {} is a recording of {}, and the strategy {} trades {}", *options.data, recorded->value(), plan->strategy->name, traded_instrument.value());
             return 2;
         }
-        const InstrumentId& traded_instrument = plan->instruments.front();
-        auto instruments = instruments_of(traded_instrument, options, inputs.venues);
+
+        // What is replayed, in the order it is added to the backtest, which merges it by time:
+        // of items of one time, the trades' come first, being added first. A book's update of a
+        // trade's time may show the trade already or not, which the file does not say: after the
+        // trade, it leaves a resting order where the trade put it in its queue either way, while
+        // before it, showing it, the trade would move the order up a second time. Quotes go with
+        // the books. Funding rates come last, charged on the position as what happened at their
+        // time left it.
+        std::vector<Replayed> replayed;
+        std::vector<std::filesystem::path> saved(options.instruments.begin(), options.instruments.end());
+        std::string_view listed = options.instruments.empty() ? "made of the options" : "as its venue lists it";
+        if (options.data) {
+            const store::RecordingRange range{
+                .from = options.from ? std::optional(start_of(*options.from)) : std::nullopt,
+                .until = options.to ? std::optional(start_of(*options.to + std::chrono::days(1))) : std::nullopt,
+            };
+            auto files = store::find_recording(*options.data, *recorded, range);
+            if (!files) {
+                reporter.error("error: {}", files.error().detail);
+                return 2;
+            }
+            const std::string days = options.from || options.to
+                                         ? std::format(" from {} to {}", options.from ? std::format("{:%F}", *options.from) : "its start", options.to ? std::format("{:%F}", *options.to) : "its end")
+                                         : "";
+            if (files->empty()) {
+                reporter.error("error: {} has no recording of {}{}", *options.data, recorded->value(), days);
+                return 2;
+            }
+            reporter.info("{}: {} files of trades, {} of order books, {} of quotes, {} of funding rates{}", *options.data, files->trades.size(), files->books.size(),
+                          files->quotes.size(), files->funding.size(), days);
+            if (!files->incomplete.empty()) {
+                reporter.info("  {} files left out, still a .part: being recorded, or cut short, as {}", files->incomplete.size(), files->incomplete.front().string());
+            }
+            for (const store::RecordedData data: {store::RecordedData::Trades, store::RecordedData::Book, store::RecordedData::Quotes, store::RecordedData::Funding}) {
+                const auto& paths = files->of(data);
+                if (paths.empty()) {
+                    continue;
+                }
+                if (data == store::RecordedData::Quotes && !files->books.empty()) {
+                    reporter.info("  its quotes are not replayed: those of its order books are");
+                    continue;
+                }
+                const std::string name = paths.size() == 1 ? paths.front().string()
+                                                           : std::format("{} ({} files)", (std::filesystem::path(*options.data) / store::recording_name(*recorded, data)).string() + "_*", paths.size());
+                replayed.push_back(Replayed{.data = data, .paths = paths, .name = name});
+            }
+            if (saved.empty() && !files->instruments.empty()) {
+                if (!options.makes_instrument.empty()) {
+                    reporter.error("error: {} makes an instrument, but the recording has the venue's own saved: leave it out, or give --instruments", options.makes_instrument);
+                    return 2;
+                }
+                saved = std::move(files->instruments);
+                listed = "as its venue listed it when recorded";
+            }
+        } else {
+            const auto add = [&](const store::RecordedData data, const std::vector<std::string>& paths) {
+                for (const std::string& path: paths) {
+                    replayed.push_back(Replayed{.data = data, .paths = {path}, .name = path});
+                }
+            };
+            add(store::RecordedData::Trades, options.trades);
+            add(store::RecordedData::Book, options.books);
+            add(store::RecordedData::Quotes, options.quotes);
+            add(store::RecordedData::Funding, options.funding);
+        }
+        // The files given are laid out as the program says; a recording's as the recorder wrote them.
+        const BacktestInputs recorder_files = recorded_layout();
+        const BacktestInputs& layout = options.data ? recorder_files : inputs;
+        const auto has = [&](const store::RecordedData data) {
+            return std::ranges::any_of(replayed, [&](const Replayed& files) { return files.data == data; });
+        };
+        for (const store::RecordedData data: {store::RecordedData::Trades, store::RecordedData::Quotes, store::RecordedData::Book, store::RecordedData::Funding}) {
+            const bool known = data == store::RecordedData::Trades ? bool(layout.trade_columns)
+                             : data == store::RecordedData::Quotes ? bool(layout.quote_columns)
+                             : data == store::RecordedData::Book   ? bool(layout.book_columns)
+                                                                   : bool(layout.funding_columns);
+            if (has(data) && !known) {
+                reporter.error("error: the program does not say how its files of {} are laid out", items_of(data));
+                return 2;
+            }
+        }
+
+        auto instruments = instruments_of(traded_instrument, options, saved, inputs.venues);
         if (!instruments) {
             reporter.error("error: {}", instruments.error().detail);
             return 2;
@@ -272,62 +443,40 @@ namespace scoof::robot {
         const InstrumentSpec spec = spec_of(instrument);
         const Currency settlement = sim::settlement_of(instrument);
         reporter.info("{}: prices at {}, sizes at {}, at least {}, settled in {}; {}", traded_instrument.value(), spec.price_increment(), spec.size_increment(),
-                      spec.min_quantity(), settlement.symbol(), options.instruments.empty() ? "made of the options" : "as its venue lists it");
+                      spec.min_quantity(), settlement.symbol(), listed);
         const auto deposit = parse_decimal(options.deposit);
         if (!deposit || deposit->raw() < 0) {
             reporter.error("error: {} is no amount to deposit", options.deposit);
             return 2;
         }
 
-        // The backtest merges the files by time, so they may be given in any order; of items
-        // of one time, the trades' come first, being added first. A book's update of a trade's
-        // time may show the trade already or not, which the file does not say: after the trade,
-        // it leaves a resting order where the trade put it in its queue either way, while
-        // before it, showing it, the trade would move the order up a second time. Funding rates
-        // come last, charged on the position as what happened at their time left it. Each file
-        // leaves here how far it was read: the books', then the trades', then the funding's.
-        std::vector<std::string> paths;
-        paths.insert(paths.end(), options.books.begin(), options.books.end());
-        paths.insert(paths.end(), options.trades.begin(), options.trades.end());
-        paths.insert(paths.end(), options.funding.begin(), options.funding.end());
-        const std::size_t trades_from = options.books.size();
-        const std::size_t funding_from = trades_from + options.trades.size();
-        const auto items_of = [&](const std::size_t file) {
-            return file < trades_from ? "book updates" : file < funding_from ? "trades" : "funding rates";
-        };
-        std::vector<FileRead> reads(paths.size());
         std::vector<std::unique_ptr<BacktestData>> data;
-        std::vector<std::unique_ptr<BacktestData>> books; // added after the trades
-        std::vector<sim::BookQuoteStats> book_stats(options.books.size());
-        for (std::size_t i = 0; i < options.books.size(); ++i) {
-            auto reader = store::BookReader::open(paths[i], inputs.book_columns(spec));
-            if (!reader) {
-                reporter.error("error: {}: {}", paths[i], reader.error().detail);
+        for (Replayed& files: replayed) {
+            std::expected<std::unique_ptr<BacktestData>, store::StoreError> source;
+            switch (files.data) {
+                case store::RecordedData::Trades:
+                    source = source_of<TradeFile, store::TradeReader>(files, layout.trade_columns(spec));
+                    break;
+                case store::RecordedData::Quotes:
+                    source = source_of<QuoteFile, store::QuoteReader>(files, layout.quote_columns(spec));
+                    break;
+                case store::RecordedData::Book:
+                    source = source_of<BookFile, store::BookReader>(files, layout.book_columns(spec), files.book);
+                    break;
+                case store::RecordedData::Funding:
+                    source = source_of<FundingFile, store::FundingReader>(files, layout.funding_columns(spec));
+                    break;
+            }
+            if (!source) {
+                reporter.error("error: {}: {}", files.paths.front().string(), source.error().detail);
                 return 2;
             }
-            books.push_back(std::make_unique<BookFile>(sim::TrackedReader<store::BookReader>(std::move(*reader), reads[i]), book_stats[i]));
+            data.push_back(std::move(*source));
         }
-        for (std::size_t i = trades_from; i < funding_from; ++i) {
-            auto reader = store::TradeReader::open(paths[i], inputs.trade_columns(spec));
-            if (!reader) {
-                reporter.error("error: {}: {}", paths[i], reader.error().detail);
-                return 2;
-            }
-            data.push_back(std::make_unique<TradeFile>(sim::TrackedReader<store::TradeReader>(std::move(*reader), reads[i])));
+        if (!has(store::RecordedData::Book) && !has(store::RecordedData::Quotes)) {
+            reporter.info("no order books or quotes: market orders fill at the last trade's price, the spread not paid");
         }
-        std::ranges::move(books, std::back_inserter(data));
-        for (std::size_t i = funding_from; i < paths.size(); ++i) {
-            auto reader = store::FundingReader::open(paths[i], inputs.funding_columns(spec));
-            if (!reader) {
-                reporter.error("error: {}: {}", paths[i], reader.error().detail);
-                return 2;
-            }
-            data.push_back(std::make_unique<FundingFile>(sim::TrackedReader<store::FundingReader>(std::move(*reader), reads[i])));
-        }
-        if (options.books.empty()) {
-            reporter.info("no order books: market orders fill at the last trade's price, the spread not paid");
-        }
-        if (options.funding.empty() && std::holds_alternative<CryptoPerpetual>(instrument)) {
+        if (!has(store::RecordedData::Funding) && std::holds_alternative<CryptoPerpetual>(instrument)) {
             reporter.info("no funding rates: the position pays no funding");
         }
 
@@ -341,18 +490,16 @@ namespace scoof::robot {
             return 2;
         }
         report(*result, *plan, reporter);
-        for (std::size_t i = 0; i < book_stats.size(); ++i) {
-            const sim::BookQuoteStats& made = book_stats[i];
-            reporter.info("{}: {} book updates, {} quotes made of them{}{}", paths[i], made.updates, made.quotes,
-                          made.refused > 0 ? std::format(", {} updates out of turn", made.refused) : "", made.crossed > 0 ? std::format(", {} crossed books", made.crossed) : "");
-        }
-
-        for (std::size_t i = funding_from; i < reads.size(); ++i) {
-            reporter.info("{}: {} funding rates", paths[i], reads[i].items);
-        }
-        for (std::size_t i = trades_from; i < funding_from; ++i) {
-            if (reads[i].skipped != 0) {
-                reporter.info("{}: {} trades, {} rows of no size left out", paths[i], reads[i].items, reads[i].skipped);
+        for (const Replayed& files: replayed) {
+            if (files.data == store::RecordedData::Book) {
+                const sim::BookQuoteStats& made = files.book;
+                reporter.info("{}: {} book updates, {} quotes made of them{}{}", files.name, made.updates, made.quotes,
+                              made.refused > 0 ? std::format(", {} updates out of turn", made.refused) : "",
+                              made.crossed > 0 ? std::format(", {} crossed books", made.crossed) : "");
+            } else if (files.data == store::RecordedData::Funding) {
+                reporter.info("{}: {} funding rates", files.name, files.read.items);
+            } else if (files.read.skipped != 0) {
+                reporter.info("{}: {} {}, {} rows of no size left out", files.name, files.read.items, items_of(files.data), files.read.skipped);
             }
         }
 
@@ -368,9 +515,9 @@ namespace scoof::robot {
 
         // The backtest ends for a file where its reader stopped, so whether each was read
         // through is the reader's to say.
-        for (std::size_t i = 0; i < reads.size(); ++i) {
-            if (reads[i].error) {
-                reporter.error("error: {} stopped after {} {}: {}", paths[i], reads[i].items, items_of(i), reads[i].error->detail);
+        for (const Replayed& files: replayed) {
+            if (files.read.error) {
+                reporter.error("error: {} stopped after {} {}: {}", files.name, files.read.items, items_of(files.data), files.read.error->detail);
                 code = 1;
             }
         }

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <expected>
 #include <filesystem>
 #include <format>
 #include <set>
@@ -18,6 +19,8 @@
 #include "io/IOContext.h"
 #include "model/instrument/Instruments.h"
 #include "recorder/MarketRecorder.h"
+#include "recorder/RecorderErrc.h"
+#include "recorder/RecorderError.h"
 #include "recorder/RecorderLog.h"
 #include "recorder/Recording.h"
 #include "support/recorder_test_support.h"
@@ -170,4 +173,25 @@ TEST_F(RecordingTest, FailsForDataTheFeedDoesNotGive) {
     const auto code = recorder::run_recording(context, feed, instruments, market, plan({"SOLUSDT-LINEAR.BYBIT"}, {FeedData::Book}), log);
     EXPECT_EQ(code, 1);
     EXPECT_TRUE(said(errors, "book of SOLUSDT-LINEAR.BYBIT: the feed does not give it"));
+}
+
+TEST_F(RecordingTest, SavesEachInstrumentsListBesideItsRecordingOnceLoaded) {
+    const io::IOContext context;
+    MarketRecorder market({.directory = directory});
+    FakeFeed feed(context, recorder::recording_callbacks<LoadError>(market, log));
+    std::vector<std::pair<std::string, std::filesystem::path>> saved;
+    const recorder::SaveInstruments save = [&](const InstrumentId& instrument, const std::filesystem::path& to) -> std::expected<void, recorder::RecorderError> {
+        saved.emplace_back(instrument.value(), to);
+        if (instrument == BTC_SPOT) {
+            return std::unexpected(recorder::RecorderError{recorder::RecorderErrc::not_recordable, "not fetched"});
+        }
+        return {};
+    };
+    const auto code = recorder::run_recording(context, feed, instruments, market, plan({"SOLUSDT-LINEAR.BYBIT", "BTCUSDT-SPOT.BYBIT"}, {FeedData::Trades}), log, save);
+    // One that cannot be saved is told, and the recording goes on.
+    EXPECT_EQ(code, 0);
+    EXPECT_EQ(saved, (std::vector<std::pair<std::string, std::filesystem::path>>{{"SOLUSDT-LINEAR.BYBIT", market.directory_of(SOL)},
+                                                                                 {"BTCUSDT-SPOT.BYBIT", market.directory_of(BTC_SPOT)}}));
+    EXPECT_TRUE(said(errors, "BTCUSDT-SPOT.BYBIT: its instrument is not saved with the recording, so a backtest needs it given: not fetched"));
+    EXPECT_EQ(market.stats().written, 2u);
 }

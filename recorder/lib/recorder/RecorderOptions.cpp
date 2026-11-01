@@ -7,6 +7,8 @@
 #include <optional>
 #include <ranges>
 
+#include "tools/net/HostPort.h"
+
 namespace scoof::recorder {
     namespace {
         // `text` as a whole number, nothing if it is not one, or has anything after it.
@@ -56,6 +58,7 @@ namespace scoof::recorder {
         constexpr auto LONGEST = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::nanoseconds::max());
         constexpr auto DAY = std::chrono::minutes(std::chrono::days(1));
         RecorderOptions options;
+        bool prefixed = false; // --redis-prefix given
         for (std::size_t i = 0; i < args.size(); ++i) {
             const std::string_view arg = args[i];
             if (arg == "--help" || arg == "-h") {
@@ -105,9 +108,27 @@ namespace scoof::recorder {
                     return std::unexpected(RecorderError{RecorderErrc::invalid_value, std::format("--seconds {}: a number of seconds", value)});
                 }
                 options.duration = std::chrono::seconds(*seconds);
+            } else if (arg == "--redis") {
+                const auto address = parse_host_port(value);
+                if (!address) {
+                    return std::unexpected(RecorderError{RecorderErrc::invalid_value, std::format("--redis {}: a host, and perhaps :port", value)});
+                }
+                options.redis_host = address->host;
+                if (!address->port.empty()) {
+                    options.redis_port = address->port;
+                }
+            } else if (arg == "--redis-prefix") {
+                if (value.empty()) {
+                    return std::unexpected(RecorderError{RecorderErrc::invalid_value, "--redis-prefix: a name, not nothing"});
+                }
+                options.redis_prefix = value;
+                prefixed = true;
             } else {
                 return std::unexpected(RecorderError{RecorderErrc::unknown_option, std::format("{}: no such option", arg)});
             }
+        }
+        if (prefixed && options.redis_host.empty()) {
+            return std::unexpected(RecorderError{RecorderErrc::conflict, "--redis-prefix names Redis keys, but no --redis says where to write them"});
         }
         return options;
     }

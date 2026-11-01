@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <chrono>
 #include <string>
 #include <string_view>
@@ -69,4 +70,22 @@ TEST(RecorderOptionsTest, AsksForHelp) {
     const auto options = parse({"--help"});
     ASSERT_TRUE(options);
     EXPECT_TRUE(options->help);
+}
+
+TEST(RecorderOptionsTest, RedisIsWrittenToWhenNamed) {
+    const std::array<std::string_view, 4> args{"--redis", "10.0.0.5:6380", "--redis-prefix", "rec-bybit"};
+    const auto options = scoof::recorder::parse_recorder_options(args);
+    ASSERT_TRUE(options) << options.error().detail;
+    EXPECT_EQ(options->redis_host, "10.0.0.5");
+    EXPECT_EQ(options->redis_port, "6380");
+    EXPECT_EQ(options->redis_prefix, "rec-bybit");
+
+    const std::array<std::string_view, 2> host{"--redis", "localhost"};
+    EXPECT_EQ(scoof::recorder::parse_recorder_options(host)->redis_port, "6379");
+    EXPECT_EQ(scoof::recorder::parse_recorder_options(std::array<std::string_view, 0>{})->redis_host, ""); // none by default
+
+    const std::array<std::string_view, 2> bad{"--redis", "localhost:0"};
+    EXPECT_EQ(scoof::recorder::parse_recorder_options(bad).error().detail, "--redis localhost:0: a host, and perhaps :port");
+    const std::array<std::string_view, 2> prefix_alone{"--redis-prefix", "rec"};
+    EXPECT_EQ(scoof::recorder::parse_recorder_options(prefix_alone).error().errc, scoof::recorder::RecorderErrc::conflict);
 }

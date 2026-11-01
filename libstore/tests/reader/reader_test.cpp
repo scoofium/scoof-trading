@@ -14,9 +14,9 @@
 #include "model/tick/TradeTick.h"
 #include "sim/data/DataSource.h"
 #include "sim/data/ReaderSource.h"
-#include "store/QuoteReader.h"
+#include "store/reader/QuoteReader.h"
 #include "store/StoreErrc.h"
-#include "store/TradeReader.h"
+#include "store/reader/TradeReader.h"
 #include "store/columns/TimeUnit.h"
 #include "support/parquet_files.h"
 

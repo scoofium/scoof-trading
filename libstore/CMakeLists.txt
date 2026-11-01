@@ -8,12 +8,13 @@ list(FILTER HEADERS EXCLUDE REGEX "/details/")
 list(APPEND HEADERS lib/store/details/ParquetSink.h)
 
 add_library(store STATIC
-        lib/store/BookReader.cpp
-        lib/store/FundingReader.cpp
-        lib/store/QuoteReader.cpp
-        lib/store/TradeReader.cpp
         lib/store/details/ParquetRows.cpp
         lib/store/details/ParquetSink.cpp
+        lib/store/reader/BookReader.cpp
+        lib/store/reader/FundingReader.cpp
+        lib/store/reader/QuoteReader.cpp
+        lib/store/reader/TradeReader.cpp
+        lib/store/recording/RecordingFiles.cpp
         lib/store/writer/BookWriter.cpp
         lib/store/writer/RotatingBookWriter.cpp
 )

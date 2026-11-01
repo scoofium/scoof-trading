@@ -57,7 +57,8 @@ Each `libX/` is one CMake library (some split per venue) with `lib/` (the includ
 a folder named for the library with its sources and headers), `tests/`, and optionally
 `bench/` and `examples/`. Dependencies, bottom up:
 
-- **libtools** (`tools`, header-only): shared utilities, e.g. `tools/str/CString.h`, and
+- **libtools** (`tools`, header-only): shared utilities, e.g. `tools/str/CString.h`,
+  `tools/net/HostPort.h` (a `HOST[:PORT]` option, which the robot and the recorder take), and
   `tools/decimal/` (`Fixed`, and `DecimalText.h`, which reads decimals from their text exactly:
   what strategies, programs and libprotocol's parsers read numbers with).
 - **libmodel** (`model`): the domain's values: prices, quantities, instruments, ticks, bars,
@@ -214,7 +215,10 @@ a folder named for the library with its sources and headers), `tests/`, and opti
     which the tests use, `report()` for the summary, with libsim's statistics of it,
     `write_results()` for `--out DIR`, and `run_backtest()`, which reads
     Parquet files of one instrument's trades (`--trades`), order books (`--books`) and funding
-    rates (`--funding`). The program says what is its to know in
+    rates (`--funding`), quotes (`--quotes`, without books), or, with `--data DIR` (and
+    `--from`/`--to` days), a recorder's directory: each kind's files read as one through
+    `ChainedReader`, at libstore's own columns, the instrument the directory's, from its saved
+    instruments if there are any. The program says what is its to know in
     `BacktestInputs`: its default instrument, how its files are laid out, and the venues whose
     saved instrument lists it can read (`BacktestVenue`). The instrument is the venue's own,
     from a saved instruments response (`--instruments`), or else made of the options.
@@ -237,7 +241,7 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   (`--redis-prefix`; the password from `SCOOF_REDIS_PASSWORD`); `app/backtest_main.cpp` links the adapters, reads
   saved instrument lists with the venues' `InstrumentLoader::read_saved()`, and knows the
   layout of the recordings in `data/`.
-- **recorder** (`recorder`, program `scoof_recorder`, namespace `scoof::recorder`): records a
+- **recorder** (`recorder`, `recorder_redis`, program `scoof_recorder`, namespace `scoof::recorder`): records a
   venue's public market data, live, to Parquet files libstore reads back. `MarketRecorder`
   owns libstore's `AsyncRecorder` of trades, quotes, books and funding rates: `add()` an
   instrument's data before `start()`, each to files of its own under `<out>/<instrument id>/`,
@@ -248,10 +252,20 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   `MarketFeed`) into it: once the feed is ready, adds each instrument's data (funding of
   perpetuals only), starts the recorder, subscribes, says the counts every `--stats`, and on
   SIGINT/SIGTERM or `--seconds` writes and closes every file. Its log is a `RecorderLog` of the
-  program's, not librobot's `Reporter`, as it links no robot. `RecorderOptions.h` parses the
+  program's, not librobot's `Reporter`, as it links no robot. `InstrumentPages` keeps the venue's
+  instruments responses as the feed fetched them (through the `RestFetch` it wraps), and
+  `run_recording()`'s `SaveInstruments` writes them beside each instrument's files as
+  `instruments_<n>.json`, so that a backtest of the recording reads the instrument as the venue
+  listed it. `recorder/redis/` (`recorder_redis`, so that the recorder alone builds no
+  Boost.Redis): `RecorderPublisher` writes how the recording goes to Redis for a dashboard
+  (`--redis HOST[:PORT]`, `--redis-prefix`), every `RecorderPublisherConfig::every`: a
+  heartbeat hash that expires, with the counters (`RecorderCounters`, also a stream), and
+  each instrument's and kind's `DataFreshness`, from what `MarketRecorder::each_seen()` says
+  it was given (`DataSeen`); no market data, and it never waits, dropping past `max_pending`
+  as librobot's publisher does. `RecorderOptions.h` parses the
   command line. `app/main.cpp` is all that knows the venues: Bybit's feed loads only the
   categories of the instruments asked for.
-- **libstore** (`store`, optional): `TradeReader`, `QuoteReader`, `BookReader` and
+- **libstore** (`store`, optional): `reader/`'s `TradeReader`, `QuoteReader`, `BookReader` and
   `FundingReader` read Parquet files into model ticks, order book updates and funding rates,
   with the columns described by `TradeColumns`, `QuoteColumns`, `BookColumns` and
   `FundingColumns`. A book file has a level a row; `BookReader` gives the rows
@@ -271,6 +285,11 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   only the precisions; files of other layouts, such as the recordings in `data/`, name their
   columns. Arrow is private to it (`details/ParquetRows`, and the `.cpp` of
   `details/ParquetSink`, which the writer's template hands its values to).
+  `recording/` is the recorder's layout, shared by what writes it and what reads it
+  (`RecordingLayout.h`: `<root>/<instrument id>/<symbol>_<kind>_<period>.parquet` and
+  `instruments_<n>.json`; `PeriodName.h`, the period files' names, which `PeriodFiles` gives),
+  and `find_recording()`, a directory's files of each `RecordedData` in period order, within a
+  `RecordingRange`. `reader/ChainedReader` reads a list of files as one, a file open at a time.
   `sim::ReaderSource` turns a reader into a backtest `DataSource`, and `sim::BookQuoteSource`
   a reader of books into one that also gives a `QuoteTick` each time the top of the book
   changes, so libsim doesn't depend on Arrow.
@@ -296,7 +315,7 @@ Conventions visible across the code:
   - adapter: `common/` (`stream/`, `feed/`, `history/`, `instrument/`, `execution/`, `rest/`),
     and per venue `feed/`, `instrument/`, `execution/`, `rest/`.
   - live: `node/`, `venue/`, `execution/`, `data/`, then the venues.
-  - output: `writer/`, `sink/`, `record/`. store: `columns/`, `writer/`. sim: see libsim above.
+  - output: `writer/`, `sink/`, `record/`. store: `columns/`, `writer/`, `reader/`, `recording/`. sim: see libsim above.
 - Tests mirror the folders of what they test (`tests/feed/market_feed_test.cpp` for
   `lib/.../feed/MarketFeed.h`), with the helpers they share in `tests/support/`, included as
   `"support/<helper>.h"`. libadapter's are shared with liblive's tests through

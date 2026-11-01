@@ -13,6 +13,7 @@
 
 #include "store/StoreErrc.h"
 #include "store/StoreError.h"
+#include "store/recording/PeriodName.h"
 #include "store/writer/RotationOptions.h"
 
 namespace scoof::store {
@@ -158,9 +159,8 @@ namespace scoof::store {
             }
             const std::chrono::sys_time<std::chrono::minutes> at(begin);
             const bool hours = _options.period % std::chrono::hours(1) == std::chrono::minutes::zero();
-            const std::string stem = hours ? std::format("{}_{:%Y%m%d_%H}", _options.name, at) : std::format("{}_{:%Y%m%d_%H%M}", _options.name, at);
             for (unsigned again = 0;; ++again) {
-                _path = _options.directory / (again == 0 ? std::format("{}.parquet", stem) : std::format("{}-{}.parquet", stem, again));
+                _path = _options.directory / period_file_name(_options.name, {.begin = at, .again = again}, hours);
                 _part = _path;
                 _part += ".part";
                 if (!std::filesystem::exists(_path, error) && !std::filesystem::exists(_part, error)) {
