@@ -104,9 +104,11 @@ namespace {
             record(store::RecordedData::Trades, trades);
         }
 
-        void save_instruments(const std::string_view list) const {
+        // Saves `list` as a run of the recorder would have at `saved` past midnight of the 7th.
+        void save_instruments(const std::string_view list, const std::chrono::minutes saved = 9h) const {
             std::filesystem::create_directories(directory);
-            std::ofstream(directory / store::instruments_file_name(1)) << list;
+            const auto at = std::chrono::floor<std::chrono::minutes>(std::chrono::sys_time<std::chrono::milliseconds>(on_7th(saved)));
+            std::ofstream(directory / store::instruments_file_name(at, 1)) << list;
         }
 
         int run(BacktestOptions options, RecordingReporter& to) const {
@@ -132,10 +134,18 @@ TEST_F(BacktestRecordingTest, ARecordingsFilesAreReplayedAsOneWithItsSavedInstru
     ASSERT_EQ(run({}), 0) << (said.lines(ReportLevel::error).empty() ? "" : said.lines(ReportLevel::error).front());
 
     EXPECT_TRUE(said.said(ReportLevel::info, ": 2 files of trades, 0 of order books, 0 of quotes, 0 of funding rates")) << said.lines().front();
-    EXPECT_TRUE(said.said(ReportLevel::info, "SOLUSDT-PERP.BINANCE: prices at 0.01, sizes at 0.001, at least 0.001, settled in USDT; as its venue listed it when recorded"));
+    EXPECT_TRUE(said.said(ReportLevel::info, "SOLUSDT-PERP.BINANCE: prices at 0.01, sizes at 0.001, at least 0.001, settled in USDT; as its venue listed it on 2026-10-07 09:00"));
     EXPECT_TRUE(said.said(ReportLevel::info, "backtest of SOLUSDT-PERP.BINANCE: 5 items replayed, 2026-10-07 09:00:00 to 2026-10-07 10:00:04"));
     EXPECT_TRUE(said.said(ReportLevel::info, "orders: 1 submitted, 1 fills"));
     EXPECT_TRUE(said.said(ReportLevel::info, "no order books or quotes"));
+}
+
+TEST_F(BacktestRecordingTest, ItsInstrumentIsAsListedWhenItsFirstDayWasRecorded) {
+    record_trades();
+    save_instruments("perp", 9h);
+    save_instruments("not a list", 30h); // a later run's, of the next day: not read
+    ASSERT_EQ(run({}), 0) << (said.lines(ReportLevel::error).empty() ? "" : said.lines(ReportLevel::error).front());
+    EXPECT_TRUE(said.said(ReportLevel::info, "as its venue listed it on 2026-10-07 09:00"));
 }
 
 TEST_F(BacktestRecordingTest, ItsQuotesAreFilledAgainstWhenThereAreNoBooks) {

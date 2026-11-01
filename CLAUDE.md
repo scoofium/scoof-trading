@@ -255,8 +255,8 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   program's, not librobot's `Reporter`, as it links no robot. `InstrumentPages` keeps the venue's
   instruments responses as the feed fetched them (through the `RestFetch` it wraps), and
   `run_recording()`'s `SaveInstruments` writes them beside each instrument's files as
-  `instruments_<n>.json`, so that a backtest of the recording reads the instrument as the venue
-  listed it. `recorder/redis/` (`recorder_redis`, so that the recorder alone builds no
+  `instruments_<YYYYMMDD_HHMM>_<n>.json`, each run's list kept, so that a backtest of the
+  recording reads the instrument as the venue listed it when its first period was recorded. `recorder/redis/` (`recorder_redis`, so that the recorder alone builds no
   Boost.Redis): `RecorderPublisher` writes how the recording goes to Redis for a dashboard
   (`--redis HOST[:PORT]`, `--redis-prefix`), every `RecorderPublisherConfig::every`: a
   heartbeat hash that expires, with the counters (`RecorderCounters`, also a stream), and
@@ -287,9 +287,9 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   `details/ParquetSink`, which the writer's template hands its values to).
   `recording/` is the recorder's layout, shared by what writes it and what reads it
   (`RecordingLayout.h`: `<root>/<instrument id>/<symbol>_<kind>_<period>.parquet` and
-  `instruments_<n>.json`; `PeriodName.h`, the period files' names, which `PeriodFiles` gives),
-  and `find_recording()`, a directory's files of each `RecordedData` in period order, within a
-  `RecordingRange`. `reader/ChainedReader` reads a list of files as one, a file open at a time.
+  `instruments_<saved>_<n>.json`; `PeriodName.h`, the period files' names, which `PeriodFiles`
+  gives), and `find_recording()`, a directory's files of each `RecordedData` in period order,
+  within a `RecordingRange`, and the saved list the replay starts under. `reader/ChainedReader` reads a list of files as one, a file open at a time.
   `sim::ReaderSource` turns a reader into a backtest `DataSource`, and `sim::BookQuoteSource`
   a reader of books into one that also gives a `QuoteTick` each time the top of the book
   changes, so libsim doesn't depend on Arrow.

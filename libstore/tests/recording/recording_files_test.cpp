@@ -101,7 +101,18 @@ TEST(RecordingLayoutTest, ADirectoryIsNamedForItsInstrument) {
     EXPECT_EQ(store::recording_instrument("rec/SOLUSDT-LINEAR.BYBIT/"), SOL);
     EXPECT_FALSE(store::recording_instrument("rec/SOLUSDT"));
     EXPECT_EQ(store::recording_name(SOL, RecordedData::Book), "SOLUSDT-LINEAR_orderbook");
-    EXPECT_EQ(store::instruments_file_name(1), "instruments_1.json");
+    EXPECT_EQ(store::instruments_file_name(at_7th(15h + 7min), 2), "instruments_20261007_1507_2.json");
+}
+
+TEST(RecordingLayoutTest, TheNamesOfSavedInstrumentsAreReadBack) {
+    using store::InstrumentsPage;
+    EXPECT_EQ(store::parse_instruments_file_name("instruments_20261007_1507_2.json"), (InstrumentsPage{.saved = at_7th(15h + 7min), .page = 2}));
+    EXPECT_EQ(store::parse_instruments_file_name("instruments_3.json"), (InstrumentsPage{.page = 3})); // undated, of before
+    for (const auto* name: {"instruments.json", "instruments_0.json", "instruments_20261007_1507_0.json", "instruments_20261007_1507.json",
+                            "instruments_20261307_1507_1.json", "instruments_20261007_2407_1.json", "instruments_2026107_1507_1.json",
+                            "instruments_20261007_1507_1_1.json", "instruments_x.json", "instruments_1.json.part"}) {
+        EXPECT_FALSE(store::parse_instruments_file_name(name)) << name;
+    }
 }
 
 TEST_F(RecordingFilesTest, EachKindsFilesAreFoundInTheOrderOfTheirPeriods) {
@@ -125,6 +136,54 @@ TEST_F(RecordingFilesTest, EachKindsFilesAreFoundInTheOrderOfTheirPeriods) {
     EXPECT_EQ(files->instruments, (std::vector{directory / "instruments_1.json", directory / "instruments_2.json"}));
     EXPECT_EQ(&files->of(RecordedData::Funding), &files->funding);
     EXPECT_FALSE(files->empty());
+}
+
+TEST_F(RecordingFilesTest, TheReplayStartsUnderTheListOfItsFirstPeriod) {
+    record_trades({9h, 10h, 11h}); // its periods start at 9, 10 and 11
+    const auto list = [&](const std::chrono::minutes saved, const std::size_t pages) {
+        for (std::size_t page = 1; page <= pages; ++page) {
+            touch(store::instruments_file_name(at_7th(saved), page));
+        }
+    };
+    list(-2h, 1);         // a run of the day before
+    list(9h + 7min, 2);   // the run that began recording at 9
+    list(10h + 30min, 1); // a run begun later
+    touch("instruments_1.json"); // undated, passed over once lists are dated
+
+    // From the start: the 9:07 list, saved before 10, when the first period ended.
+    const auto all = store::find_recording(directory, SOL);
+    ASSERT_TRUE(all);
+    EXPECT_EQ(all->instruments, (std::vector{directory / "instruments_20261007_0907_1.json", directory / "instruments_20261007_0907_2.json"}));
+    EXPECT_EQ(all->instruments_saved, at_7th(9h + 7min));
+
+    // From 10: its first period ends at 11, so the 10:30 list, saved before then.
+    const auto from_ten = store::find_recording(directory, SOL, {.from = at_7th(10h)});
+    ASSERT_TRUE(from_ten);
+    EXPECT_EQ(from_ten->instruments_saved, at_7th(10h + 30min));
+
+    // From 11, the one period alone, its hour: the 10:30 list still, the newest before 12.
+    const auto from_eleven = store::find_recording(directory, SOL, {.from = at_7th(11h)});
+    ASSERT_TRUE(from_eleven);
+    EXPECT_EQ(from_eleven->instruments_saved, at_7th(10h + 30min));
+    EXPECT_EQ(from_eleven->instruments.size(), 1u);
+}
+
+TEST_F(RecordingFilesTest, ARecordingOlderThanItsListsTakesTheOldest) {
+    record_trades({9h});
+    touch(store::instruments_file_name(at_7th(14h), 1));
+    touch(store::instruments_file_name(at_7th(12h), 1));
+    const auto files = store::find_recording(directory, SOL);
+    ASSERT_TRUE(files);
+    EXPECT_EQ(files->instruments_saved, at_7th(12h));
+
+    // Undated alone, it is taken, saved at no known time.
+    std::filesystem::remove(directory / store::instruments_file_name(at_7th(14h), 1));
+    std::filesystem::remove(directory / store::instruments_file_name(at_7th(12h), 1));
+    touch("instruments_1.json");
+    const auto undated = store::find_recording(directory, SOL);
+    ASSERT_TRUE(undated);
+    EXPECT_EQ(undated->instruments, std::vector{directory / "instruments_1.json"});
+    EXPECT_FALSE(undated->instruments_saved);
 }
 
 TEST_F(RecordingFilesTest, ARangeTakesThePeriodsThatStartInIt) {

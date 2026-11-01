@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <array>
-#include <charconv>
+#include <chrono>
 #include <cstddef>
 #include <format>
 #include <string>
@@ -20,24 +20,6 @@ namespace scoof::store {
 
         bool in_range(const PeriodName& period, const RecordingRange& range) {
             return (!range.from || period.begin >= *range.from) && (!range.until || period.begin < *range.until);
-        }
-
-        // The page `file` is of the saved instruments, "instruments_<page>.json"; nothing if it
-        // is none of them.
-        std::optional<std::size_t> instruments_page(std::string_view file) {
-            const std::string prefix = std::format("{}_", INSTRUMENTS_FILE);
-            constexpr std::string_view EXTENSION = ".json";
-            if (!file.starts_with(prefix) || !file.ends_with(EXTENSION)) {
-                return std::nullopt;
-            }
-            file.remove_prefix(prefix.size());
-            file.remove_suffix(EXTENSION.size());
-            std::size_t page = 0;
-            const auto [end, errc] = std::from_chars(file.data(), file.data() + file.size(), page);
-            if (errc != std::errc{} || end != file.data() + file.size() || page == 0) {
-                return std::nullopt;
-            }
-            return page;
         }
     }
 
@@ -63,14 +45,14 @@ namespace scoof::store {
         }
         // Each kind's files with the periods their names give, to be put in order.
         std::array<std::vector<std::pair<PeriodName, std::filesystem::path>>, KINDS.size()> found;
-        std::vector<std::pair<std::size_t, std::filesystem::path>> pages;
+        std::vector<std::pair<InstrumentsPage, std::filesystem::path>> pages;
         RecordingFiles files;
         for (const std::filesystem::directory_entry& entry: entries) {
             if (!entry.is_regular_file(error)) {
                 continue;
             }
             const std::string file = entry.path().filename().string();
-            if (const auto page = instruments_page(file)) {
+            if (const auto page = parse_instruments_file_name(file)) {
                 pages.emplace_back(*page, entry.path());
                 continue;
             }
@@ -98,9 +80,55 @@ namespace scoof::store {
                 into[i]->push_back(std::move(path));
             }
         }
-        std::ranges::sort(pages, {}, &std::pair<std::size_t, std::filesystem::path>::first);
-        for (auto& [page, path]: pages) {
-            files.instruments.push_back(std::move(path));
+        // The list the replay starts under: the newest saved before the first period ended,
+        // which the next period's start tells, so that one a run saved as it began recording
+        // that period counts; else, of a recording older than its lists, the oldest; the
+        // newest when there is no period. Undated lists, of before, only when no list is dated.
+        std::vector<PeriodName> periods;
+        for (const auto& kind: found) {
+            for (const auto& [period, path]: kind) {
+                periods.push_back(period);
+            }
+        }
+        std::ranges::sort(periods);
+        // Of a range of one period, an hour's, as files are by default.
+        std::optional<SavedAt> first_end;
+        if (!periods.empty()) {
+            first_end = periods.front().begin + std::chrono::hours(1);
+            for (const PeriodName& period: periods) {
+                if (period.begin > periods.front().begin) {
+                    first_end = period.begin;
+                    break;
+                }
+            }
+        }
+        std::vector<std::optional<SavedAt>> lists;
+        for (const auto& [page, path]: pages) {
+            if (!std::ranges::contains(lists, page.saved)) {
+                lists.push_back(page.saved);
+            }
+        }
+        std::ranges::sort(lists); // the undated first
+        std::optional<std::optional<SavedAt>> chosen;
+        const bool dated = !lists.empty() && lists.back().has_value();
+        for (const auto& saved: lists) {
+            if (dated && !saved) {
+                continue;
+            }
+            if (!chosen) {
+                chosen = saved; // the oldest, unless a later one is before the end
+            } else if (!first_end || *saved < *first_end) {
+                chosen = saved;
+            }
+        }
+        if (chosen) {
+            std::ranges::sort(pages, {}, [](const auto& page) { return page.first.page; });
+            for (auto& [page, path]: pages) {
+                if (page.saved == *chosen) {
+                    files.instruments.push_back(std::move(path));
+                }
+            }
+            files.instruments_saved = *chosen;
         }
         std::ranges::sort(files.incomplete);
         return files;

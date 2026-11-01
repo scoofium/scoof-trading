@@ -362,7 +362,7 @@ namespace scoof::robot {
         // time left it.
         std::vector<Replayed> replayed;
         std::vector<std::filesystem::path> saved(options.instruments.begin(), options.instruments.end());
-        std::string_view listed = options.instruments.empty() ? "made of the options" : "as its venue lists it";
+        std::string listed = options.instruments.empty() ? "made of the options" : "as its venue lists it";
         if (options.data) {
             const store::RecordingRange range{
                 .from = options.from ? std::optional(start_of(*options.from)) : std::nullopt,
@@ -404,7 +404,7 @@ namespace scoof::robot {
                     return 2;
                 }
                 saved = std::move(files->instruments);
-                listed = "as its venue listed it when recorded";
+                listed = files->instruments_saved ? std::format("as its venue listed it on {:%F %H:%M}", *files->instruments_saved) : "as its venue listed it when recorded";
             }
         } else {
             const auto add = [&](const store::RecordedData data, const std::vector<std::string>& paths) {

@@ -10,6 +10,7 @@
 
 #include "adapter/common/rest/RestFetch.h"
 #include "recorder/RecorderError.h"
+#include "store/recording/RecordingLayout.h"
 
 namespace scoof::recorder {
     // The venue's instruments as it answered the feed that loaded them, kept to be saved beside
@@ -41,9 +42,11 @@ namespace scoof::recorder {
         std::vector<std::pair<std::string, std::string>> _pages; // target, body
     };
 
-    // Writes `pages` into `directory`, a recording's, as its instruments_<n>.json from 1 on,
-    // replacing those there, and removing those of pages past the last. Fails for no page, or a
-    // file that cannot be written.
+    // Writes `pages` into `directory`, a recording's, as the list saved at `saved`: its
+    // instruments_<saved>_<n>.json from 1 on (store/recording/RecordingLayout.h), beside the
+    // lists of earlier runs, which are kept. A list saved again the same minute replaces the
+    // one there, its pages past the last removed. Fails for no page, or a file that cannot be
+    // written.
     [[nodiscard]]
-    std::expected<void, RecorderError> save_instruments(const std::filesystem::path& directory, std::span<const std::string_view> pages);
+    std::expected<void, RecorderError> save_instruments(const std::filesystem::path& directory, std::span<const std::string_view> pages, store::SavedAt saved);
 }

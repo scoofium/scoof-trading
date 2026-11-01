@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <expected>
 #include <filesystem>
 #include <fstream>
@@ -19,9 +20,11 @@
 #include "recorder/InstrumentPages.h"
 #include "recorder/RecorderErrc.h"
 #include "store/recording/RecordingFiles.h"
+#include "store/recording/RecordingLayout.h"
 #include "support/recorder_test_support.h"
 
 namespace {
+    using namespace std::chrono_literals;
     using namespace scoof;
     using recorder::InstrumentPages;
     using recorder::test::SOL;
@@ -87,19 +90,25 @@ TEST(InstrumentPagesTest, APageFetchedAgainIsKeptAsLastAnswered) {
 TEST(InstrumentPagesTest, PagesAreSavedWhereABacktestFindsThem) {
     const std::filesystem::path root = recorder::test::temp_directory("recorder_instruments");
     const std::filesystem::path directory = root / "SOLUSDT-LINEAR.BYBIT";
+    const auto at = [](const std::chrono::hours hour) { return store::SavedAt(std::chrono::sys_days{std::chrono::year(2026) / 10 / 7}) + hour; };
     const std::vector<std::string_view> three{"one", "two", "three"};
-    ASSERT_TRUE(recorder::save_instruments(directory, three));
-    // Saved again shorter, the pages past the last go.
+    ASSERT_TRUE(recorder::save_instruments(directory, three, at(9h)));
+    // Saved again the same minute, shorter: the pages past the last go.
     const std::vector<std::string_view> two{"first", "second"};
-    ASSERT_TRUE(recorder::save_instruments(directory, two));
+    ASSERT_TRUE(recorder::save_instruments(directory, two, at(9h)));
+    // A later run's list is saved beside it.
+    const std::vector<std::string_view> later{"later"};
+    ASSERT_TRUE(recorder::save_instruments(directory, later, at(12h)));
+    EXPECT_EQ(recorder::test::file_names(directory),
+              (std::vector<std::string>{"instruments_20261007_0900_1.json", "instruments_20261007_0900_2.json", "instruments_20261007_1200_1.json"}));
 
+    // With no recording yet, a backtest would take the newest.
     const auto files = store::find_recording(directory, SOL);
     ASSERT_TRUE(files) << files.error().detail;
-    ASSERT_EQ(files->instruments.size(), 2u);
-    EXPECT_EQ(contents(files->instruments[0]), "first");
-    EXPECT_EQ(contents(files->instruments[1]), "second");
+    ASSERT_EQ(files->instruments.size(), 1u);
+    EXPECT_EQ(contents(files->instruments[0]), "later");
 
-    const auto none = recorder::save_instruments(directory, {});
+    const auto none = recorder::save_instruments(directory, {}, at(13h));
     ASSERT_FALSE(none);
     EXPECT_EQ(none.error().errc, recorder::RecorderErrc::not_recordable);
     std::filesystem::remove_all(root);

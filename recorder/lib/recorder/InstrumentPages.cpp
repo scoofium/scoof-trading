@@ -42,7 +42,7 @@ namespace scoof::recorder {
         return bodies;
     }
 
-    std::expected<void, RecorderError> save_instruments(const std::filesystem::path& directory, const std::span<const std::string_view> pages) {
+    std::expected<void, RecorderError> save_instruments(const std::filesystem::path& directory, const std::span<const std::string_view> pages, const store::SavedAt saved) {
         if (pages.empty()) {
             return std::unexpected(RecorderError{RecorderErrc::not_recordable, std::format("{}: no instruments to save, as the venue's were not fetched", directory.string())});
         }
@@ -52,7 +52,7 @@ namespace scoof::recorder {
             return std::unexpected(RecorderError{RecorderErrc::write_failed, std::format("{}: {}", directory.string(), error.message())});
         }
         for (std::size_t i = 0; i < pages.size(); ++i) {
-            const std::filesystem::path path = directory / store::instruments_file_name(i + 1);
+            const std::filesystem::path path = directory / store::instruments_file_name(saved, i + 1);
             std::ofstream file(path, std::ios::binary | std::ios::trunc);
             file.write(pages[i].data(), static_cast<std::streamsize>(pages[i].size()));
             file.close();
@@ -60,9 +60,10 @@ namespace scoof::recorder {
                 return std::unexpected(RecorderError{RecorderErrc::write_failed, std::format("{}: cannot be written", path.string())});
             }
         }
-        // Pages past the last, of a list that was longer when saved before, are no longer its.
+        // Pages past the last, of a list that was longer when saved before that minute, are no
+        // longer its.
         for (std::size_t page = pages.size() + 1;; ++page) {
-            const std::filesystem::path stale = directory / store::instruments_file_name(page);
+            const std::filesystem::path stale = directory / store::instruments_file_name(saved, page);
             if (!std::filesystem::remove(stale, error)) {
                 break;
             }

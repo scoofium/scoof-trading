@@ -52,6 +52,7 @@
 #include "recorder/Recording.h"
 #include "recorder/redis/RecorderPublisher.h"
 #include "recorder/redis/RecorderPublisherConfig.h"
+#include "store/recording/RecordingLayout.h"
 
 namespace {
     namespace recorder = scoof::recorder;
@@ -92,6 +93,11 @@ namespace {
         return publisher;
     }
 
+    // The minute a list of instruments is saved at, UTC: now.
+    scoof::store::SavedAt saved_now() {
+        return std::chrono::floor<std::chrono::minutes>(std::chrono::system_clock::now());
+    }
+
     // Bybit's instruments request, whose responses are saved with the recording.
     constexpr std::string_view BYBIT_INSTRUMENTS_PATH = "/v5/market/instruments-info";
     // OKX's.
@@ -121,7 +127,7 @@ namespace {
             if (!symbol) { // its id was read as Bybit's already: not to be
                 return std::unexpected(recorder::RecorderError{recorder::RecorderErrc::unknown_instrument, std::format("{} is no Bybit instrument id", instrument.value())});
             }
-            return recorder::save_instruments(directory, pages.of(scoof::bybit::instruments_info_target(symbol->category)));
+            return recorder::save_instruments(directory, pages.of(scoof::bybit::instruments_info_target(symbol->category)), saved_now());
         };
         scoof::Instruments instruments;
         scoof::Currencies currencies;
@@ -142,7 +148,7 @@ namespace {
         // OKX's saved lists are read whatever their types, so all of them are saved.
         recorder::InstrumentPages pages;
         const auto save = [&pages](const scoof::InstrumentId&, const std::filesystem::path& directory) {
-            return recorder::save_instruments(directory, pages.of(OKX_INSTRUMENTS_PATH));
+            return recorder::save_instruments(directory, pages.of(OKX_INSTRUMENTS_PATH), saved_now());
         };
         scoof::Instruments instruments;
         scoof::Currencies currencies;
