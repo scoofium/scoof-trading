@@ -1,0 +1,152 @@
+#include "recorder/MarketRecorder.h"
+
+#include <format>
+#include <string>
+#include <utility>
+
+#include "store/writer/InstrumentScales.h"
+#include "store/writer/RotatingBookWriter.h"
+#include "store/writer/RotatingWriter.h"
+#include "store/writer/RotationOptions.h"
+#include "tools/str/CString.h"
+
+namespace scoof::recorder {
+    namespace {
+        // What a file's name says it holds, after the symbol: "orderbook" as data/'s recordings
+        // name theirs.
+        std::string_view file_kind(const adapter::FeedData data) noexcept {
+            switch (data) {
+                case adapter::FeedData::Trades:  return "trades";
+                case adapter::FeedData::Quotes:  return "quotes";
+                case adapter::FeedData::Book:    return "orderbook";
+                case adapter::FeedData::Funding: return "funding";
+                case adapter::FeedData::Bars:    return "bars";
+            }
+            return "?";
+        }
+
+        RecorderError not_made(const InstrumentSpec& instrument, const adapter::FeedData data, const store::StoreError& error) {
+            return RecorderError{RecorderErrc::invalid_value, std::format("{} of {}: {}", data, instrument.id().value(), error.detail)};
+        }
+
+        // A RotatingWriter of `T` for `rotation`, its decimal columns at `instrument`'s scales.
+        template<typename T>
+        std::expected<store::RotatingWriter<T>, store::StoreError> rotating(store::RotationOptions rotation, const InstrumentSpec& instrument) {
+            return store::RotatingWriter<T>::create(std::move(rotation), {.scales = store::instrument_scales<T>(instrument)});
+        }
+    }
+
+    MarketRecorder::MarketRecorder(MarketRecorderConfig config):
+        _config(std::move(config)),
+        _recorder(_config.async) {}
+
+    std::filesystem::path MarketRecorder::directory_of(const InstrumentId& instrument) const {
+        return _config.directory / std::string(instrument.value());
+    }
+
+    std::expected<void, RecorderError> MarketRecorder::add(const InstrumentSpec& instrument, const adapter::FeedData data) {
+        const auto& id = instrument.id();
+        if (_started) {
+            return std::unexpected(RecorderError{RecorderErrc::conflict, std::format("{} of {}: the recording has started", data, id.value())});
+        }
+        if (data == adapter::FeedData::Bars) {
+            return std::unexpected(RecorderError{RecorderErrc::not_recordable, std::format("bars of {}: not recorded, as they are made of the trades", id.value())});
+        }
+        Sinks& sinks = _sinks[CString<>(id.value())];
+        const bool added = data == adapter::FeedData::Trades ? sinks.trades.has_value()
+                         : data == adapter::FeedData::Quotes ? sinks.quotes.has_value()
+                         : data == adapter::FeedData::Book   ? sinks.books.has_value()
+                                                             : sinks.funding.has_value();
+        if (added) {
+            return std::unexpected(RecorderError{RecorderErrc::conflict, std::format("{} of {}: recorded already", data, id.value())});
+        }
+
+        store::RotationOptions rotation{
+            .directory = directory_of(id),
+            .name = std::format("{}_{}", id.symbol(), file_kind(data)),
+            .period = _config.period,
+        };
+        // A writer the recorder takes is never refused but once started, which add() is not.
+        switch (data) {
+            case adapter::FeedData::Trades: {
+                auto writer = rotating<TradeTick>(std::move(rotation), instrument);
+                if (!writer) {
+                    return std::unexpected(not_made(instrument, data, writer.error()));
+                }
+                sinks.trades = _recorder.add<TradeTick>(std::move(*writer));
+                break;
+            }
+            case adapter::FeedData::Quotes: {
+                auto writer = rotating<QuoteTick>(std::move(rotation), instrument);
+                if (!writer) {
+                    return std::unexpected(not_made(instrument, data, writer.error()));
+                }
+                sinks.quotes = _recorder.add<QuoteTick>(std::move(*writer));
+                break;
+            }
+            case adapter::FeedData::Book: {
+                auto writer = store::RotatingBookWriter::create(std::move(rotation), instrument);
+                if (!writer) {
+                    return std::unexpected(not_made(instrument, data, writer.error()));
+                }
+                sinks.books = _recorder.add<OrderBookDeltas>(std::move(*writer));
+                break;
+            }
+            case adapter::FeedData::Funding: {
+                auto writer = rotating<FundingRate>(std::move(rotation), instrument);
+                if (!writer) {
+                    return std::unexpected(not_made(instrument, data, writer.error()));
+                }
+                sinks.funding = _recorder.add<FundingRate>(std::move(*writer));
+                break;
+            }
+            case adapter::FeedData::Bars:
+                break; // refused above
+        }
+        return {};
+    }
+
+    void MarketRecorder::start() {
+        _started = true;
+        _recorder.start();
+    }
+
+    template<typename T>
+    void MarketRecorder::record(const T& item, std::optional<Recorder::Sink<T>> Sinks::* sink) {
+        const auto it = _sinks.find(item.instrument_id().value());
+        if (it == _sinks.end() || !(it->second.*sink)) {
+            ++_unrecorded;
+            return;
+        }
+        // A full queue drops the item, which the recorder counts: dropped() says how many.
+        if (_recorder.record(*(it->second.*sink), item)) {
+            ++_recorded;
+        }
+    }
+
+    void MarketRecorder::record(const TradeTick& trade) {
+        record(trade, &Sinks::trades);
+    }
+
+    void MarketRecorder::record(const QuoteTick& quote) {
+        record(quote, &Sinks::quotes);
+    }
+
+    void MarketRecorder::record(const OrderBookDeltas& book) {
+        record(book, &Sinks::books);
+    }
+
+    void MarketRecorder::record(const FundingRate& funding) {
+        record(funding, &Sinks::funding);
+    }
+
+    MarketRecorderStats MarketRecorder::stats() const noexcept {
+        return MarketRecorderStats{
+            .recorded = _recorded,
+            .unrecorded = _unrecorded,
+            .dropped = _recorder.dropped(),
+            .written = _recorder.written(),
+            .failed = _recorder.failed(),
+        };
+    }
+}

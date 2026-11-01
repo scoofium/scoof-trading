@@ -237,6 +237,20 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   (`--redis-prefix`; the password from `SCOOF_REDIS_PASSWORD`); `app/backtest_main.cpp` links the adapters, reads
   saved instrument lists with the venues' `InstrumentLoader::read_saved()`, and knows the
   layout of the recordings in `data/`.
+- **recorder** (`recorder`, program `scoof_recorder`, namespace `scoof::recorder`): records a
+  venue's public market data, live, to Parquet files libstore reads back. `MarketRecorder`
+  owns libstore's `AsyncRecorder` of trades, quotes, books and funding rates: `add()` an
+  instrument's data before `start()`, each to files of its own under `<out>/<instrument id>/`,
+  named `<symbol>_<trades|quotes|orderbook|funding>_<period>.parquet`, at the instrument's
+  scales; `record()` on the feed's loop; what was not added is counted, not written.
+  `Recording.h`: `recording_callbacks<LoadError>()` makes a venue's `MarketFeedCallbacks` that
+  record, and log outages; `run_recording()` runs any `RecordableFeed` (Bybit's and OKX's
+  `MarketFeed`) into it: once the feed is ready, adds each instrument's data (funding of
+  perpetuals only), starts the recorder, subscribes, says the counts every `--stats`, and on
+  SIGINT/SIGTERM or `--seconds` writes and closes every file. Its log is a `RecorderLog` of the
+  program's, not librobot's `Reporter`, as it links no robot. `RecorderOptions.h` parses the
+  command line. `app/main.cpp` is all that knows the venues: Bybit's feed loads only the
+  categories of the instruments asked for.
 - **libstore** (`store`, optional): `TradeReader`, `QuoteReader`, `BookReader` and
   `FundingReader` read Parquet files into model ticks, order book updates and funding rates,
   with the columns described by `TradeColumns`, `QuoteColumns`, `BookColumns` and

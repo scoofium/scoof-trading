@@ -1,0 +1,44 @@
+#pragma once
+
+#include <chrono>
+#include <expected>
+#include <filesystem>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "adapter/common/feed/FeedData.h"
+#include "recorder/RecorderError.h"
+
+namespace scoof::recorder {
+    // What the recorder is asked to record, from its command line.
+    struct RecorderOptions final {
+        std::string venue = "bybit";
+        // The instruments, by their ids; the venue's default if none is given.
+        std::vector<std::string> instruments{};
+        // What is recorded of each, in order, each once. Funding only of perpetuals.
+        std::vector<adapter::FeedData> data{adapter::FeedData::Trades, adapter::FeedData::Quotes, adapter::FeedData::Book, adapter::FeedData::Funding};
+        std::filesystem::path out = "recordings";
+        std::chrono::minutes period = std::chrono::hours(1); // of each file
+        std::chrono::seconds stats_every = std::chrono::minutes(1); // none if zero
+        std::chrono::seconds duration{0}; // until stopped if zero
+        bool help = false;
+    };
+
+    // The options, for a program's usage after its own name.
+    inline constexpr std::string_view RECORDER_USAGE =
+        "  [--venue NAME] [--instrument ID ...] [--data LIST] [--out DIR] [--period MINUTES] [--stats SECONDS] [--seconds N]\n"
+        "  defaults: --venue bybit, its default instrument, --data trades,quotes,book,funding --out recordings\n"
+        "            --period 60 --stats 60, until stopped\n"
+        "  --instrument, given again, records another instrument too\n"
+        "  --data: of trades, quotes, book, funding, comma separated; funding is recorded of perpetuals only\n"
+        "  --out: a directory of each instrument's under it, a file in it each --period of each data, as\n"
+        "         BTCUSDT-LINEAR.BYBIT/BTCUSDT-LINEAR_trades_20261101_10.parquet; .part until complete\n"
+        "  --period: minutes each file covers, that divide a day; --stats: how often to say what was recorded, 0 never";
+
+    // The options `args` give, the program's name not among them. Why not, for an argument it
+    // does not know, a value missing or not what its option takes.
+    [[nodiscard]]
+    std::expected<RecorderOptions, RecorderError> parse_recorder_options(std::span<const std::string_view> args);
+}

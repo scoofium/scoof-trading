@@ -1,0 +1,173 @@
+// Tests for run_recording(): a feed run into a MarketRecorder, on a feed of the test's own.
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <chrono>
+#include <filesystem>
+#include <format>
+#include <set>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "adapter/common/feed/FeedData.h"
+#include "adapter/common/feed/MarketFeedCallbacks.h"
+#include "adapter/common/feed/MarketFeedStats.h"
+#include "io/IOContext.h"
+#include "model/instrument/Instruments.h"
+#include "recorder/MarketRecorder.h"
+#include "recorder/RecorderLog.h"
+#include "recorder/Recording.h"
+#include "support/recorder_test_support.h"
+
+namespace {
+    using namespace std::chrono_literals;
+    using namespace scoof;
+    using adapter::FeedData;
+    using recorder::MarketRecorder;
+    using recorder::RecordingPlan;
+    using namespace recorder::test;
+
+    struct LoadError final {
+        std::string detail;
+    };
+
+    // A feed ready a few polls after start(), which gives a trade, received now, of each
+    // instrument whose trades are subscribed to, and refuses the books of `refused`.
+    class FakeFeed final {
+    public:
+        FakeFeed(const io::IOContext& context, adapter::MarketFeedCallbacks<LoadError> callbacks):
+            _context(context),
+            _callbacks(std::move(callbacks)) {}
+
+        void start() {
+            _started = true;
+        }
+
+        void stop() {
+            _started = false;
+        }
+
+        bool ready() const {
+            return _started && ++_polls > 2;
+        }
+
+        const adapter::MarketFeedStats& stats() const {
+            return _stats;
+        }
+
+        bool subscribe_trades(const std::string_view id) {
+            subscribed.emplace(FeedData::Trades, id);
+            _context.post([this, instrument = *InstrumentId::from(id)] {
+                const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch());
+                ++_stats.trades;
+                _callbacks.on_trade(trade(instrument, 142500, "1", now));
+            });
+            return true;
+        }
+
+        bool subscribe_quotes(const std::string_view id) {
+            subscribed.emplace(FeedData::Quotes, id);
+            return true;
+        }
+
+        bool subscribe_book(const std::string_view id) {
+            if (id == refused) {
+                return false;
+            }
+            subscribed.emplace(FeedData::Book, id);
+            return true;
+        }
+
+        bool subscribe_funding(const std::string_view id) {
+            subscribed.emplace(FeedData::Funding, id);
+            return true;
+        }
+
+        std::set<std::pair<FeedData, std::string>> subscribed;
+        std::string refused;
+
+    private:
+        const io::IOContext& _context;
+        adapter::MarketFeedCallbacks<LoadError> _callbacks;
+        adapter::MarketFeedStats _stats;
+        bool _started = false;
+        mutable int _polls = 0;
+    };
+
+    static_assert(recorder::RecordableFeed<FakeFeed>);
+
+    class RecordingTest: public testing::Test {
+    protected:
+        RecordingTest() {
+            instruments.add(sol_perpetual());
+            instruments.add(btc_pair());
+        }
+
+        void TearDown() override {
+            std::filesystem::remove_all(directory);
+        }
+
+        RecordingPlan plan(std::vector<std::string> ids, std::vector<FeedData> data) const {
+            return RecordingPlan{.instruments = std::move(ids), .data = std::move(data), .duration = 1s, .ready_poll = 1ms};
+        }
+
+        std::filesystem::path directory = temp_directory("recorder_recording");
+        Instruments instruments;
+        std::vector<std::string> infos;
+        std::vector<std::string> errors;
+        recorder::RecorderLog log{
+            .info = [this](const std::string_view line) { infos.emplace_back(line); },
+            .error = [this](const std::string_view line) { errors.emplace_back(line); },
+        };
+    };
+
+    bool said(const std::vector<std::string>& lines, const std::string_view part) {
+        return std::ranges::any_of(lines, [&](const std::string& line) { return line.contains(part); });
+    }
+}
+
+TEST_F(RecordingTest, SubscribesOnceReadyAndWritesWhatComesUntilStopped) {
+    const io::IOContext context;
+    MarketRecorder market({.directory = directory});
+    FakeFeed feed(context, recorder::recording_callbacks<LoadError>(market, log));
+    const auto code = recorder::run_recording(context, feed, instruments, market, plan({"SOLUSDT-LINEAR.BYBIT", "BTCUSDT-SPOT.BYBIT"}, {FeedData::Trades, FeedData::Funding}), log);
+    EXPECT_EQ(code, 0) << (errors.empty() ? "" : errors.front());
+    EXPECT_TRUE(errors.empty());
+
+    // Funding of the perpetual alone: a pair has none.
+    EXPECT_EQ(feed.subscribed, (std::set<std::pair<FeedData, std::string>>{
+                                   {FeedData::Trades, "SOLUSDT-LINEAR.BYBIT"}, {FeedData::Funding, "SOLUSDT-LINEAR.BYBIT"}, {FeedData::Trades, "BTCUSDT-SPOT.BYBIT"}}));
+    EXPECT_TRUE(said(infos, "BTCUSDT-SPOT.BYBIT: no funding"));
+    EXPECT_TRUE(said(infos, "2 trades"));
+
+    EXPECT_EQ(market.stats().written, 2u);
+    for (const auto& id: {SOL, BTC_SPOT}) {
+        const auto files = file_names(market.directory_of(id));
+        ASSERT_EQ(files.size(), 1u);
+        EXPECT_TRUE(files[0].starts_with(std::format("{}_trades_", id.symbol()))) << files[0];
+        EXPECT_TRUE(files[0].ends_with(".parquet")) << files[0];
+    }
+}
+
+TEST_F(RecordingTest, FailsForAnInstrumentTheVenueDoesNotList) {
+    const io::IOContext context;
+    MarketRecorder market({.directory = directory});
+    FakeFeed feed(context, recorder::recording_callbacks<LoadError>(market, log));
+    const auto code = recorder::run_recording(context, feed, instruments, market, plan({"SOLUSDT-LINEAR.BYBIT", "NOSUCH-LINEAR.BYBIT"}, {FeedData::Trades}), log);
+    EXPECT_EQ(code, 1);
+    EXPECT_TRUE(said(errors, "NOSUCH-LINEAR.BYBIT: the venue lists no such instrument"));
+    EXPECT_TRUE(feed.subscribed.empty());
+}
+
+TEST_F(RecordingTest, FailsForDataTheFeedDoesNotGive) {
+    const io::IOContext context;
+    MarketRecorder market({.directory = directory});
+    FakeFeed feed(context, recorder::recording_callbacks<LoadError>(market, log));
+    feed.refused = "SOLUSDT-LINEAR.BYBIT";
+    const auto code = recorder::run_recording(context, feed, instruments, market, plan({"SOLUSDT-LINEAR.BYBIT"}, {FeedData::Book}), log);
+    EXPECT_EQ(code, 1);
+    EXPECT_TRUE(said(errors, "book of SOLUSDT-LINEAR.BYBIT: the feed does not give it"));
+}

@@ -1,0 +1,100 @@
+#pragma once
+
+#include <cstdint>
+#include <expected>
+#include <filesystem>
+#include <optional>
+#include <string_view>
+#include <vector>
+
+#include "adapter/common/feed/FeedData.h"
+#include "model/book/OrderBookDeltas.h"
+#include "model/funding/FundingRate.h"
+#include "model/instrument/InstrumentSpec.h"
+#include "model/tick/QuoteTick.h"
+#include "model/tick/TradeTick.h"
+#include "recorder/MarketRecorderConfig.h"
+#include "recorder/MarketRecorderStats.h"
+#include "recorder/RecorderError.h"
+#include "store/StoreError.h"
+#include "store/writer/AsyncRecorder.h"
+#include "tools/str/CStringMap.h"
+
+namespace scoof::recorder {
+    // Records a market feed's data to Parquet files, as libstore's AsyncRecorder writes them:
+    // from a thread of its own, so that the feed's loop never waits for a file, a file each
+    // period of the items' ts_init, and each file of books begun with a snapshot of the book,
+    // so that every file replays alone. The columns are the types' schemas', which libstore's
+    // readers read given only the instrument's precisions.
+    //
+    // What is recorded is add()ed before start(), an instrument's data at a time, to files of
+    // its own: under the directory, one of the instrument's id, the files named for its symbol
+    // and the data, as "BTCUSDT-LINEAR.BYBIT/BTCUSDT-LINEAR_trades_20261101_10.parquet".
+    // Items of anything not added are counted, not written.
+    //
+    // add(), start(), record() and stats() are for one thread, the feed's loop; take_errors()
+    // for any.
+    class MarketRecorder final {
+    public:
+        using Recorder = store::AsyncRecorder<TradeTick, QuoteTick, OrderBookDeltas, FundingRate>;
+
+        explicit MarketRecorder(MarketRecorderConfig config);
+
+        MarketRecorder(const MarketRecorder&) = delete;
+        MarketRecorder& operator=(const MarketRecorder&) = delete;
+
+        // Before start(): records `data` of `instrument`, at its precisions. Fails for bars,
+        // which are made of the trades, for data of the instrument added already, once started,
+        // and for a period the files cannot be cut to.
+        [[nodiscard]]
+        std::expected<void, RecorderError> add(const InstrumentSpec& instrument, adapter::FeedData data);
+
+        // Starts the writing thread; items recorded before wait for it.
+        void start();
+
+        // Queues the item for its file, if its instrument's data of its kind was added.
+        void record(const TradeTick& trade);
+        void record(const QuoteTick& quote);
+        void record(const OrderBookDeltas& book);
+        void record(const FundingRate& funding);
+
+        // Writes everything recorded before, closes every file, giving it its name, and stops
+        // the thread: the first error closing a file, all of which take_errors() has too.
+        [[nodiscard]]
+        std::expected<void, store::StoreError> close() {
+            return _recorder.close();
+        }
+
+        // The errors writing since the last call, oldest first.
+        [[nodiscard]]
+        std::vector<store::StoreError> take_errors() {
+            return _recorder.take_errors();
+        }
+
+        [[nodiscard]]
+        MarketRecorderStats stats() const noexcept;
+
+        // The directory `instrument`'s files go to.
+        [[nodiscard]]
+        std::filesystem::path directory_of(const InstrumentId& instrument) const;
+
+    private:
+        // What record() writes each kind of an instrument's data to, if it was added.
+        struct Sinks final {
+            std::optional<Recorder::Sink<TradeTick>> trades;
+            std::optional<Recorder::Sink<QuoteTick>> quotes;
+            std::optional<Recorder::Sink<OrderBookDeltas>> books;
+            std::optional<Recorder::Sink<FundingRate>> funding;
+        };
+
+        template<typename T>
+        void record(const T& item, std::optional<Recorder::Sink<T>> Sinks::* sink);
+
+        MarketRecorderConfig _config;
+        CStringMap<Sinks> _sinks; // by instrument id, unchanged once started
+        bool _started = false;
+        std::uint64_t _recorded = 0;
+        std::uint64_t _unrecorded = 0;
+        Recorder _recorder; // last: its thread stops first
+    };
+}

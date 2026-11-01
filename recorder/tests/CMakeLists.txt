@@ -1,0 +1,3 @@
+add_test_executable(recorder_market_recorder_test market_recorder_test.cpp LIBS recorder)
+add_test_executable(recorder_options_test recorder_options_test.cpp LIBS recorder)
+add_test_executable(recorder_recording_test recording_test.cpp LIBS recorder)
