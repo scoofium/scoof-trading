@@ -96,6 +96,9 @@ namespace scoof::store::details {
                     case ColumnType::time:
                         type = time_type();
                         break;
+                    case ColumnType::integer:
+                        type = arrow::int64();
+                        break;
                     case ColumnType::decimal: {
                         FixedPrecision finest = 0;
                         for (const auto& value: column.decimals) {
@@ -115,8 +118,28 @@ namespace scoof::store::details {
             }
             schema = arrow::schema(std::move(fields));
 
+            // See ColumnType for why each is encoded as it is, as measured on recordings of a
+            // book: a third smaller than with the defaults. Decimals of 18 digits fit an INT64,
+            // which BYTE_STREAM_SPLIT can split by byte, so that zstd finds the high bytes the
+            // same from row to row; deltas do worse, as a book's rows go from level to level.
             parquet::WriterProperties::Builder properties;
             properties.compression(parquet::Compression::ZSTD);
+            properties.enable_store_decimal_as_integer();
+            for (const Column& column: columns) {
+                switch (column.spec.type) {
+                    case ColumnType::time:
+                    case ColumnType::integer:
+                        properties.disable_dictionary(column.spec.name);
+                        properties.encoding(column.spec.name, parquet::Encoding::DELTA_BINARY_PACKED);
+                        break;
+                    case ColumnType::decimal:
+                        properties.disable_dictionary(column.spec.name);
+                        properties.encoding(column.spec.name, parquet::Encoding::BYTE_STREAM_SPLIT);
+                        break;
+                    case ColumnType::text:
+                        break; // by a dictionary, as by default
+                }
+            }
             auto opened = parquet::arrow::FileWriter::Open(*schema, arrow::default_memory_pool(), out, properties.build(),
                                                            parquet::ArrowWriterProperties::Builder().store_schema()->build());
             if (!opened.ok()) {
@@ -208,6 +231,9 @@ namespace scoof::store::details {
                 case ColumnType::time:
                     column.builder = std::make_unique<arrow::TimestampBuilder>(time_type(), arrow::default_memory_pool());
                     break;
+                case ColumnType::integer:
+                    column.builder = std::make_unique<arrow::Int64Builder>();
+                    break;
                 case ColumnType::decimal:
                     if (const auto given = options.scales.find(column.spec.name); given != options.scales.end()) {
                         column.given = given->second;
@@ -231,6 +257,20 @@ namespace scoof::store::details {
         Column& at = _state->columns[column];
         at.filled = true;
         _state->check(static_cast<arrow::TimestampBuilder&>(*at.builder).Append(value.count()));
+    }
+
+    void ParquetSink::integer(const std::size_t column, const std::int64_t value) {
+        Column& at = _state->columns[column];
+        at.filled = true;
+        _state->check(static_cast<arrow::Int64Builder&>(*at.builder).Append(value));
+    }
+
+    void ParquetSink::out_of_range(const std::size_t column) {
+        Column& at = _state->columns[column];
+        at.filled = true;
+        if (!_state->error) {
+            _state->error = failure(StoreErrc::invalid_value, std::format("{}, row {}: beyond what an INT64 holds", at.spec.name, _state->rows));
+        }
     }
 
     void ParquetSink::decimal(const std::size_t column, const SignedFixedValue raw, const FixedPrecision precision) {

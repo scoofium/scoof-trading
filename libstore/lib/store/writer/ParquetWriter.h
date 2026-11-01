@@ -27,10 +27,13 @@ namespace scoof::store {
     // Schema, under the field's name, in its order. Values are as other tools read them too:
     //
     // - instrument ids, bar types, ids and other text, and enums by the names their to_string()
-    //   gives, as UTF-8 strings;
-    // - times as TIMESTAMP in milliseconds, UTC;
-    // - prices, sizes, rates and money as DECIMAL of 18 digits, each column at one scale: see
-    //   ParquetWriterOptions::scales, and details::ParquetSink for how it is chosen.
+    //   gives, as UTF-8 strings, each column of them dictionary encoded, so that a value the
+    //   same in every row, as the instrument, costs next to nothing;
+    // - whole numbers as INT64, delta encoded, as numbers counting up are;
+    // - times as TIMESTAMP in milliseconds, UTC, delta encoded, as they only move on by a little;
+    // - prices, sizes, rates and money as DECIMAL of 18 digits, stored as INT64, split by
+    //   byte, each column at one scale: see ParquetWriterOptions::scales, and
+    //   details::ParquetSink for how it is chosen.
     //
     // An optional field's column is nullable, and null where the item has no value. The rows of
     // one instrument make a file whose decimal columns have the precisions of its own.
@@ -102,9 +105,11 @@ namespace scoof::store {
                 return details::ColumnType::time;
             } else if constexpr (DynamicFixed<V>) {
                 return details::ColumnType::decimal;
+            } else if constexpr (std::is_integral_v<V> && !std::is_same_v<V, bool>) {
+                return details::ColumnType::integer;
             } else {
                 static_assert(std::is_same_v<V, InstrumentId> || std::is_same_v<V, BarType> || std::is_same_v<V, std::string_view> || std::is_enum_v<V>,
-                              "a value of a kind the Parquet writer does not know: flags, whole numbers and lists are not yet written");
+                              "a value of a kind the Parquet writer does not know: flags and lists are not yet written");
                 return details::ColumnType::text;
             }
         }
@@ -137,6 +142,15 @@ namespace scoof::store {
                 } else {
                     _sink->decimal(column, raw, value.precision());
                 }
+            } else if constexpr (std::is_integral_v<V> && !std::is_same_v<V, bool>) {
+                // An unsigned value beyond what a signed column holds is no value of it.
+                if constexpr (std::is_unsigned_v<V> && sizeof(V) >= sizeof(std::int64_t)) {
+                    if (value > static_cast<V>(std::numeric_limits<std::int64_t>::max())) {
+                        _sink->out_of_range(column);
+                        return;
+                    }
+                }
+                _sink->integer(column, static_cast<std::int64_t>(value));
             } else if constexpr (std::is_same_v<V, InstrumentId>) {
                 _sink->text(column, value.value());
             } else if constexpr (std::is_same_v<V, BarType>) {

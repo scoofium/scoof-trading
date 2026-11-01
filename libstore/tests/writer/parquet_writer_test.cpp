@@ -3,9 +3,11 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -15,8 +17,11 @@
 
 #include <arrow/api.h>
 #include <arrow/io/file.h>
+#include <arrow/util/compression.h>
 #include <arrow/util/decimal.h>
 #include <parquet/arrow/reader.h>
+#include <parquet/file_reader.h>
+#include <parquet/metadata.h>
 
 #include "model/bar/Bar.h"
 #include "model/book/BookSide.h"
@@ -182,6 +187,33 @@ TEST_F(ParquetWriterTest, ColumnsAreOfTypesOtherToolsRead) {
     EXPECT_EQ(aggressor->GetView(0), "buyer");
     const auto price = std::static_pointer_cast<arrow::Decimal128Array>(table->column(1)->chunk(0));
     EXPECT_EQ(price->FormatValue(0), "67000.5");
+}
+
+TEST_F(ParquetWriterTest, ColumnsAreEncodedForWhatTheyHold) {
+    write_all(std::vector{trade(670005, AggressorSide::Buyer, "t-1", 1000ms), trade(670010, AggressorSide::Seller, "t-2", 1003ms)});
+
+    // What each column is stored as, and how, from the file's metadata, as other tools see it.
+    const auto reader = parquet::ParquetFileReader::OpenFile(path.string());
+    const auto row_group = reader->metadata()->RowGroup(0);
+    const auto encoded = [&](const int column, const parquet::Encoding::type encoding) {
+        return std::ranges::contains(row_group->ColumnChunk(column)->encodings(), encoding);
+    };
+    // Text by a dictionary, so that the instrument, the same in every row, costs next to nothing.
+    EXPECT_TRUE(encoded(0, parquet::Encoding::RLE_DICTIONARY));
+    // Decimals as INT64, split by byte.
+    EXPECT_EQ(row_group->ColumnChunk(1)->type(), parquet::Type::INT64);
+    EXPECT_TRUE(encoded(1, parquet::Encoding::BYTE_STREAM_SPLIT));
+    EXPECT_FALSE(encoded(1, parquet::Encoding::RLE_DICTIONARY));
+    // Times by their differences.
+    EXPECT_TRUE(encoded(5, parquet::Encoding::DELTA_BINARY_PACKED));
+    EXPECT_FALSE(encoded(5, parquet::Encoding::RLE_DICTIONARY));
+    EXPECT_EQ(row_group->ColumnChunk(1)->compression(), arrow::Compression::ZSTD);
+
+    // And read back as they were written.
+    const auto trades = read_trades();
+    ASSERT_EQ(trades.size(), 2u);
+    EXPECT_EQ(trades[1].price(), Price<>(670010, 1));
+    EXPECT_EQ(trades[1].ts_init(), 1004ms);
 }
 
 TEST_F(ParquetWriterTest, QuotesAreReadBackByTheQuoteReader) {
@@ -393,6 +425,32 @@ TEST_F(ParquetWriterTest, BooksAreReadBackByTheBookReaderALevelARow) {
     EXPECT_EQ(replayed.best_bid(), recorded.best_bid());
     EXPECT_EQ(replayed.best_ask(), recorded.best_ask());
     EXPECT_EQ(replayed.best_ask()->price, Price<>(650010, 1));
+}
+
+TEST_F(ParquetWriterTest, ABooksNumbersAreWholeNumbersOfTheirOwn) {
+    constexpr std::uint64_t LARGE = std::uint64_t{1} << 62;
+    auto writer = store::BookWriter::create(path, 1, 3);
+    ASSERT_TRUE(writer) << writer.error().detail;
+    ASSERT_TRUE(writer->write(book({OrderBookDelta::add(BookSide::Bid, Price<>(649990, 1), Quantity<>(1500, 3))}, true, LARGE, 1000ms)));
+    ASSERT_TRUE(writer->write(book({OrderBookDelta::update(BookSide::Bid, Price<>(649990, 1), Quantity<>(1400, 3))}, false, LARGE + 1, 1001ms)));
+    ASSERT_TRUE(writer->close());
+
+    // An INT64 column, by differences, read back by BookReader as the numbers they were.
+    const auto table = table_of(path);
+    EXPECT_TRUE(table->schema()->GetFieldByName("sequence")->type()->Equals(arrow::int64()));
+    const auto read = read_books(path);
+    ASSERT_EQ(read.size(), 2u);
+    EXPECT_EQ(read[0].sequence(), LARGE);
+    EXPECT_EQ(read[1].sequence(), LARGE + 1);
+}
+
+TEST_F(ParquetWriterTest, AWholeNumberBeyondAnInt64FailsItsRow) {
+    auto writer = store::BookWriter::create(path, 1, 3);
+    ASSERT_TRUE(writer) << writer.error().detail;
+    const auto beyond = writer->write(book({OrderBookDelta::add(BookSide::Bid, Price<>(649990, 1), Quantity<>(1500, 3))}, true, std::numeric_limits<std::uint64_t>::max(), 1000ms));
+    ASSERT_FALSE(beyond);
+    EXPECT_EQ(beyond.error().errc, StoreErrc::invalid_value);
+    EXPECT_EQ(beyond.error().detail, "sequence, row 0: beyond what an INT64 holds");
 }
 
 TEST_F(ParquetWriterTest, ABookNoRowsCanSayIsRefusedAndOneOfNoChangeIsNotWritten) {

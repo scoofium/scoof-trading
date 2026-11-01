@@ -1,11 +1,8 @@
 #pragma once
 
 #include <array>
-#include <charconv>
 #include <chrono>
-#include <cstddef>
 #include <cstdint>
-#include <limits>
 #include <string_view>
 #include <tuple>
 
@@ -39,11 +36,9 @@ namespace scoof::store {
             _size(delta.action() == BookAction::Delete ? Quantity<>(0, book.size_precision()) : delta.size()),
             _ts_event(book.ts_event()),
             _ts_init(book.ts_init()),
+            _sequence(book.sequence()),
             _side(delta.side()),
-            _snapshot(book.is_snapshot()) {
-            // Twenty digits hold every std::uint64_t.
-            _digits = static_cast<std::size_t>(std::to_chars(_sequence.data(), _sequence.data() + _sequence.size(), book.sequence()).ptr - _sequence.data());
-        }
+            _snapshot(book.is_snapshot()) {}
 
         [[nodiscard]]
         const InstrumentId& instrument() const noexcept {
@@ -55,10 +50,11 @@ namespace scoof::store {
             return _snapshot ? SNAPSHOT : UPDATE;
         }
 
-        // The venue's number of the update, as its digits: BookReader takes them as text.
+        // The venue's number of the update: a column of integers, which BookReader takes as
+        // their digits, and which increase by little from row to row, so cost little.
         [[nodiscard]]
-        std::string_view sequence() const noexcept {
-            return {_sequence.data(), _digits};
+        std::uint64_t sequence() const noexcept {
+            return _sequence;
         }
 
         [[nodiscard]]
@@ -92,8 +88,7 @@ namespace scoof::store {
         Quantity<> _size;
         std::chrono::milliseconds _ts_event;
         std::chrono::milliseconds _ts_init;
-        std::array<char, std::numeric_limits<std::uint64_t>::digits10 + 1> _sequence{};
-        std::size_t _digits = 0;
+        std::uint64_t _sequence;
         BookSide _side;
         bool _snapshot;
     };

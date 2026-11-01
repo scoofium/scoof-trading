@@ -270,10 +270,13 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   with the columns described by `TradeColumns`, `QuoteColumns`, `BookColumns` and
   `FundingColumns`. A book file has a level a row; `BookReader` gives the rows
   of one update together as `OrderBookDeltas`. `writer/ParquetWriter<T>` writes any type with
-  a model `Schema`, a column a field: text, TIMESTAMP in milliseconds (UTC), and `DECIMAL(18)`
-  at one scale a column, the finest of the first row group's unless
+  a model `Schema`, a column a field: text, TIMESTAMP in milliseconds (UTC), INT64 whole
+  numbers, and `DECIMAL(18)` at one scale a column, the finest of the first row group's unless
   `ParquetWriterOptions::scales` gives it (`instrument_scales<T>()` gives them from the
-  instrument); a finer value later fails, never rounded. `RotatingWriter<T>` and
+  instrument); a finer value later fails, never rounded. Each is encoded as suits it (see
+  `details/ParquetSink.h`): text by a dictionary, so that the instrument in every row costs
+  next to nothing; times and whole numbers by their differences; decimals as INT64 split by
+  byte; zstd over all. `examples/parquet_columns` says what each column of a file costs. `RotatingWriter<T>` and
   `RotatingBookWriter` write a recording to a file each period of ts_init (`PeriodFiles`,
   as `RotationOptions` says, named like `data/`'s), each a `.part` until its footer is written,
   each file of books begun with a snapshot of the book kept, so that it replays alone.

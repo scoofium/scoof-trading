@@ -17,11 +17,19 @@
 
 namespace scoof::store::details {
     // What a column of a written file holds, as Parquet has it: text (UTF-8 strings), a time
-    // (TIMESTAMP in milliseconds, UTC), or a decimal (DECIMAL of 18 digits, at one scale for the
-    // whole column).
+    // (TIMESTAMP in milliseconds, UTC), a whole number (INT64), or a decimal (DECIMAL of 18
+    // digits, at one scale for the whole column, stored as INT64).
+    //
+    // Each is encoded as suits what is recorded: text by a dictionary, as its values repeat (an
+    // instrument's id, a side, a kind), so that one the same in every row costs next to
+    // nothing; times and whole numbers by their differences (DELTA_BINARY_PACKED), as they
+    // count up a little at a time; decimals split by byte (BYTE_STREAM_SPLIT), as prices and
+    // sizes share their high bytes from row to row. Then every column is compressed with zstd.
+    // Readers of Parquet from 2.11 on read them all, Arrow's from 17.
     enum class ColumnType: std::uint8_t {
         text,
         time,
+        integer,
         decimal,
     };
 
@@ -53,7 +61,10 @@ namespace scoof::store::details {
         // The current row's value in `column`, of the column's type.
         void text(std::size_t column, std::string_view value);
         void time(std::size_t column, std::chrono::milliseconds value);
+        void integer(std::size_t column, std::int64_t value);
         void decimal(std::size_t column, SignedFixedValue raw, FixedPrecision precision);
+        // A whole number beyond what the column holds: the row fails at end_row().
+        void out_of_range(std::size_t column);
         // None, in a nullable column.
         void null(std::size_t column);
 
