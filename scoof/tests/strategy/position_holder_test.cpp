@@ -78,7 +78,9 @@ namespace {
     // PositionHolder, asked from the test what to hold.
     class Holder final: public scoof::strategies::PositionHolder {
     public:
-        using PositionHolder::Hold;
+        // An alias, as MSVC takes a using-declaration of an enum to keep the base's protected
+        // access when the enum's values are named through it.
+        using Hold = PositionHolder::Hold;
 
         Holder(const scoof::robot::RobotContext context, RecordingReporter& reporter):
             PositionHolder("holder", context, reporter, PAIR, Quantity<>(1000, 6)) {}

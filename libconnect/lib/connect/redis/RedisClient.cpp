@@ -6,7 +6,6 @@
 
 #include "connect/redis/details/RedisTls.h"
 #include "connect/redis/details/Session.h"
-#include "io/details/ContextImpl.h"
 
 namespace scoof::redis {
     namespace asio = boost::asio;
