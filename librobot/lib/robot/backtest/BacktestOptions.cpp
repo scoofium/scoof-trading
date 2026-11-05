@@ -3,28 +3,12 @@
 #include <chrono>
 #include <cstddef>
 #include <format>
-#include <optional>
-#include <sstream>
 #include <string>
 
 #include "robot/setup/WholeNumber.h"
+#include "tools/time/DayText.h"
 
 namespace scoof::robot {
-    namespace {
-        // The day `text` is, as 2026-10-01; nothing if it is none.
-        std::optional<std::chrono::sys_days> day_of(const std::string_view text) {
-            std::istringstream in{std::string(text)};
-            // Read as a calendar date, and checked, rather than as sys_days: MSVC takes 2026-02-30
-            // for sys_days too, as the second of March.
-            std::chrono::year_month_day day;
-            in >> std::chrono::parse("%F", day);
-            if (!in || in.peek() != std::char_traits<char>::eof() || !day.ok()) {
-                return std::nullopt;
-            }
-            return std::chrono::sys_days(day);
-        }
-    }
-
     std::expected<BacktestOptions, OptionError> parse_backtest_options(const std::span<const std::string_view> args) {
         BacktestOptions options;
         for (std::size_t i = 0; i < args.size(); ++i) {
@@ -54,7 +38,7 @@ namespace scoof::robot {
             if (arg == "--data") {
                 options.data = std::string(value);
             } else if (arg == "--from" || arg == "--to") {
-                const auto day = day_of(value);
+                const auto day = parse_day(value);
                 if (!day) {
                     return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("{} {}: a day, as 2026-10-01", arg, value)});
                 }

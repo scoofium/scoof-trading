@@ -58,8 +58,10 @@ a folder named for the library with its sources and headers), `tests/`, and opti
 `bench/` and `examples/`. Dependencies, bottom up:
 
 - **libtools** (`tools`, header-only): shared utilities, e.g. `tools/str/CString.h`,
-  `tools/net/HostPort.h` (a `HOST[:PORT]` option, which the robot and the recorder take), and
-  `tools/decimal/` (`Fixed`, and `DecimalText.h`, which reads decimals from their text exactly:
+  `tools/net/HostPort.h` (a `HOST[:PORT]` option, which the robot and the recorder take),
+  `tools/time/DayText.h` (`parse_day()`, a day as 2026-10-01, for the programs' `--from` and
+  `--to`, refusing one no month has, which `std::chrono::parse` into `sys_days` does not with
+  MSVC), and `tools/decimal/` (`Fixed`, and `DecimalText.h`, which reads decimals from their text exactly:
   what strategies, programs and libprotocol's parsers read numbers with).
 - **libmodel** (`model`): the domain's values: prices, quantities, instruments, ticks, bars,
   order books and deltas, orders, fills, positions, funding rates and the payments they make.
@@ -265,6 +267,23 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   as librobot's publisher does. `RecorderOptions.h` parses the
   command line. `app/main.cpp` is all that knows the venues: Bybit's feed loads only the
   categories of the instruments asked for.
+- **downloader** (in `apps/downloader/`: `downloader`, program `scoof_downloader`, namespace
+  `scoof::downloader`): a venue's bars of the past, fetched over its REST API through the feeds'
+  `request_bars()` and written to Parquet, a file for each UTC day of each instrument's bars, as
+  libstore's `recording/BarHistoryLayout.h` names them, beside a recording of the instrument.
+  `DownloaderOptions.h` parses the command line. `plan_download()` makes the `DownloadPlan`, the
+  `DayDownload`s left: only days already over, and not those with their file, so that running
+  it again goes on from where it stopped. `write_bars_file()` writes a day through a `.part`,
+  renamed once complete; its rows' ts_init is their ts_event, as the history's is the time it
+  was fetched; no bars make a file of no rows, so that the day is not fetched again.
+  `run_download()` (`Download.h`) fetches a plan from any `BarHistoryFeed`, a day at a time, as a
+  feed gives its history only once it has all of it, trying again as `DownloadConfig` says,
+  stopping once `give_up_after` days in a row have failed, passing over what the venue does not
+  have, and saying what `bars_in_a_day()` finds short; it comes to a `DownloadResult`.
+  `paced_fetch()` keeps a `RestFetch`'s requests apart, as a feed pages by itself. `app/main.cpp`
+  is all that knows the venues. Nothing reads these files back yet: libstore has no reader of
+  bars, and a backtest refuses a strategy that asks for the venue's. A `network` test
+  sees that two days' bars meet at their end on each venue, which offline tests only assume.
 - **libstore** (`store`, optional): `reader/`'s `TradeReader`, `QuoteReader`, `BookReader` and
   `FundingReader` read Parquet files into model ticks, order book updates and funding rates,
   with the columns described by `TradeColumns`, `QuoteColumns`, `BookColumns` and
@@ -288,7 +307,8 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   only the precisions; files of other layouts, such as the recordings in `data/`, name their
   columns. Arrow is private to it (`details/ParquetRows`, and the `.cpp` of
   `details/ParquetSink`, which the writer's template hands its values to).
-  `recording/` is the recorder's layout, shared by what writes it and what reads it
+  `recording/` is the recorder's layout, shared by what writes it and what reads it, and
+  `BarHistoryLayout.h`, the downloader's, for what will read that
   (`RecordingLayout.h`: `<root>/<instrument id>/<symbol>_<kind>_<period>.parquet` and
   `instruments_<saved>_<n>.json`; `PeriodName.h`, the period files' names, which `PeriodFiles`
   gives), and `find_recording()`, a directory's files of each `RecordedData` in period order,

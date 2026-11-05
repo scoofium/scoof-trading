@@ -16,6 +16,7 @@
 #include "store/columns/TradeColumns.h"
 #include "store/reader/ChainedReader.h"
 #include "store/recording/PeriodName.h"
+#include "store/recording/BarHistoryLayout.h"
 #include "store/recording/RecordedData.h"
 #include "store/recording/RecordingFiles.h"
 #include "store/recording/RecordingLayout.h"
@@ -243,4 +244,19 @@ TEST_F(RecordingFilesTest, AChainedReaderStopsAtAFileItCannotRead) {
     // The first is opened at once, and none at all is nothing to read.
     EXPECT_FALSE((ChainedReader<store::TradeReader, store::TradeColumns>::open({directory / "SOLUSDT-LINEAR_trades_20261007_11.parquet"}, trade_columns())));
     EXPECT_FALSE((ChainedReader<store::TradeReader, store::TradeColumns>::open({}, trade_columns())));
+}
+
+TEST(BarHistoryLayoutTest, EachDayOfEachBarsHasAFileBesideTheRecording) {
+    const auto bars = *BarSpecification::from("1-MINUTE-LAST");
+    const std::chrono::sys_days day{std::chrono::year(2026) / 10 / 7};
+
+    EXPECT_EQ(store::bar_history_name(SOL, bars), "SOLUSDT-LINEAR_bars_1-MINUTE-LAST");
+    const auto file = store::bar_history_file("rec", SOL, bars, day);
+    EXPECT_EQ(file, std::filesystem::path("rec") / "SOLUSDT-LINEAR.BYBIT" / "SOLUSDT-LINEAR_bars_1-MINUTE-LAST_20261007_00.parquet");
+    EXPECT_EQ(file.parent_path(), store::recording_directory("rec", SOL));
+
+    // Its day is read back as a recording's period is, and it is taken for no other bars' file.
+    const auto period = store::parse_period_file_name(file.filename().string(), store::bar_history_name(SOL, bars));
+    EXPECT_EQ(period, (PeriodName{.begin = at_7th(0min)}));
+    EXPECT_FALSE(store::parse_period_file_name(file.filename().string(), store::bar_history_name(SOL, *BarSpecification::from("1-HOUR-LAST"))));
 }
