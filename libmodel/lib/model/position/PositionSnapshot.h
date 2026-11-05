@@ -22,7 +22,7 @@ namespace scoof {
         std::optional<Price<>> liquidation_price{};
         std::optional<Money<>> unrealized_pnl{};
         std::optional<Money<>> realized_pnl{};        // all the venue counts, since the position was first opened
-        std::chrono::milliseconds ts_event{};
-        std::chrono::milliseconds ts_init{};
+        std::chrono::milliseconds ts_venue{};
+        std::chrono::milliseconds ts_local{};
     };
 }

@@ -54,8 +54,8 @@ namespace {
     }
 
     OrderBookDeltas deltas(std::vector<OrderBookDelta> changes, const bool snapshot = false, const std::uint64_t sequence = 0,
-                           const std::chrono::milliseconds ts_event = 1000ms) {
-        return *OrderBookDeltas::from(BTCUSDT, 1, 3, std::move(changes), snapshot, sequence, ts_event, ts_event + 5ms);
+                           const std::chrono::milliseconds ts_venue = 1000ms) {
+        return *OrderBookDeltas::from(BTCUSDT, 1, 3, std::move(changes), snapshot, sequence, ts_venue, ts_venue + 5ms);
     }
 
     OrderBookDeltas snapshot(std::vector<OrderBookDelta> changes, const std::uint64_t sequence = 0) {
@@ -80,8 +80,8 @@ TEST(OrderBookDeltas, KeepWhatTheyAreMadeOf) {
     EXPECT_EQ(scoof::DataTraits<OrderBookDeltas>::key(*made), "BTCUSDT-LINEAR.BYBIT");
     EXPECT_TRUE(made->is_snapshot());
     EXPECT_EQ(made->sequence(), 42u);
-    EXPECT_EQ(made->ts_event(), 1000ms);
-    EXPECT_EQ(made->ts_init(), 1005ms);
+    EXPECT_EQ(made->ts_venue(), 1000ms);
+    EXPECT_EQ(made->ts_local(), 1005ms);
     ASSERT_EQ(made->deltas().size(), 2u);
     EXPECT_EQ(made->deltas()[0], bid(1000, 1500));
     EXPECT_EQ(made->deltas()[1].action(), BookAction::Delete);
@@ -112,7 +112,7 @@ TEST(OrderBook, ASnapshotSortsEachSideBestFirst) {
     EXPECT_EQ(made.size_at(BookSide::Ask, px(1002)), qty(0));
     EXPECT_EQ(made.size_at(BookSide::Ask, Price<>(10040, 2)), qty(0)); // another precision: not there
     EXPECT_EQ(made.sequence(), 10u);
-    EXPECT_EQ(made.ts_event(), 1000ms);
+    EXPECT_EQ(made.ts_venue(), 1000ms);
     EXPECT_EQ(made.update_count(), 1u);
 }
 
@@ -182,8 +182,8 @@ TEST(OrderBook, TheTopOfTheBook) {
     EXPECT_EQ(quote->ask(), px(1001));
     EXPECT_EQ(quote->bid_size(), qty(1500));
     EXPECT_EQ(quote->ask_size(), qty(500));
-    EXPECT_EQ(quote->ts_event(), 1000ms);
-    EXPECT_EQ(quote->ts_init(), 2000ms);
+    EXPECT_EQ(quote->ts_venue(), 1000ms);
+    EXPECT_EQ(quote->ts_local(), 2000ms);
 
     ASSERT_TRUE(made.apply(deltas({bid(1002, 1)})));
     EXPECT_TRUE(made.crossed());

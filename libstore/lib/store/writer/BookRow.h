@@ -34,8 +34,8 @@ namespace scoof::store {
             _instrument(book.instrument_id()),
             _price(delta.price()),
             _size(delta.action() == BookAction::Delete ? Quantity<>(0, book.size_precision()) : delta.size()),
-            _ts_event(book.ts_event()),
-            _ts_init(book.ts_init()),
+            _ts_venue(book.ts_venue()),
+            _ts_local(book.ts_local()),
             _sequence(book.sequence()),
             _side(delta.side()),
             _snapshot(book.is_snapshot()) {}
@@ -73,21 +73,21 @@ namespace scoof::store {
         }
 
         [[nodiscard]]
-        std::chrono::milliseconds ts_event() const noexcept {
-            return _ts_event;
+        std::chrono::milliseconds ts_venue() const noexcept {
+            return _ts_venue;
         }
 
         [[nodiscard]]
-        std::chrono::milliseconds ts_init() const noexcept {
-            return _ts_init;
+        std::chrono::milliseconds ts_local() const noexcept {
+            return _ts_local;
         }
 
     private:
         InstrumentId _instrument;
         Price<> _price;
         Quantity<> _size;
-        std::chrono::milliseconds _ts_event;
-        std::chrono::milliseconds _ts_init;
+        std::chrono::milliseconds _ts_venue;
+        std::chrono::milliseconds _ts_local;
         std::uint64_t _sequence;
         BookSide _side;
         bool _snapshot;
@@ -107,8 +107,8 @@ namespace scoof {
             EnumField{"side", [](const store::BookRow& row) { return row.side(); }, std::array{BookSide::Bid, BookSide::Ask}},
             Field{"price", [](const store::BookRow& row) { return row.price(); }},
             Field{"size", [](const store::BookRow& row) { return row.size(); }},
-            Field{"ts_event", [](const store::BookRow& row) { return row.ts_event(); }},
-            Field{"ts_init", [](const store::BookRow& row) { return row.ts_init(); }},
+            Field{"ts_venue", [](const store::BookRow& row) { return row.ts_venue(); }},
+            Field{"ts_local", [](const store::BookRow& row) { return row.ts_local(); }},
         };
     };
 }

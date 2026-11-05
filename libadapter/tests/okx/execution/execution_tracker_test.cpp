@@ -191,7 +191,7 @@ TEST_F(OkxExecutionTrackerTest, OurOrderMovesThroughItsLife) {
     EXPECT_EQ(fill.liquidity_side, scoof::LiquiditySide::Maker);
     EXPECT_EQ(fill.commission, Money<>(325, 4)); // OKX's -0.0325, charged
     EXPECT_EQ(fill.commission_currency.symbol(), "USDT");
-    EXPECT_EQ(fill.ts_event, 2000ms);
+    EXPECT_EQ(fill.ts_venue, 2000ms);
     EXPECT_EQ(order->status(), OrderStatus::PartiallyFilled);
 
     EXPECT_EQ(kinds(tracker.on_order(parse(filled("t2", "1", "2", "filled")), NOW)), (Kinds{"filled"}));
@@ -214,7 +214,7 @@ TEST_F(OkxExecutionTrackerTest, AnOrderPlacedElsewhereIsTrackedFromItsFirstPush)
     EXPECT_EQ(order->type(), OrderType::Limit);
     EXPECT_TRUE(order->post_only());
     EXPECT_EQ(order->quantity(), btc(20));
-    EXPECT_EQ(order->ts_init(), 500ms);
+    EXPECT_EQ(order->ts_local(), 500ms);
 
     static_cast<void>(tracker.on_order(parse(OkxOrder{.ord_id = "venue-10", .cl_ord_id = "", .type = "ioc"}), NOW));
     const auto* ioc = tracker.order(id("venue-10"));
@@ -285,7 +285,7 @@ TEST_F(OkxExecutionTrackerTest, OkxsPositionSeedsOursAndChecksIt) {
     EXPECT_EQ(snapshot->entry_price, Price<>(650005, 1));
     EXPECT_EQ(snapshot->mark_price, Price<>(651000, 1));
     EXPECT_EQ(snapshot->unrealized_pnl, Money<>(3, 1));
-    EXPECT_EQ(snapshot->ts_event, 3000ms);
+    EXPECT_EQ(snapshot->ts_venue, 3000ms);
     const auto* position = tracker.position(SWAP);
     ASSERT_NE(position, nullptr);
     EXPECT_EQ(position->side(), PositionSide::Short);
@@ -321,7 +321,7 @@ TEST_F(OkxExecutionTrackerTest, FundingBillsArePaymentsOfASwapsPosition) {
     EXPECT_EQ(payment->amount, scoof::Money<>(-325, 4));
     EXPECT_FALSE(payment->rate); // OKX's bills give none
     EXPECT_FALSE(payment->mark_price);
-    EXPECT_EQ(payment->ts_event, 8h);
+    EXPECT_EQ(payment->ts_venue, 8h);
     EXPECT_EQ(tracker.position(SWAP)->funding(), scoof::Money<>(-325, 4));
 
     // Another type of bill, and a spot instrument's, are no funding.

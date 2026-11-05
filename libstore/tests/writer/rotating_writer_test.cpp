@@ -190,7 +190,7 @@ TEST_F(RotatingWriterTest, EachFileOfBooksBeginsWithASnapshotAndReplaysOnItsOwn)
     ASSERT_EQ(second.size(), 2u);
     EXPECT_TRUE(second[0].is_snapshot());
     EXPECT_EQ(second[0].sequence(), 11u) << "the book as of the update before";
-    EXPECT_EQ(second[0].ts_init(), on_7th(1h + 1s));
+    EXPECT_EQ(second[0].ts_local(), on_7th(1h + 1s));
     EXPECT_EQ(second[1].sequence(), 12u);
 
     OrderBook replayed(SPEC);

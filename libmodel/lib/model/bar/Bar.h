@@ -29,7 +29,7 @@ namespace scoof {
         // Nothing unless the four prices share a precision, and the high and low bound the
         // others, as they would for prices from a real span.
         [[nodiscard]]
-        static std::optional<Bar> from(const BarType& bar_type, const Price<> open, const Price<> high, const Price<> low, const Price<> close, const Quantity<> volume, const std::chrono::milliseconds ts_event, const std::chrono::milliseconds ts_init) noexcept {
+        static std::optional<Bar> from(const BarType& bar_type, const Price<> open, const Price<> high, const Price<> low, const Price<> close, const Quantity<> volume, const std::chrono::milliseconds ts_venue, const std::chrono::milliseconds ts_local) noexcept {
             const auto precision = open.precision();
             if (high.precision() != precision || low.precision() != precision || close.precision() != precision) {
                 return std::nullopt;
@@ -37,7 +37,7 @@ namespace scoof {
             if (high < std::max({open, low, close}) || low > std::min({open, high, close})) {
                 return std::nullopt;
             }
-            return Bar(bar_type, open, high, low, close, volume, ts_event, ts_init);
+            return Bar(bar_type, open, high, low, close, volume, ts_venue, ts_local);
         }
 
         [[nodiscard]]
@@ -71,8 +71,8 @@ namespace scoof {
         }
 
     private:
-        Bar(const BarType& bar_type, const Price<> open, const Price<> high, const Price<> low, const Price<> close, const Quantity<> volume, const std::chrono::milliseconds ts_event, const std::chrono::milliseconds ts_init) noexcept:
-            Message(ts_event, ts_init),
+        Bar(const BarType& bar_type, const Price<> open, const Price<> high, const Price<> low, const Price<> close, const Quantity<> volume, const std::chrono::milliseconds ts_venue, const std::chrono::milliseconds ts_local) noexcept:
+            Message(ts_venue, ts_local),
             _bar_type(&bar_type),
             _open(open.raw()),
             _high(high.raw()),
@@ -103,15 +103,15 @@ namespace scoof {
             Field{"low", [](const Bar& bar) { return bar.low(); }},
             Field{"close", [](const Bar& bar) { return bar.close(); }},
             Field{"volume", [](const Bar& bar) { return bar.volume(); }},
-            Field{"ts_event", [](const Bar& bar) { return bar.ts_event(); }},
-            Field{"ts_init", [](const Bar& bar) { return bar.ts_init(); }},
+            Field{"ts_venue", [](const Bar& bar) { return bar.ts_venue(); }},
+            Field{"ts_local", [](const Bar& bar) { return bar.ts_local(); }},
         };
 
         // A bar refers to its BarType rather than holding one, so the reader's caller gives the
         // type its bars are of, `of`, which must outlive them: a bar written of another is refused.
         [[nodiscard]]
         static std::expected<Bar, FieldError> make(const BarType& of, const BarType& bar_type, const Price<> open, const Price<> high, const Price<> low, const Price<> close,
-                                                   const Quantity<> volume, const std::chrono::milliseconds ts_event, const std::chrono::milliseconds ts_init) noexcept {
+                                                   const Quantity<> volume, const std::chrono::milliseconds ts_venue, const std::chrono::milliseconds ts_local) noexcept {
             if (bar_type != of) {
                 return std::unexpected(FieldError{"bar_type"});
             }
@@ -125,7 +125,7 @@ namespace scoof {
             if (close.precision() != open.precision()) {
                 return std::unexpected(FieldError{"close"});
             }
-            const auto bar = Bar::from(of, open, high, low, close, volume, ts_event, ts_init);
+            const auto bar = Bar::from(of, open, high, low, close, volume, ts_venue, ts_local);
             if (!bar) {
                 return std::unexpected(FieldError{"high"}); // the high and low do not bound the others
             }

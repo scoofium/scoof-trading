@@ -110,10 +110,10 @@ TEST_F(OkxMarketHistoryTest, BarsComeOldestFirstWithoutTheOpenCandle) {
     const auto& bars = **outcome;
     ASSERT_EQ(bars.size(), 2u);
     EXPECT_EQ(bars[0].close(), Price<>(1020, 1));
-    EXPECT_EQ(bars[0].ts_event(), newest - MINUTE);
-    EXPECT_EQ(bars[1].ts_event(), newest);
+    EXPECT_EQ(bars[0].ts_venue(), newest - MINUTE);
+    EXPECT_EQ(bars[1].ts_venue(), newest);
     EXPECT_EQ(bars[1].volume(), Quantity<>(100, 3)); // 0.1 BTC
-    EXPECT_EQ(bars[1].ts_init(), NOW);
+    EXPECT_EQ(bars[1].ts_local(), NOW);
 }
 
 TEST_F(OkxMarketHistoryTest, ALimitPagesUntilItIsMet) {
@@ -130,7 +130,7 @@ TEST_F(OkxMarketHistoryTest, ALimitPagesUntilItIsMet) {
     ASSERT_TRUE(outcome && *outcome) << (outcome ? (*outcome).error().detail : "no answer");
     EXPECT_EQ(targets.back(), second);
     ASSERT_EQ((*outcome)->size(), 3u);
-    EXPECT_EQ((**outcome)[0].ts_event(), newest - 2 * MINUTE);
+    EXPECT_EQ((**outcome)[0].ts_venue(), newest - 2 * MINUTE);
 }
 
 TEST_F(OkxMarketHistoryTest, PastTheRecentCandlesTheOlderOnesFollow) {
@@ -153,9 +153,9 @@ TEST_F(OkxMarketHistoryTest, PastTheRecentCandlesTheOlderOnesFollow) {
     const auto& bars = **outcome;
     ASSERT_EQ(bars.size(), 105u);
     for (std::size_t i = 1; i < bars.size(); ++i) {
-        ASSERT_EQ(bars[i].ts_event() - bars[i - 1].ts_event(), MINUTE) << "at " << i;
+        ASSERT_EQ(bars[i].ts_venue() - bars[i - 1].ts_venue(), MINUTE) << "at " << i;
     }
-    EXPECT_EQ(bars.back().ts_event(), end + MINUTE);
+    EXPECT_EQ(bars.back().ts_venue(), end + MINUTE);
 }
 
 TEST_F(OkxMarketHistoryTest, TradesComeOldestFirstWithinTheRange) {

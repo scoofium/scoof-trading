@@ -29,7 +29,7 @@ namespace scoof::adapter::bybit {
         std::chrono::milliseconds auth_window = std::chrono::seconds(10);
         // For the stream's connection.
         StreamOptions stream{};
-        // The time data is stamped as received with (ts_init), and auth requests expire from;
+        // The time data is stamped as received with (ts_local), and auth requests expire from;
         // the system clock if empty.
         Clock clock{};
     };

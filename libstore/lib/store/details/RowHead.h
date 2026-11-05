@@ -17,24 +17,24 @@ namespace scoof::store::details {
     // earlier than `last_event`'s.
     struct RowHead final {
         InstrumentId instrument;
-        std::chrono::milliseconds ts_event;
-        std::chrono::milliseconds ts_init;
+        std::chrono::milliseconds ts_venue;
+        std::chrono::milliseconds ts_local;
 
         static std::expected<RowHead, StoreError> read(const ParquetRows& rows, const CommonColumns& columns, const InstrumentSource& instrument, const TimeColumns& time,
                                                        const std::chrono::milliseconds last_event) {
-            const auto ts_event = rows.time(columns.ts_event, time.ts_event_unit);
-            if (!ts_event) {
-                return std::unexpected(ts_event.error());
+            const auto ts_venue = rows.time(columns.ts_venue, time.ts_venue_unit);
+            if (!ts_venue) {
+                return std::unexpected(ts_venue.error());
             }
-            if (*ts_event < last_event) {
-                return std::unexpected(rows.error_at(columns.ts_event, StoreErrc::time_went_backwards, std::format("{} after {}", *ts_event, last_event)));
+            if (*ts_venue < last_event) {
+                return std::unexpected(rows.error_at(columns.ts_venue, StoreErrc::time_went_backwards, std::format("{} after {}", *ts_venue, last_event)));
             }
-            auto ts_init = columns.ts_init == ColumnList::NONE ? ts_event : rows.time(columns.ts_init, time.ts_init_unit);
-            if (!ts_init) {
-                return std::unexpected(ts_init.error());
+            auto ts_local = columns.ts_local == ColumnList::NONE ? ts_venue : rows.time(columns.ts_local, time.ts_local_unit);
+            if (!ts_local) {
+                return std::unexpected(ts_local.error());
             }
             if (instrument.id) {
-                return RowHead{*instrument.id, *ts_event, *ts_init};
+                return RowHead{*instrument.id, *ts_venue, *ts_local};
             }
             const auto text = rows.text(columns.instrument);
             if (!text) {
@@ -44,7 +44,7 @@ namespace scoof::store::details {
             if (!id) {
                 return std::unexpected(rows.error_at(columns.instrument, StoreErrc::invalid_value, std::format("'{}' is not an instrument {}", *text, instrument.venue ? "symbol" : "id")));
             }
-            return RowHead{*id, *ts_event, *ts_init};
+            return RowHead{*id, *ts_venue, *ts_local};
         }
     };
 }

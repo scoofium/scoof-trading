@@ -42,7 +42,7 @@ namespace scoof::adapter::okx::details {
     // instrument's settlement or quote currency when OKX names none.
     [[nodiscard]]
     std::expected<OrderFilled, ExecutionSkip> to_fill(const Instrument& instrument, const ContractSizes& sizes, const Currencies& currencies,
-                                                      const scoof::okx::Order& order, std::chrono::milliseconds ts_init);
+                                                      const scoof::okx::Order& order, std::chrono::milliseconds ts_local);
 
     // `bill`, of funding a swap of `instrument` paid or was paid, as the payment: what the
     // balance changed by, in the bill's currency, from `currencies` or the instrument's. OKX's
@@ -50,11 +50,11 @@ namespace scoof::adapter::okx::details {
     // another kind of instrument than a swap.
     [[nodiscard]]
     std::expected<FundingPayment, ExecutionSkip> to_funding_payment(const Instrument& instrument, const Currencies& currencies, const scoof::okx::Bill& bill,
-                                                                   std::chrono::milliseconds ts_init);
+                                                                   std::chrono::milliseconds ts_local);
 
     // `position` as OKX reports it. Net (one-way) mode only: a side of a long/short-mode
     // position is not the net position the model keeps.
     [[nodiscard]]
     std::expected<PositionSnapshot, ExecutionSkip> to_position_snapshot(const InstrumentSpec& spec, const ContractSizes& sizes, const scoof::okx::Position& position,
-                                                                      std::chrono::milliseconds ts_init);
+                                                                      std::chrono::milliseconds ts_local);
 }

@@ -66,7 +66,7 @@ namespace {
     void BM_TimeFromQuoteMid(benchmark::State& state) {
         std::vector<scoof::QuoteTick> updates;
         for (const auto& trade: trades()) {
-            updates.emplace_back(BTCUSDT, PRICE_PRECISION, SIZE_PRECISION, trade.price().raw(), trade.price().raw() + 1, trade.size().raw(), trade.size().raw(), trade.ts_event(), trade.ts_init());
+            updates.emplace_back(BTCUSDT, PRICE_PRECISION, SIZE_PRECISION, trade.price().raw(), trade.price().raw() + 1, trade.size().raw(), trade.size().raw(), trade.ts_venue(), trade.ts_local());
         }
         std::size_t bars = 0;
         const scoof::BarType bar_type(BTCUSDT, *scoof::BarSpecification::from("1-SECOND-MID"), scoof::AggregationSource::Internal);

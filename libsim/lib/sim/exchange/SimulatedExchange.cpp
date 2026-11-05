@@ -247,7 +247,7 @@ namespace scoof::sim {
         const ClientOrderId id = command.order.id;
         const auto reject = [&](std::string reason) {
             ++_stats.rejected;
-            _outbox.emplace_back(OrderRejected{.client_order_id = id, .reason = std::move(reason), .ts_event = now, .ts_init = now});
+            _outbox.emplace_back(OrderRejected{.client_order_id = id, .reason = std::move(reason), .ts_venue = now, .ts_local = now});
             flush();
         };
 
@@ -281,7 +281,7 @@ namespace scoof::sim {
                                    .filled = Quantity<>(0, quantity.precision()),
                                    .price = locks_at});
         _balances_changed = true;
-        _outbox.emplace_back(OrderAccepted{.client_order_id = id, .venue_order_id = venue_order_id, .ts_event = now, .ts_init = now});
+        _outbox.emplace_back(OrderAccepted{.client_order_id = id, .venue_order_id = venue_order_id, .ts_venue = now, .ts_local = now});
         record(events);
         flush();
     }
@@ -329,8 +329,8 @@ namespace scoof::sim {
                                           .quantity = it->second.quantity,
                                           .price = price,
                                           .trigger_price = trigger_price,
-                                          .ts_event = now,
-                                          .ts_init = now});
+                                          .ts_venue = now,
+                                          .ts_local = now});
         record(events);
         flush();
     }
@@ -344,7 +344,7 @@ namespace scoof::sim {
         _placed.erase(id);
         _balances_changed = true;
         const auto now = _clock.now();
-        _outbox.emplace_back(OrderCanceled{.client_order_id = id, .ts_event = now, .ts_init = now});
+        _outbox.emplace_back(OrderCanceled{.client_order_id = id, .ts_venue = now, .ts_local = now});
         flush();
     }
 
@@ -376,11 +376,11 @@ namespace scoof::sim {
             if (const auto* fill = std::get_if<MatchFill>(&event)) {
                 record_fill(*fill);
             } else if (const auto* trigger = std::get_if<MatchTrigger>(&event)) {
-                _outbox.emplace_back(OrderTriggered{.client_order_id = trigger->id, .ts_event = now, .ts_init = now});
+                _outbox.emplace_back(OrderTriggered{.client_order_id = trigger->id, .ts_venue = now, .ts_local = now});
             } else if (const auto* cancel = std::get_if<MatchCancel>(&event)) {
                 _placed.erase(cancel->id);
                 _balances_changed = true;
-                _outbox.emplace_back(OrderCanceled{.client_order_id = cancel->id, .ts_event = now, .ts_init = now});
+                _outbox.emplace_back(OrderCanceled{.client_order_id = cancel->id, .ts_venue = now, .ts_local = now});
             }
         }
     }
@@ -413,8 +413,8 @@ namespace scoof::sim {
                                .liquidity_side = match.liquidity,
                                .commission = in_base ? commission(match.quantity, ppm, charged_in) : commission(match.price, match.quantity, ppm, charged_in),
                                .commission_currency = charged_in,
-                               .ts_event = now,
-                               .ts_init = now};
+                               .ts_venue = now,
+                               .ts_local = now};
         _balances_changed = true;
         if (!_account.apply(*instrument, settlement, fill)) {
             // Too large for the position or the balance to hold: told as a fill, the engine
@@ -425,7 +425,7 @@ namespace scoof::sim {
             if (OrderMatcher* matcher = matcher_for(traded)) {
                 static_cast<void>(matcher->cancel(match.id)); // gone already, if it was all of it
             }
-            _outbox.emplace_back(OrderCanceled{.client_order_id = match.id, .ts_event = now, .ts_init = now});
+            _outbox.emplace_back(OrderCanceled{.client_order_id = match.id, .ts_venue = now, .ts_local = now});
             return;
         }
         ++_stats.fills;
@@ -466,11 +466,11 @@ namespace scoof::sim {
                                      .amount = *amount,
                                      .rate = funding.rate(),
                                      .mark_price = *mark,
-                                     .ts_event = funding.funding_time(),
-                                     .ts_init = _clock.now()};
+                                     .ts_venue = funding.funding_time(),
+                                     .ts_local = _clock.now()};
         if (_account.apply(payment)) {
             ++_stats.funding_payments;
-            _last_funding = payment.ts_event;
+            _last_funding = payment.ts_venue;
         } else {
             ++_stats.funding_unpriced;
         }

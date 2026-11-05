@@ -15,7 +15,7 @@ namespace scoof::store {
         // by the clock, to be written first, which would otherwise open a file of the period
         // again. Items of periods long past, as of a replay, keep their file open as they come.
         std::chrono::milliseconds linger = std::chrono::seconds(5);
-        // What time it is, as the items' ts_init take it: milliseconds since the epoch. The
+        // What time it is, as the items' ts_local take it: milliseconds since the epoch. The
         // system clock if empty.
         std::function<std::chrono::milliseconds()> clock{};
     };

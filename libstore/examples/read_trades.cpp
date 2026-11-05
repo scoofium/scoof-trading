@@ -52,7 +52,7 @@ int main(const int argc, char** argv) {
     double sold = 0;
     while (const auto trade = reader->next()) {
         if (reader->count() <= static_cast<std::uint64_t>(shown)) {
-            std::println("{}  {}  {:<6} {} @ {}  id {}", utc(trade->ts_event()), trade->instrument_id().value(), trade->aggressor(), trade->size(), trade->price(), trade->trade_id());
+            std::println("{}  {}  {:<6} {} @ {}  id {}", utc(trade->ts_venue()), trade->instrument_id().value(), trade->aggressor(), trade->size(), trade->price(), trade->trade_id());
         }
         first = first.value_or(*trade);
         last = *trade;
@@ -76,9 +76,9 @@ int main(const int argc, char** argv) {
         return 0;
     }
 
-    std::println("...\n{} trades of {}, {} to {}", reader->count(), first->instrument_id().value(), utc(first->ts_event()), utc(last->ts_event()));
+    std::println("...\n{} trades of {}, {} to {}", reader->count(), first->instrument_id().value(), utc(first->ts_venue()), utc(last->ts_venue()));
     std::println("open {}  high {}  low {}  close {}  vwap {:.4f}", first->price(), high->price(), low->price(), last->price(), notional / volume);
     std::println("volume {:.3f}: bought by takers {:.3f} ({:.1f}%), sold {:.3f}", volume, bought, 100 * bought / volume, sold);
-    std::println("receive delay of the first trade: {}", first->ts_init() - first->ts_event());
+    std::println("receive delay of the first trade: {}", first->ts_local() - first->ts_venue());
     return 0;
 }

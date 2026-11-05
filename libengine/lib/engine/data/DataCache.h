@@ -48,7 +48,7 @@ namespace scoof {
             }
 
             Entry<T>& entry = it->second;
-            const std::chrono::milliseconds ts = item.ts_event();
+            const std::chrono::milliseconds ts = item.ts_venue();
             if (_validate_sequence && entry.last_ts && ts < *entry.last_ts) {
                 return nullptr;
             }

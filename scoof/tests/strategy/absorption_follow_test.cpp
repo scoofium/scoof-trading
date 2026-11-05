@@ -246,11 +246,11 @@ TEST(AbsorptionFollowTest, GoesLongWithABidThatAbsorbsAndLeavesWhenItGivesWay) {
     EXPECT_EQ(result.fills[0].last_quantity, Quantity<>(2000, 3));
     EXPECT_EQ(result.fills[0].last_price, Price<>(10001, 2)); // across the spread
     EXPECT_EQ(result.fills[0].liquidity_side, LiquiditySide::Taker);
-    EXPECT_EQ(result.fills[0].ts_event, 3s);
+    EXPECT_EQ(result.fills[0].ts_venue, 3s);
     EXPECT_EQ(result.fills[1].side, OrderSide::Sell);
     EXPECT_EQ(result.fills[1].last_price, Price<>(9999, 2)); // and back across it, at the bid left
     EXPECT_EQ(result.fills[1].liquidity_side, LiquiditySide::Taker);
-    EXPECT_EQ(result.fills[1].ts_event, 4s);
+    EXPECT_EQ(result.fills[1].ts_venue, 4s);
     ASSERT_TRUE(result.risk);
     EXPECT_EQ(result.risk->denied, 0u);
 
@@ -272,7 +272,7 @@ TEST(AbsorptionFollowTest, APositionIsHeldItsTimeAndNotEnteredThereAgain) {
     EXPECT_EQ(result.fills[0].side, OrderSide::Buy);
     EXPECT_EQ(result.fills[1].side, OrderSide::Sell);
     EXPECT_EQ(result.fills[1].last_price, Price<>(10000, 2)); // at the bid, which held
-    EXPECT_EQ(result.fills[1].ts_event, 8s);                  // five seconds from getting in
+    EXPECT_EQ(result.fills[1].ts_venue, 8s);                  // five seconds from getting in
     ASSERT_EQ(result.positions.size(), 1u);
     EXPECT_FALSE(result.positions[0].is_open());
     ASSERT_EQ(result.venues.size(), 1u);
@@ -312,9 +312,9 @@ TEST(AbsorptionFollowTest, WhileItsOrderIsUnderWayItWaitsAndActsOnceItIsDone) {
     // It waits the order out, and leaves as soon as it is done, not with the next tick.
     ASSERT_EQ(result.fills.size(), 2u);
     EXPECT_EQ(result.fills[0].side, OrderSide::Buy);
-    EXPECT_EQ(result.fills[0].ts_event, 3500ms);
+    EXPECT_EQ(result.fills[0].ts_venue, 3500ms);
     EXPECT_EQ(result.fills[1].side, OrderSide::Sell);
-    EXPECT_EQ(result.fills[1].ts_event, 4s); // sent at 3.5 seconds, as the buy was filled
+    EXPECT_EQ(result.fills[1].ts_venue, 4s); // sent at 3.5 seconds, as the buy was filled
     ASSERT_EQ(result.venues.size(), 1u);
     EXPECT_EQ(result.venues[0].stats.orders, 2u); // the move made once, not again with each tick
     EXPECT_TRUE(said.said(ReportLevel::info, "leaving: the bid it followed gave way"));

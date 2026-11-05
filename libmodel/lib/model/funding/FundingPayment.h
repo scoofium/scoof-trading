@@ -20,7 +20,7 @@ namespace scoof {
         // does not say, as OKX's bills do not.
         std::optional<Rate<>> rate;
         std::optional<Price<>> mark_price;
-        std::chrono::milliseconds ts_event{}; // the funding time
-        std::chrono::milliseconds ts_init{};
+        std::chrono::milliseconds ts_venue{}; // the funding time
+        std::chrono::milliseconds ts_local{};
     };
 }

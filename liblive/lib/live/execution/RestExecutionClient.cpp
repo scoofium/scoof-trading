@@ -89,8 +89,8 @@ namespace scoof::live {
         // cancel does comes with the pushes.
         if (kind == OrderRequest::submit) {
             if (const auto venue_id = VenueOrderId::from(answer.venue_order_id)) {
-                const auto ts_init = now();
-                apply(OrderAccepted{.client_order_id = id, .venue_order_id = *venue_id, .ts_event = answer.ts.value_or(ts_init), .ts_init = ts_init});
+                const auto ts_local = now();
+                apply(OrderAccepted{.client_order_id = id, .venue_order_id = *venue_id, .ts_venue = answer.ts.value_or(ts_local), .ts_local = ts_local});
             }
         }
     }
@@ -129,7 +129,7 @@ namespace scoof::live {
 
     void RestExecutionClient::reject(const ClientOrderId& id, std::string reason, const bool tracked) {
         const auto ts = now();
-        const OrderEvent event = OrderRejected{.client_order_id = id, .reason = std::move(reason), .ts_event = ts, .ts_init = ts};
+        const OrderEvent event = OrderRejected{.client_order_id = id, .reason = std::move(reason), .ts_venue = ts, .ts_local = ts};
         if (tracked) {
             return apply(event);
         }

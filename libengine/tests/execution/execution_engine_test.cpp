@@ -166,7 +166,7 @@ TEST_F(ExecutionEngineTest, SnapshotsSeedPositionsAndAreCheckedAgainstThem) {
     std::vector<std::string> positions;
     auto all = engine.listen_all({.on_position = [&](const Position& position) { positions.push_back(std::format("{}", position.quantity().raw())); }});
     const scoof::PositionSnapshot snapshot{.instrument_id = scoof::test::btc_perpetual(), .side = scoof::PositionSide::Long, .quantity = Quantity<>(2000, 3),
-                                           .entry_price = scoof::Price<>(600000, 1), .ts_event = 5ms, .ts_init = 5ms};
+                                           .entry_price = scoof::Price<>(600000, 1), .ts_venue = 5ms, .ts_local = 5ms};
     ASSERT_TRUE(bybit->report(snapshot));
     EXPECT_EQ(positions, (std::vector<std::string>{"2000"}));
     EXPECT_EQ(engine.position(scoof::test::btc_perpetual())->quantity(), Quantity<>(2000, 3));
@@ -181,7 +181,7 @@ TEST_F(ExecutionEngineTest, SnapshotsSeedPositionsAndAreCheckedAgainstThem) {
 TEST_F(ExecutionEngineTest, FundingIsKeptByThePositionAndToldToEveryListener) {
     const scoof::FundingPayment paid{.instrument_id = scoof::test::btc_perpetual(), .currency = *scoof::Currency::from(8, "USDT"),
                                      .amount = scoof::Money<>(-130, 2), .rate = scoof::Rate<>(1, 4), .mark_price = scoof::Price<>(650000, 1),
-                                     .ts_event = 8h, .ts_init = 8h};
+                                     .ts_venue = 8h, .ts_local = 8h};
     EXPECT_FALSE(bybit->report(paid)); // no position held here yet
     EXPECT_EQ(engine.stats().untracked, 1u);
 

@@ -69,17 +69,17 @@ namespace scoof::adapter::okx {
             ++_stats.unreadable;
             return;
         }
-        const auto ts_init = adapter::now(_config.clock);
+        const auto ts_local = adapter::now(_config.clock);
 
         if (const auto* event = std::get_if<api::Event>(&*message)) {
             on_event(*event);
         } else if (const auto* orders = std::get_if<api::OrderUpdate>(&*message)) {
             for (const api::Order& order: orders->data) {
-                deliver(_tracker.on_order(order, ts_init));
+                deliver(_tracker.on_order(order, ts_local));
             }
         } else if (const auto* positions = std::get_if<api::PositionUpdate>(&*message)) {
             for (const api::Position& position: positions->data) {
-                const auto snapshot = _tracker.on_position(position, ts_init);
+                const auto snapshot = _tracker.on_position(position, ts_local);
                 if (snapshot) {
                     ++_stats.positions;
                     if (_callbacks.on_position) {

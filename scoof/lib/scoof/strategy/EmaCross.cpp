@@ -64,7 +64,7 @@ namespace scoof::strategies {
             return;
         }
         const bool above = _fast->value() > _slow->value();
-        reporter().detail("{} close {}  fast {:.2f}  slow {:.2f}", timestamp(bar.ts_event()), bar.close(), _fast->value(), _slow->value());
+        reporter().detail("{} close {}  fast {:.2f}  slow {:.2f}", timestamp(bar.ts_venue()), bar.close(), _fast->value(), _slow->value());
         // For a dashboard: the averages, and which side they want.
         publish_value("fast", _fast->value());
         publish_value("slow", _slow->value());

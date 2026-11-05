@@ -161,7 +161,7 @@ TEST_F(BybitPrivateFeedTest, TurnsPushesIntoOrderEventsPositionsAndBalances) {
     const auto& fill = std::get<scoof::OrderFilled>(events.back());
     EXPECT_EQ(fill.instrument_id, LINEAR);
     EXPECT_EQ(fill.last_quantity, Quantity<>(4, 3));
-    EXPECT_EQ(fill.ts_init, NOW);
+    EXPECT_EQ(fill.ts_local, NOW);
     ASSERT_EQ(positions.size(), 1u);
     EXPECT_EQ(positions[0].side, PositionSide::Long);
     EXPECT_EQ(positions[0].quantity, Quantity<>(4, 3));
@@ -216,7 +216,7 @@ TEST_F(BybitPrivateFeedTest, FundingIsAPaymentNotAnOrderEvent) {
     EXPECT_EQ(kinds(events), (std::vector<std::string>{"submitted", "accepted", "filled"}));
     EXPECT_EQ(payments[0].instrument_id, LINEAR);
     EXPECT_EQ(payments[0].amount, scoof::Money<>(-13020, 5));
-    EXPECT_EQ(payments[0].ts_event, std::chrono::milliseconds(28'800'000));
+    EXPECT_EQ(payments[0].ts_venue, std::chrono::milliseconds(28'800'000));
     EXPECT_EQ(private_feed.tracker().position(LINEAR)->funding(), scoof::Money<>(-13020, 5));
     EXPECT_EQ(private_feed.stats().funding, 1u);
     EXPECT_EQ(private_feed.stats().order_events, 3u);

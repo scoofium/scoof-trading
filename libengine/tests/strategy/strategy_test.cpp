@@ -170,7 +170,7 @@ namespace {
         }
 
         void on_bar(const Bar& bar) override {
-            seen.push_back(std::format("bar {} sma {}", bar.ts_event().count(), _sma->ready() ? _sma->value() : -1.0));
+            seen.push_back(std::format("bar {} sma {}", bar.ts_venue().count(), _sma->ready() ? _sma->value() : -1.0));
         }
 
     private:

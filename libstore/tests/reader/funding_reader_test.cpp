@@ -27,8 +27,8 @@ namespace {
     FundingColumns sol_funding() {
         FundingColumns columns;
         columns.instrument.id = SOL;
-        // As Binance gives them: the rate in "funding_rate", no ts_init, no funding time apart.
-        columns.time.ts_init.reset();
+        // As Binance gives them: the rate in "funding_rate", no ts_local, no funding time apart.
+        columns.time.ts_local.reset();
         columns.rate = "funding_rate";
         columns.funding_time.reset();
         columns.price_precision = 2;
@@ -68,7 +68,7 @@ TEST_F(FundingReaderTest, AHistoryOfRatesChargedIsReadAsSettledRates) {
         {"mark_price", strings({"", std::nullopt, "142.37"})},
     });
     auto columns = sol_funding();
-    columns.time.ts_event = "funding_time";
+    columns.time.ts_venue = "funding_time";
 
     const auto [rates, error] = read(columns);
 
@@ -89,7 +89,7 @@ TEST_F(FundingReaderTest, AHistoryOfRatesChargedIsReadAsSettledRates) {
 
 TEST_F(FundingReaderTest, ForecastsHaveAFundingTimeOfTheirOwn) {
     write_parquet(path, {
-        {"ts_event", int64s({1000, 2000})},
+        {"ts_venue", int64s({1000, 2000})},
         {"funding_rate", strings({"0.0001", "0.00012"})},
         {"next_funding_time", int64s({28'800'000, 28'800'000})},
     });
@@ -101,7 +101,7 @@ TEST_F(FundingReaderTest, ForecastsHaveAFundingTimeOfTheirOwn) {
 
     EXPECT_FALSE(error) << error->detail;
     ASSERT_EQ(rates.size(), 2u);
-    EXPECT_EQ(rates[0].ts_event(), 1000ms);
+    EXPECT_EQ(rates[0].ts_venue(), 1000ms);
     EXPECT_EQ(rates[0].funding_time(), 28'800'000ms);
     EXPECT_FALSE(rates[0].is_settled());
     EXPECT_EQ(rates[1].rate().raw(), 12000);
@@ -109,7 +109,7 @@ TEST_F(FundingReaderTest, ForecastsHaveAFundingTimeOfTheirOwn) {
 
 TEST_F(FundingReaderTest, ABadRateStopsTheReadingAndSaysWhy) {
     write_parquet(path, {
-        {"ts_event", int64s({1000, 2000})},
+        {"ts_venue", int64s({1000, 2000})},
         {"funding_rate", strings({"0.0001", "lots"})},
     });
     auto columns = sol_funding();
@@ -124,7 +124,7 @@ TEST_F(FundingReaderTest, ABadRateStopsTheReadingAndSaysWhy) {
 
 TEST_F(FundingReaderTest, AMissingRateColumnFailsTheOpening) {
     write_parquet(path, {
-        {"ts_event", int64s({1000})},
+        {"ts_venue", int64s({1000})},
         {"rate", strings({"0.0001"})},
     });
     const auto reader = FundingReader::open(path, sol_funding());

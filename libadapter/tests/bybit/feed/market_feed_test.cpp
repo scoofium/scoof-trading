@@ -160,8 +160,8 @@ TEST_F(MarketFeedTest, TurnsBybitsPushesIntoTheModelsData) {
     EXPECT_EQ(quote.bid(), Price<>(1649350, 2));
     EXPECT_EQ(quote.ask(), Price<>(1661100, 2));
     EXPECT_EQ(quote.bid_size(), Quantity<>(6, 3));
-    EXPECT_EQ(quote.ts_event(), 1672304484976ms); // the matching engine's time
-    EXPECT_EQ(quote.ts_init(), NOW);
+    EXPECT_EQ(quote.ts_venue(), 1672304484976ms); // the matching engine's time
+    EXPECT_EQ(quote.ts_local(), NOW);
 
     EXPECT_EQ(trades.front().aggressor(), scoof::AggressorSide::Seller);
     EXPECT_EQ(trades.front().price(), Price<>(1657850, 2));
@@ -322,8 +322,8 @@ TEST_F(MarketFeedTest, KeepsOrderBooksFromASnapshotAndItsDeltas) {
     ASSERT_TRUE(run_until(context, [&] { return books.size() == 2; }));
     EXPECT_TRUE(books[0].is_snapshot());
     EXPECT_EQ(books[0].sequence(), 100u);
-    EXPECT_EQ(books[0].ts_event(), 1672304484976ms); // the matching engine's time
-    EXPECT_EQ(books[0].ts_init(), NOW);
+    EXPECT_EQ(books[0].ts_venue(), 1672304484976ms); // the matching engine's time
+    EXPECT_EQ(books[0].ts_local(), NOW);
     EXPECT_FALSE(books[1].is_snapshot());
     EXPECT_EQ(books[1].sequence(), 101u);
 
@@ -457,8 +457,8 @@ TEST_F(MarketFeedTest, FundingRatesComeFromTheTickerWhenTheyChange) {
     EXPECT_EQ(first.rate(), scoof::Rate<>(-212, 6));
     EXPECT_EQ(first.funding_time(), 1673280000000ms);
     EXPECT_EQ(first.mark_price(), Price<>(1721733, 2));
-    EXPECT_EQ(first.ts_event(), 1673272861686ms);
-    EXPECT_EQ(first.ts_init(), NOW);
+    EXPECT_EQ(first.ts_venue(), 1673272861686ms);
+    EXPECT_EQ(first.ts_local(), NOW);
     EXPECT_FALSE(first.is_settled()); // Bybit's forecast
 
     // The mark price alone moved: nothing new. Then the rate did, then the period.

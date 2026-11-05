@@ -141,10 +141,10 @@ TEST_F(MarketHistoryTest, BarsComeOldestFirstWithoutTheOpenKline) {
     const auto& bars = **outcome;
     ASSERT_EQ(bars.size(), 2u);
     EXPECT_EQ(bars[0].close(), Price<>(10200, 2));
-    EXPECT_EQ(bars[0].ts_event(), newest - MINUTE); // the oldest, closed a minute after it started
+    EXPECT_EQ(bars[0].ts_venue(), newest - MINUTE); // the oldest, closed a minute after it started
     EXPECT_EQ(bars[1].close(), Price<>(10100, 2));
-    EXPECT_EQ(bars[1].ts_event(), newest);
-    EXPECT_EQ(bars[1].ts_init(), NOW);
+    EXPECT_EQ(bars[1].ts_venue(), newest);
+    EXPECT_EQ(bars[1].ts_local(), NOW);
     EXPECT_EQ(bars[1].bar_type().to_string(), BARS);
 }
 
@@ -164,9 +164,9 @@ TEST_F(MarketHistoryTest, ALimitPagesUntilItIsMet) {
     EXPECT_EQ(targets.back(), second);
     const auto& bars = **outcome;
     ASSERT_EQ(bars.size(), 3u);
-    EXPECT_EQ(bars[0].ts_event(), newest - 2 * MINUTE);
-    EXPECT_EQ(bars[1].ts_event(), newest - MINUTE);
-    EXPECT_EQ(bars[2].ts_event(), newest);
+    EXPECT_EQ(bars[0].ts_venue(), newest - 2 * MINUTE);
+    EXPECT_EQ(bars[1].ts_venue(), newest - MINUTE);
+    EXPECT_EQ(bars[2].ts_venue(), newest);
 }
 
 TEST_F(MarketHistoryTest, ARangePagesBackToItsStart) {
@@ -187,10 +187,10 @@ TEST_F(MarketHistoryTest, ARangePagesBackToItsStart) {
     EXPECT_EQ(targets.size(), 3u); // the instruments, and two pages
     const auto& bars = **outcome;
     ASSERT_EQ(bars.size(), 1005u);
-    EXPECT_EQ(bars.front().ts_event(), oldest - 5 * MINUTE + MINUTE);
-    EXPECT_EQ(bars.back().ts_event(), end + MINUTE);
+    EXPECT_EQ(bars.front().ts_venue(), oldest - 5 * MINUTE + MINUTE);
+    EXPECT_EQ(bars.back().ts_venue(), end + MINUTE);
     for (std::size_t i = 1; i < bars.size(); ++i) {
-        ASSERT_LT(bars[i - 1].ts_event(), bars[i].ts_event()) << "at " << i;
+        ASSERT_LT(bars[i - 1].ts_venue(), bars[i].ts_venue()) << "at " << i;
     }
 }
 

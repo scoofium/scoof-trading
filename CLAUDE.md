@@ -274,7 +274,7 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   `DownloaderOptions.h` parses the command line. `plan_download()` makes the `DownloadPlan`, the
   `DayDownload`s left: only days already over, and not those with their file, so that running
   it again goes on from where it stopped. `write_bars_file()` writes a day through a `.part`,
-  renamed once complete; its rows' ts_init is their ts_event, as the history's is the time it
+  renamed once complete; its rows' ts_local is their ts_venue, as the history's is the time it
   was fetched; no bars make a file of no rows, so that the day is not fetched again.
   `run_download()` (`Download.h`) fetches a plan from any `BarHistoryFeed`, a day at a time, as a
   feed gives its history only once it has all of it, trying again as `DownloadConfig` says,
@@ -296,7 +296,7 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   `details/ParquetSink.h`): text by a dictionary, so that the instrument in every row costs
   next to nothing; times and whole numbers by their differences; decimals as INT64 split by
   byte; zstd over all. `examples/parquet_columns` says what each column of a file costs. `RotatingWriter<T>` and
-  `RotatingBookWriter` write a recording to a file each period of ts_init (`PeriodFiles`,
+  `RotatingBookWriter` write a recording to a file each period of ts_local (`PeriodFiles`,
   as `RotationOptions` says, named like `data/`'s), each a `.part` until its footer is written,
   each file of books begun with a snapshot of the book kept, so that it replays alone.
   `AsyncRecorder<Ts...>` owns such writers (`RecordWriter<T>`) and writes from a thread of its
@@ -323,6 +323,11 @@ Conventions visible across the code:
 - Errors are returned as `std::expected`; exceptions only for a few low-level invariant failures.
   The error is a type of its own, an enum or a struct of an `errc` and a `detail` for people
   (`VenueError`, `StoreError`), never a bare `std::string`.
+- Records carry two times: `ts_venue`, when it happened by the venue's clock, and `ts_local`, when
+  it was made here. Differences between them cross clocks, so they include any skew. Not all
+  follow this yet: some order events and position snapshots made here put local time in
+  `ts_venue`, and a downloaded bar's `ts_local` is its `ts_venue`. libstore's readers also take
+  the old column names, `ts_event` and `ts_init`, of files written before the rename.
 - Every library's headers are under a folder of its own name in its `lib/`, the include root,
   so an include says which library it is of: `"engine/data/DataEngine.h"`,
   `"model/order/Order.h"`, `"tools/str/CString.h"`, `"protocol/bybit/msg/Kline.h"`,

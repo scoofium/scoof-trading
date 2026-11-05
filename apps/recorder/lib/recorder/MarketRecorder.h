@@ -27,7 +27,7 @@
 namespace scoof::recorder {
     // Records a market feed's data to Parquet files, as libstore's AsyncRecorder writes them:
     // from a thread of its own, so that the feed's loop never waits for a file, a file each
-    // period of the items' ts_init, and each file of books begun with a snapshot of the book,
+    // period of the items' ts_local, and each file of books begun with a snapshot of the book,
     // so that every file replays alone. The columns are the types' schemas', which libstore's
     // readers read given only the instrument's precisions.
     //

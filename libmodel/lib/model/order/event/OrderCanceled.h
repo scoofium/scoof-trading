@@ -7,7 +7,7 @@
 namespace scoof {
     struct OrderCanceled final {
         ClientOrderId client_order_id;
-        std::chrono::milliseconds ts_event{};
-        std::chrono::milliseconds ts_init{};
+        std::chrono::milliseconds ts_venue{};
+        std::chrono::milliseconds ts_local{};
     };
 }

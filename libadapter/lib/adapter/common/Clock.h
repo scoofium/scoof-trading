@@ -4,7 +4,7 @@
 #include <functional>
 
 namespace scoof::adapter {
-    // What the adapters stamp data with as received (ts_init): milliseconds since the epoch.
+    // What the adapters stamp data with as received (ts_local): milliseconds since the epoch.
     // Tests set one; the system clock reads when it is empty.
     using Clock = std::function<std::chrono::milliseconds()>;
 

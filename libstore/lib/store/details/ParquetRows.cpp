@@ -159,6 +159,23 @@ namespace scoof::store::details {
             out.resize(static_cast<std::size_t>(end - out.data()));
             return out;
         }
+
+        // The field of `column`, or below zero. Files written before the times were renamed have
+        // them under their old names, and hold the same values, so that recordings stay readable.
+        [[nodiscard]]
+        int field_of(const arrow::Schema& schema, const std::string& column) {
+            const int field = schema.GetFieldIndex(column);
+            if (field >= 0) {
+                return field;
+            }
+            if (column == "ts_venue") {
+                return schema.GetFieldIndex("ts_event");
+            }
+            if (column == "ts_local") {
+                return schema.GetFieldIndex("ts_init");
+            }
+            return field;
+        }
     }
 
     std::expected<std::unique_ptr<ParquetRows>, StoreError> ParquetRows::open(const std::filesystem::path& path, std::vector<std::string> columns, const std::vector<ColumnKind>& kinds) {
@@ -179,7 +196,7 @@ namespace scoof::store::details {
         // altogether is the likelier mistake.
         std::vector<int> fields;
         for (const auto& column: columns) {
-            const int field = schema->GetFieldIndex(column);
+            const int field = field_of(*schema, column);
             if (field < 0) {
                 return std::unexpected(StoreError{StoreErrc::missing_column, std::format("no column '{}', or more than one", column)});
             }

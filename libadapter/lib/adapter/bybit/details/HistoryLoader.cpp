@@ -161,8 +161,8 @@ namespace scoof::adapter::bybit::details {
         // clock it ends after now.
         const auto& klines = (*history)->result.klines;
         const auto length = run->bar_type->spec().interval();
-        const auto ts_init = adapter::now(_clock);
-        const auto server_now = parsed->time.count() != 0 ? parsed->time : ts_init;
+        const auto ts_local = adapter::now(_clock);
+        const auto server_now = parsed->time.count() != 0 ? parsed->time : ts_local;
         const auto full = [&] { return run->query.limit && run->newest_first.size() >= *run->query.limit; };
         for (const auto& kline: klines) {
             if (full()) {
@@ -171,7 +171,7 @@ namespace scoof::adapter::bybit::details {
             if (kline.start + length > server_now) {
                 continue;
             }
-            if (auto bar = to_bar(spec_of(*found), *run->bar_type, kline, length, ts_init)) {
+            if (auto bar = to_bar(spec_of(*found), *run->bar_type, kline, length, ts_local)) {
                 run->newest_first.push_back(*bar);
             }
         }
@@ -221,11 +221,11 @@ namespace scoof::adapter::bybit::details {
             return;
         }
 
-        const auto ts_init = adapter::now(_clock);
+        const auto ts_local = adapter::now(_clock);
         std::vector<TradeTick> ticks;
         ticks.reserve((*recent)->result.trades.size());
         for (const auto& trade: (*recent)->result.trades) {
-            if (auto tick = to_trade(spec_of(*found), trade, ts_init)) {
+            if (auto tick = to_trade(spec_of(*found), trade, ts_local)) {
                 ticks.push_back(*tick);
             }
         }

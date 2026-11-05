@@ -262,7 +262,7 @@ namespace scoof {
             Entry& entry = _orders.emplace(id, Entry{.order = std::move(order), .owner = std::string(owner), .client_id = client->_id}).first->second;
             ++_stats.orders;
             const auto now = _clock.now();
-            apply(entry, OrderSubmitted{.client_order_id = id, .ts_event = now, .ts_init = now});
+            apply(entry, OrderSubmitted{.client_order_id = id, .ts_venue = now, .ts_local = now});
             client->submit(entry.order); // may answer before returning
             return {};
         }
@@ -665,7 +665,7 @@ namespace scoof {
             }
             const auto now = _clock.now();
             return PositionSnapshot{.instrument_id = spec.id(), .side = raw == 0 ? PositionSide::Flat : PositionSide::Long,
-                                    .quantity = Quantity<>(raw, to), .ts_event = now, .ts_init = now};
+                                    .quantity = Quantity<>(raw, to), .ts_venue = now, .ts_local = now};
         }
 
         // Seeds the position of `snapshot`, made of a balance, at the reference price if it

@@ -73,7 +73,7 @@ namespace scoof::store {
         if (instrument != other.instrument || snapshot != other.snapshot) {
             return false;
         }
-        return by_sequence ? sequence == other.sequence : ts_event == other.ts_event;
+        return by_sequence ? sequence == other.sequence : ts_venue == other.ts_venue;
     }
 
     std::expected<BookReader, StoreError> BookReader::open(const std::filesystem::path& path, const BookColumns& columns) {
@@ -83,8 +83,8 @@ namespace scoof::store {
             return std::unexpected(std::move(rows.error()));
         }
         const Positions at{
-            .ts_event = layout.common.ts_event,
-            .ts_init = layout.common.ts_init,
+            .ts_venue = layout.common.ts_venue,
+            .ts_local = layout.common.ts_local,
             .instrument = layout.common.instrument,
             .side = layout.side,
             .price = layout.price,
@@ -117,7 +117,7 @@ namespace scoof::store {
             return std::nullopt;
         }
 
-        const CommonColumns common{.ts_event = _at.ts_event, .ts_init = _at.ts_init, .instrument = _at.instrument};
+        const CommonColumns common{.ts_venue = _at.ts_venue, .ts_local = _at.ts_local, .instrument = _at.instrument};
         const auto head = details::RowHead::read(*_rows, common, _columns.instrument, _columns.time, _last_event);
         if (!head) {
             return std::unexpected(head.error());
@@ -157,11 +157,11 @@ namespace scoof::store {
                 return std::unexpected(_rows->error_at(_at.sequence, StoreErrc::invalid_value, std::format("'{}' is not an update's number", *digits)));
             }
         }
-        _last_event = head->ts_event;
+        _last_event = head->ts_venue;
         // A level of no size is one that went, which update() takes as well.
         return Row{.instrument = head->instrument,
-                   .ts_event = head->ts_event,
-                   .ts_init = head->ts_init,
+                   .ts_venue = head->ts_venue,
+                   .ts_local = head->ts_local,
                    .snapshot = snapshot,
                    .sequence = sequence,
                    .delta = OrderBookDelta::update(*side, *price, *size)};
@@ -209,7 +209,7 @@ namespace scoof::store {
         }
 
         auto update = OrderBookDeltas::from(first->instrument, _columns.price_precision, _columns.size_precision, std::move(deltas), first->snapshot, first->sequence,
-                                            first->ts_event, first->ts_init);
+                                            first->ts_venue, first->ts_local);
         if (!update) {
             return fail(StoreError{StoreErrc::invalid_value, std::format("update {}: a level is not at the precisions asked for", _count + 1)});
         }

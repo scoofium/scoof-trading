@@ -50,9 +50,9 @@ namespace {
 
 TEST(SchemaTest, FieldsAreNamedInTheirOrder) {
     constexpr auto trade = field_names<TradeTick>();
-    EXPECT_EQ(trade, (std::array<std::string_view, 7>{"instrument", "price", "size", "aggressor", "trade_id", "ts_event", "ts_init"}));
+    EXPECT_EQ(trade, (std::array<std::string_view, 7>{"instrument", "price", "size", "aggressor", "trade_id", "ts_venue", "ts_local"}));
     constexpr auto quote = field_names<QuoteTick>();
-    EXPECT_EQ(quote, (std::array<std::string_view, 7>{"instrument", "bid", "ask", "bid_size", "ask_size", "ts_event", "ts_init"}));
+    EXPECT_EQ(quote, (std::array<std::string_view, 7>{"instrument", "bid", "ask", "bid_size", "ask_size", "ts_venue", "ts_local"}));
     EXPECT_EQ(field_names<FundingRate>()[3], "mark_price");
     EXPECT_EQ(field_names<OrderFilled>().size(), 12u);
     EXPECT_EQ(Schema<TradeTick>::name, "trade");

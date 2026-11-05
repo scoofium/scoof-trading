@@ -27,7 +27,7 @@ namespace scoof::adapter::bybit {
         return details::client_order_id(order);
     }
 
-    std::vector<OrderEvent> ExecutionTracker::on_order(const api::Order& update, const std::chrono::milliseconds ts_init) {
+    std::vector<OrderEvent> ExecutionTracker::on_order(const api::Order& update, const std::chrono::milliseconds ts_local) {
         ++_stats.orders;
         std::vector<OrderEvent> applied;
         const Instrument* found = instrument(instrument_id(update.category, update.symbol));
@@ -47,14 +47,14 @@ namespace scoof::adapter::bybit {
 
         // Bybit has it, so it was sent.
         if (order.status() == OrderStatus::Initialized) {
-            apply(*tracked, OrderSubmitted{.client_order_id = *id, .ts_event = ts, .ts_init = ts_init}, applied);
+            apply(*tracked, OrderSubmitted{.client_order_id = *id, .ts_venue = ts, .ts_local = ts_local}, applied);
         }
         if (update.status == api::OrderStatus::Rejected) {
-            apply(*tracked, OrderRejected{.client_order_id = *id, .reason = update.reject_reason, .ts_event = ts, .ts_init = ts_init}, applied);
+            apply(*tracked, OrderRejected{.client_order_id = *id, .reason = update.reject_reason, .ts_venue = ts, .ts_local = ts_local}, applied);
             return applied;
         }
         if (!order.venue_order_id()) {
-            apply(*tracked, OrderAccepted{.client_order_id = *id, .venue_order_id = *venue_id, .ts_event = ts, .ts_init = ts_init}, applied);
+            apply(*tracked, OrderAccepted{.client_order_id = *id, .venue_order_id = *venue_id, .ts_venue = ts, .ts_local = ts_local}, applied);
             apply_waiting(*tracked, applied);
         }
 
@@ -63,20 +63,20 @@ namespace scoof::adapter::bybit {
         const auto price = update.price ? adapter::details::price(spec, *update.price) : std::nullopt;
         const auto trigger_price = adapter::details::exact_price(update.trigger_price);
         const auto trigger = trigger_price ? spec.make_price(*trigger_price) : std::nullopt;
-        amend(*tracked, size, price, trigger, ts, ts_init, applied);
+        amend(*tracked, size, price, trigger, ts, ts_local, applied);
 
         if (has_trigger(order.type()) && order.status() == OrderStatus::Accepted && past_trigger(update.status)) {
-            apply(*tracked, OrderTriggered{.client_order_id = *id, .ts_event = ts, .ts_init = ts_init}, applied);
+            apply(*tracked, OrderTriggered{.client_order_id = *id, .ts_venue = ts, .ts_local = ts_local}, applied);
         }
         if (closes(update.status)) {
             // Fills Bybit counts that have not come yet: the close waits for them.
             const auto executed = update.cum_exec_qty ? adapter::details::quantity(spec, *update.cum_exec_qty) : std::nullopt;
-            close(*tracked, OrderCanceled{.client_order_id = *id, .ts_event = ts, .ts_init = ts_init}, executed, applied);
+            close(*tracked, OrderCanceled{.client_order_id = *id, .ts_venue = ts, .ts_local = ts_local}, executed, applied);
         }
         return applied;
     }
 
-    std::vector<OrderEvent> ExecutionTracker::on_execution(const api::Execution& execution, const std::chrono::milliseconds ts_init) {
+    std::vector<OrderEvent> ExecutionTracker::on_execution(const api::Execution& execution, const std::chrono::milliseconds ts_local) {
         ++_stats.executions;
         std::vector<OrderEvent> applied;
         const Instrument* found = instrument(instrument_id(execution.category, execution.symbol));
@@ -84,7 +84,7 @@ namespace scoof::adapter::bybit {
             ++_stats.skipped;
             return applied;
         }
-        auto fill = details::to_fill(*found, execution, ts_init);
+        auto fill = details::to_fill(*found, execution, ts_local);
         if (!fill) {
             ++(fill.error() == details::ExecutionSkip::not_a_trade ? _stats.not_trades : _stats.skipped);
             return applied;
@@ -93,7 +93,7 @@ namespace scoof::adapter::bybit {
         Tracked* tracked = find(fill->client_order_id);
         // Ours, filled before its first update came: Bybit has it, so it was sent.
         if (tracked != nullptr && tracked->order.status() == OrderStatus::Initialized) {
-            apply(*tracked, OrderSubmitted{.client_order_id = fill->client_order_id, .ts_event = fill->ts_event, .ts_init = ts_init}, applied);
+            apply(*tracked, OrderSubmitted{.client_order_id = fill->client_order_id, .ts_venue = fill->ts_venue, .ts_local = ts_local}, applied);
         }
         if (const auto result = this->fill(tracked, spec_of(*found), *fill); !result && result.error() == OrderError::DuplicateFill) {
             return applied;
@@ -115,14 +115,14 @@ namespace scoof::adapter::bybit {
         return details::is_funding(execution);
     }
 
-    std::optional<FundingPayment> ExecutionTracker::on_funding(const api::Execution& execution, const std::chrono::milliseconds ts_init) {
+    std::optional<FundingPayment> ExecutionTracker::on_funding(const api::Execution& execution, const std::chrono::milliseconds ts_local) {
         ++_stats.executions;
         const Instrument* found = instrument(instrument_id(execution.category, execution.symbol));
         if (found == nullptr) {
             ++_stats.skipped;
             return std::nullopt;
         }
-        auto payment = details::to_funding_payment(*found, execution, ts_init);
+        auto payment = details::to_funding_payment(*found, execution, ts_local);
         if (!payment) {
             ++_stats.skipped;
             return std::nullopt;
@@ -147,9 +147,9 @@ namespace scoof::adapter::bybit {
         apply_held(tracked, applied);
     }
 
-    std::optional<PositionSnapshot> ExecutionTracker::on_position(const api::Position& update, const std::chrono::milliseconds ts_init) {
+    std::optional<PositionSnapshot> ExecutionTracker::on_position(const api::Position& update, const std::chrono::milliseconds ts_local) {
         return position_update(instrument(instrument_id(update.category, update.symbol)),
-                               [&](const InstrumentSpec& spec) { return details::to_position_snapshot(spec, update, ts_init); });
+                               [&](const InstrumentSpec& spec) { return details::to_position_snapshot(spec, update, ts_local); });
     }
 
     std::vector<AccountBalance> ExecutionTracker::on_wallet(const api::Wallet& wallet) const {

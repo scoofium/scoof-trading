@@ -6,22 +6,22 @@ namespace scoof {
     // What every piece of market data has: when it happened at the venue, and when it was made here.
     class Message {
     public:
-        explicit Message(const std::chrono::milliseconds ts_event, const std::chrono::milliseconds ts_init) noexcept:
-            _ts_event(ts_event),
-            _ts_init(ts_init) {}
+        explicit Message(const std::chrono::milliseconds ts_venue, const std::chrono::milliseconds ts_local) noexcept:
+            _ts_venue(ts_venue),
+            _ts_local(ts_local) {}
 
         [[nodiscard]]
-        std::chrono::milliseconds ts_event() const noexcept {
-            return _ts_event;
+        std::chrono::milliseconds ts_venue() const noexcept {
+            return _ts_venue;
         }
 
         [[nodiscard]]
-        std::chrono::milliseconds ts_init() const noexcept {
-            return _ts_init;
+        std::chrono::milliseconds ts_local() const noexcept {
+            return _ts_local;
         }
 
     private:
-        std::chrono::milliseconds _ts_event;
-        std::chrono::milliseconds _ts_init;
+        std::chrono::milliseconds _ts_venue;
+        std::chrono::milliseconds _ts_local;
     };
 }

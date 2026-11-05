@@ -50,7 +50,7 @@ namespace {
         static int trades = 0;
         return {.client_order_id = *scoof::ClientOrderId::from("o"), .venue_order_id = *scoof::VenueOrderId::from("v"), .instrument_id = BTCUSDT,
                 .trade_id = *scoof::TradeId::from("t" + std::to_string(++trades)), .side = side, .last_quantity = qty(quantity), .last_price = px(price),
-                .commission = usd(0), .commission_currency = USDT, .ts_event = ts};
+                .commission = usd(0), .commission_currency = USDT, .ts_venue = ts};
     }
 
     scoof::OrderFilled buy(const std::uint64_t quantity, const std::int64_t price, const std::chrono::milliseconds ts = 1ms) {
@@ -214,7 +214,7 @@ TEST(Position, ASnapshotSeedsOne) {
     const auto spec = *scoof::InstrumentSpec::from(BTCUSDT, px(1), qty(1), qty(1));
     // Bybit's entry price is an average, finer than the tick: the cost rounds to 0.01.
     const scoof::PositionSnapshot snapshot{.instrument_id = BTCUSDT, .side = PositionSide::Short, .quantity = qty(3),
-                                           .entry_price = Price<>(1000033, 4), .ts_event = 7ms};
+                                           .entry_price = Price<>(1000033, 4), .ts_venue = 7ms};
     const auto position = Position::from(spec, snapshot);
     ASSERT_TRUE(position);
     EXPECT_EQ(position->side(), PositionSide::Short);
@@ -249,7 +249,7 @@ TEST(Position, ASnapshotSeedsOne) {
 
 namespace {
     scoof::FundingPayment funding(const std::int64_t amount, const scoof::InstrumentId& instrument = BTCUSDT) {
-        return {.instrument_id = instrument, .currency = USDT, .amount = usd(amount), .rate = scoof::Rate<>(1, 4), .mark_price = px(10000), .ts_event = 8h, .ts_init = 8h};
+        return {.instrument_id = instrument, .currency = USDT, .amount = usd(amount), .rate = scoof::Rate<>(1, 4), .mark_price = px(10000), .ts_venue = 8h, .ts_local = 8h};
     }
 }
 

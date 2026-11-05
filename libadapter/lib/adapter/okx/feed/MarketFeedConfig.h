@@ -30,7 +30,7 @@ namespace scoof::adapter::okx {
         StreamOptions stream{};
         // The delays between attempts to load the instrument lists, when one fails.
         BackoffOptions instrument_retry{.initial = std::chrono::seconds(1), .max = std::chrono::minutes(1)};
-        // The time data is stamped as received with (ts_init); the system clock if empty.
+        // The time data is stamped as received with (ts_local); the system clock if empty.
         Clock clock{};
     };
 }

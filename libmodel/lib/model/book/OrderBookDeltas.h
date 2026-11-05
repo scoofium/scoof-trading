@@ -35,7 +35,7 @@ namespace scoof {
         [[nodiscard]]
         static std::optional<OrderBookDeltas> from(const InstrumentId& instrument_id, const FixedPrecision price_precision, const FixedPrecision size_precision,
                                                    std::vector<OrderBookDelta> deltas, const bool snapshot, const std::uint64_t sequence,
-                                                   const std::chrono::milliseconds ts_event, const std::chrono::milliseconds ts_init);
+                                                   const std::chrono::milliseconds ts_venue, const std::chrono::milliseconds ts_local);
 
         [[nodiscard]]
         const InstrumentId& instrument_id() const noexcept {
@@ -69,8 +69,8 @@ namespace scoof {
 
     private:
         OrderBookDeltas(const InstrumentId& instrument_id, const FixedPrecision price_precision, const FixedPrecision size_precision, std::vector<OrderBookDelta> deltas,
-                        const bool snapshot, const std::uint64_t sequence, const std::chrono::milliseconds ts_event, const std::chrono::milliseconds ts_init) noexcept:
-            Message(ts_event, ts_init),
+                        const bool snapshot, const std::uint64_t sequence, const std::chrono::milliseconds ts_venue, const std::chrono::milliseconds ts_local) noexcept:
+            Message(ts_venue, ts_local),
             _instrument_id(instrument_id),
             _deltas(std::move(deltas)),
             _sequence(sequence),
@@ -98,14 +98,14 @@ namespace scoof {
             Field{"price_precision", [](const OrderBookDeltas& book) { return book.price_precision(); }},
             Field{"size_precision", [](const OrderBookDeltas& book) { return book.size_precision(); }},
             Field{"deltas", [](const OrderBookDeltas& book) { return book.deltas(); }},
-            Field{"ts_event", [](const OrderBookDeltas& book) { return book.ts_event(); }},
-            Field{"ts_init", [](const OrderBookDeltas& book) { return book.ts_init(); }},
+            Field{"ts_venue", [](const OrderBookDeltas& book) { return book.ts_venue(); }},
+            Field{"ts_local", [](const OrderBookDeltas& book) { return book.ts_local(); }},
         };
 
         [[nodiscard]]
         static std::expected<OrderBookDeltas, FieldError> make(const InstrumentId& instrument_id, const bool snapshot, const std::uint64_t sequence,
                                                                const FixedPrecision price_precision, const FixedPrecision size_precision, std::vector<OrderBookDelta> deltas,
-                                                               const std::chrono::milliseconds ts_event, const std::chrono::milliseconds ts_init) {
+                                                               const std::chrono::milliseconds ts_venue, const std::chrono::milliseconds ts_local) {
             // DYNAMIC_PRECISION marks a precision known at run time, and is none itself.
             if (price_precision >= DYNAMIC_PRECISION) {
                 return std::unexpected(FieldError{"price_precision"});
@@ -113,7 +113,7 @@ namespace scoof {
             if (size_precision >= DYNAMIC_PRECISION) {
                 return std::unexpected(FieldError{"size_precision"});
             }
-            auto book = OrderBookDeltas::from(instrument_id, price_precision, size_precision, std::move(deltas), snapshot, sequence, ts_event, ts_init);
+            auto book = OrderBookDeltas::from(instrument_id, price_precision, size_precision, std::move(deltas), snapshot, sequence, ts_venue, ts_local);
             if (!book) {
                 return std::unexpected(FieldError{"deltas"}); // a level not at the book's precisions
             }

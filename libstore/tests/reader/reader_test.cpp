@@ -49,13 +49,13 @@ namespace {
     const InstrumentId BTC = *InstrumentId::from("BTCUSDT.BYBIT");
 
     // Trades of BTC, prices at precision 2 and sizes at 3, columns as named by default.
-    // A file of BTC's trades as other tools write them: the aggressor in "side", no ts_init,
+    // A file of BTC's trades as other tools write them: the aggressor in "side", no ts_local,
     // and an "instrument_id" column where the instrument is not given.
     TradeColumns btc_trades() {
         TradeColumns columns;
         columns.instrument.id = BTC;
         columns.instrument.column = "instrument_id";
-        columns.time.ts_init.reset();
+        columns.time.ts_local.reset();
         columns.aggressor = "side";
         columns.price_precision = 2;
         columns.size_precision = 3;
@@ -97,7 +97,7 @@ namespace {
                 ids.emplace_back(i + 1);
             }
             write_parquet(path, {
-                {"ts_event", int64s(times)},
+                {"ts_venue", int64s(times)},
                 {"price", price},
                 {"size", strings(sizes)},
                 {"side", strings(sides)},
@@ -111,7 +111,7 @@ namespace {
 
 TEST_F(StoreReaderTest, TradesComeBackWithEveryField) {
     write_parquet(path, {
-        {"ts_event", int64s({1000, 1000, 2000})},
+        {"ts_venue", int64s({1000, 1000, 2000})},
         {"price", strings({"65000.15", "65000.2", "64999"})},
         {"size", strings({"0.125", "1", "0.001"})},
         {"side", strings({"buy", "sell", std::nullopt})},
@@ -129,8 +129,8 @@ TEST_F(StoreReaderTest, TradesComeBackWithEveryField) {
     EXPECT_EQ(trades[0].size().precision(), 3);
     EXPECT_EQ(trades[0].aggressor(), AggressorSide::Buyer);
     EXPECT_EQ(trades[0].trade_id(), "a1");
-    EXPECT_EQ(trades[0].ts_event(), 1000ms);
-    EXPECT_EQ(trades[0].ts_init(), 1000ms); // no ts_init column: the event's
+    EXPECT_EQ(trades[0].ts_venue(), 1000ms);
+    EXPECT_EQ(trades[0].ts_local(), 1000ms); // no ts_local column: the event's
     EXPECT_EQ(trades[1].price().raw(), 6500020);
     EXPECT_EQ(trades[1].aggressor(), AggressorSide::Seller);
     EXPECT_EQ(trades[2].price().raw(), 6499900);
@@ -172,32 +172,74 @@ TEST_F(StoreReaderTest, PricesComeFromDecimalsAndIntegersAtThePrecisionAskedFor)
 
 TEST_F(StoreReaderTest, TimesAreTakenInTheirUnitAndTruncatedToMilliseconds) {
     write_parquet(path, {
-        {"ts_event", timestamps(arrow::TimeUnit::NANO, {1'000'999'999, 2'000'000'000})},
-        {"ts_init", int64s({1'001'500, 2'002'000})}, // microseconds, as told below
+        {"ts_venue", timestamps(arrow::TimeUnit::NANO, {1'000'999'999, 2'000'000'000})},
+        {"ts_local", int64s({1'001'500, 2'002'000})}, // microseconds, as told below
         {"price", strings({"1", "1"})},
         {"size", strings({"1", "1"})},
         {"trade_id", strings({"1", "2"})},
     });
 
     auto columns = btc_trades();
-    columns.time.ts_init = "ts_init";
-    columns.time.ts_init_unit = TimeUnit::microseconds;
+    columns.time.ts_local = "ts_local";
+    columns.time.ts_local_unit = TimeUnit::microseconds;
     columns.aggressor.reset();
     const auto [trades, error] = read_trades(columns);
 
     EXPECT_FALSE(error) << error->detail;
     ASSERT_EQ(trades.size(), 2u);
-    EXPECT_EQ(trades[0].ts_event(), 1000ms);
-    EXPECT_EQ(trades[0].ts_init(), 1001ms);
-    EXPECT_EQ(trades[1].ts_event(), 2000ms);
-    EXPECT_EQ(trades[1].ts_init(), 2002ms);
+    EXPECT_EQ(trades[0].ts_venue(), 1000ms);
+    EXPECT_EQ(trades[0].ts_local(), 1001ms);
+    EXPECT_EQ(trades[1].ts_venue(), 2000ms);
+    EXPECT_EQ(trades[1].ts_local(), 2002ms);
     EXPECT_EQ(trades[0].aggressor(), AggressorSide::NoAggressor);
+}
+
+TEST_F(StoreReaderTest, FilesOfTheTimesOldNamesAreReadAsTheNewOnes) {
+    write_parquet(path, {
+        {"ts_event", int64s({1000})},
+        {"ts_init", int64s({1005})},
+        {"price", strings({"1"})},
+        {"size", strings({"1"})},
+        {"trade_id", strings({"1"})},
+    });
+
+    auto columns = btc_trades();
+    columns.time = TradeColumns{}.time; // the names a file written here has
+    columns.aggressor.reset();
+    const auto [trades, error] = read_trades(columns);
+
+    EXPECT_FALSE(error) << error->detail;
+    ASSERT_EQ(trades.size(), 1u);
+    EXPECT_EQ(trades[0].ts_venue(), 1000ms);
+    EXPECT_EQ(trades[0].ts_local(), 1005ms);
+}
+
+TEST_F(StoreReaderTest, TheTimesNewNamesComeBeforeTheirOldOnes) {
+    write_parquet(path, {
+        {"ts_event", int64s({1})},
+        {"ts_init", int64s({2})},
+        {"ts_venue", int64s({1000})},
+        {"ts_local", int64s({1005})},
+        {"price", strings({"1"})},
+        {"size", strings({"1"})},
+        {"trade_id", strings({"1"})},
+    });
+
+    auto columns = btc_trades();
+    columns.time = TradeColumns{}.time;
+    columns.aggressor.reset();
+    const auto [trades, error] = read_trades(columns);
+
+    EXPECT_FALSE(error) << error->detail;
+    ASSERT_EQ(trades.size(), 1u);
+    EXPECT_EQ(trades[0].ts_venue(), 1000ms);
+    EXPECT_EQ(trades[0].ts_local(), 1005ms);
 }
 
 TEST_F(StoreReaderTest, InstrumentsComeFromAColumnWhenNoneIsGiven) {
     write_parquet(path, {
         {"instrument_id", strings({"BTCUSDT.BYBIT", "ETHUSDT.OKX", "no-venue"})},
-        {"ts_event", int64s({1, 2, 3})},
+        {"ts_venue", int64s({1, 2, 3})},
         {"price", strings({"1", "1", "1"})},
         {"size", strings({"1", "1", "1"})},
         {"side", strings({"B", "S", "b"})},
@@ -233,9 +275,9 @@ TEST_F(StoreReaderTest, BinanceTradesAreReadWithTheirOwnColumns) {
     TradeColumns columns;
     columns.instrument.column = "symbol";
     columns.instrument.venue = "BINANCE";
-    columns.time.ts_event = "trade_time";
-    columns.time.ts_init = "received_time";
-    columns.time.ts_init_unit = TimeUnit::nanoseconds;
+    columns.time.ts_venue = "trade_time";
+    columns.time.ts_local = "received_time";
+    columns.time.ts_local_unit = TimeUnit::nanoseconds;
     columns.size = "quantity";
     columns.buyer_maker = "is_buyer_maker";
     columns.price_precision = 2;
@@ -245,8 +287,8 @@ TEST_F(StoreReaderTest, BinanceTradesAreReadWithTheirOwnColumns) {
     EXPECT_FALSE(error) << error->detail;
     ASSERT_EQ(trades.size(), 2u);
     EXPECT_EQ(trades[0].instrument_id().value(), "SOLUSDT.BINANCE");
-    EXPECT_EQ(trades[0].ts_event(), 1'791'331'200'145ms);
-    EXPECT_EQ(trades[0].ts_init(), 1'791'331'200'274ms);
+    EXPECT_EQ(trades[0].ts_venue(), 1'791'331'200'145ms);
+    EXPECT_EQ(trades[0].ts_local(), 1'791'331'200'274ms);
     EXPECT_EQ(trades[0].price().raw(), 12070);
     EXPECT_EQ(trades[0].size().raw(), 46u);
     EXPECT_EQ(trades[0].trade_id(), "2073559821");
@@ -265,15 +307,15 @@ TEST_F(StoreReaderTest, OneColumnMayServeSeveralFields) {
     });
 
     auto columns = btc_trades();
-    columns.time.ts_event = "ts";
-    columns.time.ts_init = "ts";
+    columns.time.ts_venue = "ts";
+    columns.time.ts_local = "ts";
     columns.trade_id = "ts";
     const auto [trades, error] = read_trades(columns);
 
     EXPECT_FALSE(error) << error->detail;
     ASSERT_EQ(trades.size(), 2u);
-    EXPECT_EQ(trades[1].ts_event(), 2000ms);
-    EXPECT_EQ(trades[1].ts_init(), 2000ms);
+    EXPECT_EQ(trades[1].ts_venue(), 2000ms);
+    EXPECT_EQ(trades[1].ts_local(), 2000ms);
     EXPECT_EQ(trades[1].price().raw(), 250);
     EXPECT_EQ(trades[1].size().raw(), 2000u);
     EXPECT_EQ(trades[1].aggressor(), AggressorSide::Seller);
@@ -286,7 +328,7 @@ TEST_F(StoreReaderTest, DictionaryAndViewColumnsAreReadAsTheirValues) {
     write_parquet(path, {
         {"meta", structs({7, std::nullopt, 9})},
         {"instrument_id", dictionary_strings({"BTCUSDT.BYBIT", "ETHUSDT.OKX", "BTCUSDT.BYBIT"})},
-        {"ts_event", int64s({1, 2, 3})},
+        {"ts_venue", int64s({1, 2, 3})},
         {"price", string_views({"1.25", "2", "3"})},
         {"size", dictionary_strings({"1", "1", "0.5"})},
         {"side", dictionary_strings({"buy", std::nullopt, "sell"})},
@@ -311,7 +353,7 @@ TEST_F(StoreReaderTest, DictionaryAndViewColumnsAreReadAsTheirValues) {
 
 TEST_F(StoreReaderTest, MissingOrUnreadableColumnsFailTheOpening) {
     write_parquet(path, {
-        {"ts_event", int64s({1})},
+        {"ts_venue", int64s({1})},
         {"price", bools({true})},
         {"size", strings({"1"})},
         {"trade_id", strings({"1"})},
@@ -329,7 +371,7 @@ TEST_F(StoreReaderTest, MissingOrUnreadableColumnsFailTheOpening) {
     EXPECT_NE(unreadable.error().detail.find("price"), std::string::npos) << unreadable.error().detail;
 
     write_parquet(path, {
-        {"ts_event", int64s({1})},
+        {"ts_venue", int64s({1})},
         {"price", structs({1})},
         {"size", strings({"1"})},
         {"trade_id", strings({"1"})},
@@ -342,7 +384,7 @@ TEST_F(StoreReaderTest, MissingOrUnreadableColumnsFailTheOpening) {
 TEST_F(StoreReaderTest, FilesThatAreNotParquetFailTheOpening) {
     EXPECT_EQ(TradeReader::open(path, btc_trades()).error().errc, StoreErrc::open_failed); // none yet
 
-    std::ofstream(path) << "ts_event,price\n1,2\n";
+    std::ofstream(path) << "ts_venue,price\n1,2\n";
     const auto opened = TradeReader::open(path, btc_trades());
     ASSERT_FALSE(opened);
     EXPECT_EQ(opened.error().errc, StoreErrc::open_failed);
@@ -351,7 +393,7 @@ TEST_F(StoreReaderTest, FilesThatAreNotParquetFailTheOpening) {
 TEST_F(StoreReaderTest, ReadingStopsAtABadRowAndSaysWhy) {
     const auto read_bad = [this](const std::shared_ptr<arrow::Array>& price, const std::vector<std::optional<std::string>>& sides) {
         write_parquet(path, {
-            {"ts_event", int64s({1, 2, 3})},
+            {"ts_venue", int64s({1, 2, 3})},
             {"price", price},
             {"size", strings({"1", "1", "1"})},
             {"side", strings(sides)},
@@ -379,7 +421,7 @@ TEST_F(StoreReaderTest, ReadingStopsAtABadRowAndSaysWhy) {
 TEST_F(StoreReaderTest, RowsOfNoSizeAreNoTrades) {
     // As Binance's stream has them, where a trade it does not tell of took an id.
     write_parquet(path, {
-        {"ts_event", int64s({1, 2, 3, 4})},
+        {"ts_venue", int64s({1, 2, 3, 4})},
         {"price", strings({"0", "65000.1", "0", "65000.2"})},
         {"size", strings({"0", "0.5", "0.000", "0.25"})},
         {"side", strings({"buy", "buy", "sell", "sell"})},
@@ -401,7 +443,7 @@ TEST_F(StoreReaderTest, RowsOfNoSizeAreNoTrades) {
 
 TEST_F(StoreReaderTest, TimeGoingBackwardsStopsTheReading) {
     write_parquet(path, {
-        {"ts_event", int64s({1, 5, 5, 4})},
+        {"ts_venue", int64s({1, 5, 5, 4})},
         {"price", strings({"1", "1", "1", "1"})},
         {"size", strings({"1", "1", "1", "1"})},
         {"side", strings({"buy", "buy", "buy", "buy"})},
@@ -426,7 +468,7 @@ TEST_F(StoreReaderTest, LargeFilesAreReadAcrossRowGroupsAndBatches) {
         sides.emplace_back(i % 2 == 0 ? "buy" : "sell");
     }
     write_parquet(path, {
-        {"ts_event", int64s(times)},
+        {"ts_venue", int64s(times)},
         {"price", doubles(prices)},
         {"size", doubles(std::vector<std::optional<double>>(rows, 0.5))},
         {"side", strings(sides)},
@@ -438,7 +480,7 @@ TEST_F(StoreReaderTest, LargeFilesAreReadAcrossRowGroupsAndBatches) {
     EXPECT_FALSE(error) << error->detail;
     ASSERT_EQ(trades.size(), static_cast<std::size_t>(rows));
     for (std::int64_t i = 0; i < rows; i += 9'973) {
-        EXPECT_EQ(trades[i].ts_event(), std::chrono::milliseconds(i));
+        EXPECT_EQ(trades[i].ts_venue(), std::chrono::milliseconds(i));
         EXPECT_EQ(trades[i].price().raw(), i);
         EXPECT_EQ(trades[i].trade_id(), std::to_string(i));
     }
@@ -446,7 +488,7 @@ TEST_F(StoreReaderTest, LargeFilesAreReadAcrossRowGroupsAndBatches) {
 
 TEST_F(StoreReaderTest, QuotesComeBackWithEveryField) {
     write_parquet(path, {
-        {"ts_event", timestamps(arrow::TimeUnit::MICRO, {1'000'000, 2'000'000})},
+        {"ts_venue", timestamps(arrow::TimeUnit::MICRO, {1'000'000, 2'000'000})},
         {"bid_price", doubles({64999.5, 65000})},
         {"ask_price", doubles({65000.5, 65001})},
         {"bid_size", strings({"1.5", "2"})},
@@ -455,7 +497,7 @@ TEST_F(StoreReaderTest, QuotesComeBackWithEveryField) {
 
     QuoteColumns columns;
     columns.instrument.id = BTC;
-    columns.time.ts_init.reset();
+    columns.time.ts_local.reset();
     columns.bid_price = "bid_price";
     columns.ask_price = "ask_price";
     columns.price_precision = 1;
@@ -474,10 +516,10 @@ TEST_F(StoreReaderTest, QuotesComeBackWithEveryField) {
     EXPECT_EQ(first->bid().precision(), 1);
     EXPECT_EQ(first->bid_size().raw(), 1500u);
     EXPECT_EQ(first->ask_size().raw(), 250u);
-    EXPECT_EQ(first->ts_event(), 1000ms);
+    EXPECT_EQ(first->ts_venue(), 1000ms);
     EXPECT_EQ(second->bid().raw(), 650000);
     EXPECT_EQ(second->ask_size().raw(), 3000u);
-    EXPECT_EQ(second->ts_event(), 2000ms);
+    EXPECT_EQ(second->ts_venue(), 2000ms);
 }
 
 TEST_F(StoreReaderTest, ABacktestSourceGivesWhatTheReaderReads) {

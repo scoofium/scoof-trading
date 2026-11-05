@@ -30,23 +30,23 @@ namespace scoof {
         }
 
     protected:
-        void apply(const Price<> price, const Quantity<> size, const std::chrono::milliseconds ts_event, const std::chrono::milliseconds ts_init) noexcept override {
+        void apply(const Price<> price, const Quantity<> size, const std::chrono::milliseconds ts_venue, const std::chrono::milliseconds ts_local) noexcept override {
             if (!_span_end) {
-                _span_end = span_start(ts_event) + _interval;
-            } else if (ts_event < *_span_end - _interval) {
+                _span_end = span_start(ts_venue) + _interval;
+            } else if (ts_venue < *_span_end - _interval) {
                 return; // late: its span has closed
             } else {
-                close_spans(ts_event, ts_init);
+                close_spans(ts_venue, ts_local);
             }
             _builder.update(price, size);
         }
 
     private:
         // Closes every span that ends at or before `now`.
-        void close_spans(const std::chrono::milliseconds now, const std::chrono::milliseconds ts_init) noexcept {
+        void close_spans(const std::chrono::milliseconds now, const std::chrono::milliseconds ts_local) noexcept {
             while (_span_end && *_span_end <= now) {
                 if (_builder.count() != 0 || _options.build_with_no_updates) {
-                    close_bar(*_span_end, ts_init);
+                    close_bar(*_span_end, ts_local);
                     *_span_end += _interval;
                 } else {
                     // Nothing to build until `now`: jump straight to the span holding it.

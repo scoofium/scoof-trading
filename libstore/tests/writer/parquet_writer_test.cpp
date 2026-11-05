@@ -129,8 +129,8 @@ namespace {
 TEST(SchemaColumnsTest, TheReadersDefaultToTheSchemasNames) {
     const store::TradeColumns trades;
     EXPECT_EQ(trades.instrument.column, "instrument");
-    EXPECT_EQ(trades.time.ts_event, "ts_event");
-    EXPECT_EQ(trades.time.ts_init, "ts_init");
+    EXPECT_EQ(trades.time.ts_venue, "ts_venue");
+    EXPECT_EQ(trades.time.ts_local, "ts_local");
     EXPECT_EQ(trades.aggressor, "aggressor");
     EXPECT_EQ(trades.trade_id, "trade_id");
 
@@ -145,7 +145,7 @@ TEST(SchemaColumnsTest, TheReadersDefaultToTheSchemasNames) {
 
     const store::BookColumns books;
     EXPECT_EQ(books.instrument.column, "instrument");
-    EXPECT_EQ(books.time.ts_init, "ts_init");
+    EXPECT_EQ(books.time.ts_local, "ts_local");
     EXPECT_EQ(books.kind, "kind");
     EXPECT_EQ(books.snapshot_kind, "snapshot");
     EXPECT_EQ(books.sequence, "sequence");
@@ -163,8 +163,8 @@ TEST_F(ParquetWriterTest, TradesAreReadBackByTheTradeReader) {
     EXPECT_EQ(trades[0].size(), Quantity<>(1200, 3));
     EXPECT_EQ(trades[0].aggressor(), AggressorSide::Buyer);
     EXPECT_EQ(trades[0].trade_id(), "t-1");
-    EXPECT_EQ(trades[0].ts_event(), 1000ms);
-    EXPECT_EQ(trades[0].ts_init(), 1001ms);
+    EXPECT_EQ(trades[0].ts_venue(), 1000ms);
+    EXPECT_EQ(trades[0].ts_local(), 1001ms);
     EXPECT_EQ(trades[1].aggressor(), AggressorSide::Seller);
     EXPECT_EQ(trades[2].aggressor(), AggressorSide::NoAggressor);
 }
@@ -213,7 +213,7 @@ TEST_F(ParquetWriterTest, ColumnsAreEncodedForWhatTheyHold) {
     const auto trades = read_trades();
     ASSERT_EQ(trades.size(), 2u);
     EXPECT_EQ(trades[1].price(), Price<>(670010, 1));
-    EXPECT_EQ(trades[1].ts_init(), 1004ms);
+    EXPECT_EQ(trades[1].ts_local(), 1004ms);
 }
 
 TEST_F(ParquetWriterTest, QuotesAreReadBackByTheQuoteReader) {
@@ -229,7 +229,7 @@ TEST_F(ParquetWriterTest, QuotesAreReadBackByTheQuoteReader) {
     EXPECT_EQ(quote->bid(), Price<>(670000, 1));
     EXPECT_EQ(quote->ask(), Price<>(670005, 1));
     EXPECT_EQ(quote->ask_size(), Quantity<>(20, 3));
-    EXPECT_EQ(quote->ts_init(), 6ms);
+    EXPECT_EQ(quote->ts_local(), 6ms);
     EXPECT_FALSE(reader->next());
 }
 
@@ -267,8 +267,8 @@ TEST_F(ParquetWriterTest, FillsAreWrittenThoughNotReadBack) {
                            .liquidity_side = LiquiditySide::Maker,
                            .commission = Money<>(-25, 8),
                            .commission_currency = *Currency::from(8, "USDT"),
-                           .ts_event = 7ms,
-                           .ts_init = 8ms};
+                           .ts_venue = 7ms,
+                           .ts_local = 8ms};
     write_all(std::vector{fill});
 
     const auto table = table_of(path);
@@ -407,8 +407,8 @@ TEST_F(ParquetWriterTest, BooksAreReadBackByTheBookReaderALevelARow) {
     ASSERT_EQ(read[0].deltas().size(), 3u);
     EXPECT_EQ(read[0].deltas()[1].price(), Price<>(649980, 1));
     EXPECT_EQ(read[0].deltas()[2].side(), BookSide::Ask);
-    EXPECT_EQ(read[0].ts_event(), 1000ms);
-    EXPECT_EQ(read[0].ts_init(), 1001ms);
+    EXPECT_EQ(read[0].ts_venue(), 1000ms);
+    EXPECT_EQ(read[0].ts_local(), 1001ms);
     EXPECT_FALSE(read[1].is_snapshot());
     ASSERT_EQ(read[1].deltas().size(), 2u);
     EXPECT_EQ(read[1].deltas()[0].size(), Quantity<>(1200, 3));

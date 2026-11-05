@@ -68,8 +68,8 @@ namespace {
                                                         .last_price = Price<>(650000, 1),
                                                         .commission = Money<>(fee, 8),
                                                         .commission_currency = currency,
-                                                        .ts_event = 1ms,
-                                                        .ts_init = 1ms}));
+                                                        .ts_venue = 1ms,
+                                                        .ts_local = 1ms}));
         }
 
         std::vector<Order> sent;

@@ -189,8 +189,8 @@ TEST_F(BybitDataClientTest, AnswersTheEnginesRequests) {
                                }));
     ASSERT_TRUE(answered);
     ASSERT_EQ(bars.size(), 2u);
-    EXPECT_EQ(std::get<Bar>(bars[0]).ts_event(), newest);
-    EXPECT_EQ(std::get<Bar>(bars[1]).ts_event(), newest + MINUTE);
+    EXPECT_EQ(std::get<Bar>(bars[0]).ts_venue(), newest);
+    EXPECT_EQ(std::get<Bar>(bars[1]).ts_venue(), newest + MINUTE);
 
     // Bybit keeps no quotes: answered at once, with nothing.
     std::optional<std::size_t> quotes;

@@ -144,7 +144,7 @@ TEST_F(InternalBarsTest, PublishesAndCachesTheBarsItBuilds) {
     EXPECT_EQ(bar.low(), Price<>(990, 1));
     EXPECT_EQ(bar.close(), Price<>(990, 1));
     EXPECT_EQ(bar.volume(), Quantity<>(3, 3));
-    EXPECT_EQ(bar.ts_event(), 60s);
+    EXPECT_EQ(bar.ts_venue(), 60s);
     ASSERT_NE(engine.last<Bar>(MINUTE), nullptr);
     EXPECT_EQ(engine.last<Bar>(MINUTE)->close(), Price<>(990, 1));
 }
@@ -159,13 +159,13 @@ TEST_F(InternalBarsTest, TimeBarsCloseOnTheClockInAQuietMarket) {
     EXPECT_TRUE(bars.empty());
     clock.advance_to(60s);
     ASSERT_EQ(bars.size(), 1u);
-    EXPECT_EQ(bars[0].ts_event(), 60s);
-    EXPECT_EQ(bars[0].ts_init(), 60s);
+    EXPECT_EQ(bars[0].ts_venue(), 60s);
+    EXPECT_EQ(bars[0].ts_local(), 60s);
 
     // And then every minute, flat at the last close, while nothing trades.
     clock.advance_to(185s);
     ASSERT_EQ(bars.size(), 3u);
-    EXPECT_EQ(bars[2].ts_event(), 180s);
+    EXPECT_EQ(bars[2].ts_venue(), 180s);
     EXPECT_EQ(bars[2].open(), Price<>(1000, 1));
 }
 
@@ -192,7 +192,7 @@ TEST(InternalBarsGrace, ATimeBarWaitsItsGraceForLateUpdates) {
     EXPECT_TRUE(bars.empty());
     clock.advance_to(60s + 500ms);
     ASSERT_EQ(bars.size(), 1u);
-    EXPECT_EQ(bars[0].ts_event(), 60s);
+    EXPECT_EQ(bars[0].ts_venue(), 60s);
     EXPECT_EQ(bars[0].close(), Price<>(1020, 1));
 }
 
@@ -201,13 +201,13 @@ TEST_F(InternalBarsTest, ABarIsOutAndItsIndicatorsUpdatedBeforeTheTickThatClosed
     std::vector<std::string> seen;
     // A strategy's handlers, at the default priority, subscribed before the indicator.
     auto trades = bus.subscribe<TradeTick>(Engine::topic<TradeTick>(INSTRUMENT), [&](const TradeTick& trade) {
-        seen.push_back(std::format("trade {}", trade.ts_event().count()));
+        seen.push_back(std::format("trade {}", trade.ts_venue().count()));
     });
     std::function<void(const Bar&)> on_bar;
     auto bar_handler = bus.subscribe<Bar>(Engine::topic<Bar>(MINUTE), [&](const Bar& bar) { on_bar(bar); });
     auto sma = scoof::indicator::bind_indicator<Bar>(bus, Engine::topic<Bar>(MINUTE), scoof::indicator::Sma(1), scoof::indicator::input::close);
     on_bar = [&](const Bar& bar) {
-        seen.push_back(std::format("bar {} sma {}", bar.ts_event().count(), sma.ready() ? sma.value() : 0.0));
+        seen.push_back(std::format("bar {} sma {}", bar.ts_venue().count(), sma.ready() ? sma.value() : 0.0));
     };
 
     ASSERT_TRUE(trade(10s, 1000)); // the clock stays put: the trade closes the bar, not a timer
@@ -264,7 +264,7 @@ TEST_F(InternalBarsTest, StoppedItKeepsNoTimeUntilStartedAgain) {
     ASSERT_TRUE(engine.start()); // the span past due: its bar closes at the clock's next move
     clock.advance_to(91s);
     ASSERT_EQ(bars.size(), 1u);
-    EXPECT_EQ(bars[0].ts_event(), 60s);
+    EXPECT_EQ(bars[0].ts_venue(), 60s);
 }
 
 TEST_F(InternalBarsTest, ResetForgetsTheAggregations) {

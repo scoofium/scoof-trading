@@ -33,7 +33,7 @@ namespace scoof {
         if (deltas.is_snapshot() || deltas.sequence() != 0) {
             _sequence = deltas.sequence();
         }
-        _ts_event = deltas.ts_event();
+        _ts_venue = deltas.ts_venue();
         ++_updates;
         return {};
     }
@@ -77,12 +77,12 @@ namespace scoof {
         return Price<>(mid, static_cast<FixedPrecision>(_price_precision + 1));
     }
 
-    std::optional<QuoteTick> OrderBook::to_quote(const std::chrono::milliseconds ts_init) const noexcept {
+    std::optional<QuoteTick> OrderBook::to_quote(const std::chrono::milliseconds ts_local) const noexcept {
         if (_bids.empty() || _asks.empty()) {
             return std::nullopt;
         }
         return QuoteTick(_instrument_id, _price_precision, _size_precision, _bids.back().price, _asks.back().price, _bids.back().size, _asks.back().size,
-                         _ts_event, ts_init);
+                         _ts_venue, ts_local);
     }
 
     void OrderBook::set(const BookSide side, const SignedFixedValue price, const FixedValue size) {

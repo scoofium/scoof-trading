@@ -125,9 +125,9 @@ namespace scoof::adapter::bybit {
         bool change_book(std::string_view instrument_id, bool subscribe);
         Stream& stream(scoof::bybit::Category category);
         void on_message(Stream& stream, std::string_view frame);
-        void on_quote_book(Stream& stream, const scoof::bybit::OrderBookUpdate& update, std::chrono::milliseconds ts_init);
-        void on_depth_book(Stream& stream, const scoof::bybit::OrderBookUpdate& update, std::chrono::milliseconds ts_init);
-        void on_ticker(Stream& stream, const scoof::bybit::Ticker& ticker, std::chrono::milliseconds ts_init);
+        void on_quote_book(Stream& stream, const scoof::bybit::OrderBookUpdate& update, std::chrono::milliseconds ts_local);
+        void on_depth_book(Stream& stream, const scoof::bybit::OrderBookUpdate& update, std::chrono::milliseconds ts_local);
+        void on_ticker(Stream& stream, const scoof::bybit::Ticker& ticker, std::chrono::milliseconds ts_local);
         // The spec of `symbol` in `category`; null if it is not loaded.
         const InstrumentSpec* loaded(scoof::bybit::Category category, std::string_view symbol) const;
 

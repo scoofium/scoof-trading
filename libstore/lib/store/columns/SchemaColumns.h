@@ -18,13 +18,13 @@ namespace scoof::store {
         return source;
     }
 
-    // `T`'s "ts_event" and "ts_init" fields, which ParquetWriter writes as TIMESTAMPs.
+    // `T`'s "ts_venue" and "ts_local" fields, which ParquetWriter writes as TIMESTAMPs.
     template<HasSchema T>
     [[nodiscard]]
     TimeColumns schema_time() {
         TimeColumns time;
-        time.ts_event = std::string(field_name<T>("ts_event"));
-        time.ts_init = std::string(field_name<T>("ts_init"));
+        time.ts_venue = std::string(field_name<T>("ts_venue"));
+        time.ts_local = std::string(field_name<T>("ts_local"));
         return time;
     }
 }

@@ -122,7 +122,7 @@ namespace scoof::recorder {
         // Seen, whether or not the writer has room for it: the feed is what is watched here.
         DataSeen& seen = it->second.seen[static_cast<std::size_t>(data)];
         ++seen.items;
-        seen.last = item.ts_init();
+        seen.last = item.ts_local();
         // A full queue drops the item, which the recorder counts: dropped() says how many.
         if (_recorder.record(*(it->second.*sink), item)) {
             ++_recorded;

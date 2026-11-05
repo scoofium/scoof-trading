@@ -25,13 +25,13 @@ namespace scoof::store {
         _book(instrument) {}
 
     std::expected<void, StoreError> RotatingBookWriter::write(const OrderBookDeltas& book) {
-        auto file = _files.at(book.ts_init());
+        auto file = _files.at(book.ts_local());
         if (!file) {
             return std::unexpected(std::move(file.error()));
         }
         const auto written = [&]() -> std::expected<void, StoreError> {
             if (file->opened && !book.is_snapshot()) {
-                if (const auto start = snapshot(book.ts_init())) {
+                if (const auto start = snapshot(book.ts_local())) {
                     if (auto began = file->writer.write(*start); !began) {
                         return began;
                     }
@@ -50,7 +50,7 @@ namespace scoof::store {
         return {};
     }
 
-    std::optional<OrderBookDeltas> RotatingBookWriter::snapshot(const std::chrono::milliseconds ts_init) const {
+    std::optional<OrderBookDeltas> RotatingBookWriter::snapshot(const std::chrono::milliseconds ts_local) const {
         if (!_kept || _book.empty()) {
             return std::nullopt; // an empty snapshot is not written: BookWriter has no row for it
         }
@@ -59,7 +59,7 @@ namespace scoof::store {
         for (const BookSide side: {BookSide::Bid, BookSide::Ask}) {
             _book.for_each_level(side, [&](const BookLevel& level) { levels.push_back(OrderBookDelta::add(side, level.price, level.size)); });
         }
-        return OrderBookDeltas::from(_book.instrument_id(), _book.price_precision(), _book.size_precision(), std::move(levels), true, _book.sequence(), _book.ts_event(), ts_init);
+        return OrderBookDeltas::from(_book.instrument_id(), _book.price_precision(), _book.size_precision(), std::move(levels), true, _book.sequence(), _book.ts_venue(), ts_local);
     }
 
     void RotatingBookWriter::keep(const OrderBookDeltas& book) {

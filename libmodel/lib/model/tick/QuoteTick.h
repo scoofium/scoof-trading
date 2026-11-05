@@ -23,9 +23,9 @@ namespace scoof {
     class QuoteTick final: public Message {
     public:
         explicit QuoteTick(const InstrumentId& instrument_id, const FixedPrecision price_precision, const FixedPrecision quantity_precision, const SignedFixedValue bid_price,
-                           const SignedFixedValue ask_price, const FixedValue bid_size, const FixedValue ask_size, const std::chrono::milliseconds ts_event,
-                           const std::chrono::milliseconds ts_init) noexcept:
-            Message(ts_event, ts_init),
+                           const SignedFixedValue ask_price, const FixedValue bid_size, const FixedValue ask_size, const std::chrono::milliseconds ts_venue,
+                           const std::chrono::milliseconds ts_local) noexcept:
+            Message(ts_venue, ts_local),
             _instrument_id(instrument_id),
             _price_precision(price_precision),
             _quantity_precision(quantity_precision),
@@ -95,21 +95,21 @@ namespace scoof {
             Field{"ask", [](const QuoteTick& quote) { return quote.ask(); }},
             Field{"bid_size", [](const QuoteTick& quote) { return quote.bid_size(); }},
             Field{"ask_size", [](const QuoteTick& quote) { return quote.ask_size(); }},
-            Field{"ts_event", [](const QuoteTick& quote) { return quote.ts_event(); }},
-            Field{"ts_init", [](const QuoteTick& quote) { return quote.ts_init(); }},
+            Field{"ts_venue", [](const QuoteTick& quote) { return quote.ts_venue(); }},
+            Field{"ts_local", [](const QuoteTick& quote) { return quote.ts_local(); }},
         };
 
         // A quote has one precision for its prices and one for its sizes.
         [[nodiscard]]
         static std::expected<QuoteTick, FieldError> make(const InstrumentId& instrument_id, const Price<> bid, const Price<> ask, const Quantity<> bid_size, const Quantity<> ask_size,
-                                                         const std::chrono::milliseconds ts_event, const std::chrono::milliseconds ts_init) noexcept {
+                                                         const std::chrono::milliseconds ts_venue, const std::chrono::milliseconds ts_local) noexcept {
             if (ask.precision() != bid.precision()) {
                 return std::unexpected(FieldError{"ask"});
             }
             if (ask_size.precision() != bid_size.precision()) {
                 return std::unexpected(FieldError{"ask_size"});
             }
-            return QuoteTick(instrument_id, bid.precision(), bid_size.precision(), bid.raw(), ask.raw(), bid_size.raw(), ask_size.raw(), ts_event, ts_init);
+            return QuoteTick(instrument_id, bid.precision(), bid_size.precision(), bid.raw(), ask.raw(), bid_size.raw(), ask_size.raw(), ts_venue, ts_local);
         }
     };
 

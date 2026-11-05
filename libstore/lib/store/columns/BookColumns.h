@@ -13,7 +13,7 @@ namespace scoof::store {
     // A file of order book updates by price level: one row per level changed, the rows of one
     // update together, as an exchange's depth stream is recorded. The columns default to those
     // BookWriter writes, BookRow's fields; a file of another layout names its own. An update is the run of rows
-    // of one `sequence`, or, with no such column, of one ts_event; a snapshot's rows are those
+    // of one `sequence`, or, with no such column, of one ts_venue; a snapshot's rows are those
     // whose `kind` is `snapshot_kind`, and replace the book.
     //
     // Prices and sizes are taken from their columns as TradeColumns says. A level of size zero

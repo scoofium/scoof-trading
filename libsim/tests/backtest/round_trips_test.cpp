@@ -48,8 +48,8 @@ namespace {
                            .last_price = Price<>(price * 10, 1),
                            .commission = Money<>(commission * 100000000, 8),
                            .commission_currency = usdt(),
-                           .ts_event = std::chrono::seconds(at),
-                           .ts_init = std::chrono::seconds(at)};
+                           .ts_venue = std::chrono::seconds(at),
+                           .ts_local = std::chrono::seconds(at)};
     }
 
     Money<> dollars(const std::int64_t whole) {

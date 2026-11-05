@@ -24,7 +24,7 @@ namespace scoof::adapter::okx {
         std::vector<scoof::okx::ChannelArg> channels{scoof::okx::orders_channel(), scoof::okx::positions_channel(), scoof::okx::account_channel()};
         // For the stream's connection.
         StreamOptions stream{};
-        // The time data is stamped as received with (ts_init), and logins are made at; the
+        // The time data is stamped as received with (ts_local), and logins are made at; the
         // system clock if empty.
         Clock clock{};
     };

@@ -353,7 +353,7 @@ namespace scoof {
                 if (!cost) {
                     break;
                 }
-                if (open->client_order_id() == order.client_order_id() || open->side() != OrderSide::Buy || open->ts_init() < *reported) {
+                if (open->client_order_id() == order.client_order_id() || open->side() != OrderSide::Buy || open->ts_local() < *reported) {
                     continue;
                 }
                 const Instrument* other = _instruments.find(open->instrument_id());

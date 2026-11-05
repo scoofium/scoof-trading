@@ -30,8 +30,8 @@ namespace scoof {
         LiquiditySide liquidity_side = LiquiditySide::Taker;
         Money<> commission;          // what the venue charged, in commission_currency; below zero for a rebate
         Currency commission_currency;
-        std::chrono::milliseconds ts_event{};
-        std::chrono::milliseconds ts_init{};
+        std::chrono::milliseconds ts_venue{};
+        std::chrono::milliseconds ts_local{};
     };
 
     // Written only: the commission's currency is shown by its symbol, without the precision a
@@ -51,8 +51,8 @@ namespace scoof {
             EnumField{"liquidity", [](const OrderFilled& fill) { return fill.liquidity_side; }, std::array{LiquiditySide::Maker, LiquiditySide::Taker}},
             Field{"commission", [](const OrderFilled& fill) { return fill.commission; }},
             Field{"commission_currency", [](const OrderFilled& fill) { return fill.commission_currency.symbol(); }},
-            Field{"ts_event", [](const OrderFilled& fill) { return fill.ts_event; }},
-            Field{"ts_init", [](const OrderFilled& fill) { return fill.ts_init; }},
+            Field{"ts_venue", [](const OrderFilled& fill) { return fill.ts_venue; }},
+            Field{"ts_local", [](const OrderFilled& fill) { return fill.ts_local; }},
         };
     };
 }

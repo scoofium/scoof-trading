@@ -168,7 +168,7 @@ TEST_F(SimulatedExchangeTest, CommandsReachTheVenueAfterTheLatency) {
     venue->process(quote(650010, 650015)); // the market moves meanwhile
     clock.advance_to(1050ms);
     EXPECT_EQ(heard, (Heard{"b1 submitted", "b1 accepted", "b1 filled 100@650015"}));
-    EXPECT_EQ(fills.at(0).ts_event, 1050ms);
+    EXPECT_EQ(fills.at(0).ts_venue, 1050ms);
     EXPECT_EQ(venue->in_flight(), 0u);
 }
 

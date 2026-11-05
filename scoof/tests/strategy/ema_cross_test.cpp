@@ -78,10 +78,10 @@ TEST(EmaCrossTest, HoldsLongAboveAndShortBelowThenClosesOnStopping) {
     ASSERT_EQ(result.fills.size(), 3u);
     EXPECT_EQ(result.fills[0].side, scoof::OrderSide::Buy);
     EXPECT_EQ(result.fills[0].last_quantity, Quantity<>(1, 3));
-    EXPECT_EQ(result.fills[0].ts_event, 2min);
+    EXPECT_EQ(result.fills[0].ts_venue, 2min);
     EXPECT_EQ(result.fills[1].side, scoof::OrderSide::Sell);
     EXPECT_EQ(result.fills[1].last_quantity, Quantity<>(2, 3));
-    EXPECT_EQ(result.fills[1].ts_event, 5min);
+    EXPECT_EQ(result.fills[1].ts_venue, 5min);
     EXPECT_EQ(result.fills[2].side, scoof::OrderSide::Buy);
     EXPECT_EQ(result.fills[2].last_quantity, Quantity<>(1, 3));
     ASSERT_EQ(result.positions.size(), 1u);
@@ -141,7 +141,7 @@ TEST(EmaCrossTest, OnAPairItIsLongOrFlatAsASpotAccountIs) {
     EXPECT_EQ(result.fills[0].side, scoof::OrderSide::Buy);
     EXPECT_EQ(result.fills[1].side, scoof::OrderSide::Sell);
     EXPECT_EQ(result.fills[1].last_quantity, Quantity<>(1, 3));
-    EXPECT_EQ(result.fills[1].ts_event, 5min);
+    EXPECT_EQ(result.fills[1].ts_venue, 5min);
     EXPECT_TRUE(said.said(ReportLevel::info, "BTC-USDT.SIM is a pair, which is not sold short: holding none instead"));
     EXPECT_TRUE(said.said(ReportLevel::info, "stopping: 0 orders canceled, flat"));
     EXPECT_TRUE(said.lines(ReportLevel::error).empty());

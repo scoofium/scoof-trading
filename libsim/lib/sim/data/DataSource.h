@@ -11,10 +11,10 @@ namespace scoof::sim {
     template<MarketData... Ts>
     [[nodiscard]]
     std::chrono::milliseconds time_of(const std::variant<Ts...>& data) {
-        return std::visit([](const auto& item) { return item.ts_event(); }, data);
+        return std::visit([](const auto& item) { return item.ts_venue(); }, data);
     }
 
-    // Market data for a backtest, in the order it happened: by ts_event, never decreasing.
+    // Market data for a backtest, in the order it happened: by ts_venue, never decreasing.
     template<MarketData... Ts>
     class DataSource {
     public:

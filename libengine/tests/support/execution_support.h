@@ -73,11 +73,11 @@ namespace scoof::test {
     }
 
     inline OrderEvent accepted(const std::string_view id) {
-        return OrderAccepted{.client_order_id = *ClientOrderId::from(id), .venue_order_id = *VenueOrderId::from(std::format("v-{}", id)), .ts_event = 1ms, .ts_init = 1ms};
+        return OrderAccepted{.client_order_id = *ClientOrderId::from(id), .venue_order_id = *VenueOrderId::from(std::format("v-{}", id)), .ts_venue = 1ms, .ts_local = 1ms};
     }
 
     inline OrderEvent canceled(const std::string_view id) {
-        return OrderCanceled{.client_order_id = *ClientOrderId::from(id), .ts_event = 2ms, .ts_init = 2ms};
+        return OrderCanceled{.client_order_id = *ClientOrderId::from(id), .ts_venue = 2ms, .ts_local = 2ms};
     }
 
     // A buy fill of `quantity` thousandths at `price` tenths.
@@ -91,8 +91,8 @@ namespace scoof::test {
                            .last_price = Price<>(price, 1),
                            .commission = Money<>(0, 8),
                            .commission_currency = usdt(),
-                           .ts_event = 3ms,
-                           .ts_init = 3ms};
+                           .ts_venue = 3ms,
+                           .ts_local = 3ms};
     }
 
     // A fill on `side` of `quantity` thousandths at `price` tenths, charged `commission` hundred-millionths of USDT.

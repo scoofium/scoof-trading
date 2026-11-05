@@ -107,7 +107,7 @@ namespace scoof::adapter::bybit::details {
     }
 
     std::expected<FundingPayment, ExecutionSkip> to_funding_payment(const Instrument& instrument, const api::Execution& execution,
-                                                                   const std::chrono::milliseconds ts_init) {
+                                                                   const std::chrono::milliseconds ts_local) {
         if (!is_funding(execution) || std::holds_alternative<CurrencyPair>(instrument) || execution.category == api::Category::Option) {
             return std::unexpected(ExecutionSkip::unsupported);
         }
@@ -122,12 +122,12 @@ namespace scoof::adapter::bybit::details {
             .amount = -adapter::details::to_money(*execution.exec_fee),
             .rate = adapter::details::to_rate(*execution.fee_rate),
             .mark_price = adapter::details::to_price(execution.exec_price),
-            .ts_event = execution.exec_time,
-            .ts_init = ts_init,
+            .ts_venue = execution.exec_time,
+            .ts_local = ts_local,
         };
     }
 
-    std::expected<OrderFilled, ExecutionSkip> to_fill(const Instrument& instrument, const api::Execution& execution, const std::chrono::milliseconds ts_init) {
+    std::expected<OrderFilled, ExecutionSkip> to_fill(const Instrument& instrument, const api::Execution& execution, const std::chrono::milliseconds ts_local) {
         if (execution.exec_type && !std::ranges::contains(TRADES, std::string_view(*execution.exec_type))) {
             return std::unexpected(ExecutionSkip::not_a_trade);
         }
@@ -155,12 +155,12 @@ namespace scoof::adapter::bybit::details {
             .liquidity_side = execution.is_maker ? LiquiditySide::Maker : LiquiditySide::Taker,
             .commission = money(execution.exec_fee).value_or(Money<>(0, currency.precision())),
             .commission_currency = currency,
-            .ts_event = execution.exec_time,
-            .ts_init = ts_init,
+            .ts_venue = execution.exec_time,
+            .ts_local = ts_local,
         };
     }
 
-    std::expected<PositionSnapshot, ExecutionSkip> to_position_snapshot(const InstrumentSpec& spec, const api::Position& position, const std::chrono::milliseconds ts_init) {
+    std::expected<PositionSnapshot, ExecutionSkip> to_position_snapshot(const InstrumentSpec& spec, const api::Position& position, const std::chrono::milliseconds ts_local) {
         if (position.category == api::Category::Option || position.position_idx != 0) {
             return std::unexpected(ExecutionSkip::unsupported);
         }
@@ -182,8 +182,8 @@ namespace scoof::adapter::bybit::details {
             .liquidation_price = exact_price(position.liq_price),
             .unrealized_pnl = money(position.unrealised_pnl),
             .realized_pnl = money(position.cum_realised_pnl),
-            .ts_event = position.updated_time.value_or(ts_init),
-            .ts_init = ts_init,
+            .ts_venue = position.updated_time.value_or(ts_local),
+            .ts_local = ts_local,
         };
     }
 }

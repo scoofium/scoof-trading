@@ -19,14 +19,14 @@ namespace scoof {
             _threshold(threshold) {}
 
     protected:
-        void apply(const Price<> price, const Quantity<> size, const std::chrono::milliseconds ts_event, const std::chrono::milliseconds ts_init) noexcept override {
+        void apply(const Price<> price, const Quantity<> size, const std::chrono::milliseconds ts_venue, const std::chrono::milliseconds ts_local) noexcept override {
             FixedValue left = size.raw();
             do {
                 const FixedValue taken = std::min(left, _threshold - _builder.volume().raw());
                 _builder.update(price, Quantity<>(taken, size.precision()));
                 left -= taken;
                 if (_builder.volume().raw() == _threshold) {
-                    close_bar(ts_event, ts_init);
+                    close_bar(ts_venue, ts_local);
                 }
             } while (left != 0);
         }

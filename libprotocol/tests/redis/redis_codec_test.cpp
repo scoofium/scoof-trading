@@ -118,7 +118,7 @@ TEST(RedisCodecTest, TradeRoundTrips) {
     EXPECT_EQ(value_of(parts, "price"), "67000.50"); // its precision, trailing zero and all
     EXPECT_EQ(value_of(parts, "size"), "1.200");
     EXPECT_EQ(value_of(parts, "aggressor"), "seller");
-    EXPECT_EQ(value_of(parts, "ts_event"), "1700000000123");
+    EXPECT_EQ(value_of(parts, "ts_venue"), "1700000000123");
 
     const auto decoded = scoof::redis::decode<TradeTick>(FieldList(parts));
     ASSERT_TRUE(decoded) << to_string(decoded.error().errc) << " " << decoded.error().field;
@@ -127,8 +127,8 @@ TEST(RedisCodecTest, TradeRoundTrips) {
     EXPECT_EQ(decoded->size(), Quantity<>(1200, 3));
     EXPECT_EQ(decoded->aggressor(), scoof::AggressorSide::Seller);
     EXPECT_EQ(decoded->trade_id(), "a1b2-c3");
-    EXPECT_EQ(decoded->ts_event(), 1'700'000'000'123ms);
-    EXPECT_EQ(decoded->ts_init(), 1'700'000'000'130ms);
+    EXPECT_EQ(decoded->ts_venue(), 1'700'000'000'123ms);
+    EXPECT_EQ(decoded->ts_local(), 1'700'000'000'130ms);
 }
 
 TEST(RedisCodecTest, QuoteRoundTrips) {
@@ -143,8 +143,8 @@ TEST(RedisCodecTest, QuoteRoundTrips) {
     EXPECT_EQ(decoded->ask(), Price<>(670005, 1));
     EXPECT_EQ(decoded->bid_size(), Quantity<>(1500, 3));
     EXPECT_EQ(decoded->ask_size(), Quantity<>(20, 3));
-    EXPECT_EQ(decoded->ts_event(), 1'700'000'000'000ms);
-    EXPECT_EQ(decoded->ts_init(), 1'700'000'000'004ms);
+    EXPECT_EQ(decoded->ts_venue(), 1'700'000'000'000ms);
+    EXPECT_EQ(decoded->ts_local(), 1'700'000'000'004ms);
 }
 
 TEST(RedisCodecTest, QuoteOfPricesAtTwoPrecisionsIsInvalid) {
@@ -169,7 +169,7 @@ TEST(RedisCodecTest, BarRoundTripsOfItsType) {
     EXPECT_EQ(decoded->low(), Price<>(669800, 1));
     EXPECT_EQ(decoded->close(), Price<>(670100, 1));
     EXPECT_EQ(decoded->volume(), Quantity<>(12345, 3));
-    EXPECT_EQ(decoded->ts_event(), 1'700'000'060'000ms);
+    EXPECT_EQ(decoded->ts_venue(), 1'700'000'060'000ms);
 
     const auto other = *BarType::from("BTCUSDT-LINEAR.BYBIT-5-MINUTE-LAST-EXTERNAL");
     const auto mismatched = scoof::redis::decode<Bar>(FieldList(parts), other);
@@ -243,10 +243,10 @@ TEST(RedisCodecTest, BookOfMalformedOrMisplacedDeltasIsInvalid) {
 }
 
 TEST(RedisCodecTest, AMissingFieldIsNamed) {
-    const auto decoded = scoof::redis::decode<TradeTick>(FieldList(with(encoded(trade()), "ts_init", std::nullopt)));
+    const auto decoded = scoof::redis::decode<TradeTick>(FieldList(with(encoded(trade()), "ts_local", std::nullopt)));
     ASSERT_FALSE(decoded);
     EXPECT_EQ(decoded.error().errc, ParseErrc::missing_field);
-    EXPECT_EQ(decoded.error().field, "ts_init");
+    EXPECT_EQ(decoded.error().field, "ts_local");
 }
 
 TEST(RedisCodecTest, TheFirstErrorIsTheOneReported) {
@@ -293,8 +293,8 @@ TEST(RedisCodecTest, AFillIsWrittenWhole) {
                                   .liquidity_side = scoof::LiquiditySide::Maker,
                                   .commission = Money<>(-25, 8),
                                   .commission_currency = usdt,
-                                  .ts_event = 7ms,
-                                  .ts_init = 8ms};
+                                  .ts_venue = 7ms,
+                                  .ts_local = 8ms};
     const auto parts = encoded(fill);
     EXPECT_EQ(value_of(parts, "client_order_id"), "o-1");
     EXPECT_EQ(value_of(parts, "venue_order_id"), "v-1");
@@ -305,7 +305,7 @@ TEST(RedisCodecTest, AFillIsWrittenWhole) {
     EXPECT_EQ(value_of(parts, "liquidity"), "maker");
     EXPECT_EQ(value_of(parts, "commission"), "-0.00000025"); // a rebate
     EXPECT_EQ(value_of(parts, "commission_currency"), "USDT");
-    EXPECT_EQ(value_of(parts, "ts_init"), "8");
+    EXPECT_EQ(value_of(parts, "ts_local"), "8");
 }
 
 TEST(RedisCodecTest, APositionHasEveryFieldEmptyOnesToo) {

@@ -15,7 +15,7 @@ namespace scoof {
      *         static std::string key(const QuoteTick& q) { return q.instrument_id().to_string(); }
      *     };
      *
-     * The type itself must expose ts_event(), as every scoof::Message does.
+     * The type itself must expose ts_venue(), as every scoof::Message does.
      */
     template<typename T>
     struct DataTraits;
@@ -24,7 +24,7 @@ namespace scoof {
     concept MarketData = requires(const T& data) {
         { DataTraits<T>::name } -> std::convertible_to<std::string_view>;
         { DataTraits<T>::key(data) } -> std::convertible_to<std::string_view>;
-        { data.ts_event() } -> std::convertible_to<std::chrono::milliseconds>;
+        { data.ts_venue() } -> std::convertible_to<std::chrono::milliseconds>;
     };
 
     namespace detail {

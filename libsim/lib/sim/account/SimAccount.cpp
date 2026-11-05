@@ -94,7 +94,7 @@ namespace scoof::sim {
         }
         for (const Change& changed: changes) {
             if (changed.amount.raw() != 0) {
-                add(*changed.currency, changed.amount, fill.ts_event);
+                add(*changed.currency, changed.amount, fill.ts_venue);
             }
         }
         return true;
@@ -117,7 +117,7 @@ namespace scoof::sim {
         kept->second = std::move(position);
         _funding.insert_or_assign(std::string(payment.currency.symbol()), *total);
         if (payment.amount.raw() != 0) {
-            add(payment.currency, payment.amount, payment.ts_event);
+            add(payment.currency, payment.amount, payment.ts_venue);
         }
         return true;
     }

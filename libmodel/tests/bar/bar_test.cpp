@@ -86,7 +86,7 @@ TEST(Bar, BarsSortAndKeepTheirType) {
     const BarType minute(BTCUSDT, *BarSpecification::from("1-MINUTE-LAST"));
     const BarType hour(BTCUSDT, *BarSpecification::from("1-HOUR-LAST"));
     std::vector<Bar> bars{bar(hour, 150, 3ms), bar(minute, 110, 1ms), bar(minute, 120, 2ms)};
-    std::ranges::sort(bars, {}, &Bar::ts_event);
+    std::ranges::sort(bars, {}, &Bar::ts_venue);
     EXPECT_EQ(bars[0].close(), Price<>(110, 1));
     EXPECT_EQ(&bars[2].bar_type(), &hour);
     bars[0] = bars[2];

@@ -13,7 +13,7 @@
 #include "store/writer/RotationOptions.h"
 
 namespace scoof::store {
-    // Writes items of `T` as ParquetWriter does, to a file each period of their ts_init, the
+    // Writes items of `T` as ParquetWriter does, to a file each period of their ts_local, the
     // time they were received: what a recording of a feed, long running, is made of. See
     // PeriodFiles for the files' names, and how one is never left looking whole when it is not.
     //
@@ -40,7 +40,7 @@ namespace scoof::store {
         // says it is to be: the next item starts another file of the period.
         [[nodiscard]]
         std::expected<void, StoreError> write(const T& item) {
-            auto file = _files.at(item.ts_init());
+            auto file = _files.at(item.ts_local());
             if (!file) {
                 return std::unexpected(std::move(file.error()));
             }

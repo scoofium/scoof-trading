@@ -104,7 +104,7 @@ TEST(BacktestQueue, ARestingOrderWaitsBehindWhatTheBookShowedAtItsPrice) {
     EXPECT_EQ(result.fills[0].last_quantity, Quantity<>(1000, 3));
     EXPECT_EQ(result.fills[0].last_price, Price<>(650000, 1));
     EXPECT_EQ(result.fills[0].liquidity_side, scoof::LiquiditySide::Maker);
-    EXPECT_EQ(result.fills[0].ts_event, 3s);
+    EXPECT_EQ(result.fills[0].ts_venue, 3s);
 }
 
 TEST(BacktestQueue, ATradeAndTheBookUpdateThatShowsItAtOneTimeMoveTheOrderUpOnce) {
@@ -128,7 +128,7 @@ TEST(BacktestQueue, ATradeAndTheBookUpdateThatShowsItAtOneTimeMoveTheOrderUpOnce
     // The second sale, of 2.500, has two ahead of the order to fill first, and half of one left.
     ASSERT_EQ(result.fills.size(), 1u);
     EXPECT_EQ(result.fills[0].last_quantity, Quantity<>(500, 3));
-    EXPECT_EQ(result.fills[0].ts_event, 3s);
+    EXPECT_EQ(result.fills[0].ts_venue, 3s);
 }
 
 TEST(BacktestQueue, WithoutTheQueueItIsNeverFilledOnATouchOrAtOnce) {
@@ -137,5 +137,5 @@ TEST(BacktestQueue, WithoutTheQueueItIsNeverFilledOnATouchOrAtOnce) {
     // Always: the first sale fills it, as if nothing had stood ahead.
     const auto first = run(TouchFill::Always);
     ASSERT_EQ(first.fills.size(), 1u);
-    EXPECT_EQ(first.fills[0].ts_event, 2s);
+    EXPECT_EQ(first.fills[0].ts_venue, 2s);
 }

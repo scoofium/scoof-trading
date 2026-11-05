@@ -11,7 +11,7 @@ namespace scoof::store {
         unsupported_column_type, // a column holds a type the reader cannot take its field from
         null_value,              // a column the field needs a value from holds a null
         invalid_value,           // a value outside its field's range or precision, or not one of it
-        time_went_backwards,     // a ts_event before the one of the row before
+        time_went_backwards,     // a ts_venue before the one of the row before
         write_failed,            // writing a file failed: the disk, or Arrow's writer
     };
 

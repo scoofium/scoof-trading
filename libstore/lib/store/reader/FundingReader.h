@@ -18,7 +18,7 @@ namespace scoof::store {
     }
 
     // Reads the funding rates of a Parquet file, a row at a time, as `columns` describes them,
-    // in the order of the file's rows, which must be of ts_event, never decreasing: the order a
+    // in the order of the file's rows, which must be of ts_venue, never decreasing: the order a
     // backtest replays them in.
     class FundingReader final {
     public:
@@ -48,8 +48,8 @@ namespace scoof::store {
     private:
         // Where each field's column is among those read.
         struct Positions final {
-            std::size_t ts_event = 0;
-            std::size_t ts_init = 0;
+            std::size_t ts_venue = 0;
+            std::size_t ts_local = 0;
             std::size_t instrument = 0;
             std::size_t rate = 0;
             std::size_t funding_time = 0;

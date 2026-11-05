@@ -91,7 +91,7 @@ TEST_F(OkxDataClientTest, AnswersTheEnginesRequests) {
     ASSERT_TRUE(engine.request({.type = Engine::DataType::of<Bar>(), .key = scoof::CString<>(BARS), .venue = scoof::CString<>("OKX")},
                                [&](Engine::RequestId, const std::span<const Engine::Data> data) { bars.assign(data.begin(), data.end()); }));
     ASSERT_EQ(bars.size(), 2u);
-    EXPECT_EQ(std::get<Bar>(bars[0]).ts_event(), newest);
+    EXPECT_EQ(std::get<Bar>(bars[0]).ts_venue(), newest);
 
     std::optional<std::size_t> quotes;
     ASSERT_TRUE(engine.request({.type = Engine::DataType::of<QuoteTick>(), .key = scoof::CString<>("BTC-USDT-SWAP.OKX"), .venue = scoof::CString<>("OKX")},

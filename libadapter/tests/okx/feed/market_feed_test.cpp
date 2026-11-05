@@ -148,8 +148,8 @@ TEST_F(OkxMarketFeedTest, TurnsOkxsPushesIntoTheModelsData) {
     EXPECT_EQ(quote.ask(), Price<>(650005, 1));
     EXPECT_EQ(quote.bid_size(), Quantity<>(120, 3));
     EXPECT_EQ(quote.ask_size(), Quantity<>(30, 3));
-    EXPECT_EQ(quote.ts_event(), 1700000000000ms);
-    EXPECT_EQ(quote.ts_init(), NOW);
+    EXPECT_EQ(quote.ts_venue(), 1700000000000ms);
+    EXPECT_EQ(quote.ts_local(), NOW);
 
     const auto& trade = trades.front();
     EXPECT_EQ(trade.size(), Quantity<>(25, 3));
@@ -162,7 +162,7 @@ TEST_F(OkxMarketFeedTest, TurnsOkxsPushesIntoTheModelsData) {
     EXPECT_EQ(bars[0].bar_type().to_string(), "BTC-USDT-SWAP.OKX-1-MINUTE-LAST-EXTERNAL");
     EXPECT_EQ(bars[0].close(), Price<>(650050, 1));
     EXPECT_EQ(bars[0].volume(), Quantity<>(3000, 3));
-    EXPECT_EQ(bars[0].ts_event(), 1700000100000ms);
+    EXPECT_EQ(bars[0].ts_venue(), 1700000100000ms);
 
     const auto& stats = market.stats();
     EXPECT_EQ(stats.quotes, 1u);
@@ -250,8 +250,8 @@ TEST_F(OkxMarketFeedTest, KeepsOrderBooksFromASnapshotAndItsUpdates) {
     ASSERT_TRUE(run_until(context, [&] { return books.size() == 2; }));
     EXPECT_TRUE(books[0].is_snapshot());
     EXPECT_EQ(books[0].sequence(), 123u);
-    EXPECT_EQ(books[0].ts_event(), 1700000000000ms);
-    EXPECT_EQ(books[0].ts_init(), NOW);
+    EXPECT_EQ(books[0].ts_venue(), 1700000000000ms);
+    EXPECT_EQ(books[0].ts_local(), NOW);
     EXPECT_FALSE(books[1].is_snapshot());
     EXPECT_EQ(books[1].sequence(), 124u);
 
@@ -355,7 +355,7 @@ TEST_F(OkxMarketFeedTest, FundingRatesArePassedOnWhenTheyChange) {
     EXPECT_EQ(first.rate(), scoof::Rate<>(1875391284828, 16));
     EXPECT_EQ(first.funding_time(), 1700726400000ms);
     EXPECT_FALSE(first.mark_price());
-    EXPECT_EQ(first.ts_event(), 1700724675402ms);
+    EXPECT_EQ(first.ts_venue(), 1700724675402ms);
     EXPECT_EQ(funding_rates[1].rate(), scoof::Rate<>(19, 5));
     EXPECT_EQ(market.stats().funding_rates, 2u);
 }

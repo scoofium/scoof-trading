@@ -78,12 +78,12 @@ namespace scoof::indicator::input {
     // A trade, as an order flow indicator takes it.
     [[nodiscard]]
     inline FlowEvent flow(const TradeTick& trade) noexcept {
-        return FlowEvent::trade(trade.price(), to_double(trade.size()), trade.aggressor(), trade.ts_event());
+        return FlowEvent::trade(trade.price(), to_double(trade.size()), trade.aggressor(), trade.ts_venue());
     }
 
     // The top of the book a quote tells, as an order flow indicator takes it.
     [[nodiscard]]
     inline FlowEvent flow(const QuoteTick& quote) noexcept {
-        return FlowEvent::quote(quote.bid(), to_double(quote.bid_size()), quote.ask(), to_double(quote.ask_size()), quote.ts_event());
+        return FlowEvent::quote(quote.bid(), to_double(quote.bid_size()), quote.ask(), to_double(quote.ask_size()), quote.ts_venue());
     }
 }

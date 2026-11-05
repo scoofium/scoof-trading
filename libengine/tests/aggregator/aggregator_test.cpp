@@ -190,8 +190,8 @@ TEST(BarBuilder, AccumulatesAndStartsTheNextBar) {
     const auto bar = builder.build(60s, 61s);
     ASSERT_TRUE(bar.has_value());
     EXPECT_EQ(ohlcv(*bar), (Ohlcv{100, 120, -10, 110, 10}));
-    EXPECT_EQ(bar->ts_event(), 60s);
-    EXPECT_EQ(bar->ts_init(), 61s);
+    EXPECT_EQ(bar->ts_venue(), 60s);
+    EXPECT_EQ(bar->ts_local(), 61s);
     EXPECT_EQ(builder.count(), 0u);
 
     // A span without updates: flat at the last close, of no volume.
@@ -252,8 +252,8 @@ TEST(TickBarAggregator, ClosesEveryStepUpdates) {
     ASSERT_EQ(c.bars.size(), 2u);
     EXPECT_EQ(ohlcv(c.bars[0]), (Ohlcv{101, 103, 101, 103, 30}));
     EXPECT_EQ(ohlcv(c.bars[1]), (Ohlcv{104, 106, 104, 106, 30}));
-    EXPECT_EQ(c.bars[0].ts_event(), 3ms); // the last update's time
-    EXPECT_EQ(c.bars[1].ts_event(), 6ms);
+    EXPECT_EQ(c.bars[0].ts_venue(), 3ms); // the last update's time
+    EXPECT_EQ(c.bars[1].ts_venue(), 6ms);
     EXPECT_EQ(c.bars[0].bar_type(), internal("3-TICK-LAST"));
 }
 
@@ -325,8 +325,8 @@ TEST(TimeBarAggregator, ClosesSpansAlignedToTheEpoch) {
     c.aggregator->handle_trade(trade(110, 1, 120s)); // at the end: closes it, opens the next
     ASSERT_EQ(c.bars.size(), 1u);
     EXPECT_EQ(ohlcv(c.bars[0]), (Ohlcv{100, 105, 95, 95, 3}));
-    EXPECT_EQ(c.bars[0].ts_event(), 120s); // stamped with the end of its span
-    EXPECT_EQ(c.bars[0].ts_init(), 120s);  // made when the closing update arrived
+    EXPECT_EQ(c.bars[0].ts_venue(), 120s); // stamped with the end of its span
+    EXPECT_EQ(c.bars[0].ts_local(), 120s);  // made when the closing update arrived
 }
 
 TEST(TimeBarAggregator, OnTimeClosesWithoutAnUpdate) {
@@ -338,8 +338,8 @@ TEST(TimeBarAggregator, OnTimeClosesWithoutAnUpdate) {
     EXPECT_TRUE(c.bars.empty());
     c.aggregator->on_time(121s);
     ASSERT_EQ(c.bars.size(), 1u);
-    EXPECT_EQ(c.bars[0].ts_event(), 120s);
-    EXPECT_EQ(c.bars[0].ts_init(), 121s);
+    EXPECT_EQ(c.bars[0].ts_venue(), 120s);
+    EXPECT_EQ(c.bars[0].ts_local(), 121s);
 }
 
 TEST(TimeBarAggregator, BuildsFlatBarsForQuietSpans) {
@@ -350,7 +350,7 @@ TEST(TimeBarAggregator, BuildsFlatBarsForQuietSpans) {
     EXPECT_EQ(ohlcv(c.bars[0]), (Ohlcv{100, 100, 100, 100, 1}));
     EXPECT_EQ(ohlcv(c.bars[1]), (Ohlcv{100, 100, 100, 100, 0}));
     EXPECT_EQ(ohlcv(c.bars[2]), (Ohlcv{100, 100, 100, 100, 0}));
-    EXPECT_EQ(c.bars[2].ts_event(), 4min);
+    EXPECT_EQ(c.bars[2].ts_venue(), 4min);
 }
 
 TEST(TimeBarAggregator, CanSkipQuietSpans) {
@@ -358,11 +358,11 @@ TEST(TimeBarAggregator, CanSkipQuietSpans) {
     c.aggregator->handle_trade(trade(100, 1, 61s));
     c.aggregator->handle_trade(trade(110, 2, 1000min + 1s)); // a long gap, jumped over
     ASSERT_EQ(c.bars.size(), 1u);
-    EXPECT_EQ(c.bars[0].ts_event(), 2min);
+    EXPECT_EQ(c.bars[0].ts_venue(), 2min);
     c.aggregator->on_time(1001min);
     ASSERT_EQ(c.bars.size(), 2u);
     EXPECT_EQ(ohlcv(c.bars[1]), (Ohlcv{110, 110, 110, 110, 2}));
-    EXPECT_EQ(c.bars[1].ts_event(), 1001min);
+    EXPECT_EQ(c.bars[1].ts_venue(), 1001min);
 }
 
 TEST(TimeBarAggregator, IgnoresLateUpdates) {
@@ -380,13 +380,13 @@ TEST(TimeBarAggregator, AlignsDaysAndTimesBeforeTheEpoch) {
     days.aggregator->handle_trade(trade(100, 1, 36h)); // midday of the second day
     days.aggregator->on_time(48h);
     ASSERT_EQ(days.bars.size(), 1u);
-    EXPECT_EQ(days.bars[0].ts_event(), 48h);
+    EXPECT_EQ(days.bars[0].ts_venue(), 48h);
 
     Collector before(internal("1-SECOND-LAST"));
     before.aggregator->handle_trade(trade(100, 1, -1500ms)); // in the span [-2s, -1s)
     before.aggregator->on_time(-1s);
     ASSERT_EQ(before.bars.size(), 1u);
-    EXPECT_EQ(before.bars[0].ts_event(), -1s);
+    EXPECT_EQ(before.bars[0].ts_venue(), -1s);
 }
 
 TEST(BarDataTraits, QuotesTradesAndBarsFlowThroughTheDataEngine) {

@@ -17,13 +17,13 @@ namespace scoof::store {
     // and mark prices are taken from their columns as TradeColumns says of prices.
     //
     // A history of the rates charged, as venues give it (Binance's fundingRate, Bybit's funding
-    // history), has no funding time apart from ts_event: every row is the rate charged then. A
-    // recording of the venue's forecasts has one, later than ts_event until the rate settles.
+    // history), has no funding time apart from ts_venue: every row is the rate charged then. A
+    // recording of the venue's forecasts has one, later than ts_venue until the rate settles.
     struct FundingColumns final {
         InstrumentSource instrument = schema_instrument<FundingRate>();
         TimeColumns time = schema_time<FundingRate>();
         std::string rate{field_name<FundingRate>("rate")};
-        // When each rate is charged; none for every row's to be its ts_event.
+        // When each rate is charged; none for every row's to be its ts_venue.
         std::optional<std::string> funding_time{field_name<FundingRate>("funding_time")};
         TimeUnit funding_time_unit = TimeUnit::milliseconds;
         // The venue's mark price; a null or an empty value for none, as Binance leaves it in

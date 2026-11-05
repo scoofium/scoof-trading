@@ -59,15 +59,15 @@ namespace {
 
     // `order` sent and working.
     Order& working(Order& order) {
-        EXPECT_TRUE(order.apply(scoof::OrderSubmitted{.client_order_id = order.client_order_id(), .ts_event = 2ms}));
-        EXPECT_TRUE(order.apply(scoof::OrderAccepted{.client_order_id = order.client_order_id(), .venue_order_id = vid(), .ts_event = 3ms}));
+        EXPECT_TRUE(order.apply(scoof::OrderSubmitted{.client_order_id = order.client_order_id(), .ts_venue = 2ms}));
+        EXPECT_TRUE(order.apply(scoof::OrderAccepted{.client_order_id = order.client_order_id(), .venue_order_id = vid(), .ts_venue = 3ms}));
         return order;
     }
 
     scoof::OrderFilled fill(const std::string_view trade, const std::uint64_t quantity, const std::int64_t price, const std::chrono::milliseconds ts = 10ms) {
         return {.client_order_id = cid(), .venue_order_id = vid(), .instrument_id = BTCUSDT, .trade_id = *TradeId::from(trade), .side = OrderSide::Buy,
                 .last_quantity = qty(quantity), .last_price = px(price), .liquidity_side = scoof::LiquiditySide::Maker,
-                .commission = scoof::Money<>(1, 2), .commission_currency = USDT, .ts_event = ts};
+                .commission = scoof::Money<>(1, 2), .commission_currency = USDT, .ts_venue = ts};
     }
 }
 
@@ -144,7 +144,7 @@ TEST(Order, KeepsItsTerms) {
     EXPECT_EQ(order.filled_quantity(), qty(0));
     EXPECT_EQ(order.leaves_quantity(), qty(3000));
     EXPECT_FALSE(order.average_fill_price());
-    EXPECT_EQ(order.ts_init(), 1ms);
+    EXPECT_EQ(order.ts_local(), 1ms);
     EXPECT_EQ(order.ts_last(), 1ms);
 }
 
@@ -217,7 +217,7 @@ TEST(Order, EventsMustFitItsStatus) {
     EXPECT_EQ(order.apply(scoof::OrderRejected{.client_order_id = cid(), .reason = "late"}), std::unexpected(OrderError::InvalidTransition));
     EXPECT_EQ(order.apply(scoof::OrderCanceled{.client_order_id = cid("someone-else")}), std::unexpected(OrderError::WrongOrder));
 
-    ASSERT_TRUE(order.apply(scoof::OrderCanceled{.client_order_id = cid(), .ts_event = 9ms}));
+    ASSERT_TRUE(order.apply(scoof::OrderCanceled{.client_order_id = cid(), .ts_venue = 9ms}));
     EXPECT_EQ(order.status(), OrderStatus::Canceled);
     EXPECT_EQ(order.leaves_quantity(), qty(0));
     EXPECT_EQ(order.apply(fill("t1", 1, 10000)), std::unexpected(OrderError::InvalidTransition));

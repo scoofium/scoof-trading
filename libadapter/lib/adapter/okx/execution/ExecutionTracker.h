@@ -35,11 +35,11 @@ namespace scoof::adapter::okx {
         // nothing for what is not converted. A rejection, which the "orders" channel does not
         // send, comes with the answer to the request: apply() it.
         [[nodiscard]]
-        std::vector<OrderEvent> on_order(const scoof::okx::Order& order, std::chrono::milliseconds ts_init);
+        std::vector<OrderEvent> on_order(const scoof::okx::Order& order, std::chrono::milliseconds ts_local);
 
         // OKX's view of a position; seeds the tracker's when it has none.
         [[nodiscard]]
-        std::optional<PositionSnapshot> on_position(const scoof::okx::Position& position, std::chrono::milliseconds ts_init);
+        std::optional<PositionSnapshot> on_position(const scoof::okx::Position& position, std::chrono::milliseconds ts_local);
 
         // The balances of `account`'s currencies, of those the currencies know: its cash
         // balance, and what of it is frozen, in orders and otherwise.
@@ -50,7 +50,7 @@ namespace scoof::adapter::okx {
         // position; nothing for a bill not converted, or of a position not kept here. OKX
         // pushes no funding: its bills are asked for by REST.
         [[nodiscard]]
-        std::optional<FundingPayment> on_funding(const scoof::okx::Bill& bill, std::chrono::milliseconds ts_init);
+        std::optional<FundingPayment> on_funding(const scoof::okx::Bill& bill, std::chrono::milliseconds ts_local);
 
     private:
         const Currencies& _currencies;

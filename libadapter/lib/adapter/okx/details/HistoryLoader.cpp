@@ -159,7 +159,7 @@ namespace scoof::adapter::okx::details {
 
         // Newest first, as OKX lists them; the newest may still be open, which OKX says.
         const auto& page = (*candles)->data;
-        const auto ts_init = adapter::now(_clock);
+        const auto ts_local = adapter::now(_clock);
         const auto full = [&] { return run->query.limit && run->newest_first.size() >= *run->query.limit; };
         for (const auto& candle: page) {
             if (full()) {
@@ -168,7 +168,7 @@ namespace scoof::adapter::okx::details {
             if (!candle.confirm) {
                 continue;
             }
-            if (auto bar = to_bar(spec_of(*found), _sizes, run->inst_id, *run->bar_type, candle, run->interval, ts_init)) {
+            if (auto bar = to_bar(spec_of(*found), _sizes, run->inst_id, *run->bar_type, candle, run->interval, ts_local)) {
                 run->newest_first.push_back(*bar);
             }
         }
@@ -223,11 +223,11 @@ namespace scoof::adapter::okx::details {
             return;
         }
 
-        const auto ts_init = adapter::now(_clock);
+        const auto ts_local = adapter::now(_clock);
         std::vector<TradeTick> ticks;
         ticks.reserve((*trades)->data.size());
         for (const auto& trade: (*trades)->data) {
-            if (auto tick = to_trade(spec_of(*found), _sizes, trade, ts_init)) {
+            if (auto tick = to_trade(spec_of(*found), _sizes, trade, ts_local)) {
                 ticks.push_back(*tick);
             }
         }

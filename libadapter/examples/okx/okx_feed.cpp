@@ -31,7 +31,7 @@ namespace {
     using Clock = std::chrono::steady_clock;
 
     void print(const std::string_view what, const scoof::Bar& bar) {
-        std::println("{} {} at {} ms: o {} h {} l {} c {} volume {}", what, bar.bar_type().spec().to_string(), bar.ts_event().count(), bar.open(), bar.high(),
+        std::println("{} {} at {} ms: o {} h {} l {} c {} volume {}", what, bar.bar_type().spec().to_string(), bar.ts_venue().count(), bar.open(), bar.high(),
                      bar.low(), bar.close(), bar.volume());
     }
 }

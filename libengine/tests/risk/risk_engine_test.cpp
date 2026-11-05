@@ -421,7 +421,7 @@ TEST_F(RiskEngineTest, APositionTheVenueResetsMakesNoProfitOrLoss) {
     EXPECT_EQ(checks.pnl("USDT"), Money<>(-500000, 4));
 
     ASSERT_TRUE(execution.reset_position({.instrument_id = scoof::test::btc_perpetual(), .side = scoof::PositionSide::Long, .quantity = Quantity<>(500, 3),
-                                          .entry_price = Price<>(640000, 1), .ts_event = 5ms, .ts_init = 5ms}));
+                                          .entry_price = Price<>(640000, 1), .ts_venue = 5ms, .ts_local = 5ms}));
     trade("s2", OrderSide::Sell, 500, 640000); // even, at the venue's entry price
     EXPECT_EQ(checks.pnl("USDT"), Money<>(-500000, 4));
 }

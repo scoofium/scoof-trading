@@ -47,17 +47,17 @@ namespace scoof {
 
             switch (price_type) {
                 case PriceType::Bid:
-                    apply(quote.bid(), quote.bid_size(), quote.ts_event(), quote.ts_init());
+                    apply(quote.bid(), quote.bid_size(), quote.ts_venue(), quote.ts_local());
                     return true;
                 case PriceType::Ask:
-                    apply(quote.ask(), quote.ask_size(), quote.ts_event(), quote.ts_init());
+                    apply(quote.ask(), quote.ask_size(), quote.ts_venue(), quote.ts_local());
                     return true;
                 default: {
                     const auto mid = quote.mid_price(); // at the builder's precision, one digit finer
                     if (!mid) {
                         return false;
                     }
-                    apply(*mid, (quote.bid_size() + quote.ask_size()) / 2u, quote.ts_event(), quote.ts_init());
+                    apply(*mid, (quote.bid_size() + quote.ask_size()) / 2u, quote.ts_venue(), quote.ts_local());
                     return true;
                 }
             }
@@ -69,7 +69,7 @@ namespace scoof {
             if (bar_type().spec().price_type() != PriceType::Last || !accepts(trade.instrument_id(), trade.price().precision(), trade.size().precision())) {
                 return false;
             }
-            apply(trade.price(), trade.size(), trade.ts_event(), trade.ts_init());
+            apply(trade.price(), trade.size(), trade.ts_venue(), trade.ts_local());
             return true;
         }
 
@@ -84,11 +84,11 @@ namespace scoof {
             _handler(std::move(handler)) {}
 
         // One update: a price and a size, at the builder's precisions.
-        virtual void apply(Price<> price, Quantity<> size, std::chrono::milliseconds ts_event, std::chrono::milliseconds ts_init) noexcept = 0;
+        virtual void apply(Price<> price, Quantity<> size, std::chrono::milliseconds ts_venue, std::chrono::milliseconds ts_local) noexcept = 0;
 
         // Closes the bar being built and hands it to the handler, if there is one to close.
-        void close_bar(const std::chrono::milliseconds ts_event, const std::chrono::milliseconds ts_init) {
-            if (const auto bar = _builder.build(ts_event, ts_init)) {
+        void close_bar(const std::chrono::milliseconds ts_venue, const std::chrono::milliseconds ts_local) {
+            if (const auto bar = _builder.build(ts_venue, ts_local)) {
                 _handler(*bar);
             }
         }

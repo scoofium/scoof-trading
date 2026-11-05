@@ -71,7 +71,7 @@ namespace {
         std::vector<std::string> out;
         while (const auto item = source.next()) {
             if (const auto* quote = std::get_if<QuoteTick>(&*item)) {
-                out.push_back(std::format("quote {}/{} at {}", quote->bid().raw(), quote->ask().raw(), quote->ts_event().count()));
+                out.push_back(std::format("quote {}/{} at {}", quote->bid().raw(), quote->ask().raw(), quote->ts_venue().count()));
             } else {
                 out.push_back(std::format("book {}", std::get<OrderBookDeltas>(*item).sequence()));
             }
@@ -107,8 +107,8 @@ TEST(BookQuoteSourceTest, TheQuoteIsTimedAsItsUpdate) {
     ASSERT_TRUE(item);
     const QuoteTick& quote = std::get<QuoteTick>(*item);
     EXPECT_EQ(quote.instrument_id(), btc());
-    EXPECT_EQ(quote.ts_event(), 1s);
-    EXPECT_EQ(quote.ts_init(), 1s + 5ms);
+    EXPECT_EQ(quote.ts_venue(), 1s);
+    EXPECT_EQ(quote.ts_local(), 1s + 5ms);
     EXPECT_EQ(quote.bid_size(), Quantity<>(1000, 3));
     EXPECT_EQ(quote.ask_size(), Quantity<>(2000, 3));
     EXPECT_FALSE(source.next());

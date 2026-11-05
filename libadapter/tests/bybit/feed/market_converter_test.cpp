@@ -25,8 +25,8 @@ TEST(MarketConverterTest, QuoteIsAtTheInstrumentsPrecisions) {
     EXPECT_EQ(quote->ask(), Price<>(1661100, 2));
     EXPECT_EQ(quote->bid_size(), Quantity<>(6, 3));
     EXPECT_EQ(quote->ask_size(), Quantity<>(29, 3));
-    EXPECT_EQ(quote->ts_event(), 100ms);
-    EXPECT_EQ(quote->ts_init(), 105ms);
+    EXPECT_EQ(quote->ts_venue(), 100ms);
+    EXPECT_EQ(quote->ts_local(), 105ms);
 }
 
 TEST(MarketConverterTest, ValuesFinerThanTheInstrumentAreRejected) {
@@ -48,7 +48,7 @@ TEST(MarketConverterTest, TradeAggressorIsTheTaker) {
     EXPECT_EQ(tick->price(), Price<>(1657850, 2));
     EXPECT_EQ(tick->size(), Quantity<>(1, 3));
     EXPECT_EQ(tick->trade_id(), "20f43950-d8dd-5b31-9112-a178eb6023af");
-    EXPECT_EQ(tick->ts_event(), 1672304486865ms);
+    EXPECT_EQ(tick->ts_venue(), 1672304486865ms);
 
     trade.trade_id = std::string(40, 'x'); // longer than a TradeTick holds
     EXPECT_FALSE(to_trade(SPEC, trade, 2ms));
@@ -74,5 +74,5 @@ TEST(MarketConverterTest, OnlyClosedKlinesAreBars) {
     EXPECT_EQ(bar->open(), Price<>(1664950, 2));
     EXPECT_EQ(bar->high(), Price<>(1667700, 2));
     EXPECT_EQ(bar->volume(), Quantity<>(2081, 3));
-    EXPECT_EQ(bar->ts_event(), 1672324860000ms); // when it closed
+    EXPECT_EQ(bar->ts_venue(), 1672324860000ms); // when it closed
 }

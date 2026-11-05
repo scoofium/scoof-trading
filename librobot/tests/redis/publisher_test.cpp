@@ -141,7 +141,7 @@ namespace {
             ASSERT_TRUE(order);
             ASSERT_TRUE(_node.execution().submit(std::move(*order), owner));
             const auto venue_id = *VenueOrderId::from(std::string("v-") + std::string(id));
-            ASSERT_TRUE(_node.execution().process(OrderAccepted{.client_order_id = *ClientOrderId::from(id), .venue_order_id = venue_id, .ts_event = 1ms, .ts_init = 1ms}));
+            ASSERT_TRUE(_node.execution().process(OrderAccepted{.client_order_id = *ClientOrderId::from(id), .venue_order_id = venue_id, .ts_venue = 1ms, .ts_local = 1ms}));
             ASSERT_TRUE(_node.execution().process(OrderFilled{.client_order_id = *ClientOrderId::from(id),
                                                               .venue_order_id = venue_id,
                                                               .instrument_id = *InstrumentId::from(BTC),
@@ -151,15 +151,15 @@ namespace {
                                                               .last_price = Price<>(price, 1),
                                                               .commission = Money<>(10, 8),
                                                               .commission_currency = usdt(),
-                                                              .ts_event = 2ms,
-                                                              .ts_init = 3ms}));
+                                                              .ts_venue = 2ms,
+                                                              .ts_local = 3ms}));
         }
 
         // A long of 0.001 entered at 67000.0, as the venue reports it on syncing.
         [[nodiscard]]
         bool snapshot_long() {
             return _node.execution().process(PositionSnapshot{.instrument_id = *InstrumentId::from(BTC), .side = PositionSide::Long, .quantity = Quantity<>(1, 3),
-                                                              .entry_price = Price<>(670000, 1), .ts_event = 1ms, .ts_init = 1ms});
+                                                              .entry_price = Price<>(670000, 1), .ts_venue = 1ms, .ts_local = 1ms});
         }
 
         // An addon of redis_addon() for the test's server and node, on the test's loop, of a run
@@ -177,8 +177,8 @@ namespace {
         // Flat, as the venue reports it on syncing.
         [[nodiscard]]
         bool snapshot_flat() {
-            return _node.execution().process(PositionSnapshot{.instrument_id = *InstrumentId::from(BTC), .side = PositionSide::Flat, .quantity = Quantity<>(0, 3), .ts_event = 1ms,
-                                                              .ts_init = 1ms});
+            return _node.execution().process(PositionSnapshot{.instrument_id = *InstrumentId::from(BTC), .side = PositionSide::Flat, .quantity = Quantity<>(0, 3), .ts_venue = 1ms,
+                                                              .ts_local = 1ms});
         }
 
         void drop_publisher() {
@@ -297,7 +297,7 @@ TEST_F(RedisPublisherTest, AFillGoesOutAsItComes) {
     EXPECT_EQ(after(args, "liquidity", 6), "taker");
     EXPECT_EQ(after(args, "commission", 6), "0.00000010");
     EXPECT_EQ(after(args, "commission_currency", 6), "USDT");
-    EXPECT_EQ(after(args, "ts_event", 6), "2");
+    EXPECT_EQ(after(args, "ts_venue", 6), "2");
     EXPECT_EQ(after(args, "strategy", 6), "ema");
 }
 
@@ -498,7 +498,7 @@ TEST_F(RedisPublisherTest, AnIntervalsTradesAreABarAndItsLastQuoteAQuote) {
     EXPECT_EQ(after(bar, "low", 6), "66998.0");
     EXPECT_EQ(after(bar, "close", 6), "66998.0");
     EXPECT_EQ(after(bar, "volume", 6), "3.500");
-    EXPECT_EQ(after(bar, "ts_event", 6), "1000"); // when it closed
+    EXPECT_EQ(after(bar, "ts_venue", 6), "1000"); // when it closed
 
     const std::string quotes_key = std::string("scoof:quotes:") + std::string(BTC);
     const auto quotes = wait_for("XADD", quotes_key);

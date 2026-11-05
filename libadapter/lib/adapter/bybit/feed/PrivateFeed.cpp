@@ -60,19 +60,19 @@ namespace scoof::adapter::bybit {
             ++_stats.unreadable;
             return;
         }
-        const auto ts_init = adapter::now(_config.clock);
+        const auto ts_local = adapter::now(_config.clock);
 
         if (const auto* answer = std::get_if<api::OpResponse>(&*message)) {
             on_answer(*answer);
         } else if (const auto* orders = std::get_if<api::OrderUpdate>(&*message)) {
             for (const api::Order& order: orders->data) {
-                deliver(_tracker.on_order(order, ts_init));
+                deliver(_tracker.on_order(order, ts_local));
             }
         } else if (const auto* executions = std::get_if<api::ExecutionUpdate>(&*message)) {
             for (const api::Execution& execution: executions->data) {
                 if (!ExecutionTracker::is_funding(execution)) {
-                    deliver(_tracker.on_execution(execution, ts_init));
-                } else if (const auto payment = _tracker.on_funding(execution, ts_init)) {
+                    deliver(_tracker.on_execution(execution, ts_local));
+                } else if (const auto payment = _tracker.on_funding(execution, ts_local)) {
                     ++_stats.funding;
                     if (_callbacks.on_funding) {
                         _callbacks.on_funding(*payment);
@@ -81,7 +81,7 @@ namespace scoof::adapter::bybit {
             }
         } else if (const auto* positions = std::get_if<api::PositionUpdate>(&*message)) {
             for (const api::Position& position: positions->data) {
-                const auto snapshot = _tracker.on_position(position, ts_init);
+                const auto snapshot = _tracker.on_position(position, ts_local);
                 if (snapshot) {
                     ++_stats.positions;
                     if (_callbacks.on_position) {

@@ -271,7 +271,7 @@ namespace scoof::adapter::okx {
         }
 
         const auto spec = [&](const std::string_view inst_id) { return loaded(inst_id); };
-        const auto ts_init = adapter::now(_config.clock);
+        const auto ts_local = adapter::now(_config.clock);
 
         if (const auto* event = std::get_if<api::Event>(&*message)) {
             if (!event->ok()) {
@@ -282,20 +282,20 @@ namespace scoof::adapter::okx {
             }
         } else if (const auto* book = std::get_if<api::BookUpdate>(&*message)) {
             if (book->arg.channel == to_string(_config.book_depth)) {
-                on_book(stream, *book, ts_init);
+                on_book(stream, *book, ts_local);
             }
             if (book->arg.channel != QUOTES) {
                 return;
             }
             const InstrumentSpec* instrument = spec(book->arg.inst_id);
             for (const auto& top: book->data) {
-                const auto quote = instrument ? details::to_quote(*instrument, _contract_sizes, book->arg.inst_id, top, ts_init) : std::nullopt;
+                const auto quote = instrument ? details::to_quote(*instrument, _contract_sizes, book->arg.inst_id, top, ts_local) : std::nullopt;
                 adapter::details::deliver(quote, _callbacks.on_quote, _stats.quotes, _stats);
             }
         } else if (const auto* trades = std::get_if<api::TradeUpdate>(&*message)) {
             for (const auto& trade: trades->data) {
                 const InstrumentSpec* instrument = spec(trade.inst_id);
-                adapter::details::deliver(instrument ? details::to_trade(*instrument, _contract_sizes, trade, ts_init) : std::nullopt, _callbacks.on_trade,
+                adapter::details::deliver(instrument ? details::to_trade(*instrument, _contract_sizes, trade, ts_local) : std::nullopt, _callbacks.on_trade,
                                           _stats.trades, _stats);
             }
         } else if (const auto* funding = std::get_if<api::FundingRateUpdate>(&*message)) {
@@ -304,7 +304,7 @@ namespace scoof::adapter::okx {
                     continue; // as pushed last: OKX pushes it whether it changed or not
                 }
                 const InstrumentSpec* instrument = spec(rate.inst_id);
-                adapter::details::deliver(instrument ? details::to_funding(*instrument, rate, ts_init) : std::nullopt, _callbacks.on_funding, _stats.funding_rates, _stats);
+                adapter::details::deliver(instrument ? details::to_funding(*instrument, rate, ts_local) : std::nullopt, _callbacks.on_funding, _stats.funding_rates, _stats);
             }
         } else if (const auto* candles = std::get_if<api::CandleUpdate>(&*message)) {
             const auto* subscribed = _bars.subscribed(topic(candle_channel(candles->bar), candles->arg.inst_id));
@@ -317,7 +317,7 @@ namespace scoof::adapter::okx {
                     continue; // still open: the bar is made when it closes
                 }
                 for (const auto& [type, count]: *subscribed) {
-                    const auto bar = instrument ? details::to_bar(*instrument, _contract_sizes, candles->arg.inst_id, *type, candle, type->spec().interval(), ts_init)
+                    const auto bar = instrument ? details::to_bar(*instrument, _contract_sizes, candles->arg.inst_id, *type, candle, type->spec().interval(), ts_local)
                                                 : std::nullopt;
                     adapter::details::deliver(bar, _callbacks.on_bar, _stats.bars, _stats);
                 }
@@ -325,7 +325,7 @@ namespace scoof::adapter::okx {
         }
     }
 
-    void MarketFeed::on_book(Stream& stream, const api::BookUpdate& update, const std::chrono::milliseconds ts_init) {
+    void MarketFeed::on_book(Stream& stream, const api::BookUpdate& update, const std::chrono::milliseconds ts_local) {
         const auto found = stream.books.find(update.arg.inst_id);
         if (found == stream.books.end()) {
             return; // unsubscribed from meanwhile
@@ -354,7 +354,7 @@ namespace scoof::adapter::okx {
                 }
                 return;
             }
-            const auto deltas = instrument ? adapter::details::to_book_deltas(*instrument, book.bids, book.asks, snapshot, sequence, book.ts, ts_init, size_of)
+            const auto deltas = instrument ? adapter::details::to_book_deltas(*instrument, book.bids, book.asks, snapshot, sequence, book.ts, ts_local, size_of)
                                            : std::nullopt;
             if (!deltas) {
                 sync.lose(); // the book misses this update, so waits for the next snapshot

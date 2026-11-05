@@ -36,8 +36,8 @@ namespace scoof::store {
             return std::unexpected(std::move(rows.error()));
         }
         const Positions at{
-            .ts_event = layout.common.ts_event,
-            .ts_init = layout.common.ts_init,
+            .ts_venue = layout.common.ts_venue,
+            .ts_local = layout.common.ts_local,
             .instrument = layout.common.instrument,
             .rate = layout.rate,
             .funding_time = layout.funding_time,
@@ -73,7 +73,7 @@ namespace scoof::store {
             return std::nullopt;
         }
 
-        const CommonColumns common{.ts_event = _at.ts_event, .ts_init = _at.ts_init, .instrument = _at.instrument};
+        const CommonColumns common{.ts_venue = _at.ts_venue, .ts_local = _at.ts_local, .instrument = _at.instrument};
         const auto head = details::RowHead::read(*_rows, common, _columns.instrument, _columns.time, _last_event);
         if (!head) {
             return fail(head.error());
@@ -82,7 +82,7 @@ namespace scoof::store {
         if (!rate) {
             return fail(rate.error());
         }
-        auto funding_time = _at.funding_time == ColumnList::NONE ? std::expected<std::chrono::milliseconds, StoreError>(head->ts_event)
+        auto funding_time = _at.funding_time == ColumnList::NONE ? std::expected<std::chrono::milliseconds, StoreError>(head->ts_venue)
                                                                  : _rows->time(_at.funding_time, _columns.funding_time_unit);
         if (!funding_time) {
             return fail(funding_time.error());
@@ -102,8 +102,8 @@ namespace scoof::store {
             }
         }
 
-        _last_event = head->ts_event;
+        _last_event = head->ts_venue;
         ++_count;
-        return FundingRate(head->instrument, *rate, *funding_time, mark, head->ts_event, head->ts_init);
+        return FundingRate(head->instrument, *rate, *funding_time, mark, head->ts_venue, head->ts_local);
     }
 }

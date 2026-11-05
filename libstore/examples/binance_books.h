@@ -15,9 +15,9 @@ namespace scoof::store::examples {
         BookColumns columns;
         columns.instrument.column = "symbol";
         columns.instrument.venue = "BINANCE";
-        columns.time.ts_event = "event_time";
-        columns.time.ts_init = "received_time";
-        columns.time.ts_init_unit = TimeUnit::nanoseconds;
+        columns.time.ts_venue = "event_time";
+        columns.time.ts_local = "received_time";
+        columns.time.ts_local_unit = TimeUnit::nanoseconds;
         columns.size = "quantity";
         columns.kind = "event_type";
         columns.sequence = "final_update_id";

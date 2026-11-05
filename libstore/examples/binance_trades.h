@@ -14,9 +14,9 @@ namespace scoof::store::examples {
         TradeColumns columns;
         columns.instrument.column = "symbol";
         columns.instrument.venue = "BINANCE";
-        columns.time.ts_event = "trade_time";
-        columns.time.ts_init = "received_time";
-        columns.time.ts_init_unit = TimeUnit::nanoseconds;
+        columns.time.ts_venue = "trade_time";
+        columns.time.ts_local = "received_time";
+        columns.time.ts_local_unit = TimeUnit::nanoseconds;
         columns.size = "quantity";
         columns.buyer_maker = "is_buyer_maker";
         columns.price_precision = price_precision;

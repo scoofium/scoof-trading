@@ -26,8 +26,8 @@ namespace scoof {
     class FundingRate final: public Message {
     public:
         FundingRate(const InstrumentId& instrument_id, const Rate<> rate, const std::chrono::milliseconds funding_time, const std::optional<Price<>> mark_price,
-                    const std::chrono::milliseconds ts_event, const std::chrono::milliseconds ts_init) noexcept:
-            Message(ts_event, ts_init),
+                    const std::chrono::milliseconds ts_venue, const std::chrono::milliseconds ts_local) noexcept:
+            Message(ts_venue, ts_local),
             _instrument_id(instrument_id),
             _rate(rate),
             _mark_price(mark_price),
@@ -57,7 +57,7 @@ namespace scoof {
         // Whether this is the rate charged rather than a forecast of it.
         [[nodiscard]]
         bool is_settled() const noexcept {
-            return ts_event() >= _funding_time;
+            return ts_venue() >= _funding_time;
         }
 
     private:
@@ -76,15 +76,15 @@ namespace scoof {
             Field{"rate", [](const FundingRate& funding) { return funding.rate(); }},
             Field{"funding_time", [](const FundingRate& funding) { return funding.funding_time(); }},
             Field{"mark_price", [](const FundingRate& funding) { return funding.mark_price(); }},
-            Field{"ts_event", [](const FundingRate& funding) { return funding.ts_event(); }},
-            Field{"ts_init", [](const FundingRate& funding) { return funding.ts_init(); }},
+            Field{"ts_venue", [](const FundingRate& funding) { return funding.ts_venue(); }},
+            Field{"ts_local", [](const FundingRate& funding) { return funding.ts_local(); }},
         };
 
         [[nodiscard]]
         static std::expected<FundingRate, FieldError> make(const InstrumentId& instrument_id, const Rate<> rate, const std::chrono::milliseconds funding_time,
-                                                           const std::optional<Price<>> mark_price, const std::chrono::milliseconds ts_event,
-                                                           const std::chrono::milliseconds ts_init) noexcept {
-            return FundingRate(instrument_id, rate, funding_time, mark_price, ts_event, ts_init);
+                                                           const std::optional<Price<>> mark_price, const std::chrono::milliseconds ts_venue,
+                                                           const std::chrono::milliseconds ts_local) noexcept {
+            return FundingRate(instrument_id, rate, funding_time, mark_price, ts_venue, ts_local);
         }
     };
 

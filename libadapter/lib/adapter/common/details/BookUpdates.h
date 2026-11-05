@@ -55,8 +55,8 @@ namespace scoof::adapter::details {
     template<typename Level, typename SizeOf>
     [[nodiscard]]
     std::optional<OrderBookDeltas> to_book_deltas(const InstrumentSpec& spec, const std::vector<Level>& bids, const std::vector<Level>& asks,
-                                                  const bool snapshot, const std::uint64_t sequence, const std::chrono::milliseconds ts_event,
-                                                  const std::chrono::milliseconds ts_init, SizeOf&& size_of) {
+                                                  const bool snapshot, const std::uint64_t sequence, const std::chrono::milliseconds ts_venue,
+                                                  const std::chrono::milliseconds ts_local, SizeOf&& size_of) {
         std::vector<OrderBookDelta> deltas;
         deltas.reserve(bids.size() + asks.size());
         const auto add = [&](const BookSide side, const std::span<const Level> levels) {
@@ -80,6 +80,6 @@ namespace scoof::adapter::details {
         if (!add(BookSide::Bid, bids) || !add(BookSide::Ask, asks)) {
             return std::nullopt;
         }
-        return OrderBookDeltas::from(spec.id(), spec.price_precision(), spec.size_precision(), std::move(deltas), snapshot, sequence, ts_event, ts_init);
+        return OrderBookDeltas::from(spec.id(), spec.price_precision(), spec.size_precision(), std::move(deltas), snapshot, sequence, ts_venue, ts_local);
     }
 }

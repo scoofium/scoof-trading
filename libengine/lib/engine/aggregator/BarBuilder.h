@@ -41,7 +41,7 @@ namespace scoof {
         // since, a flat bar at the last close and of no volume, as a span without trading has;
         // nothing if there has never been an update to take a close from.
         [[nodiscard]]
-        std::optional<Bar> build(const std::chrono::milliseconds ts_event, const std::chrono::milliseconds ts_init) noexcept {
+        std::optional<Bar> build(const std::chrono::milliseconds ts_venue, const std::chrono::milliseconds ts_local) noexcept {
             if (_count == 0) {
                 if (!_last_close) {
                     return std::nullopt;
@@ -49,7 +49,7 @@ namespace scoof {
                 _open = _high = _low = _close = *_last_close;
             }
 
-            const auto bar = Bar::from(_bar_type, price(_open), price(_high), price(_low), price(_close), volume(), ts_event, ts_init);
+            const auto bar = Bar::from(_bar_type, price(_open), price(_high), price(_low), price(_close), volume(), ts_venue, ts_local);
             assert(bar.has_value() && "the builder's prices are consistent by construction");
             _last_close = _close;
             _count = 0;

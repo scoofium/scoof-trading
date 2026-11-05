@@ -86,7 +86,7 @@ TEST(SimVenueTest, ABacktestsNodeTradesOnItAsOnAnyVenue) {
     // Bought at the first quote's ask: the venue was given the data to work the order against.
     ASSERT_EQ(result.fills.size(), 1u);
     EXPECT_EQ(result.fills[0].last_price, Price<>(650005, 1));
-    EXPECT_EQ(result.fills[0].ts_event, 1s);
+    EXPECT_EQ(result.fills[0].ts_venue, 1s);
     ASSERT_EQ(result.venues.size(), 1u);
     EXPECT_EQ(result.venues[0].venue, "BYBIT");
     EXPECT_EQ(venue.exchange()->stats().fills, 1u);

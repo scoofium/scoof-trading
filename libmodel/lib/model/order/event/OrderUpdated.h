@@ -14,7 +14,7 @@ namespace scoof {
         Quantity<> quantity;
         std::optional<Price<>> price{};
         std::optional<Price<>> trigger_price{};
-        std::chrono::milliseconds ts_event{};
-        std::chrono::milliseconds ts_init{};
+        std::chrono::milliseconds ts_venue{};
+        std::chrono::milliseconds ts_local{};
     };
 }

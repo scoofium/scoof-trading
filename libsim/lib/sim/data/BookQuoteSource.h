@@ -99,7 +99,7 @@ namespace scoof::sim {
                 ++_stats->refused;
                 return;
             }
-            const std::optional<QuoteTick> top = kept.book.to_quote(update.ts_init());
+            const std::optional<QuoteTick> top = kept.book.to_quote(update.ts_local());
             if (!top) {
                 return;
             }

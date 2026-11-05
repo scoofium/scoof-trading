@@ -21,7 +21,7 @@ namespace scoof::store {
 
     // Reads the order book updates of a Parquet file, an update at a time, as `columns`
     // describes them: the rows of one update, a level each, come back together as its
-    // OrderBookDeltas, in the order of the file's rows, which must be of ts_event, never
+    // OrderBookDeltas, in the order of the file's rows, which must be of ts_venue, never
     // decreasing: the order a backtest replays them in.
     class BookReader final {
     public:
@@ -52,8 +52,8 @@ namespace scoof::store {
     private:
         // Where each field's column is among those read.
         struct Positions final {
-            std::size_t ts_event = 0;
-            std::size_t ts_init = 0;
+            std::size_t ts_venue = 0;
+            std::size_t ts_local = 0;
             std::size_t instrument = 0;
             std::size_t side = 0;
             std::size_t price = 0;
@@ -65,8 +65,8 @@ namespace scoof::store {
         // A row: the level it changes, and the update it is of.
         struct Row final {
             InstrumentId instrument;
-            std::chrono::milliseconds ts_event{};
-            std::chrono::milliseconds ts_init{};
+            std::chrono::milliseconds ts_venue{};
+            std::chrono::milliseconds ts_local{};
             bool snapshot = false;
             std::uint64_t sequence = 0;
             OrderBookDelta delta;

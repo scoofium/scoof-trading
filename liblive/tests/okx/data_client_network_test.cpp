@@ -117,7 +117,7 @@ TEST_F(OkxDataClientNetworkTest, HistoryReachesTheEngine) {
     ASSERT_EQ(answers, 2);
     ASSERT_EQ(bars.size(), 2000u);
     for (std::size_t i = 1; i < bars.size(); ++i) {
-        ASSERT_EQ(bars[i].ts_event() - bars[i - 1].ts_event(), 1min) << "at " << i;
+        ASSERT_EQ(bars[i].ts_venue() - bars[i - 1].ts_venue(), 1min) << "at " << i;
     }
     EXPECT_EQ(trades, 100u);
 }
@@ -244,8 +244,8 @@ TEST(OkxMarketFeedNetworkTest, FundingRatesComeFromTheirChannel) {
     const auto cap = rescale(scoof::Rate<>(1, 2), rate.rate().precision()); // 1%, at the rate's precision: Fixed<> compares only at one
     ASSERT_TRUE(cap);
     EXPECT_LT(scoof::abs(rate.rate()), *cap);
-    EXPECT_GT(rate.funding_time(), rate.ts_event());
-    EXPECT_LE(rate.funding_time() - rate.ts_event(), 8h);
+    EXPECT_GT(rate.funding_time(), rate.ts_venue());
+    EXPECT_LE(rate.funding_time() - rate.ts_venue(), 8h);
     EXPECT_FALSE(rate.mark_price()); // OKX's channel has none
     EXPECT_EQ(feed.stats().unreadable, 0u);
     EXPECT_EQ(feed.stats().unconvertible, 0u);

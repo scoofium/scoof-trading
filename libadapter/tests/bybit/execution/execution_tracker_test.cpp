@@ -223,8 +223,8 @@ TEST_F(ExecutionTrackerTest, OurOrderMovesThroughItsLife) {
     EXPECT_EQ(fill.liquidity_side, scoof::LiquiditySide::Maker);
     EXPECT_EQ(fill.commission, Money<>(143, 3));
     EXPECT_EQ(fill.commission_currency, USDT); // the settlement coin
-    EXPECT_EQ(fill.ts_event, 2000ms);
-    EXPECT_EQ(fill.ts_init, NOW);
+    EXPECT_EQ(fill.ts_venue, 2000ms);
+    EXPECT_EQ(fill.ts_local, NOW);
     EXPECT_EQ(order->status(), OrderStatus::PartiallyFilled);
 
     EXPECT_TRUE(tracker.on_order(parse(BybitOrder{.status = "PartiallyFilled", .cum_exec = "0.004"}), NOW).empty());
@@ -255,7 +255,7 @@ TEST_F(ExecutionTrackerTest, AnOrderPlacedElsewhereIsTrackedFromItsFirstUpdate) 
     EXPECT_EQ(order->price(), px(6500000));
     EXPECT_TRUE(order->post_only());
     EXPECT_EQ(order->time_in_force(), scoof::TimeInForce::GoodTillCancel);
-    EXPECT_EQ(order->ts_init(), 500ms); // made when Bybit says it was
+    EXPECT_EQ(order->ts_local(), 500ms); // made when Bybit says it was
 }
 
 TEST_F(ExecutionTrackerTest, AnAmendmentUpdatesTheOrder) {
@@ -364,7 +364,7 @@ TEST_F(ExecutionTrackerTest, BybitsPositionSeedsOursAndChecksIt) {
     EXPECT_EQ(snapshot->mark_price, Price<>(6510000, 2));
     EXPECT_FALSE(snapshot->liquidation_price); // ""
     EXPECT_EQ(snapshot->realized_pnl, Money<>(-15, 1));
-    EXPECT_EQ(snapshot->ts_event, 3000ms);
+    EXPECT_EQ(snapshot->ts_venue, 3000ms);
 
     const auto* position = tracker.position(LINEAR);
     ASSERT_NE(position, nullptr);
@@ -419,8 +419,8 @@ TEST_F(ExecutionTrackerTest, FundingIsAPaymentAppliedToItsPosition) {
     EXPECT_EQ(payment->amount, Money<>(-3255, 4)); // paid
     EXPECT_EQ(payment->rate, scoof::Rate<>(5, 4));
     EXPECT_EQ(payment->mark_price, px(6510000));
-    EXPECT_EQ(payment->ts_event, 28'800'000ms);
-    EXPECT_EQ(payment->ts_init, NOW);
+    EXPECT_EQ(payment->ts_venue, 28'800'000ms);
+    EXPECT_EQ(payment->ts_local, NOW);
 
     // Paid back the next time, at a rate below zero.
     ASSERT_TRUE(tracker.on_funding(parse(funding("-0.1", "-0.0002")), NOW));

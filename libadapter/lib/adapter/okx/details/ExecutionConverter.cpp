@@ -103,7 +103,7 @@ namespace scoof::adapter::okx::details {
     }
 
     std::expected<FundingPayment, ExecutionSkip> to_funding_payment(const Instrument& instrument, const Currencies& currencies, const api::Bill& bill,
-                                                                   const std::chrono::milliseconds ts_init) {
+                                                                   const std::chrono::milliseconds ts_local) {
         if (bill.type != api::FUNDING_BILL_TYPE || bill.inst_type != "SWAP" || !std::holds_alternative<CryptoPerpetual>(instrument)) {
             return std::unexpected(ExecutionSkip::unsupported);
         }
@@ -124,13 +124,13 @@ namespace scoof::adapter::okx::details {
             .amount = adapter::details::to_money(bill.bal_chg),
             .rate = std::nullopt,
             .mark_price = std::nullopt,
-            .ts_event = bill.ts,
-            .ts_init = ts_init,
+            .ts_venue = bill.ts,
+            .ts_local = ts_local,
         };
     }
 
     std::expected<OrderFilled, ExecutionSkip> to_fill(const Instrument& instrument, const ContractSizes& sizes, const Currencies& currencies, const api::Order& order,
-                                                      const std::chrono::milliseconds ts_init) {
+                                                      const std::chrono::milliseconds ts_local) {
         if (order.trade_id.empty() || !order.fill_size || order.fill_size->raw() == 0 || !order.fill_price) {
             return std::unexpected(ExecutionSkip::no_fill);
         }
@@ -172,13 +172,13 @@ namespace scoof::adapter::okx::details {
             .liquidity_side = order.exec_type == "M" ? LiquiditySide::Maker : LiquiditySide::Taker,
             .commission = fee,
             .commission_currency = *fee_currency,
-            .ts_event = order.fill_time.value_or(order.updated_time),
-            .ts_init = ts_init,
+            .ts_venue = order.fill_time.value_or(order.updated_time),
+            .ts_local = ts_local,
         };
     }
 
     std::expected<PositionSnapshot, ExecutionSkip> to_position_snapshot(const InstrumentSpec& spec, const ContractSizes& sizes, const api::Position& position,
-                                                                      const std::chrono::milliseconds ts_init) {
+                                                                      const std::chrono::milliseconds ts_local) {
         if (position.inst_type == api::InstType::Option || position.inst_type == api::InstType::Margin || position.pos_side != api::PositionSide::Net) {
             return std::unexpected(ExecutionSkip::unsupported);
         }
@@ -201,8 +201,8 @@ namespace scoof::adapter::okx::details {
             .mark_price = exact_price(position.mark_price),
             .liquidation_price = exact_price(position.liq_price),
             .unrealized_pnl = money(position.upl),
-            .ts_event = position.updated_time,
-            .ts_init = ts_init,
+            .ts_venue = position.updated_time,
+            .ts_local = ts_local,
         };
     }
 }

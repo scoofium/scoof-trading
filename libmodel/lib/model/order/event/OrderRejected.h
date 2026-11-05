@@ -10,7 +10,7 @@ namespace scoof {
     struct OrderRejected final {
         ClientOrderId client_order_id;
         std::string reason;
-        std::chrono::milliseconds ts_event{};
-        std::chrono::milliseconds ts_init{};
+        std::chrono::milliseconds ts_venue{};
+        std::chrono::milliseconds ts_local{};
     };
 }

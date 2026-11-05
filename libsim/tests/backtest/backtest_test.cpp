@@ -61,7 +61,7 @@ namespace {
         }
 
         void on_quote(const QuoteTick& quote) override {
-            seen.push_back(std::format("quote {} at {}", quote.bid().raw(), quote.ts_event().count()));
+            seen.push_back(std::format("quote {} at {}", quote.bid().raw(), quote.ts_venue().count()));
             if (!_entered) {
                 _entered = true;
                 if (const auto bought = market(btc(), OrderSide::Buy, Quantity<>(100, 3)); !bought) {
@@ -71,7 +71,7 @@ namespace {
         }
 
         void on_trade(const TradeTick& trade) override {
-            seen.push_back(std::format("trade {} at {}", trade.price().raw(), trade.ts_event().count()));
+            seen.push_back(std::format("trade {} at {}", trade.price().raw(), trade.ts_venue().count()));
         }
 
         void on_order_event(const Order& order, const OrderEvent& event) override {
@@ -124,9 +124,9 @@ TEST(Backtest, RunsAStrategyOverThePastAsItWouldHaveRunLive) {
 
     ASSERT_EQ(result.fills.size(), 2u);
     EXPECT_EQ(result.fills[0].last_price, Price<>(650005, 1));
-    EXPECT_EQ(result.fills[0].ts_event, 2s);
+    EXPECT_EQ(result.fills[0].ts_venue, 2s);
     EXPECT_EQ(result.fills[1].last_price, Price<>(651005, 1));
-    EXPECT_EQ(result.fills[1].ts_event, 4s);
+    EXPECT_EQ(result.fills[1].ts_venue, 4s);
 
     ASSERT_EQ(result.positions.size(), 1u);
     EXPECT_FALSE(result.positions[0].is_open());
@@ -159,7 +159,7 @@ TEST(Backtest, TheSameRunGivesTheSameResult) {
         EXPECT_EQ(a.fills[i].client_order_id, b.fills[i].client_order_id);
         EXPECT_EQ(a.fills[i].trade_id, b.fills[i].trade_id);
         EXPECT_EQ(a.fills[i].last_price, b.fills[i].last_price);
-        EXPECT_EQ(a.fills[i].ts_event, b.fills[i].ts_event);
+        EXPECT_EQ(a.fills[i].ts_venue, b.fills[i].ts_venue);
     }
     EXPECT_EQ(a.venues[0].balances, b.venues[0].balances);
 }

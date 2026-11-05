@@ -68,8 +68,8 @@ namespace scoof::store {
             return std::unexpected(std::move(rows.error()));
         }
         const Positions at{
-            .ts_event = layout.common.ts_event,
-            .ts_init = layout.common.ts_init,
+            .ts_venue = layout.common.ts_venue,
+            .ts_local = layout.common.ts_local,
             .instrument = layout.common.instrument,
             .price = layout.price,
             .size = layout.size,
@@ -108,7 +108,7 @@ namespace scoof::store {
                 return std::nullopt;
             }
 
-            const CommonColumns common{.ts_event = _at.ts_event, .ts_init = _at.ts_init, .instrument = _at.instrument};
+            const CommonColumns common{.ts_venue = _at.ts_venue, .ts_local = _at.ts_local, .instrument = _at.instrument};
             const auto head = details::RowHead::read(*_rows, common, _columns.instrument, _columns.time, _last_event);
             if (!head) {
                 return fail(head.error());
@@ -124,7 +124,7 @@ namespace scoof::store {
             if (size->raw() == 0) {
                 // A trade of nothing is none: what a venue's stream puts where a trade it does
                 // not tell of took an id, as Binance's does. Its time still orders the rows.
-                _last_event = head->ts_event;
+                _last_event = head->ts_venue;
                 ++_skipped;
                 continue;
             }
@@ -152,12 +152,12 @@ namespace scoof::store {
             if (!trade_id) {
                 return fail(trade_id.error());
             }
-            auto trade = TradeTick::from(head->instrument, *price, *size, aggressor, *trade_id, head->ts_event, head->ts_init);
+            auto trade = TradeTick::from(head->instrument, *price, *size, aggressor, *trade_id, head->ts_venue, head->ts_local);
             if (!trade) {
                 return fail(_rows->error_at(_at.trade_id, StoreErrc::invalid_value, std::format("'{}' is empty or longer than {}", *trade_id, TradeTick::MAX_TRADE_ID_LEN)));
             }
 
-            _last_event = head->ts_event;
+            _last_event = head->ts_venue;
             ++_count;
             return trade;
         }

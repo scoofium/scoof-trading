@@ -58,9 +58,9 @@ namespace {
     scoof::store::TradeColumns recorded_trades(const scoof::InstrumentSpec& spec) {
         scoof::store::TradeColumns columns;
         columns.instrument.id = spec.id();
-        columns.time.ts_event = "trade_time";
-        columns.time.ts_init = "received_time";
-        columns.time.ts_init_unit = scoof::store::TimeUnit::nanoseconds;
+        columns.time.ts_venue = "trade_time";
+        columns.time.ts_local = "received_time";
+        columns.time.ts_local_unit = scoof::store::TimeUnit::nanoseconds;
         columns.size = "quantity";
         columns.buyer_maker = "is_buyer_maker";
         columns.price_precision = spec.price_precision();
@@ -74,9 +74,9 @@ namespace {
     scoof::store::BookColumns recorded_books(const scoof::InstrumentSpec& spec) {
         scoof::store::BookColumns columns;
         columns.instrument.id = spec.id();
-        columns.time.ts_event = "event_time";
-        columns.time.ts_init = "received_time";
-        columns.time.ts_init_unit = scoof::store::TimeUnit::nanoseconds;
+        columns.time.ts_venue = "event_time";
+        columns.time.ts_local = "received_time";
+        columns.time.ts_local_unit = scoof::store::TimeUnit::nanoseconds;
         columns.size = "quantity";
         columns.kind = "event_type";
         columns.sequence = "final_update_id";
@@ -91,10 +91,10 @@ namespace {
     scoof::store::FundingColumns recorded_funding(const scoof::InstrumentSpec& spec) {
         scoof::store::FundingColumns columns;
         columns.instrument.id = spec.id();
-        columns.time.ts_event = "funding_time";
-        columns.time.ts_init.reset(); // none: each rate arrived when charged
+        columns.time.ts_venue = "funding_time";
+        columns.time.ts_local.reset(); // none: each rate arrived when charged
         columns.rate = "funding_rate";
-        columns.funding_time.reset(); // every rate is the one charged at its ts_event
+        columns.funding_time.reset(); // every rate is the one charged at its ts_venue
         columns.price_precision = spec.price_precision();
         return columns;
     }

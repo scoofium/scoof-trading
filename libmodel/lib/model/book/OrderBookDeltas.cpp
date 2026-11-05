@@ -3,7 +3,7 @@
 namespace scoof {
     std::optional<OrderBookDeltas> OrderBookDeltas::from(const InstrumentId& instrument_id, const FixedPrecision price_precision, const FixedPrecision size_precision,
                                                          std::vector<OrderBookDelta> deltas, const bool snapshot, const std::uint64_t sequence,
-                                                         const std::chrono::milliseconds ts_event, const std::chrono::milliseconds ts_init) {
+                                                         const std::chrono::milliseconds ts_venue, const std::chrono::milliseconds ts_local) {
         for (const OrderBookDelta& delta: deltas) {
             switch (delta.action()) {
                 case BookAction::Add:
@@ -21,6 +21,6 @@ namespace scoof {
                     break;
             }
         }
-        return OrderBookDeltas(instrument_id, price_precision, size_precision, std::move(deltas), snapshot, sequence, ts_event, ts_init);
+        return OrderBookDeltas(instrument_id, price_precision, size_precision, std::move(deltas), snapshot, sequence, ts_venue, ts_local);
     }
 }

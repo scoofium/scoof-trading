@@ -296,7 +296,7 @@ namespace scoof::adapter::bybit {
         }
 
         const auto spec = [&](const std::string_view symbol) { return loaded(stream.category, symbol); };
-        const auto ts_init = adapter::now(_config.clock);
+        const auto ts_local = adapter::now(_config.clock);
 
         if (const auto* response = std::get_if<api::OpResponse>(&*message)) {
             if (!response->success) {
@@ -307,17 +307,17 @@ namespace scoof::adapter::bybit {
             }
         } else if (const auto* update = std::get_if<api::OrderBookUpdate>(&*message)) {
             if (update->depth == 1) {
-                on_quote_book(stream, *update, ts_init);
+                on_quote_book(stream, *update, ts_local);
             } else if (update->depth == _config.book_depth) {
-                on_depth_book(stream, *update, ts_init);
+                on_depth_book(stream, *update, ts_local);
             }
         } else if (const auto* trades = std::get_if<api::PublicTrades>(&*message)) {
             for (const auto& trade: trades->trades) {
                 const InstrumentSpec* instrument = spec(trade.symbol);
-                adapter::details::deliver(instrument ? details::to_trade(*instrument, trade, ts_init) : std::nullopt, _callbacks.on_trade, _stats.trades, _stats);
+                adapter::details::deliver(instrument ? details::to_trade(*instrument, trade, ts_local) : std::nullopt, _callbacks.on_trade, _stats.trades, _stats);
             }
         } else if (const auto* ticker = std::get_if<api::Ticker>(&*message)) {
-            on_ticker(stream, *ticker, ts_init);
+            on_ticker(stream, *ticker, ts_local);
         } else if (const auto* klines = std::get_if<api::KlineUpdate>(&*message)) {
             const auto* subscribed = _bars.subscribed(api::kline_topic(klines->interval, klines->symbol));
             if (subscribed == nullptr) {
@@ -329,25 +329,25 @@ namespace scoof::adapter::bybit {
                     continue; // still open: the bar is made when it closes
                 }
                 for (const auto& [type, count]: *subscribed) {
-                    adapter::details::deliver(instrument ? details::to_bar(*instrument, *type, kline, ts_init) : std::nullopt, _callbacks.on_bar, _stats.bars, _stats);
+                    adapter::details::deliver(instrument ? details::to_bar(*instrument, *type, kline, ts_local) : std::nullopt, _callbacks.on_bar, _stats.bars, _stats);
                 }
             }
         }
     }
 
-    void MarketFeed::on_quote_book(Stream& stream, const api::OrderBookUpdate& update, const std::chrono::milliseconds ts_init) {
+    void MarketFeed::on_quote_book(Stream& stream, const api::OrderBookUpdate& update, const std::chrono::milliseconds ts_local) {
         auto& book = stream.books[update.symbol];
         if (!book.apply(update) || !book.bid() || !book.ask()) {
             return; // nothing new, or a side empty, which a quote cannot show
         }
         const InstrumentSpec* instrument = loaded(stream.category, update.symbol);
         // The matching engine's time when Bybit sends it, else when the push was made.
-        const auto ts_event = update.cts.count() != 0 ? update.cts : update.ts;
-        const auto quote = instrument ? details::to_quote(*instrument, *book.bid(), *book.ask(), ts_event, ts_init) : std::nullopt;
+        const auto ts_venue = update.cts.count() != 0 ? update.cts : update.ts;
+        const auto quote = instrument ? details::to_quote(*instrument, *book.bid(), *book.ask(), ts_venue, ts_local) : std::nullopt;
         adapter::details::deliver(quote, _callbacks.on_quote, _stats.quotes, _stats);
     }
 
-    void MarketFeed::on_depth_book(Stream& stream, const api::OrderBookUpdate& update, const std::chrono::milliseconds ts_init) {
+    void MarketFeed::on_depth_book(Stream& stream, const api::OrderBookUpdate& update, const std::chrono::milliseconds ts_local) {
         const auto found = stream.depth_books.find(update.symbol);
         if (found == stream.depth_books.end()) {
             return; // unsubscribed from meanwhile
@@ -368,8 +368,8 @@ namespace scoof::adapter::bybit {
             return;
         }
         const InstrumentSpec* instrument = loaded(stream.category, update.symbol);
-        const auto ts_event = update.cts.count() != 0 ? update.cts : update.ts;
-        const auto deltas = instrument ? adapter::details::to_book_deltas(*instrument, update.bids, update.asks, snapshot, update.update_id, ts_event, ts_init,
+        const auto ts_venue = update.cts.count() != 0 ? update.cts : update.ts;
+        const auto deltas = instrument ? adapter::details::to_book_deltas(*instrument, update.bids, update.asks, snapshot, update.update_id, ts_venue, ts_local,
                                                                           adapter::details::quantity)
                                        : std::nullopt;
         if (!deltas) {
@@ -378,7 +378,7 @@ namespace scoof::adapter::bybit {
         adapter::details::deliver(deltas, _callbacks.on_book, _stats.books, _stats);
     }
 
-    void MarketFeed::on_ticker(Stream& stream, const api::Ticker& ticker, const std::chrono::milliseconds ts_init) {
+    void MarketFeed::on_ticker(Stream& stream, const api::Ticker& ticker, const std::chrono::milliseconds ts_local) {
         const auto found = stream.tickers.find(ticker.symbol);
         if (found == stream.tickers.end() && ticker.type != api::UpdateType::Snapshot) {
             return; // a delta of nothing kept: unsubscribed from meanwhile, or its snapshot missed
@@ -390,7 +390,7 @@ namespace scoof::adapter::bybit {
             return; // no funding, or none new: most pushes are of the prices
         }
         const InstrumentSpec* instrument = loaded(stream.category, ticker.symbol);
-        const auto funding = instrument ? std::optional(details::to_funding(*instrument, *kept.rate(), *funding_time, kept.mark_price(), ticker.ts, ts_init)) : std::nullopt;
+        const auto funding = instrument ? std::optional(details::to_funding(*instrument, *kept.rate(), *funding_time, kept.mark_price(), ticker.ts, ts_local)) : std::nullopt;
         adapter::details::deliver(funding, _callbacks.on_funding, _stats.funding_rates, _stats);
     }
 

@@ -15,7 +15,7 @@
 
 namespace scoof::store {
     // Writes the order book updates of one instrument as BookWriter does, to a file each period
-    // of their ts_init, as RotatingWriter does items of other types. A file of updates alone
+    // of their ts_local, as RotatingWriter does items of other types. A file of updates alone
     // could not be replayed without the one before, so the writer keeps the book, and a file
     // begins with a snapshot of it, as of the update before, unless its first update is one.
     //
@@ -61,9 +61,9 @@ namespace scoof::store {
     private:
         RotatingBookWriter(PeriodFiles<BookWriter> files, const InstrumentSpec& instrument) noexcept;
 
-        // The book as a snapshot, stamped received at `ts_init`; none while it is not kept.
+        // The book as a snapshot, stamped received at `ts_local`; none while it is not kept.
         [[nodiscard]]
-        std::optional<OrderBookDeltas> snapshot(std::chrono::milliseconds ts_init) const;
+        std::optional<OrderBookDeltas> snapshot(std::chrono::milliseconds ts_local) const;
 
         // Applies `book` to the one kept; a snapshot the book refuses replaces it all the same.
         void keep(const OrderBookDeltas& book);

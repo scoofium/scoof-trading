@@ -45,7 +45,7 @@ namespace {
     BookColumns btc_books() {
         BookColumns columns;
         columns.instrument.id = BTC;
-        columns.time.ts_init.reset();
+        columns.time.ts_local.reset();
         columns.price_precision = 1;
         columns.size_precision = 3;
         return columns;
@@ -84,7 +84,7 @@ namespace {
                 sizes.emplace_back(level.size);
             }
             write_parquet(path, {
-                {"ts_event", int64s(times)},
+                {"ts_venue", int64s(times)},
                 {"kind", strings(kinds)},
                 {"sequence", int64s(sequences)},
                 {"side", strings(sides)},
@@ -128,7 +128,7 @@ TEST_F(BookReaderTest, TheRowsOfAnUpdateComeBackTogether) {
     EXPECT_TRUE(updates[0].is_snapshot());
     EXPECT_EQ(updates[0].instrument_id(), BTC);
     EXPECT_EQ(updates[0].sequence(), 10u);
-    EXPECT_EQ(updates[0].ts_event(), 1000ms);
+    EXPECT_EQ(updates[0].ts_venue(), 1000ms);
     ASSERT_EQ(updates[0].deltas().size(), 3u);
     EXPECT_EQ(updates[0].deltas()[0].side(), BookSide::Bid);
     EXPECT_EQ(updates[0].deltas()[0].price(), Price<>(650000, 1));
@@ -139,7 +139,7 @@ TEST_F(BookReaderTest, TheRowsOfAnUpdateComeBackTogether) {
     EXPECT_EQ(updates[1].sequence(), 11u);
     EXPECT_EQ(updates[1].deltas().size(), 1u);
     EXPECT_EQ(updates[2].sequence(), 12u);
-    EXPECT_EQ(updates[2].ts_event(), 1100ms);
+    EXPECT_EQ(updates[2].ts_venue(), 1100ms);
     EXPECT_EQ(updates[2].deltas().size(), 2u);
 }
 
@@ -211,9 +211,9 @@ TEST_F(BookReaderTest, ABinanceDepthRecordingIsReadWithItsOwnColumns) {
     BookColumns columns;
     columns.instrument.column = "symbol";
     columns.instrument.venue = "BINANCE";
-    columns.time.ts_event = "event_time";
-    columns.time.ts_init = "received_time";
-    columns.time.ts_init_unit = scoof::store::TimeUnit::nanoseconds;
+    columns.time.ts_venue = "event_time";
+    columns.time.ts_local = "received_time";
+    columns.time.ts_local_unit = scoof::store::TimeUnit::nanoseconds;
     columns.size = "quantity";
     columns.kind = "event_type";
     columns.sequence = "final_update_id";
@@ -225,8 +225,8 @@ TEST_F(BookReaderTest, ABinanceDepthRecordingIsReadWithItsOwnColumns) {
     EXPECT_EQ(updates[0].instrument_id().value(), "SOLUSDT.BINANCE");
     EXPECT_TRUE(updates[0].is_snapshot());
     EXPECT_EQ(updates[0].sequence(), 30277991318u);
-    EXPECT_EQ(updates[0].ts_event(), 1791331199695ms);
-    EXPECT_EQ(updates[0].ts_init(), 1791331200000ms);
+    EXPECT_EQ(updates[0].ts_venue(), 1791331199695ms);
+    EXPECT_EQ(updates[0].ts_local(), 1791331200000ms);
     EXPECT_EQ(updates[0].deltas()[0].price(), Price<>(12070, 2));
     EXPECT_EQ(updates[0].deltas()[0].size(), Quantity<>(297597, 3));
     EXPECT_EQ(updates[1].deltas()[0].size(), Quantity<>(0, 3));

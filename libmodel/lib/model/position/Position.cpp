@@ -45,8 +45,8 @@ namespace scoof {
         }
         position._quantity = *quantity;
         position._cost = cost->raw();
-        position._ts_opened = snapshot.ts_event;
-        position._ts_last = snapshot.ts_event;
+        position._ts_opened = snapshot.ts_venue;
+        position._ts_last = snapshot.ts_venue;
         return position;
     }
 
@@ -83,7 +83,7 @@ namespace scoof {
                 return std::unexpected(PositionError::Overflow);
             }
             if (_quantity == 0) {
-                opened = fill.ts_event;
+                opened = fill.ts_venue;
             }
         } else {
             // Reduces, then opens the other way with what is left of the fill.
@@ -109,7 +109,7 @@ namespace scoof {
                 }
                 cost = *value;
                 quantity = *signed_rest;
-                opened = fill.ts_event;
+                opened = fill.ts_venue;
             }
         }
 
@@ -121,7 +121,7 @@ namespace scoof {
                 return std::unexpected(PositionError::Overflow);
             }
             if (quantity != 0 && (traded == 0 || (traded > 0) != (quantity > 0))) {
-                opened = fill.ts_event;
+                opened = fill.ts_venue;
             }
         }
 
@@ -141,7 +141,7 @@ namespace scoof {
             charged->amount = *commission;
         }
         _ts_opened = opened;
-        _ts_last = fill.ts_event;
+        _ts_last = fill.ts_venue;
         ++_fills;
         return {};
     }
