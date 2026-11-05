@@ -112,7 +112,7 @@ int main(const int argc, char** argv) {
                 }
             },
             .on_funding = [](const scoof::FundingRate& funding) {
-                std::println("funding rate {} charged at {} ms, mark {}", funding.rate(), funding.funding_time().count(),
+                std::println("funding rate {} charged at {} ms, mark {}", funding.rate(), funding.funding_time().since_epoch().count(),
                              funding.mark_price() ? std::format("{}", *funding.mark_price()) : std::string("-"));
             },
             .on_instrument_error = [](const adapter::bybit::InstrumentLoadError& error) {

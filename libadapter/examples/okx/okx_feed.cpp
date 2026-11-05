@@ -104,7 +104,7 @@ int main(const int argc, char** argv) {
                 }
             },
             .on_funding = [](const scoof::FundingRate& funding) {
-                std::println("funding rate {} charged at {} ms", funding.rate(), funding.funding_time().count());
+                std::println("funding rate {} charged at {} ms", funding.rate(), funding.funding_time().since_epoch().count());
             },
             .on_instrument_error = [](const adapter::okx::InstrumentLoadError& error) {
                 std::println(stderr, "loading the {} instruments failed, trying again: {}", to_string(error.inst_type), error.detail);

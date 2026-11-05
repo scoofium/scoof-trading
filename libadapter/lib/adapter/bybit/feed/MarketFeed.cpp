@@ -368,6 +368,7 @@ namespace scoof::adapter::bybit {
             return;
         }
         const InstrumentSpec* instrument = loaded(stream.category, update.symbol);
+        // As of a quote: two stamps of the venue's, so that spot's are a little later in its pipeline.
         const auto ts_venue = update.cts.count() != 0 ? update.cts : update.ts;
         const auto deltas = instrument ? adapter::details::to_book_deltas(*instrument, update.bids, update.asks, snapshot, update.update_id, ts_venue, ts_local,
                                                                           adapter::details::quantity)

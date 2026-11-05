@@ -297,7 +297,7 @@ namespace {
         }
 
         void on_funding(const scoof::FundingRate& funding) override {
-            rates_seen.push_back(funding.funding_time());
+            rates_seen.push_back(funding.funding_time().since_epoch());
         }
 
     private:

@@ -10,6 +10,7 @@
 #include "engine/indicator/FlowEvent.h"
 #include "engine/indicator/Indicator.h"
 #include "model/domain/Price.h"
+#include "model/domain/Timestamp.h"
 #include "model/tick/AggressorSide.h"
 
 namespace scoof::indicator {
@@ -84,7 +85,7 @@ namespace scoof::indicator {
     private:
         // A trade into a side's best level, and what the level displayed before it.
         struct Hit final {
-            std::chrono::milliseconds ts{};
+            VenueTime ts{};
             double size = 0.0;
             double shown = 0.0;
         };
@@ -109,7 +110,7 @@ namespace scoof::indicator {
                 return _standing && price == _level;
             }
 
-            void hit(const std::chrono::milliseconds ts, const double size) noexcept {
+            void hit(const VenueTime ts, const double size) noexcept {
                 if (_count == _hits.size()) {
                     drop_oldest();
                 }
@@ -119,7 +120,7 @@ namespace scoof::indicator {
             }
 
             // Forgets the trades before `cutoff`.
-            void expire(const std::chrono::milliseconds cutoff) noexcept {
+            void expire(const VenueTime cutoff) noexcept {
                 while (_count != 0 && _hits[_first].ts < cutoff) {
                     drop_oldest();
                 }

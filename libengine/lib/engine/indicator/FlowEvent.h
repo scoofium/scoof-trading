@@ -4,6 +4,7 @@
 #include <cstdint>
 
 #include "model/domain/Price.h"
+#include "model/domain/Timestamp.h"
 #include "model/tick/AggressorSide.h"
 
 namespace scoof::indicator {
@@ -19,7 +20,7 @@ namespace scoof::indicator {
         };
 
         Kind kind = Kind::Trade;
-        std::chrono::milliseconds ts{};
+        VenueTime ts{};
         // Of a trade: where, how much, and who took liquidity.
         Price<> price{0, 0};
         double size = 0.0;
@@ -31,7 +32,7 @@ namespace scoof::indicator {
         double ask_size = 0.0;
 
         [[nodiscard]]
-        static constexpr FlowEvent trade(const Price<> price, const double size, const AggressorSide aggressor, const std::chrono::milliseconds ts) noexcept {
+        static constexpr FlowEvent trade(const Price<> price, const double size, const AggressorSide aggressor, const VenueTime ts) noexcept {
             FlowEvent event;
             event.kind = Kind::Trade;
             event.ts = ts;
@@ -42,7 +43,7 @@ namespace scoof::indicator {
         }
 
         [[nodiscard]]
-        static constexpr FlowEvent quote(const Price<> bid, const double bid_size, const Price<> ask, const double ask_size, const std::chrono::milliseconds ts) noexcept {
+        static constexpr FlowEvent quote(const Price<> bid, const double bid_size, const Price<> ask, const double ask_size, const VenueTime ts) noexcept {
             FlowEvent event;
             event.kind = Kind::Quote;
             event.ts = ts;

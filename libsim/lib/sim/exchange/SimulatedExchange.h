@@ -19,6 +19,7 @@
 #include "model/domain/InstrumentId.h"
 #include "model/domain/Money.h"
 #include "model/domain/Quantity.h"
+#include "model/domain/Timestamp.h"
 #include "model/funding/FundingRate.h"
 #include "model/instrument/CurrencyPair.h"
 #include "model/instrument/Instruments.h"
@@ -213,7 +214,7 @@ namespace scoof::sim {
         std::unordered_map<InstrumentId, OrderMatcher> _matchers;
         std::unordered_map<ClientOrderId, Placed> _placed;
         std::unordered_map<InstrumentId, PendingFunding> _funding;
-        std::unordered_map<InstrumentId, std::chrono::milliseconds> _funded_until; // the last funding time charged
+        std::unordered_map<InstrumentId, VenueTime> _funded_until; // the last funding time charged
         std::optional<std::chrono::milliseconds> _last_funding;
         SimAccount _account;
         SimulatedExchangeStats _stats;

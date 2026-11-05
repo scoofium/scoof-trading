@@ -25,6 +25,16 @@ namespace scoof {
     // It refers to its BarType, which must outlive it, rather than holding a copy of it: an
     // InstrumentId and a specification would double its size. A pointer rather than a
     // reference, so that bars, and the engine's variants of them, can be assigned and sorted.
+    //
+    // ts_venue is when the bar closed, and always that; when it opened is not kept. Of a bar of
+    // time it is the end of its span, worked out rather than stamped: the first moment no longer
+    // in it, and the next bar's start, so that it opened `interval` before. Of a bar of ticks,
+    // volume or value it is the time of the update that completed it.
+    //
+    // ts_local is when it was made here, which comes to different things: when a venue's bar
+    // arrived, when a venue's history was fetched, however long after, and of a bar made here, when
+    // the update that closed it arrived, or the timer went off, which in a quiet market is well
+    // after its span ended. So only of a bar a venue pushed is the difference of the two a delay.
     class Bar final: public Message {
     public:
         // Nothing unless the four prices share a precision, and the high and low bound the

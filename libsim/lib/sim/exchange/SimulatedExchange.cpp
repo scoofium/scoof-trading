@@ -204,7 +204,7 @@ namespace scoof::sim {
         // one for an earlier, whose time a settled rate charges, if it comes.
         _funding.insert_or_assign(instrument, PendingFunding{
             .rate = funding,
-            .timer = _clock.at(funding.funding_time(), [this, instrument] {
+            .timer = _clock.at(funding.funding_time().since_epoch(), [this, instrument] { // the backtest's clock is the venue's
                 const auto it = _funding.find(instrument);
                 if (it == _funding.end()) {
                     return;

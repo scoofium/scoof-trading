@@ -26,7 +26,7 @@ namespace scoof {
     // when it gave one.
     class FundingRate final: public Message {
     public:
-        FundingRate(const InstrumentId& instrument_id, const Rate<> rate, const std::chrono::milliseconds funding_time, const std::optional<Price<>> mark_price,
+        FundingRate(const InstrumentId& instrument_id, const Rate<> rate, const VenueTime funding_time, const std::optional<Price<>> mark_price,
                     const VenueTime ts_venue, const LocalTime ts_local) noexcept:
             Message(ts_venue, ts_local),
             _instrument_id(instrument_id),
@@ -46,7 +46,7 @@ namespace scoof {
 
         // When the rate is charged, in milliseconds since the Unix epoch.
         [[nodiscard]]
-        std::chrono::milliseconds funding_time() const noexcept {
+        VenueTime funding_time() const noexcept {
             return _funding_time;
         }
 
@@ -65,7 +65,7 @@ namespace scoof {
         InstrumentId _instrument_id;
         Rate<> _rate;
         std::optional<Price<>> _mark_price;
-        std::chrono::milliseconds _funding_time;
+        VenueTime _funding_time;
     };
 
     template<>
@@ -82,7 +82,7 @@ namespace scoof {
         };
 
         [[nodiscard]]
-        static std::expected<FundingRate, FieldError> make(const InstrumentId& instrument_id, const Rate<> rate, const std::chrono::milliseconds funding_time,
+        static std::expected<FundingRate, FieldError> make(const InstrumentId& instrument_id, const Rate<> rate, const VenueTime funding_time,
                                                            const std::optional<Price<>> mark_price, const VenueTime ts_venue,
                                                            const LocalTime ts_local) noexcept {
             return FundingRate(instrument_id, rate, funding_time, mark_price, ts_venue, ts_local);
