@@ -14,12 +14,14 @@ namespace scoof::robot {
         // The day `text` is, as 2026-10-01; nothing if it is none.
         std::optional<std::chrono::sys_days> day_of(const std::string_view text) {
             std::istringstream in{std::string(text)};
-            std::chrono::sys_days day;
+            // Read as a calendar date, and checked, rather than as sys_days: MSVC takes 2026-02-30
+            // for sys_days too, as the second of March.
+            std::chrono::year_month_day day;
             in >> std::chrono::parse("%F", day);
-            if (!in || in.peek() != std::char_traits<char>::eof()) {
+            if (!in || in.peek() != std::char_traits<char>::eof() || !day.ok()) {
                 return std::nullopt;
             }
-            return day;
+            return std::chrono::sys_days(day);
         }
     }
 

@@ -99,6 +99,8 @@ TEST(BacktestOptionsTest, ARecordingIsNotGivenWithFilesOrDaysWithoutOne) {
     EXPECT_EQ(parse(std::to_array<std::string_view>({"--data", "d", "--from", "1 October"})).error().detail, "--from 1 October: a day, as 2026-10-01");
     EXPECT_EQ(parse(std::to_array<std::string_view>({"--data", "d", "--from", "2026-10-01T10"})).error().errc, OptionErrc::invalid_value);
     EXPECT_EQ(parse(std::to_array<std::string_view>({"--data", "d", "--from", "2026-02-30"})).error().errc, OptionErrc::invalid_value);
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--data", "d", "--to", "2026-02-29"})).error().errc, OptionErrc::invalid_value);
+    EXPECT_TRUE(parse(std::to_array<std::string_view>({"--data", "d", "--to", "2024-02-29"}))) << "a leap year's";
 }
 
 TEST(BacktestOptionsTest, QuotesAreGivenWithoutBooks) {
