@@ -241,7 +241,7 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   (`--redis-prefix`; the password from `SCOOF_REDIS_PASSWORD`); `app/backtest_main.cpp` links the adapters, reads
   saved instrument lists with the venues' `InstrumentLoader::read_saved()`, and knows the
   layout of the recordings in `data/`.
-- **recorder** (`recorder`, `recorder_redis`, program `scoof_recorder`, namespace `scoof::recorder`): records a
+- **recorder** (in `apps/recorder/`: `recorder`, `recorder_redis`, program `scoof_recorder`, namespace `scoof::recorder`): records a
   venue's public market data, live, to Parquet files libstore reads back. `MarketRecorder`
   owns libstore's `AsyncRecorder` of trades, quotes, books and funding rates: `add()` an
   instrument's data before `start()`, each to files of its own under `<out>/<instrument id>/`,
