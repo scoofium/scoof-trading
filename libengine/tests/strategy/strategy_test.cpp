@@ -170,7 +170,7 @@ namespace {
         }
 
         void on_bar(const Bar& bar) override {
-            seen.push_back(std::format("bar {} sma {}", bar.ts_venue().count(), _sma->ready() ? _sma->value() : -1.0));
+            seen.push_back(std::format("bar {} sma {}", bar.ts_venue().since_epoch().count(), _sma->ready() ? _sma->value() : -1.0));
         }
 
     private:
@@ -294,9 +294,9 @@ TEST_F(StrategyTest, TimersKeepTheClocksTime) {
     watcher.start();
     std::vector<std::chrono::milliseconds> ticks;
     std::vector<std::chrono::milliseconds> once;
-    const auto every = watcher.every(10s, [&] { ticks.push_back(clock.now()); });
-    watcher.at(25s, [&] { once.push_back(clock.now()); });
-    const auto cancelled = watcher.at(15s, [&] { once.push_back(clock.now()); });
+    const auto every = watcher.every(10s, [&] { ticks.push_back(clock.now().since_epoch()); });
+    watcher.at(25s, [&] { once.push_back(clock.now().since_epoch()); });
+    const auto cancelled = watcher.at(15s, [&] { once.push_back(clock.now().since_epoch()); });
     EXPECT_TRUE(watcher.cancel_timer(cancelled));
 
     clock.advance_to(35s);
@@ -506,7 +506,7 @@ TEST_F(StrategyTest, AValueShownGoesOnTheBusUnderTheStrategysTopic) {
     std::vector<std::string> topics;
     std::vector<std::string> shown;
     auto subscription = bus.subscribe<scoof::StrategyValue>("strategy.*", [&](const scoof::StrategyValue& value) {
-        shown.push_back(std::format("{} {} {}", value.strategy, value.name, value.ts.count()));
+        shown.push_back(std::format("{} {} {}", value.strategy, value.name, value.ts.since_epoch().count()));
         topics.push_back(std::visit([](const auto& v) { return std::format("{}", v); }, value.value));
     });
     auto fast_only = bus.subscribe<scoof::StrategyValue>("strategy.watcher.fast", [&](const scoof::StrategyValue&) { topics.push_back("fast only"); });

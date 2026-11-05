@@ -7,6 +7,7 @@
 #include "model/domain/Money.h"
 #include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
+#include "model/domain/Timestamp.h"
 #include "model/position/PositionSide.h"
 
 namespace scoof {
@@ -22,7 +23,9 @@ namespace scoof {
         std::optional<Price<>> liquidation_price{};
         std::optional<Money<>> unrealized_pnl{};
         std::optional<Money<>> realized_pnl{};        // all the venue counts, since the position was first opened
-        std::chrono::milliseconds ts_venue{};
-        std::chrono::milliseconds ts_local{};
+        // When the venue last changed the position, if it says: not when it was opened. None for
+        // a snapshot made here, as of a balance.
+        std::optional<VenueTime> ts_venue{};
+        LocalTime ts_local{};
     };
 }

@@ -21,12 +21,12 @@ namespace scoof::live {
             _now(std::move(now)) {}
 
         [[nodiscard]]
-        std::chrono::milliseconds now() const override {
+        LocalTime now() const override {
             return adapter::now(_now);
         }
 
         [[nodiscard]]
-        ClockTimer at(const std::chrono::milliseconds when, std::move_only_function<void()> callback) override {
+        ClockTimer at(const LocalTime when, std::move_only_function<void()> callback) override {
             io::Timer timer = _context.after(std::max(when - now(), std::chrono::milliseconds(0)), std::move(callback));
             return ClockTimer([timer = std::move(timer)]() mutable { timer.cancel(); });
         }

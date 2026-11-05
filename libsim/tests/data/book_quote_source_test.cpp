@@ -71,7 +71,7 @@ namespace {
         std::vector<std::string> out;
         while (const auto item = source.next()) {
             if (const auto* quote = std::get_if<QuoteTick>(&*item)) {
-                out.push_back(std::format("quote {}/{} at {}", quote->bid().raw(), quote->ask().raw(), quote->ts_venue().count()));
+                out.push_back(std::format("quote {}/{} at {}", quote->bid().raw(), quote->ask().raw(), quote->ts_venue().since_epoch().count()));
             } else {
                 out.push_back(std::format("book {}", std::get<OrderBookDeltas>(*item).sequence()));
             }

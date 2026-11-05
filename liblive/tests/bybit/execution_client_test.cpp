@@ -13,6 +13,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -323,6 +324,29 @@ TEST_F(BybitExecutionClientTest, AnOrderBybitRefusesIsRejectedWithItsReason) {
     EXPECT_EQ(order("abc1").reject_reason(), "110007 ab not enough for new order");
     EXPECT_TRUE(failures.empty());
     EXPECT_EQ(client->stats().refused, 1u);
+}
+
+TEST_F(BybitExecutionClientTest, AnAnswerGivesAVenueTimeOnlyWhenTheVenueDid) {
+    const auto first = [this]<typename T>(std::type_identity<T>) -> const T* {
+        for (const OrderEvent& event: events) {
+            if (const auto* found = std::get_if<T>(&event)) {
+                return found;
+            }
+        }
+        return nullptr;
+    };
+
+    ASSERT_TRUE(engine.submit(linear_buy("abc1"), OWNER));
+    rest.answer(0, placed("abc1", "1"));
+    const auto* accepted = first(std::type_identity<scoof::OrderAccepted>{});
+    ASSERT_NE(accepted, nullptr);
+    EXPECT_EQ(accepted->ts_venue, 1672211918471ms);
+
+    ASSERT_TRUE(engine.submit(linear_buy("abc2"), OWNER));
+    rest.answer(1, refused(110007, "ab not enough for new order"));
+    const auto* rejected = first(std::type_identity<scoof::OrderRejected>{});
+    ASSERT_NE(rejected, nullptr);
+    EXPECT_FALSE(rejected->ts_venue);
 }
 
 TEST_F(BybitExecutionClientTest, AnOrderWhoseAnswerIsLostStaysSubmitted) {

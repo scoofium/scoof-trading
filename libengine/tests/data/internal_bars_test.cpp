@@ -201,13 +201,13 @@ TEST_F(InternalBarsTest, ABarIsOutAndItsIndicatorsUpdatedBeforeTheTickThatClosed
     std::vector<std::string> seen;
     // A strategy's handlers, at the default priority, subscribed before the indicator.
     auto trades = bus.subscribe<TradeTick>(Engine::topic<TradeTick>(INSTRUMENT), [&](const TradeTick& trade) {
-        seen.push_back(std::format("trade {}", trade.ts_venue().count()));
+        seen.push_back(std::format("trade {}", trade.ts_venue().since_epoch().count()));
     });
     std::function<void(const Bar&)> on_bar;
     auto bar_handler = bus.subscribe<Bar>(Engine::topic<Bar>(MINUTE), [&](const Bar& bar) { on_bar(bar); });
     auto sma = scoof::indicator::bind_indicator<Bar>(bus, Engine::topic<Bar>(MINUTE), scoof::indicator::Sma(1), scoof::indicator::input::close);
     on_bar = [&](const Bar& bar) {
-        seen.push_back(std::format("bar {} sma {}", bar.ts_venue().count(), sma.ready() ? sma.value() : 0.0));
+        seen.push_back(std::format("bar {} sma {}", bar.ts_venue().since_epoch().count(), sma.ready() ? sma.value() : 0.0));
     };
 
     ASSERT_TRUE(trade(10s, 1000)); // the clock stays put: the trade closes the bar, not a timer

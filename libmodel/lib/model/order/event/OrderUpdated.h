@@ -6,6 +6,7 @@
 #include "model/domain/Identifier.h"
 #include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
+#include "model/domain/Timestamp.h"
 
 namespace scoof {
     // Amended: a new quantity, and for an order that has them, a new price or trigger price.
@@ -14,7 +15,7 @@ namespace scoof {
         Quantity<> quantity;
         std::optional<Price<>> price{};
         std::optional<Price<>> trigger_price{};
-        std::chrono::milliseconds ts_venue{};
-        std::chrono::milliseconds ts_local{};
+        VenueTime ts_venue{};
+        LocalTime ts_local{};
     };
 }

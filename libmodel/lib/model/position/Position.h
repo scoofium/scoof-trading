@@ -14,6 +14,7 @@
 #include "model/domain/Money.h"
 #include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
+#include "model/domain/Timestamp.h"
 #include "model/funding/FundingPayment.h"
 #include "model/instrument/Instrument.h"
 #include "model/instrument/InstrumentSpec.h"
@@ -172,13 +173,15 @@ namespace scoof {
             return _fills;
         }
 
-        // When the position last opened from flat, or reversed; 0 before any fill.
+        // When the position last opened from flat, or reversed. Nothing before any fill, and for
+        // a position seeded from a snapshot, until a fill opens it again: the venue does not say.
         [[nodiscard]]
-        std::chrono::milliseconds ts_opened() const noexcept {
+        std::optional<VenueTime> ts_opened() const noexcept {
             return _ts_opened;
         }
 
-        // When the last fill applied happened.
+        // When the last fill applied happened; before any, when the snapshot it was seeded from
+        // says it last changed, or else when that snapshot was made.
         [[nodiscard]]
         std::chrono::milliseconds ts_last() const noexcept {
             return _ts_last;
@@ -212,7 +215,7 @@ namespace scoof {
         SignedFixedValue _realized = 0; // likewise
         std::vector<Commission> _commissions;
         Money<> _funding = Money<>(0, 0);
-        std::chrono::milliseconds _ts_opened{};
+        std::optional<VenueTime> _ts_opened{};
         std::chrono::milliseconds _ts_last{};
         std::uint64_t _fills = 0;
     };

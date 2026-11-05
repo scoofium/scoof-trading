@@ -141,7 +141,7 @@ namespace scoof::live {
         }
 
         [[nodiscard]]
-        std::chrono::milliseconds now() const;
+        LocalTime now() const;
 
     private:
         void on_answer(const ClientOrderId& id, OrderRequest kind, const https::HttpsResult& result);

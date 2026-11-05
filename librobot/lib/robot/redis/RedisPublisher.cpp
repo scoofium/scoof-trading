@@ -186,7 +186,7 @@ namespace scoof::robot {
         _quotes = _node.bus().template subscribe<QuoteTick>(std::format("data.{}.*", DataTraits<QuoteTick>::name),
                                                             [this](const QuoteTick& quote) { on_quote(quote); }, VALUE_PRIORITY);
         redis::RedisRequest meta;
-        add_meta(meta, _node.clock().now());
+        add_meta(meta, _node.clock().now().since_epoch());
         if (!meta.empty()) {
             send(std::move(meta));
         }
@@ -359,7 +359,7 @@ namespace scoof::robot {
     }
 
     void RedisPublisher::publish() {
-        const auto now = _node.clock().now();
+        const auto now = _node.clock().now().since_epoch();
         redis::RedisRequest request;
         add_meta(request, now);
         add_values(request, now);

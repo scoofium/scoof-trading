@@ -37,7 +37,7 @@ namespace scoof::adapter::details {
     // first, and of those the newest `limit`.
     [[nodiscard]]
     inline std::vector<TradeTick> select_trades(std::vector<TradeTick> ticks, const HistoryQuery& query) {
-        std::erase_if(ticks, [&](const TradeTick& tick) { return !in_range(query, tick.ts_venue()); });
+        std::erase_if(ticks, [&](const TradeTick& tick) { return !in_range(query, tick.ts_venue().since_epoch()); });
         std::ranges::stable_sort(ticks, {}, &TradeTick::ts_venue);
         if (query.limit && ticks.size() > *query.limit) {
             ticks.erase(ticks.begin(), ticks.end() - static_cast<std::ptrdiff_t>(*query.limit));

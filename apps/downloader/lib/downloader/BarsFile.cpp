@@ -21,11 +21,7 @@ namespace scoof::downloader {
                 return std::unexpected(write_failed(part, writer.error().detail));
             }
             for (const Bar& bar: bars) {
-                const auto closed_bar = Bar::from(bar.bar_type(), bar.open(), bar.high(), bar.low(), bar.close(), bar.volume(), bar.ts_venue(), bar.ts_venue());
-                if (!closed_bar) { // of the same prices as a bar made already: not to be
-                    return std::unexpected(write_failed(part, "a bar that is none"));
-                }
-                if (const auto written = writer->write(*closed_bar); !written) {
+                if (const auto written = writer->write(bar); !written) {
                     return std::unexpected(write_failed(part, written.error().detail));
                 }
             }

@@ -410,7 +410,7 @@ namespace scoof {
             if (!limit) {
                 return std::nullopt;
             }
-            const auto now = _clock.now();
+            const auto now = _clock.now().since_epoch();
             if (window.full(*limit, now) && !exempt) {
                 return denial;
             }

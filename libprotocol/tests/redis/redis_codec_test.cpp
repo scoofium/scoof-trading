@@ -349,8 +349,9 @@ TEST(RedisCodecTest, APositionLeavesOutWhatItHasNotWhenAsked) {
     scoof::redis::encode(scoof::MarkedPosition(flat, std::nullopt), parts);
     EXPECT_FALSE(value_of(parts, "average_price"));
     EXPECT_FALSE(value_of(parts, "mark"));
+    EXPECT_FALSE(value_of(parts, "ts_opened")); // no fill has opened it
     EXPECT_EQ(value_of(parts, "commissions"), ""); // a list, empty, is still written
-    EXPECT_EQ(FieldList(parts).size(), 9u);
+    EXPECT_EQ(FieldList(parts).size(), 8u);
 }
 
 TEST(RedisCodecTest, ABookOfAPrecisionThatIsNoneIsInvalid) {

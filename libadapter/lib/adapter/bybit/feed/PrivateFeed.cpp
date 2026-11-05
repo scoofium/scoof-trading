@@ -50,7 +50,7 @@ namespace scoof::adapter::bybit {
 
     std::string PrivateFeed::login() const {
         const auto expires = adapter::now(_config.clock) + _config.auth_window;
-        return api::auth(_config.credentials.key, _config.credentials.secret, expires);
+        return api::auth(_config.credentials.key, _config.credentials.secret, expires.since_epoch());
     }
 
     void PrivateFeed::on_message(const std::string_view frame) {

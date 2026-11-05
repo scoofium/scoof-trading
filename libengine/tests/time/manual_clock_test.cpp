@@ -16,9 +16,9 @@ namespace {
 TEST(ManualClock, FiresTimersInOrderEachAtItsTime) {
     ManualClock clock(100ms);
     std::vector<std::pair<int, std::chrono::milliseconds>> fired;
-    auto late = clock.at(300ms, [&] { fired.emplace_back(3, clock.now()); });
-    auto early = clock.at(200ms, [&] { fired.emplace_back(2, clock.now()); });
-    auto same = clock.at(200ms, [&] { fired.emplace_back(22, clock.now()); }); // set later: fires later
+    auto late = clock.at(300ms, [&] { fired.emplace_back(3, clock.now().since_epoch()); });
+    auto early = clock.at(200ms, [&] { fired.emplace_back(2, clock.now().since_epoch()); });
+    auto same = clock.at(200ms, [&] { fired.emplace_back(22, clock.now().since_epoch()); }); // set later: fires later
 
     clock.advance_to(250ms);
     EXPECT_EQ(fired, (std::vector<std::pair<int, std::chrono::milliseconds>>{{2, 200ms}, {22, 200ms}}));
@@ -51,7 +51,7 @@ TEST(ManualClock, TimersSetByCallbacksFireIfDue) {
     std::vector<std::chrono::milliseconds> fired;
     ClockTimer next;
     std::function<void()> tick = [&] {
-        fired.push_back(clock.now());
+        fired.push_back(clock.now().since_epoch());
         next = clock.at(clock.now() + 10ms, tick); // replaces itself, from inside its callback
     };
     next = clock.at(10ms, tick);

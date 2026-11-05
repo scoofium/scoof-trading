@@ -13,6 +13,7 @@
 #include "model/domain/InstrumentId.h"
 #include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
+#include "model/domain/Timestamp.h"
 #include "model/schema/EnumField.h"
 #include "model/schema/Field.h"
 #include "model/schema/Schema.h"
@@ -73,12 +74,12 @@ namespace scoof::store {
         }
 
         [[nodiscard]]
-        std::chrono::milliseconds ts_venue() const noexcept {
+        VenueTime ts_venue() const noexcept {
             return _ts_venue;
         }
 
         [[nodiscard]]
-        std::chrono::milliseconds ts_local() const noexcept {
+        LocalTime ts_local() const noexcept {
             return _ts_local;
         }
 
@@ -86,8 +87,8 @@ namespace scoof::store {
         InstrumentId _instrument;
         Price<> _price;
         Quantity<> _size;
-        std::chrono::milliseconds _ts_venue;
-        std::chrono::milliseconds _ts_local;
+        VenueTime _ts_venue;
+        LocalTime _ts_local;
         std::uint64_t _sequence;
         BookSide _side;
         bool _snapshot;

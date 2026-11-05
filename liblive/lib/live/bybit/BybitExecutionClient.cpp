@@ -170,11 +170,11 @@ namespace scoof::live::bybit {
     }
 
     https::HttpsRequest BybitExecutionClient::post(const std::string_view path, std::string body) const {
-        return adapter::bybit::signed_request(_config.feed.credentials, now(), _config.recv_window, https::HttpMethod::post, std::string(path), std::move(body));
+        return adapter::bybit::signed_request(_config.feed.credentials, now().since_epoch(), _config.recv_window, https::HttpMethod::post, std::string(path), std::move(body));
     }
 
     https::HttpsRequest BybitExecutionClient::get(std::string target) const {
-        return adapter::bybit::signed_request(_config.feed.credentials, now(), _config.recv_window, https::HttpMethod::get, std::move(target));
+        return adapter::bybit::signed_request(_config.feed.credentials, now().since_epoch(), _config.recv_window, https::HttpMethod::get, std::move(target));
     }
 
     RequestAnswer BybitExecutionClient::read_answer(const https::HttpsResponse& response, OrderRequest) {

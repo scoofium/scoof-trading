@@ -65,12 +65,12 @@ namespace scoof::adapter::bybit {
                                for (auto& [symbol, sync]: depth_books) {
                                    sync.lose();
                                }
-                               outage.connected(adapter::now(owner._config.clock), owner._callbacks.on_reconnected);
+                               outage.connected(adapter::now(owner._config.clock).since_epoch(), owner._callbacks.on_reconnected);
                            },
                            .on_message = [this, &owner](const std::string_view frame) { owner.on_message(*this, frame); },
                            .on_disconnected = [this, &owner](const ws::WSCloseInfo&, std::chrono::milliseconds) {
                                ++owner._stats.disconnects;
-                               outage.disconnected(adapter::now(owner._config.clock), connection, owner._bars, owner._callbacks.on_disconnected);
+                               outage.disconnected(adapter::now(owner._config.clock).since_epoch(), connection, owner._bars, owner._callbacks.on_disconnected);
                            },
                            .on_refused = [&owner](const std::string_view topic) {
                                ++owner._stats.refused_topics;
@@ -335,7 +335,7 @@ namespace scoof::adapter::bybit {
         }
     }
 
-    void MarketFeed::on_quote_book(Stream& stream, const api::OrderBookUpdate& update, const std::chrono::milliseconds ts_local) {
+    void MarketFeed::on_quote_book(Stream& stream, const api::OrderBookUpdate& update, const LocalTime ts_local) {
         auto& book = stream.books[update.symbol];
         if (!book.apply(update) || !book.bid() || !book.ask()) {
             return; // nothing new, or a side empty, which a quote cannot show
@@ -347,7 +347,7 @@ namespace scoof::adapter::bybit {
         adapter::details::deliver(quote, _callbacks.on_quote, _stats.quotes, _stats);
     }
 
-    void MarketFeed::on_depth_book(Stream& stream, const api::OrderBookUpdate& update, const std::chrono::milliseconds ts_local) {
+    void MarketFeed::on_depth_book(Stream& stream, const api::OrderBookUpdate& update, const LocalTime ts_local) {
         const auto found = stream.depth_books.find(update.symbol);
         if (found == stream.depth_books.end()) {
             return; // unsubscribed from meanwhile
@@ -378,7 +378,7 @@ namespace scoof::adapter::bybit {
         adapter::details::deliver(deltas, _callbacks.on_book, _stats.books, _stats);
     }
 
-    void MarketFeed::on_ticker(Stream& stream, const api::Ticker& ticker, const std::chrono::milliseconds ts_local) {
+    void MarketFeed::on_ticker(Stream& stream, const api::Ticker& ticker, const LocalTime ts_local) {
         const auto found = stream.tickers.find(ticker.symbol);
         if (found == stream.tickers.end() && ticker.type != api::UpdateType::Snapshot) {
             return; // a delta of nothing kept: unsubscribed from meanwhile, or its snapshot missed

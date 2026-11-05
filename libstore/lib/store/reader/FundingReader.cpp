@@ -82,7 +82,7 @@ namespace scoof::store {
         if (!rate) {
             return fail(rate.error());
         }
-        auto funding_time = _at.funding_time == ColumnList::NONE ? std::expected<std::chrono::milliseconds, StoreError>(head->ts_venue)
+        auto funding_time = _at.funding_time == ColumnList::NONE ? std::expected<std::chrono::milliseconds, StoreError>(head->ts_venue.since_epoch())
                                                                  : _rows->time(_at.funding_time, _columns.funding_time_unit);
         if (!funding_time) {
             return fail(funding_time.error());
@@ -102,7 +102,7 @@ namespace scoof::store {
             }
         }
 
-        _last_event = head->ts_venue;
+        _last_event = head->ts_venue.since_epoch();
         ++_count;
         return FundingRate(head->instrument, *rate, *funding_time, mark, head->ts_venue, head->ts_local);
     }

@@ -65,12 +65,12 @@ namespace {
 
         void on_trade(const TradeTick& trade) override {
             _absorption.update(scoof::indicator::input::flow(trade));
-            look(trade.ts_venue());
+            look(trade.ts_venue().since_epoch());
         }
 
         void on_quote(const QuoteTick& quote) override {
             _absorption.update(scoof::indicator::input::flow(quote));
-            look(quote.ts_venue());
+            look(quote.ts_venue().since_epoch());
         }
 
     private:

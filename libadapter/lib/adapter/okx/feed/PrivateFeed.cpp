@@ -58,7 +58,7 @@ namespace scoof::adapter::okx {
 
     std::string PrivateFeed::login() {
         _awaiting_login = true;
-        const auto timestamp = std::chrono::floor<std::chrono::seconds>(adapter::now(_config.clock));
+        const auto timestamp = std::chrono::floor<std::chrono::seconds>(adapter::now(_config.clock).since_epoch());
         return api::login(_config.credentials.key, _config.credentials.secret, _config.credentials.passphrase, timestamp);
     }
 

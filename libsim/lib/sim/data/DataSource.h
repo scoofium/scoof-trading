@@ -5,12 +5,13 @@
 #include <variant>
 
 #include "model/DataTraits.h"
+#include "model/domain/Timestamp.h"
 
 namespace scoof::sim {
     // When `data` happened at the venue: the time a backtest replays it at.
     template<MarketData... Ts>
     [[nodiscard]]
-    std::chrono::milliseconds time_of(const std::variant<Ts...>& data) {
+    VenueTime time_of(const std::variant<Ts...>& data) {
         return std::visit([](const auto& item) { return item.ts_venue(); }, data);
     }
 

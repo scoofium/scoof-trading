@@ -17,7 +17,7 @@ namespace {
 TEST(LoopClock, ReadsTheSystemClockUnlessGivenOne) {
     const scoof::io::IOContext context;
     const auto system = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch());
-    EXPECT_LE(std::chrono::abs(LoopClock(context).now() - system), 1s);
+    EXPECT_LE(std::chrono::abs(LoopClock(context).now().since_epoch() - system), 1s);
     EXPECT_EQ(LoopClock(context, [] { return 42ms; }).now(), 42ms);
 }
 

@@ -11,6 +11,7 @@
 #include "model/domain/InstrumentId.h"
 #include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
+#include "model/domain/Timestamp.h"
 #include "model/schema/Field.h"
 #include "model/schema/FieldError.h"
 #include "model/schema/Schema.h"
@@ -23,8 +24,8 @@ namespace scoof {
     class QuoteTick final: public Message {
     public:
         explicit QuoteTick(const InstrumentId& instrument_id, const FixedPrecision price_precision, const FixedPrecision quantity_precision, const SignedFixedValue bid_price,
-                           const SignedFixedValue ask_price, const FixedValue bid_size, const FixedValue ask_size, const std::chrono::milliseconds ts_venue,
-                           const std::chrono::milliseconds ts_local) noexcept:
+                           const SignedFixedValue ask_price, const FixedValue bid_size, const FixedValue ask_size, const VenueTime ts_venue,
+                           const LocalTime ts_local) noexcept:
             Message(ts_venue, ts_local),
             _instrument_id(instrument_id),
             _price_precision(price_precision),
@@ -102,7 +103,7 @@ namespace scoof {
         // A quote has one precision for its prices and one for its sizes.
         [[nodiscard]]
         static std::expected<QuoteTick, FieldError> make(const InstrumentId& instrument_id, const Price<> bid, const Price<> ask, const Quantity<> bid_size, const Quantity<> ask_size,
-                                                         const std::chrono::milliseconds ts_venue, const std::chrono::milliseconds ts_local) noexcept {
+                                                         const VenueTime ts_venue, const LocalTime ts_local) noexcept {
             if (ask.precision() != bid.precision()) {
                 return std::unexpected(FieldError{"ask"});
             }

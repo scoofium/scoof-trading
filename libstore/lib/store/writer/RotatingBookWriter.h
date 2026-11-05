@@ -6,6 +6,7 @@
 
 #include "model/book/OrderBook.h"
 #include "model/book/OrderBookDeltas.h"
+#include "model/domain/Timestamp.h"
 #include "model/instrument/InstrumentSpec.h"
 #include "store/StoreError.h"
 #include "store/writer/BookWriter.h"
@@ -63,7 +64,7 @@ namespace scoof::store {
 
         // The book as a snapshot, stamped received at `ts_local`; none while it is not kept.
         [[nodiscard]]
-        std::optional<OrderBookDeltas> snapshot(std::chrono::milliseconds ts_local) const;
+        std::optional<OrderBookDeltas> snapshot(LocalTime ts_local) const;
 
         // Applies `book` to the one kept; a snapshot the book refuses replaces it all the same.
         void keep(const OrderBookDeltas& book);

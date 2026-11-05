@@ -9,6 +9,7 @@
 #include "model/bar/BarType.h"
 #include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
+#include "model/domain/Timestamp.h"
 #include "tools/decimal/FixedValue.h"
 
 namespace scoof {
@@ -41,7 +42,7 @@ namespace scoof {
         // since, a flat bar at the last close and of no volume, as a span without trading has;
         // nothing if there has never been an update to take a close from.
         [[nodiscard]]
-        std::optional<Bar> build(const std::chrono::milliseconds ts_venue, const std::chrono::milliseconds ts_local) noexcept {
+        std::optional<Bar> build(const VenueTime ts_venue, const LocalTime ts_local) noexcept {
             if (_count == 0) {
                 if (!_last_close) {
                     return std::nullopt;

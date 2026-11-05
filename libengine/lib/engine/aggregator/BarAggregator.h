@@ -10,6 +10,7 @@
 #include "model/bar/BarType.h"
 #include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
+#include "model/domain/Timestamp.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
 #include "tools/decimal/FixedValue.h"
@@ -75,7 +76,7 @@ namespace scoof {
 
         // Tells the aggregator the time is `now`, for time bars to close on when no update
         // comes; the others ignore it.
-        virtual void on_time(std::chrono::milliseconds /*now*/) noexcept {}
+        virtual void on_time(LocalTime /*now*/) noexcept {}
 
     protected:
         BarAggregator(const BarType& bar_type, const FixedPrecision price_precision, const FixedPrecision size_precision, BarHandler handler) noexcept:
@@ -84,10 +85,10 @@ namespace scoof {
             _handler(std::move(handler)) {}
 
         // One update: a price and a size, at the builder's precisions.
-        virtual void apply(Price<> price, Quantity<> size, std::chrono::milliseconds ts_venue, std::chrono::milliseconds ts_local) noexcept = 0;
+        virtual void apply(Price<> price, Quantity<> size, VenueTime ts_venue, LocalTime ts_local) noexcept = 0;
 
         // Closes the bar being built and hands it to the handler, if there is one to close.
-        void close_bar(const std::chrono::milliseconds ts_venue, const std::chrono::milliseconds ts_local) {
+        void close_bar(const VenueTime ts_venue, const LocalTime ts_local) {
             if (const auto bar = _builder.build(ts_venue, ts_local)) {
                 _handler(*bar);
             }

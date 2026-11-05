@@ -103,7 +103,7 @@ namespace scoof::adapter::okx::details {
     }
 
     std::expected<FundingPayment, ExecutionSkip> to_funding_payment(const Instrument& instrument, const Currencies& currencies, const api::Bill& bill,
-                                                                   const std::chrono::milliseconds ts_local) {
+                                                                   const LocalTime ts_local) {
         if (bill.type != api::FUNDING_BILL_TYPE || bill.inst_type != "SWAP" || !std::holds_alternative<CryptoPerpetual>(instrument)) {
             return std::unexpected(ExecutionSkip::unsupported);
         }
@@ -130,7 +130,7 @@ namespace scoof::adapter::okx::details {
     }
 
     std::expected<OrderFilled, ExecutionSkip> to_fill(const Instrument& instrument, const ContractSizes& sizes, const Currencies& currencies, const api::Order& order,
-                                                      const std::chrono::milliseconds ts_local) {
+                                                      const LocalTime ts_local) {
         if (order.trade_id.empty() || !order.fill_size || order.fill_size->raw() == 0 || !order.fill_price) {
             return std::unexpected(ExecutionSkip::no_fill);
         }
@@ -178,7 +178,7 @@ namespace scoof::adapter::okx::details {
     }
 
     std::expected<PositionSnapshot, ExecutionSkip> to_position_snapshot(const InstrumentSpec& spec, const ContractSizes& sizes, const api::Position& position,
-                                                                      const std::chrono::milliseconds ts_local) {
+                                                                      const LocalTime ts_local) {
         if (position.inst_type == api::InstType::Option || position.inst_type == api::InstType::Margin || position.pos_side != api::PositionSide::Net) {
             return std::unexpected(ExecutionSkip::unsupported);
         }

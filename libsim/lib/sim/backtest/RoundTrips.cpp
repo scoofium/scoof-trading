@@ -89,7 +89,7 @@ namespace scoof::sim {
                     trip.profit = plus(trip.profit, *made);
                 }
                 trip.commission = plus(trip.commission, share(fill.commission, closing, size));
-                trip.closed = fill.ts_venue;
+                trip.closed = fill.ts_venue.since_epoch();
                 ++trip.fills;
                 const double closed_size = number(Quantity<>(closing, fill.last_quantity.precision()));
                 state.left_value += price * closed_size;
@@ -108,8 +108,8 @@ namespace scoof::sim {
                     trips.push_back(RoundTrip{.instrument = fill.instrument_id,
                                               .side = buys ? PositionSide::Long : PositionSide::Short,
                                               .quantity = Quantity<>(0, fill.last_quantity.precision()),
-                                              .opened = fill.ts_venue,
-                                              .closed = fill.ts_venue,
+                                              .opened = fill.ts_venue.since_epoch(),
+                                              .closed = fill.ts_venue.since_epoch(),
                                               .profit = Money<>(0, realized_before.precision()),
                                               .commission = Money<>(0, fill.commission.precision()),
                                               .open = true});
@@ -118,7 +118,7 @@ namespace scoof::sim {
                 // A fill that reversed counted once already, with the trip it closed.
                 trip.commission = plus(trip.commission, closing != 0 ? Money<>(fill.commission.raw() - share(fill.commission, closing, size).raw(), fill.commission.precision())
                                                                     : fill.commission);
-                trip.closed = fill.ts_venue;
+                trip.closed = fill.ts_venue.since_epoch();
                 ++trip.fills;
                 const double opened_size = number(Quantity<>(opening, fill.last_quantity.precision()));
                 state.entered_value += price * opened_size;

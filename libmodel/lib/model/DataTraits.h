@@ -6,6 +6,8 @@
 #include <cstddef>
 #include <string_view>
 
+#include "model/domain/Timestamp.h"
+
 namespace scoof {
     /**
      * Describes how a market data type flows through the DataEngine. Specialize it per type:
@@ -24,7 +26,7 @@ namespace scoof {
     concept MarketData = requires(const T& data) {
         { DataTraits<T>::name } -> std::convertible_to<std::string_view>;
         { DataTraits<T>::key(data) } -> std::convertible_to<std::string_view>;
-        { data.ts_venue() } -> std::convertible_to<std::chrono::milliseconds>;
+        { data.ts_venue() } -> std::convertible_to<VenueTime>;
     };
 
     namespace detail {

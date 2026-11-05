@@ -98,7 +98,7 @@ namespace scoof::store {
             return fail(ask_size.error());
         }
 
-        _last_event = head->ts_venue;
+        _last_event = head->ts_venue.since_epoch();
         ++_count;
         return QuoteTick(head->instrument, _columns.price_precision, _columns.size_precision, bid->raw(), ask->raw(), bid_size->raw(), ask_size->raw(), head->ts_venue, head->ts_local);
     }

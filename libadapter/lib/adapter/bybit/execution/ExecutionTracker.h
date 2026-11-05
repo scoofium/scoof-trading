@@ -9,6 +9,7 @@
 #include "adapter/common/execution/ExecutionTrackerBase.h"
 #include "model/account/AccountBalance.h"
 #include "model/domain/Currencies.h"
+#include "model/domain/Timestamp.h"
 #include "model/funding/FundingPayment.h"
 #include "model/instrument/Instruments.h"
 #include "model/order/event/OrderEvent.h"
@@ -43,10 +44,10 @@ namespace scoof::adapter::bybit {
 
         // The events `order` moved its order through, applied, in order; nothing for what is
         // not converted.
-        std::vector<OrderEvent> on_order(const scoof::bybit::Order& order, std::chrono::milliseconds ts_local);
+        std::vector<OrderEvent> on_order(const scoof::bybit::Order& order, LocalTime ts_local);
 
         // The fill `execution` is, and the close of its order that waited for it, if one did.
-        std::vector<OrderEvent> on_execution(const scoof::bybit::Execution& execution, std::chrono::milliseconds ts_local);
+        std::vector<OrderEvent> on_execution(const scoof::bybit::Execution& execution, LocalTime ts_local);
 
         // Whether `execution` is funding, for on_funding(), rather than for on_execution().
         [[nodiscard]]
@@ -54,10 +55,10 @@ namespace scoof::adapter::bybit {
 
         // The funding `execution` paid or charged a position, applied to the tracker's position;
         // nothing for one not converted, or of a position not kept here.
-        std::optional<FundingPayment> on_funding(const scoof::bybit::Execution& execution, std::chrono::milliseconds ts_local);
+        std::optional<FundingPayment> on_funding(const scoof::bybit::Execution& execution, LocalTime ts_local);
 
         // Bybit's view of a position; seeds the tracker's when it has none.
-        std::optional<PositionSnapshot> on_position(const scoof::bybit::Position& position, std::chrono::milliseconds ts_local);
+        std::optional<PositionSnapshot> on_position(const scoof::bybit::Position& position, LocalTime ts_local);
 
         // The balances of `wallet`'s coins, of those the currencies know: its wallet balance,
         // and what of it is locked in spot orders.

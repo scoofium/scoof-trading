@@ -25,7 +25,7 @@ namespace scoof::store {
         _book(instrument) {}
 
     std::expected<void, StoreError> RotatingBookWriter::write(const OrderBookDeltas& book) {
-        auto file = _files.at(book.ts_local());
+        auto file = _files.at(book.ts_local().since_epoch());
         if (!file) {
             return std::unexpected(std::move(file.error()));
         }
@@ -50,7 +50,7 @@ namespace scoof::store {
         return {};
     }
 
-    std::optional<OrderBookDeltas> RotatingBookWriter::snapshot(const std::chrono::milliseconds ts_local) const {
+    std::optional<OrderBookDeltas> RotatingBookWriter::snapshot(const LocalTime ts_local) const {
         if (!_kept || _book.empty()) {
             return std::nullopt; // an empty snapshot is not written: BookWriter has no row for it
         }

@@ -9,6 +9,7 @@
 
 #include "engine/bus/Topic.h"
 #include "engine/data/DataType.h"
+#include "model/domain/Timestamp.h"
 #include "tools/str/CString.h"
 #include "tools/str/CStringMap.h"
 
@@ -25,7 +26,7 @@ namespace scoof {
 
             Topic<T> topic;
             std::deque<T> history;
-            std::optional<std::chrono::milliseconds> last_ts;
+            std::optional<VenueTime> last_ts;
         };
 
         // `capacity` 0 keeps no history; `validate_sequence` rejects items older than the last one per key.
@@ -48,7 +49,7 @@ namespace scoof {
             }
 
             Entry<T>& entry = it->second;
-            const std::chrono::milliseconds ts = item.ts_venue();
+            const VenueTime ts = item.ts_venue();
             if (_validate_sequence && entry.last_ts && ts < *entry.last_ts) {
                 return nullptr;
             }

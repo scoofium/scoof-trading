@@ -16,6 +16,7 @@
 #include "model/domain/Money.h"
 #include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
+#include "model/domain/Timestamp.h"
 #include "model/instrument/InstrumentSpec.h"
 #include "model/order/OrderError.h"
 #include "model/order/OrderParams.h"
@@ -39,7 +40,7 @@ namespace scoof {
         // order has a price and a trigger price exactly when its type needs them, at the
         // instrument's price precision, and only a limit order that stays on the book is post-only.
         [[nodiscard]]
-        static std::optional<Order> from(const InstrumentSpec& spec, const OrderParams& params, const std::chrono::milliseconds ts_local);
+        static std::optional<Order> from(const InstrumentSpec& spec, const OrderParams& params, const LocalTime ts_local);
 
         // Moves the order on by `event`, or refuses it.
         std::expected<void, OrderError> apply(const OrderEvent& event);
@@ -175,11 +176,12 @@ namespace scoof {
         }
 
         [[nodiscard]]
-        std::chrono::milliseconds ts_local() const noexcept {
+        LocalTime ts_local() const noexcept {
             return _ts_local;
         }
 
-        // When the last event applied happened; ts_local before any.
+        // When the last event applied happened, by the venue's clock if it gave a time, else
+        // by ours; ts_local before any.
         [[nodiscard]]
         std::chrono::milliseconds ts_last() const noexcept {
             return _ts_last;
@@ -192,16 +194,16 @@ namespace scoof {
         }
 
     private:
-        Order(const InstrumentSpec& spec, const OrderParams& params, const std::chrono::milliseconds ts_local):
+        Order(const InstrumentSpec& spec, const OrderParams& params, const LocalTime ts_local):
             _params(params),
             _instrument_id(spec.id()),
             _price_precision(spec.price_precision()),
             _size_precision(spec.size_precision()),
             _ts_local(ts_local),
-            _ts_last(ts_local) {}
+            _ts_last(ts_local.since_epoch()) {}
 
         // Moves to `next` when `allowed`, for an event of this order.
-        std::expected<void, OrderError> transition(const ClientOrderId& id, const std::chrono::milliseconds ts_venue, const bool allowed, const OrderStatus next);
+        std::expected<void, OrderError> transition(const ClientOrderId& id, const std::chrono::milliseconds ts, const bool allowed, const OrderStatus next);
 
         OrderParams _params;
         InstrumentId _instrument_id;
@@ -213,7 +215,7 @@ namespace scoof {
         SignedFixedValue _notional = 0; // at the sum of the precisions
         std::vector<TradeId> _trade_ids;
         std::string _reject_reason;
-        std::chrono::milliseconds _ts_local;
+        LocalTime _ts_local;
         std::chrono::milliseconds _ts_last;
         std::uint64_t _events = 0;
     };

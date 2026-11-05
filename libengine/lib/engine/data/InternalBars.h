@@ -15,6 +15,7 @@
 #include "engine/time/Clock.h"
 #include "model/bar/Bar.h"
 #include "model/bar/BarType.h"
+#include "model/domain/Timestamp.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
 #include "tools/TypePack.h"
@@ -160,7 +161,7 @@ namespace scoof {
             typename Engine::Bus::Subscription feed;
             bool subscribed = false; // to the ticks, through the engine
             ClockTimer timer;
-            std::optional<std::chrono::milliseconds> armed_for;
+            std::optional<LocalTime> armed_for;
         };
 
         [[nodiscard]]
@@ -215,7 +216,8 @@ namespace scoof {
             if (!end) {
                 return;
             }
-            const auto due = *end + _options.grace;
+            // Armed on our clock for a span that ends by the venue's: `grace` allows for the gap.
+            const LocalTime due = (*end + _options.grace).since_epoch();
             if (aggregation.armed_for == due) {
                 return;
             }

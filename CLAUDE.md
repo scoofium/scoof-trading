@@ -274,8 +274,8 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   `DownloaderOptions.h` parses the command line. `plan_download()` makes the `DownloadPlan`, the
   `DayDownload`s left: only days already over, and not those with their file, so that running
   it again goes on from where it stopped. `write_bars_file()` writes a day through a `.part`,
-  renamed once complete; its rows' ts_local is their ts_venue, as the history's is the time it
-  was fetched; no bars make a file of no rows, so that the day is not fetched again.
+  renamed once complete; its rows' ts_local is when they were fetched, so says nothing of their
+  delay; no bars make a file of no rows, so that the day is not fetched again.
   `run_download()` (`Download.h`) fetches a plan from any `BarHistoryFeed`, a day at a time, as a
   feed gives its history only once it has all of it, trying again as `DownloadConfig` says,
   stopping once `give_up_after` days in a row have failed, passing over what the venue does not
@@ -324,10 +324,14 @@ Conventions visible across the code:
   The error is a type of its own, an enum or a struct of an `errc` and a `detail` for people
   (`VenueError`, `StoreError`), never a bare `std::string`.
 - Records carry two times: `ts_venue`, when it happened by the venue's clock, and `ts_local`, when
-  it was made here. Differences between them cross clocks, so they include any skew. Not all
-  follow this yet: some order events and position snapshots made here put local time in
-  `ts_venue`, and a downloaded bar's `ts_local` is its `ts_venue`. libstore's readers also take
-  the old column names, `ts_event` and `ts_init`, of files written before the rename.
+  it was made here, of types of their own (`VenueTime`, `LocalTime`, in `model/domain/Timestamp.h`):
+  they do not compare, subtract or become each other, nor milliseconds, without `since_epoch()`,
+  so a crossing shows. The engine's `Clock` gives `LocalTime`. Neither is ever filled in with the
+  other: what the venue gave no time for (`OrderSubmitted`, `OrderAccepted`, `OrderRejected`,
+  `PositionSnapshot`) has an empty `ts_venue`. A simulated venue's clock is the backtest's. A file
+  with no local time column reads as `ts_local` = `ts_venue`. A difference of the two holds any skew.
+  libstore's readers also take the old column names, `ts_event` and `ts_init`, of files written
+  before the rename.
 - Every library's headers are under a folder of its own name in its `lib/`, the include root,
   so an include says which library it is of: `"engine/data/DataEngine.h"`,
   `"model/order/Order.h"`, `"tools/str/CString.h"`, `"protocol/bybit/msg/Kline.h"`,

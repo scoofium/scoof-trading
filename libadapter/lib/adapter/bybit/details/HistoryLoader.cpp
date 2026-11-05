@@ -125,7 +125,7 @@ namespace scoof::adapter::bybit::details {
             return _bars.finish(run, std::vector<Bar>{});
         }
         // Paging goes backwards from the end, so a start alone needs one: now.
-        run->page_end = run->query.end ? run->query.end : run->query.start ? std::optional(adapter::now(_clock)) : std::nullopt;
+        run->page_end = run->query.end ? run->query.end : run->query.start ? std::optional(adapter::now(_clock).since_epoch()) : std::nullopt;
         fetch_klines(run);
     }
 

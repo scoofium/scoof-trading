@@ -210,6 +210,21 @@ TEST(Position, EndingFlatRealizesExactlyWhatWasTraded) {
     }
 }
 
+TEST(Position, ASeededOneIsTimedFromTheSnapshotAndOpensOnItsNextReversal) {
+    const auto spec = *scoof::InstrumentSpec::from(BTCUSDT, px(1), qty(1), qty(1));
+    const scoof::PositionSnapshot snapshot{.instrument_id = BTCUSDT, .side = PositionSide::Short, .quantity = qty(3),
+                                           .entry_price = px(10000), .ts_local = 4ms};
+    auto position = Position::from(spec, snapshot);
+    ASSERT_TRUE(position);
+    EXPECT_FALSE(position->ts_opened());
+    EXPECT_EQ(position->ts_last(), 4ms); // the venue gave no time: when we were told
+
+    ASSERT_TRUE(position->apply(buy(1, 10000, 5ms)));
+    EXPECT_FALSE(position->ts_opened()); // reduced, still the one of unknown age
+    ASSERT_TRUE(position->apply(buy(3, 10000, 6ms)));
+    EXPECT_EQ(position->ts_opened(), 6ms); // reversed: a new one
+}
+
 TEST(Position, ASnapshotSeedsOne) {
     const auto spec = *scoof::InstrumentSpec::from(BTCUSDT, px(1), qty(1), qty(1));
     // Bybit's entry price is an average, finer than the tick: the cost rounds to 0.01.
@@ -221,7 +236,8 @@ TEST(Position, ASnapshotSeedsOne) {
     EXPECT_EQ(position->quantity(), qty(3));
     EXPECT_EQ(position->cost_basis(), usd(30001)); // 300.0099 rounded
     EXPECT_EQ(position->realized_pnl(), usd(0));
-    EXPECT_EQ(position->ts_opened(), 7ms);
+    EXPECT_FALSE(position->ts_opened()); // a snapshot says when it last changed, not when it opened
+    EXPECT_EQ(position->ts_last(), 7ms);
     EXPECT_TRUE(position->matches(snapshot));
 
     auto flat = snapshot;

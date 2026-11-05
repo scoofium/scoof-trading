@@ -12,6 +12,7 @@
 #include "adapter/common/execution/ExecutionTrackerStats.h"
 #include "model/domain/Identifier.h"
 #include "model/domain/InstrumentId.h"
+#include "model/domain/Timestamp.h"
 #include "model/funding/FundingPayment.h"
 #include "model/instrument/Instruments.h"
 #include "model/order/Order.h"
@@ -100,7 +101,7 @@ namespace scoof::adapter {
         // open: what the venue sends of an amended order. A size no greater than what has filled
         // is not one the order can take.
         void amend(Tracked& tracked, const std::optional<Quantity<>>& size, const std::optional<Price<>>& price, const std::optional<Price<>>& trigger,
-                   std::chrono::milliseconds ts_venue, std::chrono::milliseconds ts_local, std::vector<OrderEvent>& applied);
+                   VenueTime ts_venue, LocalTime ts_local, std::vector<OrderEvent>& applied);
 
         // Closes `tracked`'s open order with `close`: once it has filled `filled`, the size the
         // venue says it filled, if fills are yet to come; else at once.

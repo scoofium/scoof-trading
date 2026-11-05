@@ -19,6 +19,7 @@
 #include "model/bar/BarType.h"
 #include "model/book/OrderBookDelta.h"
 #include "model/domain/InstrumentId.h"
+#include "model/domain/Timestamp.h"
 #include "model/position/Commission.h"
 #include "protocol/common/DecimalText.h"
 #include "tools/decimal/DynamicFixed.h"
@@ -105,6 +106,8 @@ namespace scoof::redis::details {
             return value.to_string();
         } else if constexpr (std::is_same_v<V, std::chrono::milliseconds>) {
             return std::to_string(value.count());
+        } else if constexpr (AnyTimestamp<V>) {
+            return std::to_string(value.since_epoch().count());
         } else if constexpr (std::is_same_v<V, bool>) {
             return value ? "1" : "0";
         } else if constexpr (std::is_enum_v<V>) {
@@ -142,9 +145,9 @@ namespace scoof::redis::details {
             return InstrumentId::from(text);
         } else if constexpr (std::is_same_v<V, BarType>) {
             return BarType::from(text);
-        } else if constexpr (std::is_same_v<V, std::chrono::milliseconds>) {
+        } else if constexpr (std::is_same_v<V, std::chrono::milliseconds> || AnyTimestamp<V>) {
             const auto ms = number_of<std::int64_t>(text);
-            return ms ? std::optional(std::chrono::milliseconds(*ms)) : std::nullopt;
+            return ms ? std::optional(V(std::chrono::milliseconds(*ms))) : std::nullopt;
         } else if constexpr (std::is_same_v<V, bool>) {
             return text == "1" ? std::optional(true) : text == "0" ? std::optional(false) : std::nullopt;
         } else if constexpr (std::is_integral_v<V>) {

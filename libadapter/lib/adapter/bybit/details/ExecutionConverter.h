@@ -7,6 +7,7 @@
 #include "adapter/common/details/ExecutionSkip.h"
 #include "adapter/common/details/InstrumentConversion.h"
 #include "model/domain/Identifier.h"
+#include "model/domain/Timestamp.h"
 #include "model/funding/FundingPayment.h"
 #include "model/instrument/Instrument.h"
 #include "model/order/Order.h"
@@ -40,7 +41,7 @@ namespace scoof::adapter::bybit::details {
     // charges: for spot the one received, for contracts the settlement coin; zero when it is
     // absent, as on topic "execution.fast".
     [[nodiscard]]
-    std::expected<OrderFilled, ExecutionSkip> to_fill(const Instrument& instrument, const scoof::bybit::Execution& execution, std::chrono::milliseconds ts_local);
+    std::expected<OrderFilled, ExecutionSkip> to_fill(const Instrument& instrument, const scoof::bybit::Execution& execution, LocalTime ts_local);
 
     // Whether `execution` pays or charges funding, rather than trades: execType "Funding".
     [[nodiscard]]
@@ -52,11 +53,11 @@ namespace scoof::adapter::bybit::details {
     // mark price. Not for spot, which has no funding, nor an execution without a fee or a rate.
     [[nodiscard]]
     std::expected<FundingPayment, ExecutionSkip> to_funding_payment(const Instrument& instrument, const scoof::bybit::Execution& execution,
-                                                                   std::chrono::milliseconds ts_local);
+                                                                   LocalTime ts_local);
 
     // `position` as Bybit reports it. One-way mode only: a side of a hedge-mode position is
     // not the net position the model keeps.
     [[nodiscard]]
     std::expected<PositionSnapshot, ExecutionSkip> to_position_snapshot(const InstrumentSpec& spec, const scoof::bybit::Position& position,
-                                                                      std::chrono::milliseconds ts_local);
+                                                                      LocalTime ts_local);
 }

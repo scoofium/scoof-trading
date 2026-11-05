@@ -40,7 +40,7 @@ namespace scoof::store {
         // says it is to be: the next item starts another file of the period.
         [[nodiscard]]
         std::expected<void, StoreError> write(const T& item) {
-            auto file = _files.at(item.ts_local());
+            auto file = _files.at(item.ts_local().since_epoch());
             if (!file) {
                 return std::unexpected(std::move(file.error()));
             }

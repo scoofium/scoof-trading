@@ -30,6 +30,7 @@
 #include "model/bar/Bar.h"
 #include "model/bar/BarType.h"
 #include "model/book/OrderBookDeltas.h"
+#include "model/domain/Timestamp.h"
 #include "model/funding/FundingRate.h"
 #include "model/domain/Identifier.h"
 #include "model/domain/InstrumentId.h"
@@ -258,7 +259,7 @@ namespace scoof {
                     prefix += c;
                 }
             }
-            return *ClientOrderId::from(std::format("{}{:013}{}", prefix, _orders_started.count(), ++_orders_made));
+            return *ClientOrderId::from(std::format("{}{:013}{}", prefix, _orders_started.since_epoch().count(), ++_orders_made));
         }
 
         // Submits an order on `instrument` of `params`, given a client id of its own; its sizes
@@ -397,12 +398,12 @@ namespace scoof {
         // ---- Time ---------------------------------------------------------------------------
 
         [[nodiscard]]
-        std::chrono::milliseconds now() const {
+        LocalTime now() const {
             return _context.clock.now();
         }
 
         // Calls `callback` once at `when`, unless cancelled or stopped first.
-        TimerId at(const std::chrono::milliseconds when, std::move_only_function<void()> callback) {
+        TimerId at(const LocalTime when, std::move_only_function<void()> callback) {
             return schedule(when, std::nullopt, std::move(callback));
         }
 
@@ -437,7 +438,7 @@ namespace scoof {
         using FeedKey = std::pair<std::size_t, std::string>;
 
         struct Timer final {
-            std::chrono::milliseconds due;
+            LocalTime due;
             std::optional<std::chrono::milliseconds> interval; // repeating, if set
             std::move_only_function<void()> callback;
             ClockTimer handle;
@@ -519,7 +520,7 @@ namespace scoof {
             on_funding(funding);
         }
 
-        TimerId schedule(const std::chrono::milliseconds due, const std::optional<std::chrono::milliseconds> interval, std::move_only_function<void()> callback) {
+        TimerId schedule(const LocalTime due, const std::optional<std::chrono::milliseconds> interval, std::move_only_function<void()> callback) {
             const TimerId id = _next_timer++;
             Timer& timer = _timers.try_emplace(id, Timer{.due = due, .interval = interval, .callback = std::move(callback), .handle = {}}).first->second;
             arm(id, timer);
@@ -544,7 +545,7 @@ namespace scoof {
             }
             // The next, before the callback, which may cancel it, or stop the strategy: so it runs
             // from here, not from the timer.
-            timer.due += *timer.interval;
+            timer.due = timer.due + *timer.interval;
             arm(id, timer);
             auto callback = std::move(timer.callback);
             callback();
@@ -624,7 +625,7 @@ namespace scoof {
         std::shared_ptr<int> _token = std::make_shared<int>(0); // held weakly by pending answers
 
         ExecutionEngine::Listening _listening;
-        std::chrono::milliseconds _orders_started{}; // when it started: part of its order ids
+        LocalTime _orders_started{}; // when it started: part of its order ids
         std::uint64_t _orders_made = 0;
     };
 }

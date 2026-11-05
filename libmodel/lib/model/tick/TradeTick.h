@@ -14,6 +14,7 @@
 #include "model/domain/InstrumentId.h"
 #include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
+#include "model/domain/Timestamp.h"
 #include "model/schema/EnumField.h"
 #include "model/schema/Field.h"
 #include "model/schema/FieldError.h"
@@ -29,7 +30,7 @@ namespace scoof {
 
         // Nothing for a trade id that is empty, or longer than MAX_TRADE_ID_LEN.
         [[nodiscard]]
-        static std::optional<TradeTick> from(const InstrumentId& instrument_id, const Price<> price, const Quantity<> size, const AggressorSide aggressor, const std::string_view trade_id, const std::chrono::milliseconds ts_venue, const std::chrono::milliseconds ts_local) noexcept {
+        static std::optional<TradeTick> from(const InstrumentId& instrument_id, const Price<> price, const Quantity<> size, const AggressorSide aggressor, const std::string_view trade_id, const VenueTime ts_venue, const LocalTime ts_local) noexcept {
             const auto id = TradeId::from(trade_id);
             if (!id) {
                 return std::nullopt;
@@ -63,7 +64,7 @@ namespace scoof {
         }
 
     private:
-        TradeTick(const InstrumentId& instrument_id, const Price<> price, const Quantity<> size, const AggressorSide aggressor, const TradeId& trade_id, const std::chrono::milliseconds ts_venue, const std::chrono::milliseconds ts_local) noexcept:
+        TradeTick(const InstrumentId& instrument_id, const Price<> price, const Quantity<> size, const AggressorSide aggressor, const TradeId& trade_id, const VenueTime ts_venue, const LocalTime ts_local) noexcept:
             Message(ts_venue, ts_local),
             _instrument_id(instrument_id),
             _price(price.raw()),
@@ -99,7 +100,7 @@ namespace scoof {
 
         [[nodiscard]]
         static std::expected<TradeTick, FieldError> make(const InstrumentId& instrument_id, const Price<> price, const Quantity<> size, const AggressorSide aggressor,
-                                                         const std::string_view trade_id, const std::chrono::milliseconds ts_venue, const std::chrono::milliseconds ts_local) noexcept {
+                                                         const std::string_view trade_id, const VenueTime ts_venue, const LocalTime ts_local) noexcept {
             auto trade = TradeTick::from(instrument_id, price, size, aggressor, trade_id, ts_venue, ts_local);
             if (!trade) {
                 return std::unexpected(FieldError{"trade_id"}); // empty, or too long

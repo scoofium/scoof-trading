@@ -11,6 +11,7 @@
 #include "model/book/OrderBookDelta.h"
 #include "model/book/OrderBookDeltas.h"
 #include "model/domain/InstrumentId.h"
+#include "model/domain/Timestamp.h"
 #include "store/StoreError.h"
 #include "store/columns/BookColumns.h"
 
@@ -65,8 +66,8 @@ namespace scoof::store {
         // A row: the level it changes, and the update it is of.
         struct Row final {
             InstrumentId instrument;
-            std::chrono::milliseconds ts_venue{};
-            std::chrono::milliseconds ts_local{};
+            VenueTime ts_venue{};
+            LocalTime ts_local{};
             bool snapshot = false;
             std::uint64_t sequence = 0;
             OrderBookDelta delta;

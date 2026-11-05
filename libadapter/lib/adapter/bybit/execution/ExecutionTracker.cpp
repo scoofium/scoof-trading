@@ -27,7 +27,7 @@ namespace scoof::adapter::bybit {
         return details::client_order_id(order);
     }
 
-    std::vector<OrderEvent> ExecutionTracker::on_order(const api::Order& update, const std::chrono::milliseconds ts_local) {
+    std::vector<OrderEvent> ExecutionTracker::on_order(const api::Order& update, const LocalTime ts_local) {
         ++_stats.orders;
         std::vector<OrderEvent> applied;
         const Instrument* found = instrument(instrument_id(update.category, update.symbol));
@@ -76,7 +76,7 @@ namespace scoof::adapter::bybit {
         return applied;
     }
 
-    std::vector<OrderEvent> ExecutionTracker::on_execution(const api::Execution& execution, const std::chrono::milliseconds ts_local) {
+    std::vector<OrderEvent> ExecutionTracker::on_execution(const api::Execution& execution, const LocalTime ts_local) {
         ++_stats.executions;
         std::vector<OrderEvent> applied;
         const Instrument* found = instrument(instrument_id(execution.category, execution.symbol));
@@ -115,7 +115,7 @@ namespace scoof::adapter::bybit {
         return details::is_funding(execution);
     }
 
-    std::optional<FundingPayment> ExecutionTracker::on_funding(const api::Execution& execution, const std::chrono::milliseconds ts_local) {
+    std::optional<FundingPayment> ExecutionTracker::on_funding(const api::Execution& execution, const LocalTime ts_local) {
         ++_stats.executions;
         const Instrument* found = instrument(instrument_id(execution.category, execution.symbol));
         if (found == nullptr) {
@@ -147,7 +147,7 @@ namespace scoof::adapter::bybit {
         apply_held(tracked, applied);
     }
 
-    std::optional<PositionSnapshot> ExecutionTracker::on_position(const api::Position& update, const std::chrono::milliseconds ts_local) {
+    std::optional<PositionSnapshot> ExecutionTracker::on_position(const api::Position& update, const LocalTime ts_local) {
         return position_update(instrument(instrument_id(update.category, update.symbol)),
                                [&](const InstrumentSpec& spec) { return details::to_position_snapshot(spec, update, ts_local); });
     }

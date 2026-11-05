@@ -107,7 +107,7 @@ namespace scoof::adapter::bybit::details {
     }
 
     std::expected<FundingPayment, ExecutionSkip> to_funding_payment(const Instrument& instrument, const api::Execution& execution,
-                                                                   const std::chrono::milliseconds ts_local) {
+                                                                   const LocalTime ts_local) {
         if (!is_funding(execution) || std::holds_alternative<CurrencyPair>(instrument) || execution.category == api::Category::Option) {
             return std::unexpected(ExecutionSkip::unsupported);
         }
@@ -127,7 +127,7 @@ namespace scoof::adapter::bybit::details {
         };
     }
 
-    std::expected<OrderFilled, ExecutionSkip> to_fill(const Instrument& instrument, const api::Execution& execution, const std::chrono::milliseconds ts_local) {
+    std::expected<OrderFilled, ExecutionSkip> to_fill(const Instrument& instrument, const api::Execution& execution, const LocalTime ts_local) {
         if (execution.exec_type && !std::ranges::contains(TRADES, std::string_view(*execution.exec_type))) {
             return std::unexpected(ExecutionSkip::not_a_trade);
         }
@@ -160,7 +160,7 @@ namespace scoof::adapter::bybit::details {
         };
     }
 
-    std::expected<PositionSnapshot, ExecutionSkip> to_position_snapshot(const InstrumentSpec& spec, const api::Position& position, const std::chrono::milliseconds ts_local) {
+    std::expected<PositionSnapshot, ExecutionSkip> to_position_snapshot(const InstrumentSpec& spec, const api::Position& position, const LocalTime ts_local) {
         if (position.category == api::Category::Option || position.position_idx != 0) {
             return std::unexpected(ExecutionSkip::unsupported);
         }
@@ -182,7 +182,7 @@ namespace scoof::adapter::bybit::details {
             .liquidation_price = exact_price(position.liq_price),
             .unrealized_pnl = money(position.unrealised_pnl),
             .realized_pnl = money(position.cum_realised_pnl),
-            .ts_venue = position.updated_time.value_or(ts_local),
+            .ts_venue = position.updated_time,
             .ts_local = ts_local,
         };
     }

@@ -63,7 +63,7 @@ namespace scoof::live {
         failed(id, kind, std::move(reason), false);
     }
 
-    std::chrono::milliseconds RestExecutionClient::now() const {
+    LocalTime RestExecutionClient::now() const {
         return adapter::now(_clock);
     }
 
@@ -89,8 +89,7 @@ namespace scoof::live {
         // cancel does comes with the pushes.
         if (kind == OrderRequest::submit) {
             if (const auto venue_id = VenueOrderId::from(answer.venue_order_id)) {
-                const auto ts_local = now();
-                apply(OrderAccepted{.client_order_id = id, .venue_order_id = *venue_id, .ts_venue = answer.ts.value_or(ts_local), .ts_local = ts_local});
+                apply(OrderAccepted{.client_order_id = id, .venue_order_id = *venue_id, .ts_venue = answer.ts, .ts_local = now()});
             }
         }
     }
@@ -128,8 +127,7 @@ namespace scoof::live {
     }
 
     void RestExecutionClient::reject(const ClientOrderId& id, std::string reason, const bool tracked) {
-        const auto ts = now();
-        const OrderEvent event = OrderRejected{.client_order_id = id, .reason = std::move(reason), .ts_venue = ts, .ts_local = ts};
+        const OrderEvent event = OrderRejected{.client_order_id = id, .reason = std::move(reason), .ts_local = now()};
         if (tracked) {
             return apply(event);
         }

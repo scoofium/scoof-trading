@@ -157,6 +157,19 @@ TEST_F(ExecutionEngineTest, AFillReportedTwiceMovesThePositionOnce) {
     EXPECT_EQ(engine.stats().refused, 1u);
 }
 
+TEST_F(ExecutionEngineTest, ASubmissionHasOurTimeAndNoneOfTheVenues) {
+    std::optional<scoof::OrderSubmitted> submitted;
+    auto listening = engine.listen_all({.on_event = [&](const Order&, const OrderEvent& event) {
+        if (const auto* made = std::get_if<scoof::OrderSubmitted>(&event)) {
+            submitted = *made;
+        }
+    }});
+    ASSERT_TRUE(engine.submit(limit_buy(instruments, "a1", 2000, 650000), "alpha"));
+    ASSERT_TRUE(submitted);
+    EXPECT_FALSE(submitted->ts_venue);
+    EXPECT_EQ(submitted->ts_local, 100ms);
+}
+
 TEST_F(ExecutionEngineTest, EventsOfOrdersNotKnownHereAreCounted) {
     EXPECT_FALSE(bybit->report(accepted("elsewhere")));
     EXPECT_EQ(engine.stats().unknown, 1u);

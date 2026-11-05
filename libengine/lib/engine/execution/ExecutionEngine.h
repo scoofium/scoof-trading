@@ -261,8 +261,7 @@ namespace scoof {
             }
             Entry& entry = _orders.emplace(id, Entry{.order = std::move(order), .owner = std::string(owner), .client_id = client->_id}).first->second;
             ++_stats.orders;
-            const auto now = _clock.now();
-            apply(entry, OrderSubmitted{.client_order_id = id, .ts_venue = now, .ts_local = now});
+            apply(entry, OrderSubmitted{.client_order_id = id, .ts_local = _clock.now()});
             client->submit(entry.order); // may answer before returning
             return {};
         }
@@ -451,7 +450,7 @@ namespace scoof {
         // When the balance of `currency` on `venue` was last reported, by the engine's clock;
         // nothing if it never was. An order submitted since is not in what it has locked.
         [[nodiscard]]
-        std::optional<std::chrono::milliseconds> balance_reported_at(const std::string_view venue, const std::string_view currency) const {
+        std::optional<LocalTime> balance_reported_at(const std::string_view venue, const std::string_view currency) const {
             const auto account = _accounts.find(venue);
             if (account == _accounts.end()) {
                 return std::nullopt;
@@ -525,7 +524,7 @@ namespace scoof {
         // A balance a venue's client reported, and when.
         struct Reported final {
             AccountBalance balance;
-            std::chrono::milliseconds at{};
+            LocalTime at{};
         };
 
         // The balances a venue's client reported, and the reserves set, by currency.
@@ -663,9 +662,8 @@ namespace scoof {
             } else if (!details::scale_by_pow10(raw, to - from)) {
                 return std::nullopt;
             }
-            const auto now = _clock.now();
             return PositionSnapshot{.instrument_id = spec.id(), .side = raw == 0 ? PositionSide::Flat : PositionSide::Long,
-                                    .quantity = Quantity<>(raw, to), .ts_venue = now, .ts_local = now};
+                                    .quantity = Quantity<>(raw, to), .ts_local = _clock.now()};
         }
 
         // Seeds the position of `snapshot`, made of a balance, at the reference price if it

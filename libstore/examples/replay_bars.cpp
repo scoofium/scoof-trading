@@ -51,7 +51,7 @@ namespace {
 
         void on_bar(const Bar& bar) override {
             ++bars;
-            std::println("{:%H:%M}  O {}  H {}  L {}  C {}  V {}", std::chrono::sys_time<std::chrono::milliseconds>(bar.ts_venue()), bar.open(), bar.high(), bar.low(), bar.close(), bar.volume());
+            std::println("{:%H:%M}  O {}  H {}  L {}  C {}  V {}", std::chrono::sys_time<std::chrono::milliseconds>(bar.ts_venue().since_epoch()), bar.open(), bar.high(), bar.low(), bar.close(), bar.volume());
         }
 
     private:

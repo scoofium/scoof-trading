@@ -124,7 +124,7 @@ namespace scoof::store {
             if (size->raw() == 0) {
                 // A trade of nothing is none: what a venue's stream puts where a trade it does
                 // not tell of took an id, as Binance's does. Its time still orders the rows.
-                _last_event = head->ts_venue;
+                _last_event = head->ts_venue.since_epoch();
                 ++_skipped;
                 continue;
             }
@@ -157,7 +157,7 @@ namespace scoof::store {
                 return fail(_rows->error_at(_at.trade_id, StoreErrc::invalid_value, std::format("'{}' is empty or longer than {}", *trade_id, TradeTick::MAX_TRADE_ID_LEN)));
             }
 
-            _last_event = head->ts_venue;
+            _last_event = head->ts_venue.since_epoch();
             ++_count;
             return trade;
         }

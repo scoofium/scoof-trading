@@ -245,14 +245,14 @@ TEST_F(SimulatedExchangeTest, ASettledRateChargesTheOpenPositionOnceAtTheMarkPri
     submit(make("b1", OrderSide::Buy, 100));
 
     // A long of 0.1 at a mark of 65000.0 pays 0.01%: 0.65.
-    venue->process(funding(1, clock.now(), clock.now(), Price<>(650000, 1)));
+    venue->process(funding(1, clock.now().since_epoch(), clock.now().since_epoch(), Price<>(650000, 1)));
     EXPECT_EQ(venue->account().balance("USDT"), Money<>(999935000000, 8));
     EXPECT_EQ(venue->account().funding().at("USDT"), Money<>(-65000000, 8));
     EXPECT_EQ(venue->account().position(scoof::sim::test::btc())->funding(), Money<>(-65000000, 8));
     EXPECT_EQ(venue->stats().funding_payments, 1u);
 
     // The same funding time again, as a recording may repeat it, is charged already.
-    venue->process(funding(1, clock.now(), clock.now(), Price<>(650000, 1)));
+    venue->process(funding(1, clock.now().since_epoch(), clock.now().since_epoch(), Price<>(650000, 1)));
     EXPECT_EQ(venue->account().balance("USDT"), Money<>(999935000000, 8));
     EXPECT_EQ(venue->stats().funding_payments, 1u);
 }
@@ -263,7 +263,7 @@ TEST_F(SimulatedExchangeTest, AShortIsPaidAtTheQuotesMidpointWithoutAMarkPrice) 
     submit(make("s1", OrderSide::Sell, 100));
 
     // 0.1 at 65000.25 at 0.01%: 0.6500025, received.
-    venue->process(funding(1, clock.now(), clock.now()));
+    venue->process(funding(1, clock.now().since_epoch(), clock.now().since_epoch()));
     EXPECT_EQ(venue->account().balance("USDT"), Money<>(1000065000250, 8));
 }
 
@@ -288,7 +288,7 @@ TEST_F(SimulatedExchangeTest, TheLastForecastIsChargedWhenItsTimeComes) {
 TEST_F(SimulatedExchangeTest, NoPositionPaysNoFunding) {
     venue_with({.deposits = {{.currency = usdt(), .amount = Money<>(10000, 0)}}});
     venue->process(quote(650000, 650005));
-    venue->process(funding(1, clock.now(), clock.now()));
+    venue->process(funding(1, clock.now().since_epoch(), clock.now().since_epoch()));
     EXPECT_EQ(venue->account().balance("USDT"), Money<>(1000000000000, 8));
     EXPECT_TRUE(venue->account().funding().empty());
     EXPECT_EQ(venue->stats().funding_payments, 0u);

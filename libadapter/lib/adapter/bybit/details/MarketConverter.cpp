@@ -9,8 +9,8 @@ namespace scoof::adapter::bybit::details {
 
         // A kline, pushed or from the REST API, as a bar closed at `ts_venue`.
         template<typename Kline>
-        std::optional<Bar> bar_of(const InstrumentSpec& spec, const BarType& bar_type, const Kline& kline, const std::chrono::milliseconds ts_venue,
-                                  const std::chrono::milliseconds ts_local) {
+        std::optional<Bar> bar_of(const InstrumentSpec& spec, const BarType& bar_type, const Kline& kline, const VenueTime ts_venue,
+                                  const LocalTime ts_local) {
             const auto open = price(spec, kline.open);
             const auto high = price(spec, kline.high);
             const auto low = price(spec, kline.low);
@@ -24,7 +24,7 @@ namespace scoof::adapter::bybit::details {
     }
 
     std::optional<QuoteTick> to_quote(const InstrumentSpec& spec, const scoof::bybit::OrderBookLevel& bid, const scoof::bybit::OrderBookLevel& ask,
-                                      const std::chrono::milliseconds ts_venue, const std::chrono::milliseconds ts_local) {
+                                      const VenueTime ts_venue, const LocalTime ts_local) {
         const auto bid_price = price(spec, bid.price);
         const auto ask_price = price(spec, ask.price);
         const auto bid_size = quantity(spec, bid.size);
@@ -36,12 +36,12 @@ namespace scoof::adapter::bybit::details {
     }
 
     FundingRate to_funding(const InstrumentSpec& spec, const protocol::Decimal rate, const std::chrono::milliseconds funding_time,
-                                          const std::optional<protocol::Decimal> mark_price, const std::chrono::milliseconds ts_venue,
-                                          const std::chrono::milliseconds ts_local) {
+                                          const std::optional<protocol::Decimal> mark_price, const VenueTime ts_venue,
+                                          const LocalTime ts_local) {
         return FundingRate(spec.id(), adapter::details::to_rate(rate), funding_time, adapter::details::exact_price(mark_price), ts_venue, ts_local);
     }
 
-    std::optional<TradeTick> to_trade(const InstrumentSpec& spec, const scoof::bybit::PublicTrade& trade, const std::chrono::milliseconds ts_local) {
+    std::optional<TradeTick> to_trade(const InstrumentSpec& spec, const scoof::bybit::PublicTrade& trade, const LocalTime ts_local) {
         const auto trade_price = price(spec, trade.price);
         const auto trade_size = quantity(spec, trade.size);
         if (!trade_price || !trade_size) {
@@ -51,7 +51,7 @@ namespace scoof::adapter::bybit::details {
         return TradeTick::from(spec.id(), *trade_price, *trade_size, aggressor, trade.trade_id, trade.time, ts_local);
     }
 
-    std::optional<Bar> to_bar(const InstrumentSpec& spec, const BarType& bar_type, const scoof::bybit::Kline& kline, const std::chrono::milliseconds ts_local) {
+    std::optional<Bar> to_bar(const InstrumentSpec& spec, const BarType& bar_type, const scoof::bybit::Kline& kline, const LocalTime ts_local) {
         if (!kline.confirm) {
             return std::nullopt;
         }
@@ -59,7 +59,7 @@ namespace scoof::adapter::bybit::details {
     }
 
     std::optional<Bar> to_bar(const InstrumentSpec& spec, const BarType& bar_type, const scoof::bybit::HistoricalKline& kline, const std::chrono::milliseconds interval,
-                              const std::chrono::milliseconds ts_local) {
+                              const LocalTime ts_local) {
         return bar_of(spec, bar_type, kline, kline.start + interval, ts_local);
     }
 }

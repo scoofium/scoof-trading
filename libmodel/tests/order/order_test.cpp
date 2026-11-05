@@ -148,6 +148,18 @@ TEST(Order, KeepsItsTerms) {
     EXPECT_EQ(order.ts_last(), 1ms);
 }
 
+TEST(Order, EventsWithoutAVenueTimeAreTimedByOurs) {
+    auto order = limit();
+    ASSERT_TRUE(order.apply(scoof::OrderSubmitted{.client_order_id = order.client_order_id(), .ts_local = 2ms}));
+    EXPECT_EQ(order.ts_last(), 2ms);
+    ASSERT_TRUE(order.apply(scoof::OrderAccepted{.client_order_id = order.client_order_id(), .venue_order_id = vid(), .ts_venue = 3ms, .ts_local = 9ms}));
+    EXPECT_EQ(order.ts_last(), 3ms); // the venue's, when it gave one
+
+    auto refused = limit();
+    ASSERT_TRUE(refused.apply(scoof::OrderRejected{.client_order_id = refused.client_order_id(), .reason = "no", .ts_local = 5ms}));
+    EXPECT_EQ(refused.ts_last(), 5ms);
+}
+
 TEST(Order, FillsUntilFilled) {
     auto order = limit();
     working(order);

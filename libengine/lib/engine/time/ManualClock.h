@@ -20,19 +20,19 @@ namespace scoof {
     // they hold the clock's timers weakly, and cancel nothing once it is gone.
     class ManualClock final: public Clock {
     public:
-        explicit ManualClock(const std::chrono::milliseconds start = {}):
+        explicit ManualClock(const LocalTime start = {}):
             _state(std::make_shared<State>(start)) {}
 
         ManualClock(const ManualClock&) = delete;
         ManualClock& operator=(const ManualClock&) = delete;
 
         [[nodiscard]]
-        std::chrono::milliseconds now() const override {
+        LocalTime now() const override {
             return _state->now;
         }
 
         [[nodiscard]]
-        ClockTimer at(const std::chrono::milliseconds when, std::move_only_function<void()> callback) override {
+        ClockTimer at(const LocalTime when, std::move_only_function<void()> callback) override {
             // One past due fires at the next advance_to(), never from inside this call.
             const Key key{std::max(when, _state->now), _state->next_id++};
             _state->timers.emplace(key, std::move(callback));
@@ -45,7 +45,7 @@ namespace scoof {
 
         // Moves the time to `to`, firing every timer due by then, those its callbacks set among
         // them; never backwards.
-        void advance_to(const std::chrono::milliseconds to) {
+        void advance_to(const LocalTime to) {
             State& state = *_state;
             const auto target = std::max(to, state.now);
             while (!state.timers.empty() && state.timers.begin()->first.when <= target) {
@@ -69,17 +69,17 @@ namespace scoof {
     private:
         // By time, then in the order set.
         struct Key final {
-            std::chrono::milliseconds when;
+            LocalTime when;
             std::uint64_t id;
 
             friend constexpr auto operator<=>(const Key&, const Key&) noexcept = default;
         };
 
         struct State final {
-            explicit State(const std::chrono::milliseconds start) noexcept:
+            explicit State(const LocalTime start) noexcept:
                 now(start) {}
 
-            std::chrono::milliseconds now;
+            LocalTime now;
             std::uint64_t next_id = 0;
             std::map<Key, std::move_only_function<void()>> timers;
         };

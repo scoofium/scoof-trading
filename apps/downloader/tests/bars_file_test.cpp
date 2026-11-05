@@ -122,10 +122,12 @@ TEST_F(BarsFileTest, EachBarIsARowUnderTheFilesOwnName) {
     EXPECT_EQ(times_of(*table, "ts_venue"), (std::vector<std::int64_t>{60'000, 120'000}));
 }
 
-TEST_F(BarsFileTest, ABarBecameKnownWhenItClosedNotWhenItWasFetched) {
+TEST_F(BarsFileTest, ABarKeepsWhenItClosedAndWhenItWasFetched) {
     const std::vector bars{bar(670000, 60'000ms), bar(670100, 120'000ms)};
     ASSERT_TRUE(write_bars_file(file, bars, SPEC));
-    EXPECT_EQ(times_of(*table_of(file), "ts_local"), (std::vector<std::int64_t>{60'000, 120'000}));
+    const auto table = table_of(file);
+    EXPECT_EQ(times_of(*table, "ts_venue"), (std::vector<std::int64_t>{60'000, 120'000}));
+    EXPECT_EQ(times_of(*table, "ts_local"), (std::vector<std::int64_t>{FETCHED.count(), FETCHED.count()}));
 }
 
 TEST_F(BarsFileTest, ColumnsAreAtTheInstrumentsPrecisionsWhateverTheBarsHold) {

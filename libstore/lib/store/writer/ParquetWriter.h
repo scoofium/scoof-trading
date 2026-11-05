@@ -16,6 +16,7 @@
 
 #include "model/bar/BarType.h"
 #include "model/domain/InstrumentId.h"
+#include "model/domain/Timestamp.h"
 #include "model/schema/Schema.h"
 #include "store/StoreError.h"
 #include "store/details/ParquetSink.h"
@@ -101,7 +102,7 @@ namespace scoof::store {
         static constexpr details::ColumnType column_type() {
             if constexpr (OptionalValue<V>::value) {
                 return column_type<typename V::value_type>();
-            } else if constexpr (std::is_same_v<V, std::chrono::milliseconds>) {
+            } else if constexpr (std::is_same_v<V, std::chrono::milliseconds> || AnyTimestamp<V>) {
                 return details::ColumnType::time;
             } else if constexpr (DynamicFixed<V>) {
                 return details::ColumnType::decimal;
@@ -131,6 +132,8 @@ namespace scoof::store {
                 }
             } else if constexpr (std::is_same_v<V, std::chrono::milliseconds>) {
                 _sink->time(column, value);
+            } else if constexpr (AnyTimestamp<V>) {
+                _sink->time(column, value.since_epoch());
             } else if constexpr (DynamicFixed<V>) {
                 // A quantity's raw value, unsigned, beyond what a column holds fails as any
                 // value of more digits than it has: 18 nines is far below the signed limit.

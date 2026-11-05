@@ -43,7 +43,7 @@ namespace scoof::live::okx {
                     logged_in();
                 }
                 if (!_funding_since) {
-                    _funding_since = now();
+                    _funding_since = now().since_epoch();
                 }
                 schedule_funding();
             };
@@ -96,7 +96,7 @@ namespace scoof::live::okx {
     }
 
     https::HttpsRequest OkxExecutionClient::post(const std::string_view path, std::string body) const {
-        return adapter::okx::signed_request(_config.feed.credentials, _config.feed.demo, now(), https::HttpMethod::post, std::string(path), std::move(body));
+        return adapter::okx::signed_request(_config.feed.credentials, _config.feed.demo, now().since_epoch(), https::HttpMethod::post, std::string(path), std::move(body));
     }
 
     void OkxExecutionClient::schedule_funding() {
@@ -112,7 +112,7 @@ namespace scoof::live::okx {
         constexpr unsigned PAGE = 100;
         _funding_polling = true;
         const auto target = scoof::okx::bills_target(scoof::okx::InstType::Swap, scoof::okx::FUNDING_BILL_TYPE, _funding_since, after, PAGE);
-        auto request = adapter::okx::signed_request(_config.feed.credentials, _config.feed.demo, now(), https::HttpMethod::get, target);
+        auto request = adapter::okx::signed_request(_config.feed.credentials, _config.feed.demo, now().since_epoch(), https::HttpMethod::get, target);
         fetch(std::move(request), [this, bills = std::move(bills)](const https::HttpsResult& result) mutable {
             const auto failed = [this] {
                 count_funding_poll(false);

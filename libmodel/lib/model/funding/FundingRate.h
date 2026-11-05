@@ -11,6 +11,7 @@
 #include "model/domain/InstrumentId.h"
 #include "model/domain/Price.h"
 #include "model/domain/Rate.h"
+#include "model/domain/Timestamp.h"
 #include "model/schema/Field.h"
 #include "model/schema/FieldError.h"
 #include "model/schema/Schema.h"
@@ -26,7 +27,7 @@ namespace scoof {
     class FundingRate final: public Message {
     public:
         FundingRate(const InstrumentId& instrument_id, const Rate<> rate, const std::chrono::milliseconds funding_time, const std::optional<Price<>> mark_price,
-                    const std::chrono::milliseconds ts_venue, const std::chrono::milliseconds ts_local) noexcept:
+                    const VenueTime ts_venue, const LocalTime ts_local) noexcept:
             Message(ts_venue, ts_local),
             _instrument_id(instrument_id),
             _rate(rate),
@@ -82,8 +83,8 @@ namespace scoof {
 
         [[nodiscard]]
         static std::expected<FundingRate, FieldError> make(const InstrumentId& instrument_id, const Rate<> rate, const std::chrono::milliseconds funding_time,
-                                                           const std::optional<Price<>> mark_price, const std::chrono::milliseconds ts_venue,
-                                                           const std::chrono::milliseconds ts_local) noexcept {
+                                                           const std::optional<Price<>> mark_price, const VenueTime ts_venue,
+                                                           const LocalTime ts_local) noexcept {
             return FundingRate(instrument_id, rate, funding_time, mark_price, ts_venue, ts_local);
         }
     };

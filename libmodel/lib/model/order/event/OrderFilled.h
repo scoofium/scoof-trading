@@ -11,6 +11,7 @@
 #include "model/domain/Money.h"
 #include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
+#include "model/domain/Timestamp.h"
 #include "model/order/LiquiditySide.h"
 #include "model/order/OrderSide.h"
 #include "model/schema/EnumField.h"
@@ -30,8 +31,8 @@ namespace scoof {
         LiquiditySide liquidity_side = LiquiditySide::Taker;
         Money<> commission;          // what the venue charged, in commission_currency; below zero for a rebate
         Currency commission_currency;
-        std::chrono::milliseconds ts_venue{};
-        std::chrono::milliseconds ts_local{};
+        VenueTime ts_venue{};
+        LocalTime ts_local{};
     };
 
     // Written only: the commission's currency is shown by its symbol, without the precision a

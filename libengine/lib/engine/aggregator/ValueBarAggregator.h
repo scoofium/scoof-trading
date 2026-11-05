@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "engine/aggregator/BarAggregator.h"
+#include "model/domain/Timestamp.h"
 #include "tools/decimal/Fixed.h"
 #include "tools/decimal/FixedValue.h"
 
@@ -20,7 +21,7 @@ namespace scoof {
             _threshold(threshold) {}
 
     protected:
-        void apply(const Price<> price, const Quantity<> size, const std::chrono::milliseconds ts_venue, const std::chrono::milliseconds ts_local) noexcept override {
+        void apply(const Price<> price, const Quantity<> size, const VenueTime ts_venue, const LocalTime ts_local) noexcept override {
             // Neither overflows: the threshold is at most INT64_MAX, and the magnitude of a price
             // at most 2^63, so the value still due plus one more unit's worth stays below 2^64.
             const FixedValue magnitude = details::magnitude(price.raw());

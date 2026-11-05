@@ -10,7 +10,7 @@ namespace scoof::adapter::okx::details {
     }
 
     std::optional<QuoteTick> to_quote(const InstrumentSpec& spec, const ContractSizes& sizes, const std::string_view inst_id, const scoof::okx::Book& book,
-                                      const std::chrono::milliseconds ts_local) {
+                                      const LocalTime ts_local) {
         if (book.bids.empty() || book.asks.empty()) {
             return std::nullopt;
         }
@@ -27,14 +27,14 @@ namespace scoof::adapter::okx::details {
                          ts_local);
     }
 
-    std::optional<FundingRate> to_funding(const InstrumentSpec& spec, const scoof::okx::FundingRate& funding, const std::chrono::milliseconds ts_local) {
+    std::optional<FundingRate> to_funding(const InstrumentSpec& spec, const scoof::okx::FundingRate& funding, const LocalTime ts_local) {
         if (!funding.funding_rate) {
             return std::nullopt;
         }
         return FundingRate(spec.id(), adapter::details::to_rate(*funding.funding_rate), funding.funding_time, std::nullopt, funding.ts, ts_local);
     }
 
-    std::optional<TradeTick> to_trade(const InstrumentSpec& spec, const ContractSizes& sizes, const scoof::okx::Trade& trade, const std::chrono::milliseconds ts_local) {
+    std::optional<TradeTick> to_trade(const InstrumentSpec& spec, const ContractSizes& sizes, const scoof::okx::Trade& trade, const LocalTime ts_local) {
         const auto trade_price = price(spec, trade.price);
         const auto trade_size = sizes.quantity(spec, trade.inst_id, trade.size);
         if (!trade_price || !trade_size) {
@@ -45,7 +45,7 @@ namespace scoof::adapter::okx::details {
     }
 
     std::optional<Bar> to_bar(const InstrumentSpec& spec, const ContractSizes& sizes, const std::string_view inst_id, const BarType& bar_type,
-                              const scoof::okx::Candle& candle, const std::chrono::milliseconds interval, const std::chrono::milliseconds ts_local) {
+                              const scoof::okx::Candle& candle, const std::chrono::milliseconds interval, const LocalTime ts_local) {
         const auto open = price(spec, candle.open);
         const auto high = price(spec, candle.high);
         const auto low = price(spec, candle.low);

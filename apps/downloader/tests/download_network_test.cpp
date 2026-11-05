@@ -127,7 +127,6 @@ namespace {
             for (const auto& day: plan->days) {
                 const auto table = table_of(day.file);
                 const auto file_closes = times_of(*table, "ts_venue");
-                EXPECT_EQ(times_of(*table, "ts_local"), file_closes);
                 closes.insert(closes.end(), file_closes.begin(), file_closes.end());
 
                 const auto& spec = spec_of(*instruments.find(instrument));

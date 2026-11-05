@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "engine/aggregator/BarAggregator.h"
+#include "model/domain/Timestamp.h"
 #include "tools/decimal/FixedValue.h"
 
 namespace scoof {
@@ -19,7 +20,7 @@ namespace scoof {
             _threshold(threshold) {}
 
     protected:
-        void apply(const Price<> price, const Quantity<> size, const std::chrono::milliseconds ts_venue, const std::chrono::milliseconds ts_local) noexcept override {
+        void apply(const Price<> price, const Quantity<> size, const VenueTime ts_venue, const LocalTime ts_local) noexcept override {
             FixedValue left = size.raw();
             do {
                 const FixedValue taken = std::min(left, _threshold - _builder.volume().raw());

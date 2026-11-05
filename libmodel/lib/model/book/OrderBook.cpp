@@ -77,7 +77,7 @@ namespace scoof {
         return Price<>(mid, static_cast<FixedPrecision>(_price_precision + 1));
     }
 
-    std::optional<QuoteTick> OrderBook::to_quote(const std::chrono::milliseconds ts_local) const noexcept {
+    std::optional<QuoteTick> OrderBook::to_quote(const LocalTime ts_local) const noexcept {
         if (_bids.empty() || _asks.empty()) {
             return std::nullopt;
         }

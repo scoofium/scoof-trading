@@ -157,7 +157,7 @@ namespace scoof::store {
                 return std::unexpected(_rows->error_at(_at.sequence, StoreErrc::invalid_value, std::format("'{}' is not an update's number", *digits)));
             }
         }
-        _last_event = head->ts_venue;
+        _last_event = head->ts_venue.since_epoch();
         // A level of no size is one that went, which update() takes as well.
         return Row{.instrument = head->instrument,
                    .ts_venue = head->ts_venue,

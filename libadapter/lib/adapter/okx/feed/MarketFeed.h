@@ -23,6 +23,7 @@
 #include "model/bar/Bar.h"
 #include "model/bar/BarType.h"
 #include "model/domain/Currencies.h"
+#include "model/domain/Timestamp.h"
 #include "model/instrument/Instruments.h"
 #include "model/tick/TradeTick.h"
 #include "protocol/okx/msg/BookUpdate.h"
@@ -125,7 +126,7 @@ namespace scoof::adapter::okx {
         bool change_book(std::string_view instrument_id, bool subscribe);
         Stream& stream(StreamKind kind);
         void on_message(Stream& stream, std::string_view frame);
-        void on_book(Stream& stream, const scoof::okx::BookUpdate& update, std::chrono::milliseconds ts_local);
+        void on_book(Stream& stream, const scoof::okx::BookUpdate& update, LocalTime ts_local);
         // The spec of `inst_id`; null if it is not loaded.
         const InstrumentSpec* loaded(std::string_view inst_id) const;
 

@@ -57,11 +57,11 @@ namespace {
             subscribe<QuoteTick>(BTC_PERPETUAL);
             subscribe<TradeTick>(BTC_PERPETUAL);
             request<TradeTick>(BTC_PERPETUAL, {}, [this](const std::span<const TradeTick> trades) { history = trades.size(); });
-            at(now() + 5s, [this] { timer_fired = now(); });
+            at(now() + 5s, [this] { timer_fired = now().since_epoch(); });
         }
 
         void on_quote(const QuoteTick& quote) override {
-            seen.push_back(std::format("quote {} at {}", quote.bid().raw(), quote.ts_venue().count()));
+            seen.push_back(std::format("quote {} at {}", quote.bid().raw(), quote.ts_venue().since_epoch().count()));
             if (!_entered) {
                 _entered = true;
                 if (const auto bought = market(btc(), OrderSide::Buy, Quantity<>(100, 3)); !bought) {
@@ -71,7 +71,7 @@ namespace {
         }
 
         void on_trade(const TradeTick& trade) override {
-            seen.push_back(std::format("trade {} at {}", trade.price().raw(), trade.ts_venue().count()));
+            seen.push_back(std::format("trade {} at {}", trade.price().raw(), trade.ts_venue().since_epoch().count()));
         }
 
         void on_order_event(const Order& order, const OrderEvent& event) override {

@@ -5,6 +5,7 @@
 #include <format>
 
 #include "model/domain/InstrumentId.h"
+#include "model/domain/Timestamp.h"
 #include "store/StoreError.h"
 #include "store/columns/InstrumentSource.h"
 #include "store/columns/TimeColumns.h"
@@ -17,8 +18,8 @@ namespace scoof::store::details {
     // earlier than `last_event`'s.
     struct RowHead final {
         InstrumentId instrument;
-        std::chrono::milliseconds ts_venue;
-        std::chrono::milliseconds ts_local;
+        VenueTime ts_venue;
+        LocalTime ts_local;
 
         static std::expected<RowHead, StoreError> read(const ParquetRows& rows, const CommonColumns& columns, const InstrumentSource& instrument, const TimeColumns& time,
                                                        const std::chrono::milliseconds last_event) {

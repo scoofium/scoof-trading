@@ -15,6 +15,7 @@
 #include "model/book/BookAction.h"
 #include "model/book/OrderBookDelta.h"
 #include "model/domain/InstrumentId.h"
+#include "model/domain/Timestamp.h"
 #include "model/schema/Field.h"
 #include "model/schema/FieldError.h"
 #include "model/schema/Schema.h"
@@ -35,7 +36,7 @@ namespace scoof {
         [[nodiscard]]
         static std::optional<OrderBookDeltas> from(const InstrumentId& instrument_id, const FixedPrecision price_precision, const FixedPrecision size_precision,
                                                    std::vector<OrderBookDelta> deltas, const bool snapshot, const std::uint64_t sequence,
-                                                   const std::chrono::milliseconds ts_venue, const std::chrono::milliseconds ts_local);
+                                                   const VenueTime ts_venue, const LocalTime ts_local);
 
         [[nodiscard]]
         const InstrumentId& instrument_id() const noexcept {
@@ -69,7 +70,7 @@ namespace scoof {
 
     private:
         OrderBookDeltas(const InstrumentId& instrument_id, const FixedPrecision price_precision, const FixedPrecision size_precision, std::vector<OrderBookDelta> deltas,
-                        const bool snapshot, const std::uint64_t sequence, const std::chrono::milliseconds ts_venue, const std::chrono::milliseconds ts_local) noexcept:
+                        const bool snapshot, const std::uint64_t sequence, const VenueTime ts_venue, const LocalTime ts_local) noexcept:
             Message(ts_venue, ts_local),
             _instrument_id(instrument_id),
             _deltas(std::move(deltas)),
@@ -105,7 +106,7 @@ namespace scoof {
         [[nodiscard]]
         static std::expected<OrderBookDeltas, FieldError> make(const InstrumentId& instrument_id, const bool snapshot, const std::uint64_t sequence,
                                                                const FixedPrecision price_precision, const FixedPrecision size_precision, std::vector<OrderBookDelta> deltas,
-                                                               const std::chrono::milliseconds ts_venue, const std::chrono::milliseconds ts_local) {
+                                                               const VenueTime ts_venue, const LocalTime ts_local) {
             // DYNAMIC_PRECISION marks a precision known at run time, and is none itself.
             if (price_precision >= DYNAMIC_PRECISION) {
                 return std::unexpected(FieldError{"price_precision"});

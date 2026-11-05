@@ -9,6 +9,7 @@
 
 #include "adapter/common/details/Decimals.h"
 #include "model/book/OrderBookDeltas.h"
+#include "model/domain/Timestamp.h"
 #include "model/instrument/InstrumentSpec.h"
 
 namespace scoof::adapter::details {
@@ -55,8 +56,8 @@ namespace scoof::adapter::details {
     template<typename Level, typename SizeOf>
     [[nodiscard]]
     std::optional<OrderBookDeltas> to_book_deltas(const InstrumentSpec& spec, const std::vector<Level>& bids, const std::vector<Level>& asks,
-                                                  const bool snapshot, const std::uint64_t sequence, const std::chrono::milliseconds ts_venue,
-                                                  const std::chrono::milliseconds ts_local, SizeOf&& size_of) {
+                                                  const bool snapshot, const std::uint64_t sequence, const VenueTime ts_venue,
+                                                  const LocalTime ts_local, SizeOf&& size_of) {
         std::vector<OrderBookDelta> deltas;
         deltas.reserve(bids.size() + asks.size());
         const auto add = [&](const BookSide side, const std::span<const Level> levels) {

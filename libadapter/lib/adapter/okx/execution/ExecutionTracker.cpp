@@ -13,7 +13,7 @@ namespace scoof::adapter::okx {
         _currencies(currencies),
         _sizes(sizes) {}
 
-    std::vector<OrderEvent> ExecutionTracker::on_order(const api::Order& update, const std::chrono::milliseconds ts_local) {
+    std::vector<OrderEvent> ExecutionTracker::on_order(const api::Order& update, const LocalTime ts_local) {
         ++_stats.orders;
         std::vector<OrderEvent> applied;
         const Instrument* found = instrument(instrument_id(update.inst_id));
@@ -63,7 +63,7 @@ namespace scoof::adapter::okx {
         return applied;
     }
 
-    std::optional<FundingPayment> ExecutionTracker::on_funding(const api::Bill& bill, const std::chrono::milliseconds ts_local) {
+    std::optional<FundingPayment> ExecutionTracker::on_funding(const api::Bill& bill, const LocalTime ts_local) {
         const Instrument* found = instrument(instrument_id(bill.inst_id));
         if (found == nullptr) {
             ++_stats.skipped;
@@ -80,7 +80,7 @@ namespace scoof::adapter::okx {
         return *payment;
     }
 
-    std::optional<PositionSnapshot> ExecutionTracker::on_position(const api::Position& update, const std::chrono::milliseconds ts_local) {
+    std::optional<PositionSnapshot> ExecutionTracker::on_position(const api::Position& update, const LocalTime ts_local) {
         return position_update(instrument(instrument_id(update.inst_id)),
                                [&](const InstrumentSpec& spec) { return details::to_position_snapshot(spec, _sizes, update, ts_local); });
     }

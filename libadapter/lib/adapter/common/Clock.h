@@ -3,6 +3,8 @@
 #include <chrono>
 #include <functional>
 
+#include "model/domain/Timestamp.h"
+
 namespace scoof::adapter {
     // What the adapters stamp data with as received (ts_local): milliseconds since the epoch.
     // Tests set one; the system clock reads when it is empty.
@@ -10,7 +12,7 @@ namespace scoof::adapter {
 
     // `clock`'s time, or the system clock's if it is empty.
     [[nodiscard]]
-    inline std::chrono::milliseconds now(const Clock& clock) {
+    inline LocalTime now(const Clock& clock) {
         if (clock) {
             return clock();
         }

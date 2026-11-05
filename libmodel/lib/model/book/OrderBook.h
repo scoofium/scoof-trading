@@ -18,6 +18,7 @@
 #include "model/domain/InstrumentId.h"
 #include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
+#include "model/domain/Timestamp.h"
 #include "model/instrument/InstrumentSpec.h"
 #include "model/tick/QuoteTick.h"
 #include "tools/decimal/DynamicPrecision.h"
@@ -73,7 +74,7 @@ namespace scoof {
 
         // When the last update applied happened at the venue; 0 before any.
         [[nodiscard]]
-        std::chrono::milliseconds ts_venue() const noexcept {
+        VenueTime ts_venue() const noexcept {
             return _ts_venue;
         }
 
@@ -159,7 +160,7 @@ namespace scoof {
         // The top of the book as a quote, timed as the last update. Nothing unless both sides
         // have a level.
         [[nodiscard]]
-        std::optional<QuoteTick> to_quote(const std::chrono::milliseconds ts_local) const noexcept;
+        std::optional<QuoteTick> to_quote(const LocalTime ts_local) const noexcept;
 
     private:
         struct Level final {
@@ -204,7 +205,7 @@ namespace scoof {
         Levels _bids; // rising: the best, highest, last
         Levels _asks; // falling: the best, lowest, last
         std::uint64_t _sequence = 0;
-        std::chrono::milliseconds _ts_venue{};
+        VenueTime _ts_venue{};
         std::uint64_t _updates = 0;
     };
 }

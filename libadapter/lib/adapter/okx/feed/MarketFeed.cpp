@@ -60,12 +60,12 @@ namespace scoof::adapter::okx {
                                    sync.lose();
                                }
                                funding.clear(); // what the old connection passed on may have changed since
-                               outage.connected(adapter::now(owner._config.clock), owner._callbacks.on_reconnected);
+                               outage.connected(adapter::now(owner._config.clock).since_epoch(), owner._callbacks.on_reconnected);
                            },
                            .on_message = [this, &owner](const std::string_view frame) { owner.on_message(*this, frame); },
                            .on_disconnected = [this, &owner](const ws::WSCloseInfo&, std::chrono::milliseconds) {
                                ++owner._stats.disconnects;
-                               outage.disconnected(adapter::now(owner._config.clock), connection, owner._bars, owner._callbacks.on_disconnected);
+                               outage.disconnected(adapter::now(owner._config.clock).since_epoch(), connection, owner._bars, owner._callbacks.on_disconnected);
                            },
                            .on_refused = [&owner](const std::string_view topic) {
                                ++owner._stats.refused_topics;
@@ -325,7 +325,7 @@ namespace scoof::adapter::okx {
         }
     }
 
-    void MarketFeed::on_book(Stream& stream, const api::BookUpdate& update, const std::chrono::milliseconds ts_local) {
+    void MarketFeed::on_book(Stream& stream, const api::BookUpdate& update, const LocalTime ts_local) {
         const auto found = stream.books.find(update.arg.inst_id);
         if (found == stream.books.end()) {
             return; // unsubscribed from meanwhile

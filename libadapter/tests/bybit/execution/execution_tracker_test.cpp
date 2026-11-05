@@ -81,6 +81,7 @@ namespace {
         std::string size = "0.010";
         std::string entry = "65000.50";
         int idx = 0;
+        std::string updated = "3000";
     };
 
     api::Order parse(const BybitOrder& o) {
@@ -116,10 +117,10 @@ namespace {
             R"({{"id":"1","topic":"position","creationTime":1,"data":[{{"positionIdx":{},"tradeMode":0,"riskId":1,"riskLimitValue":"2000000",
             "symbol":"BTCUSDT","side":"{}","size":"{}","entryPrice":"{}","leverage":"10","positionValue":"0","positionBalance":"0",
             "markPrice":"65100.00","positionIM":"0","positionMM":"0","takeProfit":"0","stopLoss":"0","trailingStop":"0","unrealisedPnl":"0.995",
-            "cumRealisedPnl":"-1.5","curRealisedPnl":"0","createdTime":"1","updatedTime":"3000","tpslMode":"Full","liqPrice":"","bustPrice":"",
+            "cumRealisedPnl":"-1.5","curRealisedPnl":"0","createdTime":"1","updatedTime":"{}","tpslMode":"Full","liqPrice":"","bustPrice":"",
             "category":"linear","positionStatus":"Normal","adlRankIndicator":0,"autoAddMargin":0,"leverageSysUpdatedTime":"",
             "mmrSysUpdatedTime":"","seq":1,"isReduceOnly":false}}]}})",
-            p.idx, p.side, p.size, p.entry);
+            p.idx, p.side, p.size, p.entry, p.updated);
         api::WSParser parser;
         const auto message = parser.parse(json);
         EXPECT_TRUE(message) << json;
@@ -352,6 +353,13 @@ TEST_F(ExecutionTrackerTest, WhatTheModelCannotHoldIsSkipped) {
     EXPECT_TRUE(tracker.on_execution(parse(BybitExecution{.category = "inverse"}), NOW).empty());
     EXPECT_EQ(tracker.stats().skipped, 3u);
     EXPECT_EQ(tracker.tracked(), 0u);
+}
+
+TEST_F(ExecutionTrackerTest, APositionBybitGivesNoTimeForHasNoVenueTime) {
+    const auto snapshot = tracker.on_position(parse(BybitPosition{.updated = ""}), NOW);
+    ASSERT_TRUE(snapshot);
+    EXPECT_FALSE(snapshot->ts_venue);
+    EXPECT_EQ(snapshot->ts_local, NOW);
 }
 
 TEST_F(ExecutionTrackerTest, BybitsPositionSeedsOursAndChecksIt) {

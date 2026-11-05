@@ -139,7 +139,7 @@ namespace scoof::sim {
             bool started = false;
             const auto start_strategies = [&](const std::chrono::milliseconds at) {
                 _clock.advance_to(at);
-                result.start = _clock.now();
+                result.start = _clock.now().since_epoch();
                 started = true;
                 sample(result.start); // what the accounts start with
                 _next_sample = result.start + _config.equity_every;
@@ -163,7 +163,7 @@ namespace scoof::sim {
                 }
                 Data item = std::move(*heads[pick]);
                 heads[pick] = _sources[pick]->next();
-                const auto at = time_of(item);
+                const auto at = time_of(item).since_epoch();
                 if (_config.end && at > *_config.end) {
                     break; // the earliest left: all the rest are later
                 }
@@ -177,14 +177,14 @@ namespace scoof::sim {
                 }
             }
             if (!started) {
-                start_strategies(_config.start.value_or(_clock.now()));
+                start_strategies(_config.start.value_or(_clock.now().since_epoch()));
             }
             if (_config.end) {
                 _clock.advance_to(*_config.end);
             }
 
             static_cast<void>(_node.stop());
-            result.end = _clock.now();
+            result.end = _clock.now().since_epoch();
             sample(result.end); // as the strategies left the accounts
             collect(result);
             return result;
@@ -227,7 +227,8 @@ namespace scoof::sim {
         // The history takes `item` over, and the strategies are given it from there, so that it
         // is copied no more than the engine's cache does.
         void replay(Data&& item, const bool publish) {
-            _clock.advance_to(time_of(item));
+            // A backtest takes data to arrive as it happens, so that the clock here is the venue's.
+            _clock.advance_to(time_of(item).since_epoch());
             // Funding a venue charged at a time passed on the way, on its timers, is valued
             // there, before the item moves the market.
             if (publish && funding_charged() != _funding_valued) {

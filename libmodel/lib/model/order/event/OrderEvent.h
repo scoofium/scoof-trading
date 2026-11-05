@@ -14,8 +14,9 @@
 #include "model/order/event/OrderUpdated.h"
 
 // What happens to an order, in the order it happens: each event names the order by its client
-// id, and an Order applies them to move through its life. ts_venue is when it happened at the
-// venue, ts_local when it was made here.
+// id, and an Order applies them to move through its life. ts_venue is when it happened by the
+// venue's clock, and only ever that: some events may have none, as they say. ts_local is when it
+// was made here, which every event has.
 namespace scoof {
     using OrderEvent = std::variant<OrderSubmitted, OrderAccepted, OrderRejected, OrderTriggered, OrderUpdated, OrderCanceled, OrderExpired, OrderFilled>;
 
