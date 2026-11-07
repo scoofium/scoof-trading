@@ -33,6 +33,7 @@
 #include "connect/https/error/HttpsStage.h"
 #include "connect/https/message/HttpMethod.h"
 #include "io/IOContext.h"
+#include "io/Timer.h"
 #include "tls_test_utils.h"
 
 namespace {
@@ -364,17 +365,23 @@ namespace {
         return results;
     }
 
-    // Makes the requests one after another, each from the handler of the one before.
-    std::vector<HttpsResult> request_in_turn(HttpsEndpoint endpoint, std::vector<HttpsRequest> requests, HttpsOptions options = {}) {
+    // Makes the requests one after another, each from the handler of the one before, or `pause`
+    // after it.
+    std::vector<HttpsResult> request_in_turn(HttpsEndpoint endpoint, std::vector<HttpsRequest> requests, HttpsOptions options = {},
+                                             const std::chrono::milliseconds pause = 0ms) {
         const auto client = create_or_throw(std::move(endpoint), std::move(options));
         std::vector<HttpsResult> results;
+        scoof::io::Timer timer;
         std::function<void()> next = [&] {
             if (results.size() == requests.size()) {
                 return client.close();
             }
             client.request(requests[results.size()], [&](HttpsResult result, HttpsConnection) {
                 results.push_back(std::move(result));
-                next();
+                if (pause == 0ms || results.size() == requests.size()) {
+                    return next();
+                }
+                timer = client.context().after(pause, [&] { next(); });
             });
         };
         next();
@@ -502,19 +509,33 @@ TEST_F(HttpsLocalTest, ConnectionCloseOpensANewConnection) {
     EXPECT_EQ(server.connections(), 2);
 }
 
-TEST_F(HttpsLocalTest, IdempotentRequestIsRetriedWhenTheKeptAliveConnectionWasDropped) {
-    const LocalServer server(certificate, [](const Received& request) { return LocalServer::Respond{.body = request.target, .drop = true}; });
+TEST_F(HttpsLocalTest, IdempotentRequestIsRetriedWhenTheKeptAliveConnectionIsDroppedAsItGoesOut) {
+    // The connection is still open when the request goes out; the server drops it on reading
+    // the request, as one closing an idle connection just then would, and answers the retry.
+    std::atomic<int> seen{0};
+    const LocalServer server(certificate, [&seen](const Received& request) -> LocalServer::Reply {
+        if (++seen == 2) {
+            return LocalServer::Drop{};
+        }
+        return LocalServer::Respond{.body = request.target};
+    });
     const auto results = request_in_turn(server.endpoint(), {{.target = "/1"}, {.method = HttpMethod::delete_, .target = "/2"}});
 
     ASSERT_EQ(results.size(), 2u);
     EXPECT_EQ(expect_response(results[0]).body, "/1");
     EXPECT_EQ(expect_response(results[1]).body, "/2");
     EXPECT_EQ(server.connections(), 2);
-    EXPECT_EQ(server.received().size(), 2u);
+    EXPECT_EQ(server.received().size(), 3u);
 }
 
-TEST_F(HttpsLocalTest, PostIsNotRetriedWhenTheKeptAliveConnectionWasDropped) {
-    const LocalServer server(certificate, [](const Received& request) { return LocalServer::Respond{.body = request.target, .drop = true}; });
+TEST_F(HttpsLocalTest, PostIsNotRetriedWhenTheKeptAliveConnectionIsDroppedAsItGoesOut) {
+    std::atomic<int> seen{0};
+    const LocalServer server(certificate, [&seen](const Received& request) -> LocalServer::Reply {
+        if (++seen == 2) {
+            return LocalServer::Drop{};
+        }
+        return LocalServer::Respond{.body = request.target};
+    });
     const auto results = request_in_turn(server.endpoint(), {{.target = "/1"}, {.method = HttpMethod::post, .target = "/order"}});
 
     ASSERT_EQ(results.size(), 2u);
@@ -522,7 +543,47 @@ TEST_F(HttpsLocalTest, PostIsNotRetriedWhenTheKeptAliveConnectionWasDropped) {
     ASSERT_FALSE(results[1]);
     EXPECT_EQ(results[1].error().error, errc::connection_lost) << results[1].error().cause.message();
     EXPECT_TRUE(results[1].error().stage == HttpsStage::write || results[1].error().stage == HttpsStage::read);
-    EXPECT_EQ(server.received().size(), 1u);
+    EXPECT_EQ(server.received().size(), 2u) << "received once, and not again";
+}
+
+TEST_F(HttpsLocalTest, APostAfterTheServerClosedTheIdleConnectionGoesOutOnANewOne) {
+    // As a venue's server closes a connection left idle: the POST that follows, which could not
+    // be retried, must not be written to it.
+    const LocalServer server(certificate, [](const Received& request) {
+        return LocalServer::Respond{.body = request.target, .drop = request.target == "/1"};
+    });
+    const auto results = request_in_turn(server.endpoint(), {{.target = "/1"}, {.method = HttpMethod::post, .target = "/order"}}, {}, 200ms);
+
+    ASSERT_EQ(results.size(), 2u);
+    EXPECT_EQ(expect_response(results[0]).body, "/1");
+    EXPECT_EQ(expect_response(results[1]).body, "/order");
+    EXPECT_EQ(server.connections(), 2);
+    EXPECT_EQ(server.received().size(), 2u);
+}
+
+TEST_F(HttpsLocalTest, APostAfterTheServersCloseNotifyGoesOutOnANewOne) {
+    // A TLS close_notify, then the end of the stream, after a response that kept the connection.
+    const LocalServer server(certificate, [](const Received& request) -> LocalServer::Reply {
+        if (request.target == "/1") {
+            return LocalServer::Raw{.bytes = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n/1", .shutdown = true};
+        }
+        return LocalServer::Respond{.body = request.target};
+    });
+    const auto results = request_in_turn(server.endpoint(), {{.target = "/1"}, {.method = HttpMethod::post, .target = "/order"}}, {}, 200ms);
+
+    ASSERT_EQ(results.size(), 2u);
+    EXPECT_EQ(expect_response(results[0]).body, "/1");
+    EXPECT_EQ(expect_response(results[1]).body, "/order");
+    EXPECT_EQ(server.connections(), 2);
+}
+
+TEST_F(HttpsLocalTest, AnOpenKeptAliveConnectionIsUsedAgainAfterAPause) {
+    const LocalServer server(certificate, echo_target);
+    const auto results = request_in_turn(server.endpoint(), {{.target = "/1"}, {.method = HttpMethod::post, .target = "/order"}}, {}, 200ms);
+
+    ASSERT_EQ(results.size(), 2u);
+    EXPECT_EQ(expect_response(results[1]).body, "/order");
+    EXPECT_EQ(server.connections(), 1);
 }
 
 TEST_F(HttpsLocalTest, DropOnAFreshConnectionIsNotRetried) {

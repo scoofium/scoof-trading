@@ -103,6 +103,13 @@ namespace scoof::https::detail {
 
         void call_back(HttpsHandler& handler, HttpsResult result);
 
+        // Whether the server has closed the kept-alive connection, or begun to: it has sent the
+        // end of the stream, reset it, or sent anything at all while no request was out, which
+        // can only be a TLS close_notify or bytes no request asked for. Looked at without
+        // blocking, by peeking at the socket.
+        [[nodiscard]]
+        bool closed_by_server();
+
         // Closes the connection; the next request opens a new one. The stream itself is kept
         // until then, since operations still pending on it refer to it.
         void drop_connection();

@@ -32,9 +32,12 @@ namespace scoof::https {
     //
     // Requests go out one at a time, in the order they were made, over one kept-alive
     // connection that is opened on the first request and reopened as needed. A server may
-    // close an idle connection without notice; a request that then fails before any of its
-    // response arrived is retried once on a new connection, but only if its method is
-    // idempotent, since the server may have acted on it (a POST could place an order twice).
+    // close an idle connection without notice: before each request, the connection is looked
+    // at, without waiting, and opened again if the server has closed it, so that a request is
+    // not written to a connection already gone. One the server closes as the request goes out
+    // fails before any of its response arrived; it is then retried once on a new connection,
+    // but only if its method is idempotent, since the server may have acted on it (a POST
+    // could place an order twice).
     //
     // The server certificate is checked against the host name and the CA certificates in
     // HttpsOptions if given, else the system CA store, falling back to Mozilla's CA
