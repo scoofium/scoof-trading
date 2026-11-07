@@ -1,6 +1,6 @@
 // Runs OKX's MarketFeed for one instrument and prints all the model's data it makes of it:
 // quotes, trades, closed bars, the top of its order book, kept from the feed's deltas, and, of a
-// swap, its funding rate, live, with the sizes of linear contracts in the base currency, after
+// swap, its funding rate, live, with the sizes of contracts in the base currency, after
 // the latest bars fetched as history. Stops on Ctrl+C or SIGTERM, or after --seconds.
 //
 // Usage: okx_feed [--seconds N] [--bars SPEC] [--history N] [INST_ID]
@@ -73,8 +73,7 @@ int main(const int argc, char** argv) {
     Clock::time_point last_book{};
     scoof::Instruments instruments;
     scoof::Currencies currencies;
-    adapter::okx::ContractSizes sizes;
-    adapter::okx::MarketFeed feed(context, adapter::fetch_with(*http), instruments, currencies, sizes, {},
+    adapter::okx::MarketFeed feed(context, adapter::fetch_with(*http), instruments, currencies, {},
         {
             .on_quote = [&](const scoof::QuoteTick& quote) {
                 ++quotes;

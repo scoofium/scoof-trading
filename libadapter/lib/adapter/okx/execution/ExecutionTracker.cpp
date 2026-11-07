@@ -3,15 +3,15 @@
 #include "adapter/common/details/AccountBalances.h"
 #include "adapter/common/details/Decimals.h"
 #include "adapter/okx/details/ExecutionConverter.h"
+#include "adapter/okx/instrument/ContractSizing.h"
 #include "adapter/okx/instrument/Symbology.h"
 
 namespace scoof::adapter::okx {
     namespace api = scoof::okx;
 
-    ExecutionTracker::ExecutionTracker(const Instruments& instruments, const Currencies& currencies, const ContractSizes& sizes):
+    ExecutionTracker::ExecutionTracker(const Instruments& instruments, const Currencies& currencies):
         ExecutionTrackerBase(instruments),
-        _currencies(currencies),
-        _sizes(sizes) {}
+        _currencies(currencies) {}
 
     std::vector<OrderEvent> ExecutionTracker::on_order(const api::Order& update, const LocalTime ts_local) {
         ++_stats.orders;
@@ -24,7 +24,7 @@ namespace scoof::adapter::okx {
             return applied;
         }
         const InstrumentSpec& spec = spec_of(*found);
-        Tracked* tracked = find_or_adopt(*id, spec, details::to_order_params(spec, _sizes, update), update.created_time);
+        Tracked* tracked = find_or_adopt(*id, spec, details::to_order_params(*found, update), update.created_time);
         if (tracked == nullptr) {
             return applied;
         }
@@ -40,11 +40,11 @@ namespace scoof::adapter::okx {
         }
 
         // Amended. OKX sizes a spot market buy in the quote currency, so its size says nothing here.
-        const auto size = details::sized_in_quote(update) ? std::nullopt : _sizes.quantity(spec, update.inst_id, update.size);
+        const auto size = details::sized_in_quote(update) ? std::nullopt : quantity_of(*found, update.size);
         const auto price = update.price ? adapter::details::price(spec, *update.price) : std::nullopt;
         amend(*tracked, size, price, std::nullopt, ts, ts_local, applied);
 
-        if (auto fill = details::to_fill(*found, _sizes, _currencies, update, ts_local)) {
+        if (auto fill = details::to_fill(*found, _currencies, update, ts_local)) {
             ++_stats.executions;
             const auto result = this->fill(tracked, spec, *fill);
             if (!result && result.error() == OrderError::DuplicateFill) {
@@ -82,7 +82,7 @@ namespace scoof::adapter::okx {
 
     std::optional<PositionSnapshot> ExecutionTracker::on_position(const api::Position& update, const LocalTime ts_local) {
         return position_update(instrument(instrument_id(update.inst_id)),
-                               [&](const InstrumentSpec& spec) { return details::to_position_snapshot(spec, _sizes, update, ts_local); });
+                               [&](const Instrument& of) { return details::to_position_snapshot(of, update, ts_local); });
     }
 
     std::vector<AccountBalance> ExecutionTracker::on_account(const api::Account& account) const {

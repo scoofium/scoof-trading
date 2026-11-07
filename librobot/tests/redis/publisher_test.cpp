@@ -70,7 +70,7 @@ namespace {
     Instruments instruments() {
         Instruments out;
         const auto spec = *InstrumentSpec::from(*InstrumentId::from(BTC), Price<>(1, 1), Quantity<>(1, 3), Quantity<>(1, 3));
-        out.add(Instrument(*CryptoPerpetual::from(spec, *Currency::from(8, "BTC"), usdt(), usdt(), false)));
+        out.add(Instrument(*CryptoPerpetual::from(spec, *Currency::from(8, "BTC"), usdt(), usdt())));
         return out;
     }
 

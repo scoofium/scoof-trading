@@ -10,7 +10,6 @@
 #include "adapter/common/history/HistoryOutcome.h"
 #include "adapter/common/history/HistoryQuery.h"
 #include "adapter/common/rest/RestFetch.h"
-#include "adapter/okx/instrument/ContractSizes.h"
 #include "model/bar/Bar.h"
 #include "model/instrument/Instruments.h"
 #include "model/tick/TradeTick.h"
@@ -29,7 +28,7 @@ namespace scoof::adapter::okx::details {
 
         // The registries must outlive the loader; `clock` stamps the data as received. Destroying
         // it forgets every request, without calling its `done`.
-        HistoryLoader(RestFetch fetch, const Instruments& instruments, const ContractSizes& sizes, Clock clock);
+        HistoryLoader(RestFetch fetch, const Instruments& instruments, Clock clock);
         ~HistoryLoader();
 
         HistoryLoader(const HistoryLoader&) = delete;
@@ -72,7 +71,6 @@ namespace scoof::adapter::okx::details {
 
         RestFetch _fetch;
         const Instruments& _instruments;
-        const ContractSizes& _sizes;
         Clock _clock;
         bool _ready = false;
         adapter::details::HistoryRuns<BarsRun> _bars;

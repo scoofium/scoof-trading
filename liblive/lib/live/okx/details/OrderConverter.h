@@ -4,7 +4,6 @@
 #include <string>
 #include <string_view>
 
-#include "adapter/okx/instrument/ContractSizes.h"
 #include "live/execution/OrderConversionError.h"
 #include "model/instrument/Instrument.h"
 #include "model/order/ModifyOrder.h"
@@ -24,7 +23,7 @@ namespace scoof::live::okx::details {
     bool valid_cl_ord_id(std::string_view id) noexcept;
 
     // The request that places `order` of `instrument`, OKX's `inst_id`; it refers to `order` and
-    // `inst_id`, which must outlive it. Sizes go out as OKX takes them: linear contracts' in
+    // `inst_id`, which must outlive it. Sizes go out as OKX takes them: contracts' in
     // contracts, and a spot market order's in the base currency, as the model sizes it, though
     // OKX sizes a market buy in the quote currency by default. Reduce-only goes out but for spot
     // in cash mode, which OKX has it for no order of: it is for margin and derivatives.
@@ -33,13 +32,14 @@ namespace scoof::live::okx::details {
     // orders; a post-only order that is not good till canceled; a client id OKX does not take; a
     // size that is no exact number of contracts.
     [[nodiscard]]
-    std::expected<scoof::okx::PlaceOrder, OrderConversionError> to_place_order(const Instrument& instrument, std::string_view inst_id, const adapter::okx::ContractSizes& sizes,
-                                                                      const TradeModes& modes, const Order& order);
+    std::expected<scoof::okx::PlaceOrder, OrderConversionError> to_place_order(const Instrument& instrument, std::string_view inst_id, const TradeModes& modes,
+                                                                      const Order& order);
 
-    // The request that amends `order`, OKX's `inst_id`, to `command`'s terms, referring to both:
+    // The request that amends `order` of `instrument`, OKX's `inst_id`, to `command`'s terms,
+    // referring to both:
     // its size is the order's whole, what has filled included. Why not for a trigger price, or
     // a command that changes nothing.
     [[nodiscard]]
-    std::expected<scoof::okx::AmendOrder, OrderConversionError> to_amend_order(std::string_view inst_id, const adapter::okx::ContractSizes& sizes, const Order& order,
+    std::expected<scoof::okx::AmendOrder, OrderConversionError> to_amend_order(const Instrument& instrument, std::string_view inst_id, const Order& order,
                                                                       const ModifyOrder& command);
 }

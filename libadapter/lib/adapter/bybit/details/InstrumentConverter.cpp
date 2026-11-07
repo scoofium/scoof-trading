@@ -13,13 +13,10 @@ namespace scoof::adapter::bybit::details {
         using adapter::details::to_price;
         using adapter::details::to_quantity;
 
-        // Settled in the settle coin Bybit names; without one, in the base coin for inverse
-        // contracts and the quote coin for linear ones.
-        std::string_view settle_symbol(const api::Category category, const api::InstrumentInfo& info) noexcept {
-            if (!info.settle_coin.empty()) {
-                return info.settle_coin;
-            }
-            return category == api::Category::Inverse ? std::string_view(info.base_coin) : std::string_view(info.quote_coin);
+        // Settled in the settle coin Bybit names; without one, in the quote coin, as a linear
+        // contract is.
+        std::string_view settle_symbol(const api::InstrumentInfo& info) noexcept {
+            return info.settle_coin.empty() ? std::string_view(info.quote_coin) : std::string_view(info.settle_coin);
         }
 
         std::optional<InstrumentSpec> spec_of(const api::Category category, const api::InstrumentInfo& info) {
@@ -40,7 +37,8 @@ namespace scoof::adapter::bybit::details {
     }
 
     std::expected<Instrument, SkipReason> to_instrument(const api::Category category, const api::InstrumentInfo& info, const Currencies& currencies) {
-        if (category == api::Category::Option) {
+        // Inverse contracts are not modelled: see CryptoPerpetual.
+        if (category == api::Category::Option || category == api::Category::Inverse) {
             return std::unexpected(SkipReason::unsupported);
         }
         if (info.status == api::InstrumentStatus::Closed) {
@@ -57,21 +55,22 @@ namespace scoof::adapter::bybit::details {
             return made(CurrencyPair::from(*spec, *base, *quote));
         }
 
-        const Currency* settlement = currencies.find(settle_symbol(category, info));
+        const Currency* settlement = currencies.find(settle_symbol(info));
         if (settlement == nullptr || !info.contract_type) {
             return std::unexpected(SkipReason::invalid);
         }
-        const bool inverse = category == api::Category::Inverse;
+        // Bybit sizes linear contracts in the base coin, as the model does: a contract size of 1.
         switch (*info.contract_type) {
             case api::ContractType::LinearPerpetual:
-            case api::ContractType::InversePerpetual:
-                return made(CryptoPerpetual::from(*spec, *base, *quote, *settlement, inverse));
+                return made(CryptoPerpetual::from(*spec, *base, *quote, *settlement));
             case api::ContractType::LinearFutures:
-            case api::ContractType::InverseFutures:
                 if (!info.launch_time || !info.delivery_time) {
                     return std::unexpected(SkipReason::invalid);
                 }
-                return made(CryptoFuture::from(*spec, *base, *quote, *settlement, inverse, *info.launch_time, *info.delivery_time));
+                return made(CryptoFuture::from(*spec, *base, *quote, *settlement, *info.launch_time, *info.delivery_time));
+            case api::ContractType::InversePerpetual:
+            case api::ContractType::InverseFutures:
+                return std::unexpected(SkipReason::unsupported);
         }
         return std::unexpected(SkipReason::invalid);
     }

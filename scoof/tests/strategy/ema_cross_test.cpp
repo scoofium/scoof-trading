@@ -43,7 +43,7 @@ namespace {
     scoof::Instruments instruments() {
         scoof::Instruments out;
         const auto spec = *scoof::InstrumentSpec::from(PERP, Price<>(1, 1), Quantity<>(1, 3), Quantity<>(1, 3));
-        out.add(*scoof::CryptoPerpetual::from(spec, *scoof::Currency::from(8, "BTC"), usdt(), usdt(), false));
+        out.add(*scoof::CryptoPerpetual::from(spec, *scoof::Currency::from(8, "BTC"), usdt(), usdt()));
         return out;
     }
 

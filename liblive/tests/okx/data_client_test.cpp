@@ -73,7 +73,6 @@ namespace {
         scoof::io::IOContext context;
         scoof::Instruments instruments;
         scoof::Currencies currencies;
-        scoof::adapter::okx::ContractSizes sizes;
     };
 }
 
@@ -84,7 +83,7 @@ TEST_F(OkxDataClientTest, AnswersTheEnginesRequests) {
     Engine::Bus bus;
     Engine engine(bus);
     ASSERT_TRUE(engine.register_client(
-        std::make_unique<OkxDataClient<QuoteTick, TradeTick, Bar>>(context, fetch(), instruments, currencies, sizes, config())));
+        std::make_unique<OkxDataClient<QuoteTick, TradeTick, Bar>>(context, fetch(), instruments, currencies, config())));
     ASSERT_TRUE(engine.start());
 
     std::vector<Engine::Data> bars;

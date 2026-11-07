@@ -35,7 +35,7 @@ namespace scoof {
     // cost of what opens a position is exact. Closing part of a position takes that share of
     // its cost, rounded half away from zero; closing it all takes what is left, so the rounding
     // never adds up. Profit is (exit - entry) * quantity, which is what spot and linear contracts
-    // make; inverse contracts settle in the base currency, which this does not work out.
+    // make, the only kinds the model has.
     // Commissions are kept apart, per currency, as venues charge some in the base currency, and
     // so is funding, which is neither profit from trading nor a charge for it.
     //

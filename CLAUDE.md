@@ -67,7 +67,10 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   order books and deltas, orders, fills, positions, funding rates and the payments they make.
   Nothing runs here. A pair's `Position` holds its base currency (`Position::of()`): a fee
   charged in it comes out of the quantity, and what is finer than the size precision is kept
-  as `dust()`. `schema/`: a type's `Schema<T>`, kept with the type (TradeTick, QuoteTick,
+  as `dust()`. Contracts (`CryptoPerpetual`, `CryptoFuture`) are linear only, settled in the
+  quote currency and sized in the base currency: a venue that sizes them in contracts converts
+  by the instrument's `contract_size()` (OKX's, in `adapter/okx/instrument/ContractSizing.h`).
+  Inverse ones are not modelled, and the adapters skip them. `schema/`: a type's `Schema<T>`, kept with the type (TradeTick, QuoteTick,
   Bar, OrderBookDeltas, FundingRate, OrderFilled, and `MarkedPosition`, a position valued at a
   mark): its fields' names and getters (`Field`, `EnumField`) and, for types that can be built
   back, `make()` through the type's own checks, given first what an item needs besides its

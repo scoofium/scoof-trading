@@ -35,7 +35,7 @@ namespace scoof::recorder::test {
     inline CryptoPerpetual sol_perpetual() {
         const auto sol = *Currency::from(8, "SOL");
         const auto usdt = *Currency::from(8, "USDT");
-        return *CryptoPerpetual::from(SOL_SPEC, sol, usdt, usdt, false);
+        return *CryptoPerpetual::from(SOL_SPEC, sol, usdt, usdt);
     }
 
     inline CurrencyPair btc_pair() {

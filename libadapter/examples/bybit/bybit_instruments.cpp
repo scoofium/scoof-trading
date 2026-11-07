@@ -2,8 +2,8 @@
 // each category.
 //
 // Usage: bybit_instruments [--symbol SYMBOL] [category ...]
-//   categories: linear, inverse, spot (options are not modelled yet)
-//   defaults:   --symbol BTCUSDT linear inverse spot
+//   categories: linear, spot (inverse contracts and options are not modelled)
+//   defaults:   --symbol BTCUSDT linear spot
 
 #include <expected>
 #include <format>
@@ -40,8 +40,8 @@ namespace {
             if constexpr (std::is_same_v<Kind, scoof::CurrencyPair>) {
                 std::println("{}: spot, {} for {}", spec.id().value(), kind.base_currency().symbol(), kind.quote_currency().symbol());
             } else {
-                std::println("{}: {} {}, settled in {}", spec.id().value(), kind.inverse() ? "inverse" : "linear",
-                             std::is_same_v<Kind, scoof::CryptoPerpetual> ? "perpetual" : "future", kind.settlement_currency().symbol());
+                std::println("{}: linear {}, settled in {}", spec.id().value(), std::is_same_v<Kind, scoof::CryptoPerpetual> ? "perpetual" : "future",
+                             kind.settlement_currency().symbol());
                 if constexpr (std::is_same_v<Kind, scoof::CryptoFuture>) {
                     std::println("  expires at {} ms", kind.expiration().count());
                 }
@@ -61,12 +61,12 @@ int main(const int argc, char** argv) {
         } else if (const auto category = scoof::protocol::parse<api::Category>(arg)) {
             categories.push_back(*category);
         } else {
-            std::println(stderr, "usage: bybit_instruments [--symbol SYMBOL] [linear|inverse|spot ...]");
+            std::println(stderr, "usage: bybit_instruments [--symbol SYMBOL] [linear|spot ...]");
             return 2;
         }
     }
     if (categories.empty()) {
-        categories = {api::Category::Linear, api::Category::Inverse, api::Category::Spot};
+        categories = {api::Category::Linear, api::Category::Spot};
     }
 
     const scoof::io::IOContext context;

@@ -6,7 +6,6 @@
 
 #include "adapter/common/details/ExecutionSkip.h"
 #include "adapter/common/details/InstrumentConversion.h"
-#include "adapter/okx/instrument/ContractSizes.h"
 #include "model/domain/Currencies.h"
 #include "model/domain/Identifier.h"
 #include "model/domain/Timestamp.h"
@@ -31,19 +30,18 @@ namespace scoof::adapter::okx::details {
     [[nodiscard]]
     bool sized_in_quote(const scoof::okx::Order& order) noexcept;
 
-    // What `order` asks for, at `spec`'s precisions and with linear contracts' sizes in the base
+    // What `order` asks for, at `instrument`'s precisions and with contracts' sizes in the base
     // currency: for an order this program did not make. OKX's order types are time-in-force
     // and post-only as well: "ioc" is an immediate-or-cancel limit order, "optimal_limit_ioc"
     // one at the best price, taken as a market order.
     [[nodiscard]]
-    std::expected<OrderParams, ExecutionSkip> to_order_params(const InstrumentSpec& spec, const ContractSizes& sizes, const scoof::okx::Order& order);
+    std::expected<OrderParams, ExecutionSkip> to_order_params(const Instrument& instrument, const scoof::okx::Order& order);
 
     // The fill `order`, a push of channel "orders", reports. Its commission is what OKX charged,
     // its fillFee negated, in fillFeeCcy, from `currencies` or the instrument's; zero in the
     // instrument's settlement or quote currency when OKX names none.
     [[nodiscard]]
-    std::expected<OrderFilled, ExecutionSkip> to_fill(const Instrument& instrument, const ContractSizes& sizes, const Currencies& currencies,
-                                                      const scoof::okx::Order& order, LocalTime ts_local);
+    std::expected<OrderFilled, ExecutionSkip> to_fill(const Instrument& instrument, const Currencies& currencies, const scoof::okx::Order& order, LocalTime ts_local);
 
     // `bill`, of funding a swap of `instrument` paid or was paid, as the payment: what the
     // balance changed by, in the bill's currency, from `currencies` or the instrument's. OKX's
@@ -56,6 +54,5 @@ namespace scoof::adapter::okx::details {
     // `position` as OKX reports it. Net (one-way) mode only: a side of a long/short-mode
     // position is not the net position the model keeps.
     [[nodiscard]]
-    std::expected<PositionSnapshot, ExecutionSkip> to_position_snapshot(const InstrumentSpec& spec, const ContractSizes& sizes, const scoof::okx::Position& position,
-                                                                      LocalTime ts_local);
+    std::expected<PositionSnapshot, ExecutionSkip> to_position_snapshot(const Instrument& instrument, const scoof::okx::Position& position, LocalTime ts_local);
 }

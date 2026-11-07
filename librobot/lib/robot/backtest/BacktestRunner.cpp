@@ -227,7 +227,7 @@ namespace scoof::robot {
         }
         const Quantity<> step(1, static_cast<FixedPrecision>(options.size_precision));
         const auto spec = InstrumentSpec::from(instrument, Price<>(1, static_cast<FixedPrecision>(options.price_precision)), step, step);
-        const auto perpetual = spec ? CryptoPerpetual::from(*spec, *base, *quote, *quote, false) : std::nullopt;
+        const auto perpetual = spec ? CryptoPerpetual::from(*spec, *base, *quote, *quote) : std::nullopt;
         if (!perpetual) {
             return std::unexpected(InstrumentsError{InstrumentsErrc::invalid_instrument,
                                                     std::format("{} cannot be a perpetual of {} against {} at those precisions", instrument.value(), base_symbol, options.quote)});

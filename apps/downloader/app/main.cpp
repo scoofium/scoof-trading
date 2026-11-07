@@ -21,7 +21,6 @@
 #include "adapter/bybit/instrument/Symbology.h"
 #include "adapter/common/rest/RestFetch.h"
 #include "adapter/okx/feed/MarketFeed.h"
-#include "adapter/okx/instrument/ContractSizes.h"
 #include "adapter/okx/instrument/InstrumentLoadError.h"
 #include "adapter/okx/instrument/Symbology.h"
 #include "connect/https/HttpsClient.h"
@@ -110,8 +109,7 @@ namespace {
         }
         scoof::Instruments instruments;
         scoof::Currencies currencies;
-        scoof::adapter::okx::ContractSizes sizes;
-        scoof::adapter::okx::MarketFeed feed(context, downloader::paced_fetch(context, scoof::adapter::fetch_with(*http), options.pace), instruments, currencies, sizes, {},
+        scoof::adapter::okx::MarketFeed feed(context, downloader::paced_fetch(context, scoof::adapter::fetch_with(*http), options.pace), instruments, currencies, {},
                                              downloader::download_callbacks<scoof::adapter::okx::InstrumentLoadError>(log));
         return exit_code(downloader::run_download(context, feed, instruments, plan, config, log));
     }

@@ -10,10 +10,9 @@
 namespace scoof::adapter::okx {
     namespace api = scoof::okx;
 
-    InstrumentLoader::InstrumentLoader(RestFetch fetch, Instruments& instruments, Currencies& currencies, ContractSizes& contract_sizes):
+    InstrumentLoader::InstrumentLoader(RestFetch fetch, Instruments& instruments, Currencies& currencies):
         _instruments(instruments),
         _currencies(currencies),
-        _contract_sizes(contract_sizes),
         _lists(std::move(fetch), {
             // OKX sends each type's list whole, without pages.
             .target = [this](const std::size_t list, std::string_view) { return api::instruments_target(_types[list]); },
@@ -56,12 +55,6 @@ namespace scoof::adapter::okx {
             if (!instrument) {
                 ++summary.skipped;
                 continue;
-            }
-            // Before the instrument, so that nothing finds one without the other.
-            if (const auto per_contract = details::base_per_contract(info)) {
-                _contract_sizes.set(info.inst_id, *per_contract);
-            } else {
-                _contract_sizes.erase(info.inst_id);
             }
             _instruments.add(std::move(*instrument));
             ++summary.loaded;

@@ -49,7 +49,7 @@ namespace {
         void SetUp() override {
             const auto spec = *scoof::InstrumentSpec::from(*scoof::InstrumentId::from(ETH_PERPETUAL), Price<>(1, 2), Quantity<>(1, 3), Quantity<>(10, 3),
                                                            Quantity<>(100000, 3), Money<>(5, 0));
-            instruments.add(scoof::Instrument(*scoof::CryptoPerpetual::from(spec, *scoof::Currency::from(8, "ETH"), usdt(), usdt(), false)));
+            instruments.add(scoof::Instrument(*scoof::CryptoPerpetual::from(spec, *scoof::Currency::from(8, "ETH"), usdt(), usdt())));
             auto made = std::make_unique<ScriptedClient>("BYBIT", "BYBIT", log);
             bybit = made.get();
             ASSERT_TRUE(execution.register_client(std::move(made)));

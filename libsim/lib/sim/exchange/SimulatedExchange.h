@@ -65,8 +65,7 @@ namespace scoof::sim {
     // comes, unless that time was charged already. A position pays, or is paid, its quantity
     // times the mark price times the rate, in the currency it settles in, rounded half away from
     // zero: the rate's mark price, or else the middle of the last quote, or else the last trade.
-    // That is what linear contracts pay; inverse ones are charged likewise, in their settlement
-    // currency, which is not what they would pay.
+    // That is what linear contracts pay, the only kind the model has.
     //
     // Reports go out in the order the venue makes them, after it has done what made them: a
     // listener that sends a command from inside one, with no latency, finds the venue as it was

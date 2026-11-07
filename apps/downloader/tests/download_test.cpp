@@ -154,7 +154,7 @@ namespace {
         DownloadTest() {
             const auto btc = *Currency::from(8, "BTC");
             const auto usdt = *Currency::from(8, "USDT");
-            instruments.add(*CryptoPerpetual::from(BTC_SPEC, btc, usdt, usdt, false));
+            instruments.add(*CryptoPerpetual::from(BTC_SPEC, btc, usdt, usdt));
             feed.answer = whole_day;
         }
 

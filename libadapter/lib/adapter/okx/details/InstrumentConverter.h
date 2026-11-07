@@ -26,9 +26,9 @@ namespace scoof::adapter::okx::details {
 
     // `info` as the model's instrument: a CurrencyPair for spot, a CryptoPerpetual for a swap, a
     // CryptoFuture for a future; margin, the spot instrument again, options and OKX's test
-    // instruments are unsupported. Sizes of linear contracts are in the base currency, see
-    // ContractSizes. Its currencies come from `currencies`, which must hold every one of
-    // currency_symbols(info).
+    // instruments are unsupported, and so are inverse contracts. A contract's sizes are in the
+    // base currency, its contract size base_per_contract(), see ContractSizing.h. Its currencies
+    // come from `currencies`, which must hold every one of currency_symbols(info).
     [[nodiscard]]
     std::expected<Instrument, SkipReason> to_instrument(const scoof::okx::InstrumentInfo& info, const Currencies& currencies);
 }

@@ -29,7 +29,7 @@ TEST(BybitInstrumentLoaderNetworkTest, LoadsLinearInverseAndSpot) {
     scoof::Currencies currencies;
     scoof::adapter::bybit::InstrumentLoader loader(scoof::adapter::fetch_with(*client), instruments, currencies);
     std::optional<std::expected<InstrumentLoadSummary, InstrumentLoadError>> outcome;
-    loader.load(std::array{api::Category::Linear, api::Category::Inverse, api::Category::Spot}, [&](auto result) {
+    loader.load(std::array{api::Category::Linear, api::Category::Spot}, [&](auto result) {
         outcome = std::move(result);
         context.stop();
     });
@@ -49,8 +49,5 @@ TEST(BybitInstrumentLoaderNetworkTest, LoadsLinearInverseAndSpot) {
     ASSERT_NE(btc, nullptr);
     EXPECT_EQ(btc->settlement_currency().symbol(), "USDT");
     EXPECT_NE(instruments.find_as<scoof::CurrencyPair>("BTCUSDT-SPOT.BYBIT"), nullptr);
-    const auto* inverse = instruments.find_as<scoof::CryptoPerpetual>("BTCUSD-INVERSE.BYBIT");
-    ASSERT_NE(inverse, nullptr);
-    EXPECT_TRUE(inverse->inverse());
-    EXPECT_EQ(inverse->settlement_currency().symbol(), "BTC");
+    EXPECT_EQ(btc->contract_size(), scoof::Quantity<>(1, 0)); // Bybit sizes linear contracts in the base coin
 }

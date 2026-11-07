@@ -316,7 +316,7 @@ namespace {
 TEST(Position, APairHoldsItsBaseAndAContractNothing) {
     EXPECT_EQ(Position::of(SPOT).held(), BTC);
     const auto spec = *scoof::InstrumentSpec::from(BTCUSDT, px(1), qty(1), qty(1));
-    const scoof::Instrument perpetual = *scoof::CryptoPerpetual::from(spec, BTC, USDT, USDT, false);
+    const scoof::Instrument perpetual = *scoof::CryptoPerpetual::from(spec, BTC, USDT, USDT);
     EXPECT_FALSE(Position::of(perpetual).held());
     EXPECT_FALSE(Position(spec).held());
 }

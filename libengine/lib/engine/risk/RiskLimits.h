@@ -9,7 +9,7 @@
 namespace scoof {
     // The limits on one instrument's orders and position; those not given do not apply. Money
     // is in the instrument's quote currency, price times quantity, which is what spot and linear
-    // contracts are worth; it is not for inverse contracts.
+    // contracts are worth.
     struct RiskLimits final {
         std::optional<Quantity<>> max_order_quantity{};
         std::optional<Money<>> max_order_notional{};

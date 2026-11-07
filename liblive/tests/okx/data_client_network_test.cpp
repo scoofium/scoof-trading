@@ -39,7 +39,7 @@ namespace {
             ASSERT_TRUE(created) << created.error().message();
             http.emplace(std::move(*created));
             auto made = std::make_unique<scoof::live::okx::OkxDataClient<QuoteTick, TradeTick, Bar>>(
-                context, scoof::adapter::fetch_with(*http), instruments, currencies, sizes, scoof::adapter::okx::MarketFeedConfig{.inst_types = {api::InstType::Swap}});
+                context, scoof::adapter::fetch_with(*http), instruments, currencies, scoof::adapter::okx::MarketFeedConfig{.inst_types = {api::InstType::Swap}});
             client = made.get();
             ASSERT_TRUE(engine.register_client(std::move(made)));
             ASSERT_TRUE(engine.start());
@@ -59,7 +59,6 @@ namespace {
         std::optional<scoof::https::HttpsClient> http;
         scoof::Instruments instruments;
         scoof::Currencies currencies;
-        scoof::adapter::okx::ContractSizes sizes;
         Engine::Bus bus;
         Engine engine{bus};
         scoof::live::okx::OkxDataClient<QuoteTick, TradeTick, Bar>* client = nullptr;
@@ -86,7 +85,7 @@ TEST_F(OkxDataClientNetworkTest, QuotesAndTradesReachTheEngine) {
     const auto& spec = scoof::spec_of(*instruments.find(key.view()));
     EXPECT_EQ(quote->bid().precision(), spec.price_precision());
     EXPECT_EQ(quote->bid_size().precision(), spec.size_precision());
-    EXPECT_EQ(sizes.find("BTC-USDT-SWAP"), scoof::protocol::Decimal(1, 2));
+    EXPECT_EQ(scoof::contract_size_of(*instruments.find(key.view())), scoof::Quantity<>(1, 2));
     EXPECT_LT(quote->bid(), quote->ask());
     ASSERT_NE(engine.last<TradeTick>(key.view()), nullptr) << "no trade";
     EXPECT_EQ(feed.stats().unconvertible, 0u);
@@ -128,12 +127,11 @@ TEST(OkxMarketFeedNetworkTest, OrderBooksStayInSync) {
     ASSERT_TRUE(http) << http.error().message();
     scoof::Instruments instruments;
     scoof::Currencies currencies;
-    scoof::adapter::okx::ContractSizes sizes;
 
     // A book kept from the deltas, as a subscriber keeps one: each applies.
     std::optional<scoof::OrderBook> book;
     std::size_t refused = 0;
-    scoof::adapter::okx::MarketFeed feed(context, scoof::adapter::fetch_with(*http), instruments, currencies, sizes,
+    scoof::adapter::okx::MarketFeed feed(context, scoof::adapter::fetch_with(*http), instruments, currencies,
                                          scoof::adapter::okx::MarketFeedConfig{.inst_types = {api::InstType::Swap}},
                                          scoof::adapter::okx::MarketFeedCallbacks{.on_book = [&](const scoof::OrderBookDeltas& deltas) {
                                              if (!book) {
@@ -175,11 +173,10 @@ TEST(OkxMarketFeedNetworkTest, AChannelOkxHasNotIsDropped) {
     ASSERT_TRUE(http) << http.error().message();
     scoof::Instruments instruments;
     scoof::Currencies currencies;
-    scoof::adapter::okx::ContractSizes sizes;
 
     std::size_t quotes = 0;
     std::vector<std::string> refused;
-    scoof::adapter::okx::MarketFeed feed(context, scoof::adapter::fetch_with(*http), instruments, currencies, sizes,
+    scoof::adapter::okx::MarketFeed feed(context, scoof::adapter::fetch_with(*http), instruments, currencies,
                                          scoof::adapter::okx::MarketFeedConfig{.inst_types = {api::InstType::Swap}},
                                          scoof::adapter::okx::MarketFeedCallbacks{
                                              .on_quote = [&](const QuoteTick&) { ++quotes; },
@@ -214,10 +211,9 @@ TEST(OkxMarketFeedNetworkTest, FundingRatesComeFromTheirChannel) {
     ASSERT_TRUE(http) << http.error().message();
     scoof::Instruments instruments;
     scoof::Currencies currencies;
-    scoof::adapter::okx::ContractSizes sizes;
 
     std::vector<scoof::FundingRate> rates;
-    scoof::adapter::okx::MarketFeed feed(context, scoof::adapter::fetch_with(*http), instruments, currencies, sizes,
+    scoof::adapter::okx::MarketFeed feed(context, scoof::adapter::fetch_with(*http), instruments, currencies,
                                          scoof::adapter::okx::MarketFeedConfig{.inst_types = {api::InstType::Swap}},
                                          scoof::adapter::okx::MarketFeedCallbacks{.on_funding = [&](const scoof::FundingRate& rate) { rates.push_back(rate); }});
     ASSERT_TRUE(feed.subscribe_funding("BTC-USDT-SWAP.OKX"));

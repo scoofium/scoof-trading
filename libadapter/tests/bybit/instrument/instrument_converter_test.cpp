@@ -68,7 +68,7 @@ TEST_F(InstrumentConverterTest, LinearPerpetual) {
     EXPECT_EQ(perpetual->spec().min_notional(), Money<>(5, 0));
     EXPECT_EQ(perpetual->base_currency().symbol(), "BTC");
     EXPECT_EQ(perpetual->settlement_currency().symbol(), "USDT");
-    EXPECT_FALSE(perpetual->inverse());
+    EXPECT_EQ(perpetual->contract_size(), Quantity<>(1, 0)); // sized in the base coin, as the model sizes it
 }
 
 TEST_F(InstrumentConverterTest, SpotPairKeepsAFinerMaximum) {
@@ -87,22 +87,30 @@ TEST_F(InstrumentConverterTest, SpotPairKeepsAFinerMaximum) {
     EXPECT_EQ(pair->quote_currency().symbol(), "USDT");
 }
 
-TEST_F(InstrumentConverterTest, InverseFutureSettlesInTheBaseCoin) {
+TEST_F(InstrumentConverterTest, LinearFutureExpires) {
     api::InstrumentInfo info = linear_btc();
-    info.symbol = "BTCUSDH25";
-    info.quote_coin = "USD";
-    info.settle_coin = ""; // defaults to the base coin for inverse
-    info.contract_type = api::ContractType::InverseFutures;
+    info.symbol = "BTCUSDT-28MAR25";
+    info.contract_type = api::ContractType::LinearFutures;
     info.launch_time = 1724227200000ms;
     info.delivery_time = 1743148800000ms;
-    const auto instrument = to_instrument(api::Category::Inverse, info, currencies);
+    const auto instrument = to_instrument(api::Category::Linear, info, currencies);
     ASSERT_TRUE(instrument);
     const auto* future = std::get_if<CryptoFuture>(&*instrument);
     ASSERT_NE(future, nullptr);
-    EXPECT_TRUE(future->inverse());
-    EXPECT_EQ(future->settlement_currency().symbol(), "BTC");
+    EXPECT_EQ(future->settlement_currency().symbol(), "USDT");
     EXPECT_EQ(future->activation(), 1724227200000ms);
     EXPECT_EQ(future->expiration(), 1743148800000ms);
+}
+
+TEST_F(InstrumentConverterTest, InverseContractsAreUnsupported) {
+    api::InstrumentInfo info = linear_btc();
+    info.symbol = "BTCUSDH25";
+    info.quote_coin = "USD";
+    info.settle_coin = "";
+    info.contract_type = api::ContractType::InverseFutures;
+    info.launch_time = 1724227200000ms;
+    info.delivery_time = 1743148800000ms;
+    EXPECT_EQ(to_instrument(api::Category::Inverse, info, currencies).error(), SkipReason::unsupported);
 }
 
 TEST_F(InstrumentConverterTest, WhatIsSkippedAndWhy) {

@@ -9,7 +9,6 @@
 #include "adapter/common/stream/StreamConnection.h"
 #include "adapter/okx/execution/ExecutionTracker.h"
 #include "adapter/okx/feed/PrivateFeedConfig.h"
-#include "adapter/okx/instrument/ContractSizes.h"
 #include "io/IOContext.h"
 #include "model/domain/Currencies.h"
 #include "model/instrument/Instruments.h"
@@ -25,7 +24,7 @@ namespace scoof::adapter::okx {
     // its positions as the model's order events and position snapshots, through an
     // ExecutionTracker, and its balances as OKX sends them. It logs in on every connection, then
     // subscribes to PrivateFeedConfig::channels, and reconnects by itself, as a MarketFeed's
-    // streams do. Sizes of linear contracts are in the base currency, see ContractSizes.
+    // streams do. Sizes of contracts are in the base currency, see ContractSizing.h.
     //
     // The tracker converts only what is of the instruments loaded into the registries: load
     // them first, with an InstrumentLoader, or a MarketFeed of the same ones; it counts the rest
@@ -41,8 +40,8 @@ namespace scoof::adapter::okx {
         using Callbacks = PrivateFeedCallbacks;
 
         // The registries must outlive it.
-        PrivateFeed(const io::IOContext& context, const Instruments& instruments, const Currencies& currencies, const ContractSizes& contract_sizes,
-                    PrivateFeedConfig config, PrivateFeedCallbacks callbacks);
+        PrivateFeed(const io::IOContext& context, const Instruments& instruments, const Currencies& currencies, PrivateFeedConfig config,
+                    PrivateFeedCallbacks callbacks);
 
         PrivateFeed(const PrivateFeed&) = delete;
         PrivateFeed& operator=(const PrivateFeed&) = delete;

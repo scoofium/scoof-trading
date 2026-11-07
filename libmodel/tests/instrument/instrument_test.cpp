@@ -98,38 +98,54 @@ TEST(CurrencyPair, IsTwoDifferentCurrencies) {
 
 TEST(Instrument, QuoteCurrencyOfAnyKind) {
     const scoof::Instrument pair = *CurrencyPair::from(linear_spec("BTCUSDT-SPOT.BYBIT"), BTC, USDT);
-    const scoof::Instrument inverse = *CryptoPerpetual::from(linear_spec("BTCUSD-INVERSE.BYBIT"), BTC, USD, BTC, true);
+    const scoof::Instrument perpetual = *CryptoPerpetual::from(linear_spec("BTCUSD-LINEAR.BYBIT"), BTC, USD, USD);
     EXPECT_EQ(scoof::quote_currency_of(pair), USDT);
-    EXPECT_EQ(scoof::quote_currency_of(inverse), USD);
+    EXPECT_EQ(scoof::quote_currency_of(perpetual), USD);
 }
 
-TEST(CryptoPerpetual, SettlesInTheBaseOrTheQuoteCurrency) {
-    const auto linear = CryptoPerpetual::from(linear_spec(), BTC, USDT, USDT, false);
+TEST(Instrument, ContractSizeOfAContractOnly) {
+    const scoof::Instrument pair = *CurrencyPair::from(linear_spec("BTCUSDT-SPOT.BYBIT"), BTC, USDT);
+    const scoof::Instrument perpetual = *CryptoPerpetual::from(linear_spec(), BTC, USDT, USDT, Quantity<>(1, 2));
+    const scoof::Instrument future = *CryptoFuture::from(linear_spec("BTCUSDT-250328.OKX"), BTC, USDT, USDT, 1000ms, 2000ms);
+    EXPECT_EQ(scoof::contract_size_of(pair), std::nullopt);
+    EXPECT_EQ(scoof::contract_size_of(perpetual), Quantity<>(1, 2));
+    EXPECT_EQ(scoof::contract_size_of(future), Quantity<>(1, 0));
+}
+
+TEST(CryptoPerpetual, SettlesInTheQuoteCurrency) {
+    const auto linear = CryptoPerpetual::from(linear_spec(), BTC, USDT, USDT);
     ASSERT_TRUE(linear);
-    EXPECT_FALSE(linear->inverse());
     EXPECT_EQ(linear->settlement_currency(), USDT);
 
-    const auto inverse = CryptoPerpetual::from(linear_spec("BTCUSD-INVERSE.BYBIT"), BTC, USD, BTC, true);
-    ASSERT_TRUE(inverse);
-    EXPECT_TRUE(inverse->inverse());
-    EXPECT_EQ(inverse->settlement_currency(), BTC);
+    // Inverse, settled in the base currency, is not modelled.
+    EXPECT_FALSE(CryptoPerpetual::from(linear_spec("BTCUSD-INVERSE.BYBIT"), BTC, USD, BTC));
+    EXPECT_FALSE(CryptoPerpetual::from(linear_spec(), BTC, USDT, USD)); // settled in neither
+    EXPECT_FALSE(CryptoPerpetual::from(linear_spec(), BTC, BTC, BTC));
+}
 
-    EXPECT_FALSE(CryptoPerpetual::from(linear_spec(), BTC, USDT, USD, false)); // settled in neither
-    EXPECT_FALSE(CryptoPerpetual::from(linear_spec(), BTC, BTC, BTC, false));
+TEST(CryptoPerpetual, HasAContractSizeAboveZero) {
+    // As a venue that sizes in the base currency: one contract is one BTC.
+    EXPECT_EQ(CryptoPerpetual::from(linear_spec(), BTC, USDT, USDT)->contract_size(), Quantity<>(1, 0));
+    // As OKX's BTC-USDT-SWAP: 0.01 BTC a contract.
+    const auto okx = CryptoPerpetual::from(linear_spec("BTC-USDT-SWAP.OKX"), BTC, USDT, USDT, Quantity<>(1, 2));
+    ASSERT_TRUE(okx);
+    EXPECT_EQ(okx->contract_size(), Quantity<>(1, 2));
+    EXPECT_FALSE(CryptoPerpetual::from(linear_spec(), BTC, USDT, USDT, Quantity<>(0, 2)));
 }
 
 TEST(CryptoFuture, ExpiresAfterItStarts) {
-    const auto future = CryptoFuture::from(linear_spec("BTCUSDH25-INVERSE.BYBIT"), BTC, USD, BTC, true, 1724227200000ms, 1743148800000ms);
+    const auto future = CryptoFuture::from(linear_spec("BTCUSDT-28MAR25.BYBIT"), BTC, USDT, USDT, 1724227200000ms, 1743148800000ms);
     ASSERT_TRUE(future);
     EXPECT_EQ(future->activation(), 1724227200000ms);
     EXPECT_EQ(future->expiration(), 1743148800000ms);
-    EXPECT_FALSE(CryptoFuture::from(linear_spec(), BTC, USD, BTC, true, 1000ms, 1000ms));
-    EXPECT_FALSE(CryptoFuture::from(linear_spec(), BTC, USD, USDT, true, 1000ms, 2000ms));
+    EXPECT_FALSE(CryptoFuture::from(linear_spec(), BTC, USDT, USDT, 1000ms, 1000ms));
+    EXPECT_FALSE(CryptoFuture::from(linear_spec(), BTC, USD, BTC, 1000ms, 2000ms)); // inverse
+    EXPECT_FALSE(CryptoFuture::from(linear_spec(), BTC, USDT, USDT, 1000ms, 2000ms, Quantity<>(0, 0)));
 }
 
 TEST(Instruments, FindsByIdAndByKind) {
     Instruments instruments;
-    instruments.add(*CryptoPerpetual::from(linear_spec(), BTC, USDT, USDT, false));
+    instruments.add(*CryptoPerpetual::from(linear_spec(), BTC, USDT, USDT));
     instruments.add(*CurrencyPair::from(linear_spec("BTCUSDT-SPOT.BYBIT"), BTC, USDT));
     EXPECT_EQ(instruments.size(), 2u);
 
@@ -146,11 +162,11 @@ TEST(Instruments, FindsByIdAndByKind) {
 
 TEST(Instruments, AddReplacesInPlace) {
     Instruments instruments;
-    const scoof::Instrument& stored = instruments.add(*CryptoPerpetual::from(linear_spec(), BTC, USDT, USDT, false));
+    const scoof::Instrument& stored = instruments.add(*CryptoPerpetual::from(linear_spec(), BTC, USDT, USDT));
 
     // The venue raises the maximum order size.
     const auto raised = *InstrumentSpec::from(id("BTCUSDT-LINEAR.BYBIT"), Price<>(10, 2), Quantity<>(1, 3), Quantity<>(1, 3), Quantity<>(2000000, 3));
-    const scoof::Instrument& replaced = instruments.add(*CryptoPerpetual::from(raised, BTC, USDT, USDT, false));
+    const scoof::Instrument& replaced = instruments.add(*CryptoPerpetual::from(raised, BTC, USDT, USDT));
 
     EXPECT_EQ(&replaced, &stored);
     EXPECT_EQ(instruments.size(), 1u);
@@ -159,10 +175,10 @@ TEST(Instruments, AddReplacesInPlace) {
 
 TEST(Instruments, ReferencesStayValidAsOthersAreAdded) {
     Instruments instruments;
-    const scoof::Instrument& first = instruments.add(*CryptoPerpetual::from(linear_spec(), BTC, USDT, USDT, false));
+    const scoof::Instrument& first = instruments.add(*CryptoPerpetual::from(linear_spec(), BTC, USDT, USDT));
     for (int i = 0; i < 1000; ++i) {
         const std::string value = "S" + std::to_string(i) + "-LINEAR.BYBIT";
-        instruments.add(*CryptoPerpetual::from(linear_spec(value.c_str()), BTC, USDT, USDT, false));
+        instruments.add(*CryptoPerpetual::from(linear_spec(value.c_str()), BTC, USDT, USDT));
     }
     EXPECT_EQ(instruments.size(), 1001u);
     EXPECT_EQ(&first, instruments.find("BTCUSDT-LINEAR.BYBIT"));

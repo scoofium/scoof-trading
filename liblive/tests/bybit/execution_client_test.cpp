@@ -210,7 +210,7 @@ protected:
         const auto btc = *scoof::Currency::from(8, "BTC");
         const auto usdt = *scoof::Currency::from(8, "USDT");
         const auto linear = *scoof::InstrumentSpec::from(*scoof::InstrumentId::from(LINEAR), Price<>(1, 2), Quantity<>(1, 3), Quantity<>(1, 3));
-        instruments.add(*scoof::CryptoPerpetual::from(linear, btc, usdt, usdt, false));
+        instruments.add(*scoof::CryptoPerpetual::from(linear, btc, usdt, usdt));
         const auto spot = *scoof::InstrumentSpec::from(*scoof::InstrumentId::from(SPOT), Price<>(1, 2), Quantity<>(1, 6), Quantity<>(1, 6));
         instruments.add(*scoof::CurrencyPair::from(spot, btc, usdt));
         currencies.add(btc);

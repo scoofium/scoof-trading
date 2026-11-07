@@ -4,10 +4,10 @@
 #include <optional>
 #include <string_view>
 
-#include "adapter/okx/instrument/ContractSizes.h"
 #include "model/bar/Bar.h"
 #include "model/domain/Timestamp.h"
 #include "model/funding/FundingRate.h"
+#include "model/instrument/Instrument.h"
 #include "model/instrument/InstrumentSpec.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
@@ -18,14 +18,13 @@
 
 namespace scoof::adapter::okx::details {
     // OKX's market data as the model's, with every price and size at the instrument's
-    // precision, and sizes of linear contracts in the base currency, see ContractSizes. Nothing
+    // precision, and sizes of contracts in the base currency, see ContractSizing.h. Nothing
     // for a value finer than the instrument allows, or a side of the book that is empty: data
     // that does not fit the instrument as loaded, which the caller counts and drops.
 
     // The best bid and ask of `book`, a push of "bbo-tbt" or any book channel's snapshot.
     [[nodiscard]]
-    std::optional<QuoteTick> to_quote(const InstrumentSpec& spec, const ContractSizes& sizes, std::string_view inst_id, const scoof::okx::Book& book,
-                                      LocalTime ts_local);
+    std::optional<QuoteTick> to_quote(const Instrument& instrument, const scoof::okx::Book& book, LocalTime ts_local);
 
     // The rate of the current period, charged at its funding time; OKX's funding channel gives
     // no mark price. Nothing for a push without a rate.
@@ -34,13 +33,13 @@ namespace scoof::adapter::okx::details {
 
     // OKX's side of a trade is the taker's, which is the aggressor.
     [[nodiscard]]
-    std::optional<TradeTick> to_trade(const InstrumentSpec& spec, const ContractSizes& sizes, const scoof::okx::Trade& trade, LocalTime ts_local);
+    std::optional<TradeTick> to_trade(const Instrument& instrument, const scoof::okx::Trade& trade, LocalTime ts_local);
 
     // `candle`, which lasts `interval`, as a bar of `bar_type`, which must outlive it; timed
     // when it closed. Whether it has closed is the caller's to check. Its volume is in the
-    // base currency, or in contracts for inverse ones, rounded to the size precision: OKX's
-    // volumes may be finer than an order's size.
+    // base currency, rounded to the size precision: OKX's volumes may be finer than an order's
+    // size.
     [[nodiscard]]
-    std::optional<Bar> to_bar(const InstrumentSpec& spec, const ContractSizes& sizes, std::string_view inst_id, const BarType& bar_type,
-                              const scoof::okx::Candle& candle, std::chrono::milliseconds interval, LocalTime ts_local);
+    std::optional<Bar> to_bar(const Instrument& instrument, const BarType& bar_type, const scoof::okx::Candle& candle, std::chrono::milliseconds interval,
+                              LocalTime ts_local);
 }

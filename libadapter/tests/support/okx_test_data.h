@@ -15,7 +15,7 @@ namespace scoof::adapter::okx::test {
          "minSz":"1","optType":"","quoteCcy":"USDT","settleCcy":"","state":"test","stk":"","tickSz":"0.1","uly":""}]})";
 
     // BTC-USDT-SWAP, linear, a contract 0.01 BTC: prices at 0.1, sizes at 0.1 contracts, so
-    // 0.001 BTC. BTC-USD-SWAP, inverse, a contract 100 USD: sizes in whole contracts.
+    // 0.001 BTC. BTC-USD-SWAP, inverse, a contract 100 USD, which the model has not.
     inline constexpr std::string_view SWAP_INSTRUMENTS = R"({"code":"0","msg":"","data":[
         {"alias":"","baseCcy":"","category":"1","ctMult":"1","ctType":"linear","ctVal":"0.01","ctValCcy":"BTC","expTime":"",
          "instFamily":"BTC-USDT","instId":"BTC-USDT-SWAP","instType":"SWAP","lever":"100","listTime":"1573557408000","lotSz":"0.1",

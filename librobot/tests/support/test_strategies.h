@@ -39,7 +39,7 @@ namespace scoof::robot::test {
         const auto usdt = *Currency::from(8, "USDT");
         const auto spec = *InstrumentSpec::from(*InstrumentId::from(PERP), Price<>(1, 2), Quantity<>(1, 3), Quantity<>(1, 3));
         Instruments out;
-        out.add(Instrument(*CryptoPerpetual::from(spec, *Currency::from(8, "SOL"), usdt, usdt, false)));
+        out.add(Instrument(*CryptoPerpetual::from(spec, *Currency::from(8, "SOL"), usdt, usdt)));
         return out;
     }
 

@@ -50,10 +50,9 @@ namespace scoof::adapter::okx::details {
         scoof::okx::RestParser parser;
     };
 
-    HistoryLoader::HistoryLoader(RestFetch fetch, const Instruments& instruments, const ContractSizes& sizes, Clock clock):
+    HistoryLoader::HistoryLoader(RestFetch fetch, const Instruments& instruments, Clock clock):
         _fetch(std::move(fetch)),
         _instruments(instruments),
-        _sizes(sizes),
         _clock(std::move(clock)) {}
 
     HistoryLoader::~HistoryLoader() = default;
@@ -168,7 +167,7 @@ namespace scoof::adapter::okx::details {
             if (!candle.confirm) {
                 continue;
             }
-            if (auto bar = to_bar(spec_of(*found), _sizes, run->inst_id, *run->bar_type, candle, run->interval, ts_local)) {
+            if (auto bar = to_bar(*found, *run->bar_type, candle, run->interval, ts_local)) {
                 run->newest_first.push_back(*bar);
             }
         }
@@ -227,7 +226,7 @@ namespace scoof::adapter::okx::details {
         std::vector<TradeTick> ticks;
         ticks.reserve((*trades)->data.size());
         for (const auto& trade: (*trades)->data) {
-            if (auto tick = to_trade(spec_of(*found), _sizes, trade, ts_local)) {
+            if (auto tick = to_trade(*found, trade, ts_local)) {
                 ticks.push_back(*tick);
             }
         }

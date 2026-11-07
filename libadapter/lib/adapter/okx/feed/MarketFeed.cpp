@@ -14,6 +14,7 @@
 #include "adapter/okx/details/HistoryLoader.h"
 #include "adapter/okx/details/MarketConverter.h"
 #include "adapter/okx/feed/Streams.h"
+#include "adapter/okx/instrument/ContractSizing.h"
 #include "adapter/okx/instrument/Symbology.h"
 #include "protocol/okx/parser/WSParser.h"
 
@@ -82,15 +83,14 @@ namespace scoof::adapter::okx {
         adapter::details::FundingChanges funding;                      // the rates passed on
     };
 
-    MarketFeed::MarketFeed(const io::IOContext& context, RestFetch fetch, Instruments& instruments, Currencies& currencies, ContractSizes& contract_sizes,
-                           MarketFeedConfig config, MarketFeedCallbacks callbacks):
+    MarketFeed::MarketFeed(const io::IOContext& context, RestFetch fetch, Instruments& instruments, Currencies& currencies, MarketFeedConfig config,
+                           MarketFeedCallbacks callbacks):
         _context(context),
         _instruments(instruments),
-        _contract_sizes(contract_sizes),
         _config(std::move(config)),
         _callbacks(std::move(callbacks)),
-        _loader(fetch, instruments, currencies, contract_sizes),
-        _history(std::make_unique<details::HistoryLoader>(std::move(fetch), instruments, contract_sizes, _config.clock)),
+        _loader(fetch, instruments, currencies),
+        _history(std::make_unique<details::HistoryLoader>(std::move(fetch), instruments, _config.clock)),
         _startup(context, _config.instrument_retry, _config.stream.seed.value_or(std::random_device{}()), {
             .load = [this](auto done) { _loader.load(_config.inst_types, std::move(done)); },
             .on_error = [this](const InstrumentLoadError& error) {
@@ -270,7 +270,6 @@ namespace scoof::adapter::okx {
             return;
         }
 
-        const auto spec = [&](const std::string_view inst_id) { return loaded(inst_id); };
         const auto ts_local = adapter::now(_config.clock);
 
         if (const auto* event = std::get_if<api::Event>(&*message)) {
@@ -287,15 +286,15 @@ namespace scoof::adapter::okx {
             if (book->arg.channel != QUOTES) {
                 return;
             }
-            const InstrumentSpec* instrument = spec(book->arg.inst_id);
+            const Instrument* instrument = loaded(book->arg.inst_id);
             for (const auto& top: book->data) {
-                const auto quote = instrument ? details::to_quote(*instrument, _contract_sizes, book->arg.inst_id, top, ts_local) : std::nullopt;
+                const auto quote = instrument ? details::to_quote(*instrument, top, ts_local) : std::nullopt;
                 adapter::details::deliver(quote, _callbacks.on_quote, _stats.quotes, _stats);
             }
         } else if (const auto* trades = std::get_if<api::TradeUpdate>(&*message)) {
             for (const auto& trade: trades->data) {
-                const InstrumentSpec* instrument = spec(trade.inst_id);
-                adapter::details::deliver(instrument ? details::to_trade(*instrument, _contract_sizes, trade, ts_local) : std::nullopt, _callbacks.on_trade,
+                const Instrument* instrument = loaded(trade.inst_id);
+                adapter::details::deliver(instrument ? details::to_trade(*instrument, trade, ts_local) : std::nullopt, _callbacks.on_trade,
                                           _stats.trades, _stats);
             }
         } else if (const auto* funding = std::get_if<api::FundingRateUpdate>(&*message)) {
@@ -303,21 +302,21 @@ namespace scoof::adapter::okx {
                 if (rate.funding_rate && !stream.funding.changed(rate.inst_id, adapter::details::to_rate(*rate.funding_rate), rate.funding_time)) {
                     continue; // as pushed last: OKX pushes it whether it changed or not
                 }
-                const InstrumentSpec* instrument = spec(rate.inst_id);
-                adapter::details::deliver(instrument ? details::to_funding(*instrument, rate, ts_local) : std::nullopt, _callbacks.on_funding, _stats.funding_rates, _stats);
+                const Instrument* instrument = loaded(rate.inst_id);
+                adapter::details::deliver(instrument ? details::to_funding(spec_of(*instrument), rate, ts_local) : std::nullopt, _callbacks.on_funding, _stats.funding_rates, _stats);
             }
         } else if (const auto* candles = std::get_if<api::CandleUpdate>(&*message)) {
             const auto* subscribed = _bars.subscribed(topic(candle_channel(candles->bar), candles->arg.inst_id));
             if (subscribed == nullptr) {
                 return;
             }
-            const InstrumentSpec* instrument = spec(candles->arg.inst_id);
+            const Instrument* instrument = loaded(candles->arg.inst_id);
             for (const auto& candle: candles->data) {
                 if (!candle.confirm) {
                     continue; // still open: the bar is made when it closes
                 }
                 for (const auto& [type, count]: *subscribed) {
-                    const auto bar = instrument ? details::to_bar(*instrument, _contract_sizes, candles->arg.inst_id, *type, candle, type->spec().interval(), ts_local)
+                    const auto bar = instrument ? details::to_bar(*instrument, *type, candle, type->spec().interval(), ts_local)
                                                 : std::nullopt;
                     adapter::details::deliver(bar, _callbacks.on_bar, _stats.bars, _stats);
                 }
@@ -331,10 +330,8 @@ namespace scoof::adapter::okx {
             return; // unsubscribed from meanwhile
         }
         auto& sync = found->second;
-        const InstrumentSpec* instrument = loaded(update.arg.inst_id);
-        const auto size_of = [&](const InstrumentSpec& spec, const adapter::details::Decimal size) {
-            return _contract_sizes.quantity(spec, update.arg.inst_id, size);
-        };
+        const Instrument* instrument = loaded(update.arg.inst_id);
+        const auto size_of = [&](const InstrumentSpec&, const adapter::details::Decimal size) { return quantity_of(*instrument, size); };
         // "books5" numbers nothing, and sends only snapshots.
         const auto number = [](const std::optional<std::int64_t> id) { return id && *id >= 0 ? std::optional(static_cast<std::uint64_t>(*id)) : std::nullopt; };
         const bool snapshot = update.action == api::BookAction::Snapshot;
@@ -354,7 +351,7 @@ namespace scoof::adapter::okx {
                 }
                 return;
             }
-            const auto deltas = instrument ? adapter::details::to_book_deltas(*instrument, book.bids, book.asks, snapshot, sequence, book.ts, ts_local, size_of)
+            const auto deltas = instrument ? adapter::details::to_book_deltas(spec_of(*instrument), book.bids, book.asks, snapshot, sequence, book.ts, ts_local, size_of)
                                            : std::nullopt;
             if (!deltas) {
                 sync.lose(); // the book misses this update, so waits for the next snapshot
@@ -363,9 +360,8 @@ namespace scoof::adapter::okx {
         }
     }
 
-    const InstrumentSpec* MarketFeed::loaded(const std::string_view inst_id) const {
+    const Instrument* MarketFeed::loaded(const std::string_view inst_id) const {
         const auto id = instrument_id(inst_id);
-        const Instrument* instrument = id ? _instruments.find(*id) : nullptr;
-        return instrument ? &spec_of(*instrument) : nullptr;
+        return id ? _instruments.find(*id) : nullptr;
     }
 }

@@ -22,7 +22,6 @@
 #include "adapter/bybit/instrument/InstrumentLoadError.h"
 #include "adapter/common/rest/RestFetch.h"
 #include "adapter/okx/feed/MarketFeed.h"
-#include "adapter/okx/instrument/ContractSizes.h"
 #include "adapter/okx/instrument/InstrumentLoadError.h"
 #include "connect/https/HttpsClient.h"
 #include "downloader/Download.h"
@@ -163,9 +162,8 @@ TEST_F(DownloadNetworkTest, OkxsBarsOfTwoDaysMeetAtTheirEnd) {
     ASSERT_TRUE(http) << http.error().message();
     Instruments instruments;
     Currencies currencies;
-    adapter::okx::ContractSizes sizes;
     const downloader::DownloadLog silent;
-    adapter::okx::MarketFeed feed(context, downloader::paced_fetch(context, adapter::fetch_with(*http), 100ms), instruments, currencies, sizes, {},
+    adapter::okx::MarketFeed feed(context, downloader::paced_fetch(context, adapter::fetch_with(*http), 100ms), instruments, currencies, {},
                                   downloader::download_callbacks<adapter::okx::InstrumentLoadError>(silent));
     downloads_every_minute(context, feed, instruments, "BTC-USDT-SWAP.OKX");
 }

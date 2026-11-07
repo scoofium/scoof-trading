@@ -14,8 +14,9 @@
 namespace scoof::adapter::bybit {
     struct MarketFeedConfig final {
         // The instrument lists loaded at start, before any stream connects: what can be
-        // subscribed to. Options are not modelled yet.
-        std::vector<scoof::bybit::Category> categories{scoof::bybit::Category::Linear, scoof::bybit::Category::Inverse, scoof::bybit::Category::Spot};
+        // subscribed to. Inverse contracts and options are not modelled, so their lists would
+        // load nothing.
+        std::vector<scoof::bybit::Category> categories{scoof::bybit::Category::Linear, scoof::bybit::Category::Spot};
         // The levels of the order books subscribe_book() keeps: 50, 200 or 1000; each deeper
         // book comes less often, every 20, 100 or 200 ms. Depth 1 is the quotes'.
         unsigned book_depth = 50;

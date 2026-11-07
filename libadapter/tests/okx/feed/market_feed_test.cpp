@@ -78,7 +78,7 @@ namespace {
                              handler(target == api::instruments_target(api::InstType::Swap) ? HttpsResult(HttpsResponse{.status = 200, .body = std::string(data::SWAP_INSTRUMENTS)})
                                                                                             : HttpsResult(HttpsResponse{.status = 404, .body = target}));
                          },
-                         instruments, currencies, sizes, config(),
+                         instruments, currencies, config(),
                          scoof::adapter::okx::MarketFeedCallbacks{
                              .on_quote = [this](const QuoteTick& quote) { quotes.push_back(quote); },
                              .on_trade = [this](const TradeTick& trade) { trades.push_back(trade); },
@@ -108,7 +108,6 @@ namespace {
         scoof::io::IOContext context;
         scoof::Instruments instruments;
         scoof::Currencies currencies;
-        scoof::adapter::okx::ContractSizes sizes;
         int fetches = 0;
         std::vector<QuoteTick> quotes;
         std::vector<TradeTick> trades;
@@ -171,16 +170,20 @@ TEST_F(OkxMarketFeedTest, TurnsOkxsPushesIntoTheModelsData) {
     EXPECT_EQ(stats.unconvertible, 0u);
 }
 
-TEST_F(OkxMarketFeedTest, InverseContractsStayContracts) {
+TEST_F(OkxMarketFeedTest, InverseContractsAreNotLoadedSoGiveNoData) {
     auto& market = make();
     ASSERT_TRUE(market.subscribe_quotes("BTC-USD-SWAP.OKX"));
+    ASSERT_TRUE(market.subscribe_quotes("BTC-USDT-SWAP.OKX"));
     market.start();
     ASSERT_TRUE(run_until(context, [&] { return received().size() == 1; }));
+    EXPECT_EQ(instruments.find("BTC-USD-SWAP.OKX"), nullptr);
     std::string inverse(BBO);
     inverse.replace(inverse.find("BTC-USDT-SWAP"), 13, "BTC-USD-SWAP");
     server.send(inverse);
+    server.send(std::string(BBO)); // after it, on the same connection
     ASSERT_TRUE(run_until(context, [&] { return !quotes.empty(); }));
-    EXPECT_EQ(quotes.front().bid_size(), Quantity<>(12, 0));
+    ASSERT_EQ(quotes.size(), 1u);
+    EXPECT_EQ(quotes.front().instrument_id().value(), "BTC-USDT-SWAP.OKX");
 }
 
 TEST_F(OkxMarketFeedTest, RejectsKeysItCannotServe) {
@@ -297,7 +300,7 @@ TEST_F(OkxMarketFeedTest, BooksOfTheQuotesChannelAreNotKept) {
 
     auto bbo = config();
     bbo.book_depth = api::BookDepth::Bbo;
-    feed.emplace(context, [](std::string, FetchHandler) {}, instruments, currencies, sizes, bbo, scoof::adapter::okx::MarketFeedCallbacks{});
+    feed.emplace(context, [](std::string, FetchHandler) {}, instruments, currencies, bbo, scoof::adapter::okx::MarketFeedCallbacks{});
     EXPECT_FALSE(feed->subscribe_book("BTC-USDT-SWAP.OKX"));
 }
 

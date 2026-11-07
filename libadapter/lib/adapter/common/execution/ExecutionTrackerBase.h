@@ -119,7 +119,7 @@ namespace scoof::adapter {
         // profit; false, counting it skipped, for a position not kept here, or refused.
         bool apply_funding(const FundingPayment& payment);
 
-        // The venue's view of a position of `instrument`, made by `convert` from its spec:
+        // The venue's view of a position of `instrument`, made of it by `convert`:
         // seeds the tracker's when it has none, and is checked against it when it has.
         template<typename Convert>
         std::optional<PositionSnapshot> position_update(const Instrument* instrument, Convert&& convert) {
@@ -128,7 +128,7 @@ namespace scoof::adapter {
                 ++_stats.skipped;
                 return std::nullopt;
             }
-            const std::expected<PositionSnapshot, details::ExecutionSkip> snapshot = convert(spec_of(*instrument));
+            const std::expected<PositionSnapshot, details::ExecutionSkip> snapshot = convert(*instrument);
             if (!snapshot) {
                 ++_stats.skipped;
                 return std::nullopt;

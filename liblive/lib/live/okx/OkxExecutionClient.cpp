@@ -26,16 +26,15 @@ namespace scoof::live::okx {
     }
 
     OkxExecutionClient::OkxExecutionClient(const io::IOContext& context, adapter::RestSend send, const Instruments& instruments, const Currencies& currencies,
-                                           const adapter::okx::ContractSizes& contract_sizes, ExecutionClientConfig config, ExecutionClientCallbacks callbacks):
+                                           ExecutionClientConfig config, ExecutionClientCallbacks callbacks):
         // No follow-ups of unknown outcomes: this client cannot look orders up yet.
         RestExecutionClient(adapter::okx::VENUE, context, std::move(send), config.feed.clock,
                             {.on_order_event = callbacks.feed.on_order_event, .on_position = callbacks.feed.on_position,
                              .on_funding = callbacks.feed.on_funding, .on_request_failed = std::move(callbacks.on_request_failed)},
                             {}),
         _instruments(instruments),
-        _sizes(contract_sizes),
         _config(std::move(config)),
-        _feed(context, instruments, currencies, contract_sizes, _config.feed, [&] {
+        _feed(context, instruments, currencies, _config.feed, [&] {
             // The first login starts the funding polls, from then on.
             adapter::okx::PrivateFeedCallbacks feed = std::move(callbacks.feed);
             feed.on_logged_in = [this, logged_in = std::move(feed.on_logged_in)] {
@@ -66,7 +65,7 @@ namespace scoof::live::okx {
             return reject_unsent(order.client_order_id(), std::format("{} is no OKX instrument loaded", order.instrument_id().value()));
         }
         const details::TradeModes modes{.spot = _config.spot_trade_mode, .derivatives = _config.derivatives_trade_mode};
-        const auto request = details::to_place_order(*instrument, *inst_id, _sizes, modes, order);
+        const auto request = details::to_place_order(*instrument, *inst_id, modes, order);
         if (!request) {
             return reject_unsent(order.client_order_id(), request.error().detail);
         }
@@ -75,11 +74,12 @@ namespace scoof::live::okx {
 
     void OkxExecutionClient::modify(const Order& order, const ModifyOrder& command) {
         const ClientOrderId& id = order.client_order_id();
+        const Instrument* instrument = _instruments.find(order.instrument_id());
         const auto inst_id = adapter::okx::inst_id(order.instrument_id());
-        if (!inst_id) {
+        if (instrument == nullptr || !inst_id) {
             return refuse_unsent(id, OrderRequest::modify, "not an OKX order");
         }
-        const auto request = details::to_amend_order(*inst_id, _sizes, order, command);
+        const auto request = details::to_amend_order(*instrument, *inst_id, order, command);
         if (!request) {
             return refuse_unsent(id, OrderRequest::modify, request.error().detail);
         }

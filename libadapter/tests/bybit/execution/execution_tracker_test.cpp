@@ -153,7 +153,7 @@ namespace {
     protected:
         ExecutionTrackerTest() {
             const auto linear = *scoof::InstrumentSpec::from(LINEAR, Price<>(10, 2), qty(1), qty(1));
-            instruments.add(*scoof::CryptoPerpetual::from(linear, BTC, USDT, USDT, false));
+            instruments.add(*scoof::CryptoPerpetual::from(linear, BTC, USDT, USDT));
             const auto spot = *scoof::InstrumentSpec::from(SPOT, Price<>(1, 2), Quantity<>(1, 6), Quantity<>(1, 6));
             instruments.add(*scoof::CurrencyPair::from(spot, BTC, USDT));
         }

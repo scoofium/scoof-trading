@@ -129,7 +129,7 @@ namespace {
                 [&](std::string target, scoof::adapter::FetchHandler handler) {
                     handler(scoof::https::HttpsResponse{.status = 200, .body = std::string(answer(target))});
                 },
-                instruments, currencies, sizes);
+                instruments, currencies);
             const std::array types{api::InstType::Spot, api::InstType::Swap};
             loader.load(types, [](auto outcome) { EXPECT_TRUE(outcome); });
         }
@@ -147,8 +147,7 @@ namespace {
 
         scoof::Instruments instruments;
         scoof::Currencies currencies;
-        scoof::adapter::okx::ContractSizes sizes;
-        ExecutionTracker tracker{instruments, currencies, sizes};
+        ExecutionTracker tracker{instruments, currencies};
     };
 }
 

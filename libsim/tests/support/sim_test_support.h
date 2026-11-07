@@ -36,7 +36,7 @@ namespace scoof::sim::test {
     // Instruments holding BTC_PERPETUAL.
     inline Instruments instruments() {
         Instruments out;
-        out.add(Instrument(*CryptoPerpetual::from(btc_spec(), *Currency::from(8, "BTC"), usdt(), usdt(), false)));
+        out.add(Instrument(*CryptoPerpetual::from(btc_spec(), *Currency::from(8, "BTC"), usdt(), usdt())));
         return out;
     }
 

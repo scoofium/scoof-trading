@@ -149,7 +149,7 @@ namespace scoof::adapter::bybit {
 
     std::optional<PositionSnapshot> ExecutionTracker::on_position(const api::Position& update, const LocalTime ts_local) {
         return position_update(instrument(instrument_id(update.category, update.symbol)),
-                               [&](const InstrumentSpec& spec) { return details::to_position_snapshot(spec, update, ts_local); });
+                               [&](const Instrument& of) { return details::to_position_snapshot(spec_of(of), update, ts_local); });
     }
 
     std::vector<AccountBalance> ExecutionTracker::on_wallet(const api::Wallet& wallet) const {

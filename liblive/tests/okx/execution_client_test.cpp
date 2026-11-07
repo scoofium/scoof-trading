@@ -49,7 +49,6 @@ namespace {
     using scoof::live::OrderRequest;
     using scoof::live::OrderRequestFailure;
     using scoof::live::okx::OkxExecutionClient;
-    using scoof::protocol::Decimal;
     using namespace std::chrono_literals;
 
     constexpr auto NOW = 1'607'418'537'715ms; // 2020-12-08T09:08:57.715Z
@@ -137,21 +136,6 @@ TEST(OkxSignedRestTest, RequestsCarryOkxHeadersAndNoSecret) {
     EXPECT_EQ(header(demo, "OK-ACCESS-SIGN"), api::rest_signature("the-secret", "2020-12-08T09:08:57.715Z", "GET", "/api/v5/account/positions?instType=SWAP", ""));
 }
 
-TEST(OkxContractSizesTest, ContractsAreTheInverseOfQuantity) {
-    scoof::adapter::okx::ContractSizes sizes;
-    sizes.set("BTC-USDT-SWAP", Decimal(1, 2)); // 0.01 BTC a contract
-    sizes.set("ODD-USDT-SWAP", Decimal(3, 2)); // 0.03
-
-    EXPECT_EQ(sizes.contracts("BTC-USDT-SWAP", Quantity<>(25, 3)), Decimal(25, 1)); // 0.025 BTC is 2.5
-    EXPECT_EQ(sizes.contracts("BTC-USDT-SWAP", Quantity<>(3, 0)), Decimal(300, 0));
-    EXPECT_EQ(sizes.contracts("BTC-USDT-SWAP", Quantity<>(1, 4)), Decimal(1, 2));
-    EXPECT_EQ(sizes.contracts("BTC-USDT-SWAP", Quantity<>(0, 3)), Decimal(0, 0));
-    EXPECT_EQ(sizes.contracts("ODD-USDT-SWAP", Quantity<>(6, 2)), Decimal(2, 0));
-    EXPECT_EQ(sizes.contracts("ODD-USDT-SWAP", Quantity<>(1, 2)), std::nullopt); // a third
-    // Sized as the model sizes it: spot, inverse contracts.
-    EXPECT_EQ(sizes.contracts("BTC-USDT", Quantity<>(15, 4)), Decimal(15, 4));
-}
-
 class OkxExecutionClientTest: public testing::Test {
 protected:
     static void SetUpTestSuite() {
@@ -164,7 +148,7 @@ protected:
                 const bool swaps = target == api::instruments_target(api::InstType::Swap);
                 handler(scoof::https::HttpsResponse{.status = 200, .body = std::string(swaps ? data::SWAP_INSTRUMENTS : data::SPOT_INSTRUMENTS)});
             },
-            instruments, currencies, sizes);
+            instruments, currencies);
         const std::array types{api::InstType::Spot, api::InstType::Swap};
         loader.load(types, [](auto outcome) { EXPECT_TRUE(outcome); });
 
@@ -176,7 +160,7 @@ protected:
         config.feed.clock = [] { return NOW; };
         config.funding_poll = funding_poll;
         config.spot_trade_mode = spot_trade_mode;
-        auto made = std::make_unique<OkxExecutionClient>(context, rest.send(), instruments, currencies, sizes, std::move(config),
+        auto made = std::make_unique<OkxExecutionClient>(context, rest.send(), instruments, currencies, std::move(config),
                                                          scoof::live::okx::ExecutionClientCallbacks{
                                                              .on_request_failed = [this](const OrderRequestFailure& failure) { failures.push_back(failure); },
                                                          });
@@ -215,7 +199,6 @@ protected:
     scoof::io::IOContext context;
     scoof::Instruments instruments;
     scoof::Currencies currencies;
-    scoof::adapter::okx::ContractSizes sizes;
     FakeRest rest;
     std::vector<OrderRequestFailure> failures;
     std::vector<OrderEvent> events;

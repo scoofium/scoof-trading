@@ -84,7 +84,7 @@ namespace {
                 [](std::string, scoof::adapter::FetchHandler handler) {
                     handler(scoof::https::HttpsResponse{.status = 200, .body = std::string(data::SWAP_INSTRUMENTS)});
                 },
-                instruments, currencies, sizes);
+                instruments, currencies);
             const std::array types{api::InstType::Swap};
             loader.load(types, [](auto outcome) { EXPECT_TRUE(outcome); });
         }
@@ -96,7 +96,7 @@ namespace {
             config.stream.ws.ca_certificates = certificate.cert_pem;
             config.stream.backoff = {.initial = 20ms, .jitter = 0.0};
             config.clock = [] { return NOW; };
-            feed.emplace(context, instruments, currencies, sizes, std::move(config),
+            feed.emplace(context, instruments, currencies, std::move(config),
                          scoof::adapter::okx::PrivateFeedCallbacks{
                              .on_logged_in = [this] { ++logins; },
                              .on_login_failed = [this](const std::string_view reason) { failure = std::string(reason); },
@@ -121,7 +121,6 @@ namespace {
         scoof::io::IOContext context;
         scoof::Instruments instruments;
         scoof::Currencies currencies;
-        scoof::adapter::okx::ContractSizes sizes;
         int logins = 0;
         std::optional<std::string> failure;
         std::vector<OrderEvent> events;

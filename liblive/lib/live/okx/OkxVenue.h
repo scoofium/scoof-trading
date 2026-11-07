@@ -12,7 +12,6 @@
 #include <vector>
 
 #include "adapter/common/rest/RestFetch.h"
-#include "adapter/okx/instrument/ContractSizes.h"
 #include "adapter/okx/instrument/Symbology.h"
 #include "connect/https/HttpsClient.h"
 #include "io/IOContext.h"
@@ -103,13 +102,13 @@ namespace scoof::live::okx {
             _trading_http.emplace(std::move(*trading));
 
             auto* data = node.add_data_client(std::make_unique<OkxDataClient<Ts...>>(_context, adapter::fetch_with(*_market_http), node.instruments(), node.currencies(),
-                                                                                    _contract_sizes, std::move(market_config)));
+                                                                                    std::move(market_config)));
 
             ExecutionClientConfig config;
             config.feed.credentials = {.key = settings.credentials.key, .secret = settings.credentials.secret, .passphrase = settings.credentials.passphrase};
             config.feed.demo = settings.environment == Environment::demo;
             _execution = node.add_execution_client(std::make_unique<OkxExecutionClient>(_context, adapter::send_with(*_trading_http), node.instruments(), node.currencies(),
-                                                                                        _contract_sizes, std::move(config),
+                                                                                        std::move(config),
                                                                                         client_callbacks<scoof::okx::Account>(std::move(events))));
             if (data == nullptr || _execution == nullptr) {
                 return std::unexpected(VenueError{VenueErrc::client_refused, "the engines refused an OKX client: is one there already?"});
@@ -122,8 +121,6 @@ namespace scoof::live::okx {
         // Market data and trading apart, so that orders never wait behind a history download.
         std::optional<https::HttpsClient> _market_http;
         std::optional<https::HttpsClient> _trading_http;
-        // What a contract is worth, which the clients size linear contracts by.
-        adapter::okx::ContractSizes _contract_sizes;
         OkxExecutionClient* _execution = nullptr; // the node's
     };
 }

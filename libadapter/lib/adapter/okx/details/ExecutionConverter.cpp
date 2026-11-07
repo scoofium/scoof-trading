@@ -5,6 +5,7 @@
 #include <variant>
 
 #include "adapter/common/details/Decimals.h"
+#include "adapter/okx/instrument/ContractSizing.h"
 #include "model/instrument/CryptoPerpetual.h"
 #include "protocol/okx/Endpoints.h"
 
@@ -60,12 +61,13 @@ namespace scoof::adapter::okx::details {
         return order.inst_type == api::InstType::Spot && order.ord_type == api::OrderType::Market && order.side == api::Side::Buy;
     }
 
-    std::expected<OrderParams, ExecutionSkip> to_order_params(const InstrumentSpec& spec, const ContractSizes& sizes, const api::Order& order) {
+    std::expected<OrderParams, ExecutionSkip> to_order_params(const Instrument& instrument, const api::Order& order) {
+        const InstrumentSpec& spec = spec_of(instrument);
         if (order.inst_type == api::InstType::Option || sized_in_quote(order)) {
             return std::unexpected(ExecutionSkip::unsupported);
         }
         const auto id = client_order_id(order);
-        const auto size = sizes.quantity(spec, order.inst_id, order.size);
+        const auto size = quantity_of(instrument, order.size);
         if (!id || !size || size->raw() == 0) {
             return std::unexpected(ExecutionSkip::invalid);
         }
@@ -129,8 +131,7 @@ namespace scoof::adapter::okx::details {
         };
     }
 
-    std::expected<OrderFilled, ExecutionSkip> to_fill(const Instrument& instrument, const ContractSizes& sizes, const Currencies& currencies, const api::Order& order,
-                                                      const LocalTime ts_local) {
+    std::expected<OrderFilled, ExecutionSkip> to_fill(const Instrument& instrument, const Currencies& currencies, const api::Order& order, const LocalTime ts_local) {
         if (order.trade_id.empty() || !order.fill_size || order.fill_size->raw() == 0 || !order.fill_price) {
             return std::unexpected(ExecutionSkip::no_fill);
         }
@@ -141,7 +142,7 @@ namespace scoof::adapter::okx::details {
         const auto id = client_order_id(order);
         const auto venue_id = VenueOrderId::from(order.ord_id);
         const auto trade_id = TradeId::from(order.trade_id);
-        const auto size = sizes.quantity(spec, order.inst_id, *order.fill_size);
+        const auto size = quantity_of(instrument, *order.fill_size);
         const auto at = price(spec, *order.fill_price);
         if (!id || !venue_id || !trade_id || !size || size->raw() == 0 || !at) {
             return std::unexpected(ExecutionSkip::invalid);
@@ -177,14 +178,13 @@ namespace scoof::adapter::okx::details {
         };
     }
 
-    std::expected<PositionSnapshot, ExecutionSkip> to_position_snapshot(const InstrumentSpec& spec, const ContractSizes& sizes, const api::Position& position,
-                                                                      const LocalTime ts_local) {
+    std::expected<PositionSnapshot, ExecutionSkip> to_position_snapshot(const Instrument& instrument, const api::Position& position, const LocalTime ts_local) {
         if (position.inst_type == api::InstType::Option || position.inst_type == api::InstType::Margin || position.pos_side != api::PositionSide::Net) {
             return std::unexpected(ExecutionSkip::unsupported);
         }
         // In contracts, below zero when short.
         const Decimal contracts(position.pos.raw() < 0 ? -position.pos.raw() : position.pos.raw(), position.pos.precision());
-        const auto size = sizes.quantity(spec, position.inst_id, contracts);
+        const auto size = quantity_of(instrument, contracts);
         if (!size) {
             return std::unexpected(ExecutionSkip::invalid);
         }
@@ -194,7 +194,7 @@ namespace scoof::adapter::okx::details {
             return std::unexpected(ExecutionSkip::invalid);
         }
         return PositionSnapshot{
-            .instrument_id = spec.id(),
+            .instrument_id = spec_of(instrument).id(),
             .side = flat ? PositionSide::Flat : position.pos.raw() > 0 ? PositionSide::Long : PositionSide::Short,
             .quantity = *size,
             .entry_price = flat ? std::nullopt : entry,

@@ -15,11 +15,11 @@ namespace scoof::adapter::okx {
         constexpr int UNKNOWN_CHANNEL = 60018;
     }
 
-    PrivateFeed::PrivateFeed(const io::IOContext& context, const Instruments& instruments, const Currencies& currencies, const ContractSizes& contract_sizes,
-                             PrivateFeedConfig config, PrivateFeedCallbacks callbacks):
+    PrivateFeed::PrivateFeed(const io::IOContext& context, const Instruments& instruments, const Currencies& currencies, PrivateFeedConfig config,
+                             PrivateFeedCallbacks callbacks):
         _config(std::move(config)),
         _callbacks(std::move(callbacks)),
-        _tracker(instruments, currencies, contract_sizes),
+        _tracker(instruments, currencies),
         _connection(context, _config.endpoint ? *_config.endpoint : private_stream_endpoint(_config.demo), private_stream_protocol([this] { return login(); }),
                     {
                         .on_connected = [this] {

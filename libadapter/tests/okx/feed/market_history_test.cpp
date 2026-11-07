@@ -77,7 +77,7 @@ namespace {
         }
 
         MarketFeed& make() {
-            feed.emplace(context, fetch(), instruments, currencies, sizes, config(), scoof::adapter::okx::MarketFeedCallbacks{});
+            feed.emplace(context, fetch(), instruments, currencies, config(), scoof::adapter::okx::MarketFeedCallbacks{});
             return *feed;
         }
 
@@ -91,7 +91,6 @@ namespace {
         scoof::io::IOContext context;
         scoof::Instruments instruments;
         scoof::Currencies currencies;
-        scoof::adapter::okx::ContractSizes sizes;
         std::optional<MarketFeed> feed;
     };
 }

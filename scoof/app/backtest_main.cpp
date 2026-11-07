@@ -17,7 +17,6 @@
 #include "adapter/bybit/instrument/InstrumentLoader.h"
 #include "adapter/bybit/instrument/Symbology.h"
 #include "adapter/common/instrument/SavedInstrumentsError.h"
-#include "adapter/okx/instrument/ContractSizes.h"
 #include "adapter/okx/instrument/InstrumentLoader.h"
 #include "adapter/okx/instrument/Symbology.h"
 #include "model/domain/Currencies.h"
@@ -117,8 +116,7 @@ namespace {
             return std::unexpected(InstrumentsError{InstrumentsErrc::invalid_instrument, std::format("{} is no OKX instrument id, as BTC-USDT-SWAP.OKX", instrument.value())});
         }
         scoof::Currencies currencies;
-        scoof::adapter::okx::ContractSizes sizes;
-        scoof::adapter::okx::InstrumentLoader loader({}, instruments, currencies, sizes);
+        scoof::adapter::okx::InstrumentLoader loader({}, instruments, currencies);
         return loader.read_saved(responses).transform([](const auto&) {}).transform_error(not_a_list);
     }
 }

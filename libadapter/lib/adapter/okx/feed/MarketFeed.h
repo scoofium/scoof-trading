@@ -16,7 +16,6 @@
 #include "adapter/common/rest/RestFetch.h"
 #include "adapter/okx/feed/MarketFeedConfig.h"
 #include "adapter/okx/feed/StreamKind.h"
-#include "adapter/okx/instrument/ContractSizes.h"
 #include "adapter/okx/instrument/InstrumentLoadError.h"
 #include "adapter/okx/instrument/InstrumentLoader.h"
 #include "io/IOContext.h"
@@ -24,6 +23,7 @@
 #include "model/bar/BarType.h"
 #include "model/domain/Currencies.h"
 #include "model/domain/Timestamp.h"
+#include "model/instrument/Instrument.h"
 #include "model/instrument/Instruments.h"
 #include "model/tick/TradeTick.h"
 #include "protocol/okx/msg/BookUpdate.h"
@@ -40,7 +40,7 @@ namespace scoof::adapter::okx {
     // ("bbo-tbt"), every trade ("trades-all"), bars from closed candles, order books as their
     // changes, and swaps' funding rates ("funding-rate"), live over its streams, and trades and bars of the past over its REST API. Keys are the engine's, made by
     // Symbology: instrument ids for quotes and trades, written bar types for bars. Sizes of
-    // linear contracts are in the base currency, see ContractSizes.
+    // contracts are in the base currency, see ContractSizing.h.
     //
     // start() loads the instrument lists of the configured types, trying again until it
     // succeeds, then connects the streams subscribed to; subscriptions and history requests made
@@ -52,8 +52,8 @@ namespace scoof::adapter::okx {
         using Callbacks = MarketFeedCallbacks;
 
         // The registries, which the loaded lists go into, must outlive it.
-        MarketFeed(const io::IOContext& context, RestFetch fetch, Instruments& instruments, Currencies& currencies, ContractSizes& contract_sizes,
-                   MarketFeedConfig config, MarketFeedCallbacks callbacks);
+        MarketFeed(const io::IOContext& context, RestFetch fetch, Instruments& instruments, Currencies& currencies, MarketFeedConfig config,
+                   MarketFeedCallbacks callbacks);
         ~MarketFeed();
 
         MarketFeed(const MarketFeed&) = delete;
@@ -127,12 +127,11 @@ namespace scoof::adapter::okx {
         Stream& stream(StreamKind kind);
         void on_message(Stream& stream, std::string_view frame);
         void on_book(Stream& stream, const scoof::okx::BookUpdate& update, LocalTime ts_local);
-        // The spec of `inst_id`; null if it is not loaded.
-        const InstrumentSpec* loaded(std::string_view inst_id) const;
+        // The instrument `inst_id` names; null if it is not loaded.
+        const Instrument* loaded(std::string_view inst_id) const;
 
         const io::IOContext& _context;
         Instruments& _instruments;
-        ContractSizes& _contract_sizes;
         MarketFeedConfig _config;
         MarketFeedCallbacks _callbacks;
         MarketFeedStats _stats;

@@ -84,7 +84,7 @@ namespace {
         void SetUp() override {
             const auto spec = *scoof::InstrumentSpec::from(LINEAR, Price<>(10, 2), Quantity<>(1, 3), Quantity<>(1, 3));
             const auto usdt = *scoof::Currency::from(8, "USDT");
-            instruments.add(*scoof::CryptoPerpetual::from(spec, *scoof::Currency::from(8, "BTC"), usdt, usdt, false));
+            instruments.add(*scoof::CryptoPerpetual::from(spec, *scoof::Currency::from(8, "BTC"), usdt, usdt));
             currencies.add(usdt);
         }
 

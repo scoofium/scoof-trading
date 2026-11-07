@@ -10,7 +10,6 @@
 #include "adapter/common/instrument/InstrumentLoadSummary.h"
 #include "adapter/common/instrument/SavedInstrumentsError.h"
 #include "adapter/common/rest/RestFetch.h"
-#include "adapter/okx/instrument/ContractSizes.h"
 #include "adapter/okx/instrument/InstrumentLoadError.h"
 #include "model/domain/Currencies.h"
 #include "model/instrument/Instruments.h"
@@ -19,16 +18,16 @@
 
 namespace scoof::adapter::okx {
     // Loads OKX's instruments over REST into the model's registries: the list of each type asked
-    // for, with ids made by instrument_id(), and what a contract of each linear swap and future
-    // is worth into `contract_sizes`. Currencies the registry does not know yet are added at a
-    // default precision. Runs on the loop the RestFetch calls back on; not thread-safe.
+    // for, with ids made by instrument_id(), and each swap's and future's contract size.
+    // Currencies the registry does not know yet are added at a default precision. Runs on the
+    // loop the RestFetch calls back on; not thread-safe.
     class InstrumentLoader final {
     public:
         using Done = std::move_only_function<void(std::expected<InstrumentLoadSummary, InstrumentLoadError>)>;
 
         // The registries must outlive the loader. Destroying it stops a load in progress, without
         // calling its `done`.
-        InstrumentLoader(RestFetch fetch, Instruments& instruments, Currencies& currencies, ContractSizes& contract_sizes);
+        InstrumentLoader(RestFetch fetch, Instruments& instruments, Currencies& currencies);
 
         // Loads `types` one after another, calling `done` once: after the last, or at the first
         // failure, keeping what was loaded until then. Margin and options are skipped, see
@@ -53,7 +52,6 @@ namespace scoof::adapter::okx {
 
         Instruments& _instruments;
         Currencies& _currencies;
-        ContractSizes& _contract_sizes;
         scoof::okx::RestParser _parser;
         std::vector<scoof::okx::InstType> _types; // of the load in progress
         adapter::details::ListLoader _lists;

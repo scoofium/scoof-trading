@@ -84,17 +84,22 @@ namespace scoof::adapter::okx::details {
         if (settlement == nullptr || !info.contract_type) {
             return std::unexpected(SkipReason::invalid);
         }
+        // Inverse contracts are not modelled: see CryptoPerpetual.
+        if (*info.contract_type == api::ContractType::Inverse) {
+            return std::unexpected(SkipReason::unsupported);
+        }
         // A linear contract whose worth is not in its base currency would be sized wrongly.
-        const bool inverse = *info.contract_type == api::ContractType::Inverse;
-        if (!inverse && !base_per_contract(info)) {
+        const auto per_contract = base_per_contract(info);
+        const auto contract_size = per_contract ? to_quantity(*per_contract) : std::nullopt;
+        if (!contract_size) {
             return std::unexpected(SkipReason::invalid);
         }
         if (info.inst_type == api::InstType::Swap) {
-            return made(CryptoPerpetual::from(*spec, *base, *quote, *settlement, inverse));
+            return made(CryptoPerpetual::from(*spec, *base, *quote, *settlement, *contract_size));
         }
         if (!info.list_time || !info.expiry_time) {
             return std::unexpected(SkipReason::invalid);
         }
-        return made(CryptoFuture::from(*spec, *base, *quote, *settlement, inverse, *info.list_time, *info.expiry_time));
+        return made(CryptoFuture::from(*spec, *base, *quote, *settlement, *info.list_time, *info.expiry_time, *contract_size));
     }
 }

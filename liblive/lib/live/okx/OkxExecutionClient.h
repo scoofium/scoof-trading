@@ -8,7 +8,6 @@
 
 #include "adapter/common/rest/RestFetch.h"
 #include "adapter/okx/feed/PrivateFeed.h"
-#include "adapter/okx/instrument/ContractSizes.h"
 #include "io/IOContext.h"
 #include "io/Timer.h"
 #include "live/execution/RestExecutionClient.h"
@@ -31,7 +30,7 @@ namespace scoof::live::okx {
     //   for every ExecutionClientConfig::funding_poll from the first login on: what was paid
     //   before the client started is not its positions'. Each bill is applied once.
     //
-    // Sizes of linear contracts are in the base currency, see ContractSizes; load the
+    // Sizes of contracts are in the base currency, see ContractSizing.h; load the
     // instruments first, with an InstrumentLoader or a MarketFeed of the same registries.
     //
     // Not thread-safe: use it on the loop's thread, as the engine is.
@@ -39,7 +38,7 @@ namespace scoof::live::okx {
     public:
         // `send` sends to OKX's REST host, see send_with(). The registries must outlive it.
         OkxExecutionClient(const io::IOContext& context, adapter::RestSend send, const Instruments& instruments, const Currencies& currencies,
-                           const adapter::okx::ContractSizes& contract_sizes, ExecutionClientConfig config, ExecutionClientCallbacks callbacks = {});
+                           ExecutionClientConfig config, ExecutionClientCallbacks callbacks = {});
 
         // Starts the private feed: the orders' events come from it.
         void start() override;
@@ -85,7 +84,6 @@ namespace scoof::live::okx {
         void apply_funding(const std::vector<scoof::okx::Bill>& bills);
 
         const Instruments& _instruments;
-        const adapter::okx::ContractSizes& _sizes;
         ExecutionClientConfig _config;
         scoof::okx::RestParser _parser;
         adapter::okx::PrivateFeed _feed;
