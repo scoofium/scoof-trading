@@ -167,15 +167,33 @@ TEST(Price, WithinBpsBoundsTheDeviationExactly) {
 
 TEST(DomainTypes, QuoteTickMidIsExactOneDigitFiner) {
     const auto btcusdt = *scoof::InstrumentId::from("BTCUSDT.BINANCE");
-    EXPECT_EQ(scoof::QuoteTick(btcusdt, 2, 0, 100, 101, 1, 1, 1ms, 1ms).mid_price(), Price<>(1005, 3));
-    EXPECT_EQ(scoof::QuoteTick(btcusdt, 2, 0, -100, 100, 1, 1, 1ms, 1ms).mid_price(), Price<>(0, 3));
-    EXPECT_FALSE(scoof::QuoteTick(btcusdt, 2, 0, MAX_SIGNED, MAX_SIGNED, 1, 1, 1ms, 1ms).mid_price());
-    EXPECT_FALSE(scoof::QuoteTick(btcusdt, DYNAMIC_PRECISION - 1, 0, 1, 1, 1, 1, 1ms, 1ms).mid_price());
+    EXPECT_EQ(scoof::QuoteTick::from(btcusdt, Price<>(100, 2), Price<>(101, 2), Quantity<>(1, 0), Quantity<>(1, 0), 1ms, 1ms).value().mid_price(), Price<>(1005, 3));
+    EXPECT_EQ(scoof::QuoteTick::from(btcusdt, Price<>(-100, 2), Price<>(100, 2), Quantity<>(1, 0), Quantity<>(1, 0), 1ms, 1ms).value().mid_price(), Price<>(0, 3));
+    EXPECT_FALSE(scoof::QuoteTick::from(btcusdt, Price<>(MAX_SIGNED, 2), Price<>(MAX_SIGNED, 2), Quantity<>(1, 0), Quantity<>(1, 0), 1ms, 1ms).value().mid_price());
+    EXPECT_FALSE(scoof::QuoteTick::from(btcusdt, Price<>(1, DYNAMIC_PRECISION - 1), Price<>(1, DYNAMIC_PRECISION - 1), Quantity<>(1, 0), Quantity<>(1, 0), 1ms, 1ms).value().mid_price());
+}
+
+TEST(DomainTypes, AQuoteTickIsMadeOnlyOfOnePrecisionASideAndNeverCrossed) {
+    const auto btcusdt = *scoof::InstrumentId::from("BTCUSDT-LINEAR.BYBIT");
+    const auto quote = [&](const Price<> bid, const Price<> ask, const Quantity<> bid_size, const Quantity<> ask_size) {
+        return scoof::QuoteTick::from(btcusdt, bid, ask, bid_size, ask_size, 1ms, 2ms);
+    };
+    const auto made = quote(Price<>(10000, 2), Price<>(10001, 2), Quantity<>(5, 3), Quantity<>(7, 3));
+    ASSERT_TRUE(made);
+    EXPECT_EQ(made->bid(), Price<>(10000, 2));
+    EXPECT_EQ(made->ask_size(), Quantity<>(7, 3));
+    EXPECT_EQ(made->ts_venue(), scoof::VenueTime(1ms));
+    EXPECT_EQ(made->ts_local(), scoof::LocalTime(2ms));
+
+    EXPECT_TRUE(quote(Price<>(10000, 2), Price<>(10000, 2), Quantity<>(5, 3), Quantity<>(7, 3))) << "a bid at the ask";
+    EXPECT_FALSE(quote(Price<>(10001, 2), Price<>(10000, 2), Quantity<>(5, 3), Quantity<>(7, 3))) << "crossed";
+    EXPECT_FALSE(quote(Price<>(10000, 2), Price<>(100010, 3), Quantity<>(5, 3), Quantity<>(7, 3))) << "prices of two precisions";
+    EXPECT_FALSE(quote(Price<>(10000, 2), Price<>(10001, 2), Quantity<>(5, 3), Quantity<>(70, 4))) << "sizes of two precisions";
 }
 
 TEST(DomainTypes, QuoteTickAndBarHandOutPricesAndQuantities) {
     const auto btcusdt = *scoof::InstrumentId::from("BTCUSDT.BINANCE");
-    const scoof::QuoteTick tick(btcusdt, 2, 8, 6500000, 6500010, 150000, 250000, 1ms, 2ms);
+    const auto tick = scoof::QuoteTick::from(btcusdt, Price<>(6500000, 2), Price<>(6500010, 2), Quantity<>(150000, 8), Quantity<>(250000, 8), 1ms, 2ms).value();
     EXPECT_EQ(tick.ask() - tick.bid(), Price<>(10, 2));
     EXPECT_EQ(tick.bid_size() + tick.ask_size(), Quantity<>(400000, 8));
     EXPECT_EQ(tick.bid() * tick.bid_size(), Money<>(975000000000, 10));

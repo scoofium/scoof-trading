@@ -522,6 +522,32 @@ TEST_F(StoreReaderTest, QuotesComeBackWithEveryField) {
     EXPECT_EQ(second->ts_venue(), 2000ms);
 }
 
+TEST_F(StoreReaderTest, ACrossedQuoteStopsTheReading) {
+    write_parquet(path, {
+        {"ts_venue", int64s({1, 2})},
+        {"bid_price", strings({"65000", "65001.5"})},
+        {"ask_price", strings({"65000.5", "65001"})},
+        {"bid_size", strings({"1", "1"})},
+        {"ask_size", strings({"1", "1"})},
+    });
+
+    QuoteColumns columns;
+    columns.instrument.id = BTC;
+    columns.time.ts_local.reset();
+    columns.bid_price = "bid_price";
+    columns.ask_price = "ask_price";
+    columns.price_precision = 1;
+    columns.size_precision = 3;
+    auto reader = QuoteReader::open(path, columns);
+    ASSERT_TRUE(reader) << reader.error().detail;
+
+    EXPECT_TRUE(reader->next());
+    EXPECT_FALSE(reader->next());
+    ASSERT_TRUE(reader->error());
+    EXPECT_EQ(reader->error()->errc, StoreErrc::invalid_value);
+    EXPECT_NE(reader->error()->detail.find("below the bid"), std::string::npos) << reader->error()->detail;
+}
+
 TEST_F(StoreReaderTest, ABacktestSourceGivesWhatTheReaderReads) {
     write_trades(strings({"1", "2"}));
     auto reader = TradeReader::open(path, btc_trades());

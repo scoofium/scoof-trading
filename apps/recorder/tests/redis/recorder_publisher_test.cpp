@@ -177,7 +177,7 @@ TEST_F(RecorderPublisherTest, TheHeartbeatSaysWhatTheRecordingIsAndExpires) {
 TEST_F(RecorderPublisherTest, EachKindOfDataSaysHowFreshItIs) {
     auto& published = publisher({.stale_after = 60s});
     // A quote received at the start, read 70 seconds after: past its time, stale. No trade.
-    market.record(QuoteTick(SOL, 3, 1, 142500, 142510, 10, 10, STARTED, STARTED));
+    market.record(QuoteTick::from(SOL, scoof::Price<>(142500, 3), scoof::Price<>(142510, 3), scoof::Quantity<>(10, 1), scoof::Quantity<>(10, 1), STARTED, STARTED).value());
     now = STARTED + 70s;
     published.publish();
 
@@ -202,7 +202,7 @@ TEST_F(RecorderPublisherTest, EachKindOfDataSaysHowFreshItIs) {
     ASSERT_EQ(members.size(), 2u);
 
     // A fresh one is no longer stale.
-    market.record(QuoteTick(SOL, 3, 1, 142500, 142510, 10, 10, now - 2s, now - 2s));
+    market.record(QuoteTick::from(SOL, scoof::Price<>(142500, 3), scoof::Price<>(142510, 3), scoof::Quantity<>(10, 1), scoof::Quantity<>(10, 1), now - 2s, now - 2s).value());
     published.publish();
     const auto again = wait_for("HSET", "recorder:freshness:SOLUSDT-LINEAR.BYBIT:quotes", 2);
     ASSERT_EQ(again.size(), 2u);

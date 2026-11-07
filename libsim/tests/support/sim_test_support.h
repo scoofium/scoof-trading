@@ -42,7 +42,7 @@ namespace scoof::sim::test {
 
     // A quote of BTC_PERPETUAL at `bid` and `ask` tenths, of a thousandth each, at `at`.
     inline QuoteTick quote(const std::int64_t bid, const std::int64_t ask, const std::chrono::milliseconds at = std::chrono::milliseconds(0)) {
-        return QuoteTick(btc(), 1, 3, bid, ask, 1000, 1000, at, at);
+        return QuoteTick::from(btc(), scoof::Price<>(bid, 1), scoof::Price<>(ask, 1), scoof::Quantity<>(1000, 3), scoof::Quantity<>(1000, 3), at, at).value();
     }
 
     // A trade of BTC_PERPETUAL of `size` thousandths at `price` tenths, at `at`.

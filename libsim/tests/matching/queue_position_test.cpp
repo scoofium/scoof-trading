@@ -65,7 +65,7 @@ namespace {
         // The top of the book: `bid_size` bid at `bid`, `ask_size` offered at `ask`.
         Fills top(const std::int64_t bid, const std::uint64_t bid_size, const std::int64_t ask, const std::uint64_t ask_size) {
             std::vector<MatchEvent> out;
-            matcher.on_quote(scoof::QuoteTick(btc(), 1, 3, bid, ask, bid_size, ask_size, 0ms, 0ms), out);
+            matcher.on_quote(scoof::QuoteTick::from(btc(), scoof::Price<>(bid, 1), scoof::Price<>(ask, 1), scoof::Quantity<>(bid_size, 3), scoof::Quantity<>(ask_size, 3), 0ms, 0ms).value(), out);
             return fills(out);
         }
 

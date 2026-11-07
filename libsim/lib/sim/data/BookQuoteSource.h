@@ -99,15 +99,17 @@ namespace scoof::sim {
                 ++_stats->refused;
                 return;
             }
+            // Before the quote, which a crossed book has none of, so that it is counted. A bid at
+            // the ask counts too, though a quote may have it: no venue's book stays so.
+            if (kept.book.crossed()) {
+                ++_stats->crossed;
+                return;
+            }
             const std::optional<QuoteTick> top = kept.book.to_quote(update.ts_local());
             if (!top) {
                 return;
             }
             if (kept.told && same_top(*kept.told, *top)) {
-                return;
-            }
-            if (kept.book.crossed()) {
-                ++_stats->crossed;
                 return;
             }
             kept.told = top;

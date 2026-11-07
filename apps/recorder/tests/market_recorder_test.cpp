@@ -53,7 +53,7 @@ TEST_F(MarketRecorderTest, WritesEachDataOfAnInstrumentToFilesOfItsOwn) {
 
     recorder.record(trade(SOL, 142500, "1", on_7th(10h + 1s)));
     recorder.record(trade(SOL, 142510, "2", on_7th(10h + 2s)));
-    recorder.record(QuoteTick(SOL, 3, 1, 142500, 142510, 100, 50, on_7th(10h + 1s), on_7th(10h + 1s)));
+    recorder.record(QuoteTick::from(SOL, scoof::Price<>(142500, 3), scoof::Price<>(142510, 3), scoof::Quantity<>(100, 1), scoof::Quantity<>(50, 1), on_7th(10h + 1s), on_7th(10h + 1s)).value());
     recorder.record(book({OrderBookDelta::add(BookSide::Bid, Price<>(142500, 3), Quantity<>(100, 1))}, true, 10, on_7th(10h + 1s)));
     recorder.record(book({OrderBookDelta::add(BookSide::Ask, Price<>(142510, 3), Quantity<>(50, 1))}, false, 11, on_7th(10h + 2s)));
     recorder.record(FundingRate(SOL, Rate<>(1, 4), on_7th(16h), Price<>(142500, 3), on_7th(10h + 1s), on_7th(10h + 1s)));
@@ -110,7 +110,7 @@ TEST_F(MarketRecorderTest, CountsWhatWasNotAddedWithoutWritingIt) {
     recorder.start();
 
     recorder.record(trade(BTC_SPOT, 650000, "1", on_7th(1s))); // another instrument
-    recorder.record(QuoteTick(SOL, 3, 1, 142500, 142510, 100, 50, on_7th(1s), on_7th(1s))); // data not added
+    recorder.record(QuoteTick::from(SOL, scoof::Price<>(142500, 3), scoof::Price<>(142510, 3), scoof::Quantity<>(100, 1), scoof::Quantity<>(50, 1), on_7th(1s), on_7th(1s)).value()); // data not added
     recorder.record(trade(SOL, 142500, "2", on_7th(1s)));
     ASSERT_TRUE(recorder.close());
 

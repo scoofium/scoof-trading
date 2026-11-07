@@ -51,7 +51,7 @@ namespace {
     void minute(std::vector<Backtest::Data>& out, const int index, const std::int64_t close) {
         const auto at = std::chrono::minutes(index);
         const std::int64_t raw = close * 10;
-        out.emplace_back(QuoteTick(PERP, 1, 3, raw - 1, raw + 1, 1000, 1000, at, at));
+        out.emplace_back(QuoteTick::from(PERP, scoof::Price<>(raw - 1, 1), scoof::Price<>(raw + 1, 1), scoof::Quantity<>(1000, 3), scoof::Quantity<>(1000, 3), at, at).value());
         out.emplace_back(*Bar::from(MINUTE_BARS, Price<>(raw, 1), Price<>(raw, 1), Price<>(raw, 1), Price<>(raw, 1), Quantity<>(1000, 3), at, at));
     }
 }
@@ -128,7 +128,7 @@ TEST(EmaCrossTest, OnAPairItIsLongOrFlatAsASpotAccountIs) {
     for (std::size_t i = 0; i < closes.size(); ++i) {
         const auto at = std::chrono::minutes(i);
         const std::int64_t raw = closes[i] * 10;
-        data.emplace_back(QuoteTick(pair, 1, 3, raw - 1, raw + 1, 1000, 1000, at, at));
+        data.emplace_back(QuoteTick::from(pair, scoof::Price<>(raw - 1, 1), scoof::Price<>(raw + 1, 1), scoof::Quantity<>(1000, 3), scoof::Quantity<>(1000, 3), at, at).value());
         data.emplace_back(*Bar::from(pair_bars, Price<>(raw, 1), Price<>(raw, 1), Price<>(raw, 1), Price<>(raw, 1), Quantity<>(1000, 3), at, at));
     }
     backtest.add_data(std::move(data));

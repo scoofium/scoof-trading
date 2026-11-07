@@ -1,5 +1,6 @@
 #include "store/reader/QuoteReader.h"
 
+#include <format>
 #include <utility>
 
 #include "store/details/ColumnList.h"
@@ -98,8 +99,14 @@ namespace scoof::store {
             return fail(ask_size.error());
         }
 
+        // Each is at the columns' precision, so only a crossed quote is refused.
+        auto quote = QuoteTick::from(head->instrument, *bid, *ask, *bid_size, *ask_size, head->ts_venue, head->ts_local);
+        if (!quote) {
+            return fail(_rows->error_at(_at.ask_price, StoreErrc::invalid_value, std::format("the ask {} is below the bid {}", *ask, *bid)));
+        }
+
         _last_event = head->ts_venue.since_epoch();
         ++_count;
-        return QuoteTick(head->instrument, _columns.price_precision, _columns.size_precision, bid->raw(), ask->raw(), bid_size->raw(), ask_size->raw(), head->ts_venue, head->ts_local);
+        return quote;
     }
 }

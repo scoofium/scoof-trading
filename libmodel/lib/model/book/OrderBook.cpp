@@ -81,8 +81,10 @@ namespace scoof {
         if (_bids.empty() || _asks.empty()) {
             return std::nullopt;
         }
-        return QuoteTick(_instrument_id, _price_precision, _size_precision, _bids.back().price, _asks.back().price, _bids.back().size, _asks.back().size,
-                         _ts_venue, ts_local);
+        const Level& bid = _bids.back();
+        const Level& ask = _asks.back();
+        return QuoteTick::from(_instrument_id, Price<>(bid.price, _price_precision), Price<>(ask.price, _price_precision), Quantity<>(bid.size, _size_precision),
+                               Quantity<>(ask.size, _size_precision), _ts_venue, ts_local);
     }
 
     void OrderBook::set(const BookSide side, const SignedFixedValue price, const FixedValue size) {

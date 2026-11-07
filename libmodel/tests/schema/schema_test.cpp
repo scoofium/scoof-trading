@@ -80,6 +80,7 @@ TEST(SchemaTest, MakeBuildsThroughTheTypesOwnChecks) {
     EXPECT_EQ(quote->ask(), Price<>(670005, 1));
     EXPECT_EQ(Schema<QuoteTick>::make(BTC, Price<>(670000, 1), Price<>(6700050, 2), Quantity<>(1, 3), Quantity<>(2, 3), 1ms, 2ms).error(), FieldError{"ask"});
     EXPECT_EQ(Schema<QuoteTick>::make(BTC, Price<>(670000, 1), Price<>(670005, 1), Quantity<>(1, 3), Quantity<>(2, 4), 1ms, 2ms).error(), FieldError{"ask_size"});
+    EXPECT_EQ(Schema<QuoteTick>::make(BTC, Price<>(670005, 1), Price<>(670000, 1), Quantity<>(1, 3), Quantity<>(2, 3), 1ms, 2ms).error(), FieldError{"ask"}) << "crossed";
 
     const auto funding = Schema<FundingRate>::make(BTC, Rate<>(1, 4), 8h, std::nullopt, 1ms, 2ms);
     ASSERT_TRUE(funding);

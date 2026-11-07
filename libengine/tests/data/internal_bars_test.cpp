@@ -244,8 +244,8 @@ TEST_F(InternalBarsTest, BarsOfQuotesFollowTheirPriceType) {
     EXPECT_EQ(venue, (std::vector<std::string>{"+quotes BTCUSDT-LINEAR.BYBIT"}));
 
     const auto id = *scoof::InstrumentId::from(INSTRUMENT);
-    ASSERT_TRUE(engine.process(QuoteTick(id, 1, 3, 1000, 1002, 5, 7, 1s, 1s)));
-    ASSERT_TRUE(engine.process(QuoteTick(id, 1, 3, 1001, 1005, 5, 7, 2s, 2s)));
+    ASSERT_TRUE(engine.process(QuoteTick::from(id, scoof::Price<>(1000, 1), scoof::Price<>(1002, 1), scoof::Quantity<>(5, 3), scoof::Quantity<>(7, 3), 1s, 1s).value()));
+    ASSERT_TRUE(engine.process(QuoteTick::from(id, scoof::Price<>(1001, 1), scoof::Price<>(1005, 1), scoof::Quantity<>(5, 3), scoof::Quantity<>(7, 3), 2s, 2s).value()));
     ASSERT_EQ(bars.size(), 1u);
     EXPECT_EQ(bars[0].open(), Price<>(10010, 2)); // the mid, a digit finer: 100.10
     EXPECT_EQ(bars[0].close(), Price<>(10030, 2));

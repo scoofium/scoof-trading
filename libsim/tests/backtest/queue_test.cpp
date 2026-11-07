@@ -79,7 +79,7 @@ namespace {
                                    {OrderBookDelta::update(BookSide::Bid, Price<>(650000, 1), Quantity<>(5000, 3)),
                                     OrderBookDelta::update(BookSide::Ask, Price<>(650005, 1), Quantity<>(5000, 3))},
                                    true, 1, 1s, 1s),
-            QuoteTick(btc(), 1, 3, 650000, 650005, 5000, 5000, 1s, 1s),
+            QuoteTick::from(btc(), scoof::Price<>(650000, 1), scoof::Price<>(650005, 1), scoof::Quantity<>(5000, 3), scoof::Quantity<>(5000, 3), 1s, 1s).value(),
             sold(3000, 2s),
             sold(3000, 3s),
             sold(2000, 4s),
@@ -119,7 +119,7 @@ TEST(BacktestQueue, ATradeAndTheBookUpdateThatShowsItAtOneTimeMoveTheOrderUpOnce
                                {OrderBookDelta::update(BookSide::Bid, Price<>(650000, 1), Quantity<>(5000, 3)),
                                 OrderBookDelta::update(BookSide::Ask, Price<>(650005, 1), Quantity<>(5000, 3))},
                                true, 1, 1s, 1s),
-        QuoteTick(btc(), 1, 3, 650000, 650005, 5000, 5000, 1s, 1s),
+        QuoteTick::from(btc(), scoof::Price<>(650000, 1), scoof::Price<>(650005, 1), scoof::Quantity<>(5000, 3), scoof::Quantity<>(5000, 3), 1s, 1s).value(),
         *OrderBookDeltas::from(btc(), 1, 3, {OrderBookDelta::update(BookSide::Bid, Price<>(650000, 1), Quantity<>(2000, 3))}, false, 2, 2s, 2s),
     });
     backtest.add_strategy(std::make_unique<JoinTheBid>(backtest.context()));

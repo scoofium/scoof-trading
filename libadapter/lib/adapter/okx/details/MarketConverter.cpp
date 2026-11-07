@@ -24,8 +24,7 @@ namespace scoof::adapter::okx::details {
         if (!bid_price || !ask_price || !bid_size || !ask_size) {
             return std::nullopt;
         }
-        return QuoteTick(spec.id(), spec.price_precision(), spec.size_precision(), bid_price->raw(), ask_price->raw(), bid_size->raw(), ask_size->raw(), book.ts,
-                         ts_local);
+        return QuoteTick::from(spec.id(), *bid_price, *ask_price, *bid_size, *ask_size, book.ts, ts_local);
     }
 
     std::optional<FundingRate> to_funding(const InstrumentSpec& spec, const scoof::okx::FundingRate& funding, const LocalTime ts_local) {

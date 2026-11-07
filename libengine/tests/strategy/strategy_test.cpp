@@ -193,7 +193,7 @@ namespace {
 
         bool quote(const std::chrono::milliseconds at, const std::int64_t bid) {
             const auto id = *scoof::InstrumentId::from(INSTRUMENT);
-            return engine.process(QuoteTick(id, 1, 3, bid, bid + 1, 1, 1, at, at));
+            return engine.process(QuoteTick::from(id, scoof::Price<>(bid, 1), scoof::Price<>(bid + 1, 1), scoof::Quantity<>(1, 3), scoof::Quantity<>(1, 3), at, at).value());
         }
 
         bool trade(const std::chrono::milliseconds at, const std::int64_t price) {

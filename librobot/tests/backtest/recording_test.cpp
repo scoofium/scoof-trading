@@ -151,7 +151,7 @@ TEST_F(BacktestRecordingTest, ItsInstrumentIsAsListedWhenItsFirstDayWasRecorded)
 TEST_F(BacktestRecordingTest, ItsQuotesAreFilledAgainstWhenThereAreNoBooks) {
     record_trades();
     const auto at = on_7th(9h);
-    record(store::RecordedData::Quotes, std::vector{QuoteTick(perp(), 2, 3, 9990, 10010, 5000, 5000, at - 1s, at - 1s)});
+    record(store::RecordedData::Quotes, std::vector{QuoteTick::from(perp(), scoof::Price<>(9990, 2), scoof::Price<>(10010, 2), scoof::Quantity<>(5000, 3), scoof::Quantity<>(5000, 3), at - 1s, at - 1s).value()});
     ASSERT_EQ(run({}), 0);
     EXPECT_TRUE(said.said(ReportLevel::info, ": 2 files of trades, 0 of order books, 1 of quotes"));
     EXPECT_TRUE(said.said(ReportLevel::info, "made of the options")); // none saved

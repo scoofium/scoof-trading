@@ -188,6 +188,7 @@ TEST(OrderBook, TheTopOfTheBook) {
     ASSERT_TRUE(made.apply(deltas({bid(1002, 1)})));
     EXPECT_TRUE(made.crossed());
     EXPECT_EQ(made.spread(), px(-1));
+    EXPECT_FALSE(made.to_quote(3000ms)) << "no quote is crossed";
 }
 
 TEST(OrderBook, AnEmptySideHasNoTop) {

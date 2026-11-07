@@ -63,7 +63,7 @@ namespace {
     }
 
     QuoteTick quote(const std::int64_t bid, const std::int64_t ask, const std::uint64_t bid_size, const std::uint64_t ask_size, const milliseconds ts) {
-        return QuoteTick(BTCUSDT, PRICE_PRECISION, SIZE_PRECISION, bid, ask, bid_size, ask_size, ts, ts);
+        return QuoteTick::from(BTCUSDT, scoof::Price<>(bid, PRICE_PRECISION), scoof::Price<>(ask, PRICE_PRECISION), scoof::Quantity<>(bid_size, SIZE_PRECISION), scoof::Quantity<>(ask_size, SIZE_PRECISION), ts, ts).value();
     }
 
     // An aggregator for `bar_type` collecting the bars it closes.

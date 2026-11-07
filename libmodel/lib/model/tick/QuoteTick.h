@@ -20,20 +20,27 @@
 #include "tools/decimal/FixedValue.h"
 
 namespace scoof {
-    // The best bid and ask of an instrument on a venue, with their sizes.
+    // The best bid and ask of an instrument on a venue, with their sizes, each side at one
+    // precision: the instrument's. Never crossed: a venue's book matches a bid that reaches the
+    // ask, so one above it is a missed update, not a market. A bid at the ask is allowed.
     class QuoteTick final: public Message {
     public:
-        explicit QuoteTick(const InstrumentId& instrument_id, const FixedPrecision price_precision, const FixedPrecision quantity_precision, const SignedFixedValue bid_price,
-                           const SignedFixedValue ask_price, const FixedValue bid_size, const FixedValue ask_size, const VenueTime ts_venue,
-                           const LocalTime ts_local) noexcept:
-            Message(ts_venue, ts_local),
-            _instrument_id(instrument_id),
-            _price_precision(price_precision),
-            _quantity_precision(quantity_precision),
-            _bid_price(bid_price),
-            _ask_price(ask_price),
-            _bid_size(bid_size),
-            _ask_size(ask_size) {}
+        // Nothing unless the bid and the ask share a precision, and the two sizes one, neither
+        // the DYNAMIC_PRECISION sentinel, and the bid is at most the ask.
+        [[nodiscard]]
+        static std::optional<QuoteTick> from(const InstrumentId& instrument_id, const Price<> bid, const Price<> ask, const Quantity<> bid_size,
+                                             const Quantity<> ask_size, const VenueTime ts_venue, const LocalTime ts_local) noexcept {
+            if (bid.precision() != ask.precision() || bid.precision() == DYNAMIC_PRECISION) {
+                return std::nullopt;
+            }
+            if (bid_size.precision() != ask_size.precision() || bid_size.precision() == DYNAMIC_PRECISION) {
+                return std::nullopt;
+            }
+            if (bid.raw() > ask.raw()) {
+                return std::nullopt;
+            }
+            return QuoteTick(instrument_id, bid, ask, bid_size, ask_size, ts_venue, ts_local);
+        }
 
         [[nodiscard]]
         const InstrumentId& instrument_id() const noexcept {
@@ -77,6 +84,17 @@ namespace scoof {
         }
 
     private:
+        QuoteTick(const InstrumentId& instrument_id, const Price<> bid, const Price<> ask, const Quantity<> bid_size, const Quantity<> ask_size,
+                  const VenueTime ts_venue, const LocalTime ts_local) noexcept:
+            Message(ts_venue, ts_local),
+            _instrument_id(instrument_id),
+            _price_precision(bid.precision()),
+            _quantity_precision(bid_size.precision()),
+            _bid_price(bid.raw()),
+            _ask_price(ask.raw()),
+            _bid_size(bid_size.raw()),
+            _ask_size(ask_size.raw()) {}
+
         InstrumentId _instrument_id;
         FixedPrecision _price_precision;
         FixedPrecision _quantity_precision;
@@ -100,17 +118,27 @@ namespace scoof {
             Field{"ts_local", [](const QuoteTick& quote) { return quote.ts_local(); }},
         };
 
-        // A quote has one precision for its prices and one for its sizes.
+        // QuoteTick::from() refuses all of these too; this names the field at fault.
         [[nodiscard]]
         static std::expected<QuoteTick, FieldError> make(const InstrumentId& instrument_id, const Price<> bid, const Price<> ask, const Quantity<> bid_size, const Quantity<> ask_size,
                                                          const VenueTime ts_venue, const LocalTime ts_local) noexcept {
+            if (bid.precision() == DYNAMIC_PRECISION) {
+                return std::unexpected(FieldError{"bid"});
+            }
             if (ask.precision() != bid.precision()) {
                 return std::unexpected(FieldError{"ask"});
+            }
+            if (bid_size.precision() == DYNAMIC_PRECISION) {
+                return std::unexpected(FieldError{"bid_size"});
             }
             if (ask_size.precision() != bid_size.precision()) {
                 return std::unexpected(FieldError{"ask_size"});
             }
-            return QuoteTick(instrument_id, bid.precision(), bid_size.precision(), bid.raw(), ask.raw(), bid_size.raw(), ask_size.raw(), ts_venue, ts_local);
+            const auto quote = QuoteTick::from(instrument_id, bid, ask, bid_size, ask_size, ts_venue, ts_local);
+            if (!quote) {
+                return std::unexpected(FieldError{"ask"}); // below the bid
+            }
+            return *quote;
         }
     };
 

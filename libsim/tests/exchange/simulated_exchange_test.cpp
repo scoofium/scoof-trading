@@ -227,7 +227,7 @@ TEST_F(SimulatedExchangeTest, AListenerMayTradeFromInsideAReportAndHearsItAfterw
 TEST_F(SimulatedExchangeTest, OtherVenuesDataAndOrdersAreNotItsOwn) {
     venue_with();
     const auto okx = *scoof::InstrumentId::from("BTC-USDT-SWAP.OKX");
-    venue->process(scoof::QuoteTick(okx, 1, 3, 1, 2, 1, 1, 0ms, 0ms));
+    venue->process(scoof::QuoteTick::from(okx, scoof::Price<>(1, 1), scoof::Price<>(2, 1), scoof::Quantity<>(1, 3), scoof::Quantity<>(1, 3), 0ms, 0ms).value());
     EXPECT_EQ(venue->matcher(okx), nullptr);
 }
 
@@ -320,7 +320,7 @@ namespace {
         }
 
         static scoof::QuoteTick spot_quote(const std::int64_t bid, const std::int64_t ask) {
-            return scoof::QuoteTick(BTC_SPOT, 1, 6, bid, ask, 1000000, 1000000, 0ms, 0ms);
+            return scoof::QuoteTick::from(BTC_SPOT, scoof::Price<>(bid, 1), scoof::Price<>(ask, 1), scoof::Quantity<>(1000000, 6), scoof::Quantity<>(1000000, 6), 0ms, 0ms).value();
         }
 
         static scoof::TradeTick spot_trade(const std::int64_t price) {

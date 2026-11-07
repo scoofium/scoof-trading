@@ -94,7 +94,7 @@ namespace {
     }
 
     QuoteTick quote() {
-        return QuoteTick(BTC, 1, 3, 670000, 670005, 1500, 20, 1'700'000'000'000ms, 1'700'000'000'004ms);
+        return QuoteTick::from(BTC, scoof::Price<>(670000, 1), scoof::Price<>(670005, 1), scoof::Quantity<>(1500, 3), scoof::Quantity<>(20, 3), 1'700'000'000'000ms, 1'700'000'000'004ms).value();
     }
 
     FundingRate funding(const std::optional<Price<>> mark) {

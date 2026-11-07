@@ -217,7 +217,7 @@ TEST_F(ParquetWriterTest, ColumnsAreEncodedForWhatTheyHold) {
 }
 
 TEST_F(ParquetWriterTest, QuotesAreReadBackByTheQuoteReader) {
-    write_all(std::vector{QuoteTick(BTC, 1, 3, 670000, 670005, 1500, 20, 5ms, 6ms)});
+    write_all(std::vector{QuoteTick::from(BTC, scoof::Price<>(670000, 1), scoof::Price<>(670005, 1), scoof::Quantity<>(1500, 3), scoof::Quantity<>(20, 3), 5ms, 6ms).value()});
 
     store::QuoteColumns columns; // its defaults are the schema's columns
     columns.price_precision = 1;

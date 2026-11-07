@@ -158,7 +158,7 @@ namespace scoof {
         }
 
         // The top of the book as a quote, timed as the last update. Nothing unless both sides
-        // have a level.
+        // have a level, or when the book is crossed, as no quote is.
         [[nodiscard]]
         std::optional<QuoteTick> to_quote(const LocalTime ts_local) const noexcept;
 

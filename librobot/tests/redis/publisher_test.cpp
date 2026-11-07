@@ -186,7 +186,7 @@ namespace {
         }
 
         void quote(const std::int64_t bid, const std::int64_t ask) {
-            ASSERT_TRUE(_node.data().process(QuoteTick(*InstrumentId::from(BTC), 1, 3, bid, ask, 1000, 1000, 5ms, 5ms)));
+            ASSERT_TRUE(_node.data().process(QuoteTick::from(*InstrumentId::from(BTC), scoof::Price<>(bid, 1), scoof::Price<>(ask, 1), scoof::Quantity<>(1000, 3), scoof::Quantity<>(1000, 3), 5ms, 5ms).value()));
         }
 
         // Moves the node's time on by `by`, firing what is due.
