@@ -14,7 +14,7 @@
 
 namespace scoof {
     // Which bars: of an instrument, made to a specification, by a venue or here. Written
-    // "<instrument id>-<specification>-<source>", e.g. "BTCUSDT-PERP.BINANCE-1-MINUTE-LAST-EXTERNAL".
+    // "<instrument id>-<specification>-<source>", e.g. "BTC-USDT-SWAP.OKX-1-MINUTE-LAST-EXTERNAL".
     class BarType final {
     public:
         constexpr BarType(const InstrumentId& instrument_id, const BarSpecification& spec, const AggregationSource source = AggregationSource::External) noexcept:

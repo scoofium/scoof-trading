@@ -10,7 +10,7 @@
 #include "tools/str/CString.h"
 
 namespace scoof {
-    // An instrument as a venue names it: "<symbol>.<venue>", e.g. "BTCUSDT-PERP.BINANCE". The
+    // An instrument as a venue names it: "<symbol>.<venue>", e.g. "BTC-USDT-SWAP.OKX". The
     // venue follows the last '.', so a symbol may contain dots and dashes itself.
     //
     // Kept as the one string with the position of the separator, so that the whole id, which

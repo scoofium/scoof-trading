@@ -44,7 +44,7 @@ namespace scoof {
             return _rate;
         }
 
-        // When the rate is charged, in milliseconds since the Unix epoch.
+        // When the rate is charged, by the venue's clock.
         [[nodiscard]]
         VenueTime funding_time() const noexcept {
             return _funding_time;

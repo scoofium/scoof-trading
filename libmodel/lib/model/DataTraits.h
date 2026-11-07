@@ -14,7 +14,7 @@ namespace scoof {
      *
      *     template<> struct DataTraits<QuoteTick> {
      *         static constexpr std::string_view name = "quotes";  // topic "data.quotes.<key>"
-     *         static std::string key(const QuoteTick& q) { return q.instrument_id().to_string(); }
+     *         static std::string_view key(const QuoteTick& q) noexcept { return q.instrument_id().value(); }
      *     };
      *
      * The type itself must expose ts_venue(), as every scoof::Message does.
