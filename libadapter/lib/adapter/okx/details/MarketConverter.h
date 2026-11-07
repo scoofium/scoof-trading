@@ -9,11 +9,13 @@
 #include "model/funding/FundingRate.h"
 #include "model/instrument/Instrument.h"
 #include "model/instrument/InstrumentSpec.h"
+#include "model/liquidation/Liquidation.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
 #include "protocol/okx/msg/Book.h"
 #include "protocol/okx/msg/Candle.h"
 #include "protocol/okx/msg/FundingRate.h"
+#include "protocol/okx/msg/LiquidationOrder.h"
 #include "protocol/okx/msg/Trade.h"
 
 namespace scoof::adapter::okx::details {
@@ -34,6 +36,12 @@ namespace scoof::adapter::okx::details {
     // OKX's side of a trade is the taker's, which is the aggressor.
     [[nodiscard]]
     std::optional<TradeTick> to_trade(const Instrument& instrument, const scoof::okx::Trade& trade, LocalTime ts_local);
+
+    // A position OKX liquidated, of a swap or a future: its side is posSide's, or in one-way
+    // mode the other of the closing order's; its size, in contracts, in the base currency.
+    // Nothing for one without a bankruptcy price or a side, as some of margin are pushed.
+    [[nodiscard]]
+    std::optional<Liquidation> to_liquidation(const Instrument& instrument, const scoof::okx::LiquidationDetail& liquidation, LocalTime ts_local);
 
     // `candle`, which lasts `interval`, as a bar of `bar_type`, which must outlive it; timed
     // when it closed. Whether it has closed is the caller's to check. Its volume is in the

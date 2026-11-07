@@ -7,6 +7,7 @@
 #include "model/bar/Bar.h"
 #include "model/book/OrderBookDeltas.h"
 #include "model/funding/FundingRate.h"
+#include "model/liquidation/Liquidation.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
 
@@ -24,6 +25,9 @@ namespace scoof::adapter {
         // A perpetual's funding rate, each time it or its funding time changes; see the feed's
         // subscribe_funding().
         std::function<void(const FundingRate&)> on_funding{};
+        // A position of a contract the venue liquidated, as it pushes them; see the feed's
+        // subscribe_liquidations().
+        std::function<void(const Liquidation&)> on_liquidation{};
         // The venue has no `topic`, e.g. "orderbook.1.NOSUCHUSDT": of an instrument it does not
         // list, or not in that category. The subscription is dropped, and not asked for again.
         std::function<void(std::string_view topic)> on_refused{};

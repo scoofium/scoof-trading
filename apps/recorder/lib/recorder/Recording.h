@@ -22,9 +22,11 @@
 #include "io/Timer.h"
 #include "model/domain/InstrumentId.h"
 #include "model/instrument/CryptoPerpetual.h"
+#include "model/instrument/CurrencyPair.h"
 #include "model/instrument/Instrument.h"
 #include "model/instrument/InstrumentSpec.h"
 #include "model/instrument/Instruments.h"
+#include "model/liquidation/Liquidation.h"
 #include "recorder/MarketRecorder.h"
 #include "recorder/RecorderErrc.h"
 #include "recorder/RecorderError.h"
@@ -42,6 +44,7 @@ namespace scoof::recorder {
         { feed.subscribe_quotes(id) } -> std::same_as<bool>;
         { feed.subscribe_book(id) } -> std::same_as<bool>;
         { feed.subscribe_funding(id) } -> std::same_as<bool>;
+        { feed.subscribe_liquidations(id) } -> std::same_as<bool>;
     };
 
     // What to record, and for how long: RecorderOptions, the instruments resolved.
@@ -78,6 +81,7 @@ namespace scoof::recorder {
             .on_bar = {},
             .on_book = [&recorder](const OrderBookDeltas& book) { recorder.record(book); },
             .on_funding = [&recorder](const FundingRate& funding) { recorder.record(funding); },
+            .on_liquidation = [&recorder](const Liquidation& liquidation) { recorder.record(liquidation); },
             .on_refused = [&log, say](const std::string_view topic) { say(log.error, std::format("the venue has no {}: not recorded", topic)); },
             .on_instrument_error = [&log, say](const LoadError& error) {
                 say(log.error, std::format("loading the instruments failed, trying again: {}", error.detail));
@@ -137,9 +141,10 @@ namespace scoof::recorder {
         const auto report = [&] {
             const auto& feed_stats = feed.stats();
             const auto stats = recorder.stats();
-            info(std::format("{} trades, {} quotes, {} book updates, {} funding rates received; {} written, {} dropped, {} failed; "
+            info(std::format("{} trades, {} quotes, {} book updates, {} funding rates, {} liquidations received; {} written, {} dropped, {} failed; "
                              "{} disconnects, {} book resyncs",
-                             feed_stats.trades, feed_stats.quotes, feed_stats.books, feed_stats.funding_rates, stats.written, stats.dropped, stats.failed,
+                             feed_stats.trades, feed_stats.quotes, feed_stats.books, feed_stats.funding_rates, feed_stats.liquidations, stats.written, stats.dropped,
+                             stats.failed,
                              feed_stats.disconnects, feed_stats.book_resyncs));
             for (const auto& written: recorder.take_errors()) {
                 error(std::format("writing failed: {}", written.detail));
@@ -152,7 +157,7 @@ namespace scoof::recorder {
 
         // Each instrument's data added, then the recorder started, then the subscriptions made:
         // nothing arrives before the subscriptions, and the recorder takes no writer once
-        // started. Funding is a perpetual's alone.
+        // started. Funding is a perpetual's alone, liquidations a contract's.
         const auto begin = [&]() -> std::expected<void, RecorderError> {
             std::vector<std::pair<const InstrumentSpec*, adapter::FeedData>> subscriptions;
             for (const std::string& id: plan.instruments) {
@@ -171,6 +176,10 @@ namespace scoof::recorder {
                         info(std::format("{}: no funding, as it is not a perpetual", id));
                         continue;
                     }
+                    if (data == adapter::FeedData::Liquidations && std::holds_alternative<CurrencyPair>(*instrument)) {
+                        info(std::format("{}: no liquidations, as it is not a contract", id));
+                        continue;
+                    }
                     if (auto added = recorder.add(spec_of(*instrument), data); !added) {
                         return std::unexpected(std::move(added.error()));
                     }
@@ -182,11 +191,12 @@ namespace scoof::recorder {
                 const std::string_view id = spec->id().value();
                 bool subscribed = false;
                 switch (data) {
-                    case adapter::FeedData::Trades:  subscribed = feed.subscribe_trades(id); break;
-                    case adapter::FeedData::Quotes:  subscribed = feed.subscribe_quotes(id); break;
-                    case adapter::FeedData::Book:    subscribed = feed.subscribe_book(id); break;
-                    case adapter::FeedData::Funding: subscribed = feed.subscribe_funding(id); break;
-                    case adapter::FeedData::Bars:    break;
+                    case adapter::FeedData::Trades:       subscribed = feed.subscribe_trades(id); break;
+                    case adapter::FeedData::Quotes:       subscribed = feed.subscribe_quotes(id); break;
+                    case adapter::FeedData::Book:         subscribed = feed.subscribe_book(id); break;
+                    case adapter::FeedData::Funding:      subscribed = feed.subscribe_funding(id); break;
+                    case adapter::FeedData::Liquidations: subscribed = feed.subscribe_liquidations(id); break;
+                    case adapter::FeedData::Bars:         break;
                 }
                 if (!subscribed) {
                     return std::unexpected(RecorderError{RecorderErrc::not_recordable, std::format("{} of {}: the feed does not give it", data, id)});

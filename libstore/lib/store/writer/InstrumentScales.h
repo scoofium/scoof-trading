@@ -5,6 +5,7 @@
 #include "model/bar/Bar.h"
 #include "model/funding/FundingRate.h"
 #include "model/instrument/InstrumentSpec.h"
+#include "model/liquidation/Liquidation.h"
 #include "model/schema/Schema.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
@@ -44,6 +45,9 @@ namespace scoof::store {
         } else if constexpr (std::is_same_v<T, FundingRate>) {
             put(field_name<FundingRate>("rate"), RATE_SCALE);
             put(field_name<FundingRate>("mark_price"), price);
+        } else if constexpr (std::is_same_v<T, Liquidation>) {
+            put(field_name<Liquidation>("price"), price);
+            put(field_name<Liquidation>("size"), size);
         } else {
             static_assert(sizeof(T) == 0, "a type whose decimal columns' scales are not known: name them in the options");
         }

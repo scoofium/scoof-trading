@@ -24,6 +24,7 @@ namespace scoof::bybit::details {
     void read_public_trades(Fields& fields, Object& message, PublicTrades& out);
     void read_ticker(Fields& fields, Object& message, Ticker& out);
     void read_kline(Fields& fields, Object& message, std::string_view topic, KlineUpdate& out);
+    void read_liquidations(Fields& fields, Object& message, Liquidations& out);
 
     // Items of private topics, from one element of the "data" array.
     void read_order(Fields& fields, Object& item, Order& out);

@@ -67,6 +67,11 @@ namespace scoof::bybit {
                 details::read_ticker(fields, message, out);
                 return out;
             }
+            if (kind == "allLiquidation") {
+                Liquidations out;
+                details::read_liquidations(fields, message, out);
+                return out;
+            }
             if (kind == "kline") {
                 KlineUpdate out;
                 details::read_kline(fields, message, topic, out);

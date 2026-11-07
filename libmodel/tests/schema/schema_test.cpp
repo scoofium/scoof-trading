@@ -18,6 +18,7 @@
 #include "model/domain/Quantity.h"
 #include "model/domain/Rate.h"
 #include "model/funding/FundingRate.h"
+#include "model/liquidation/Liquidation.h"
 #include "model/order/event/OrderFilled.h"
 #include "model/position/MarkedPosition.h"
 #include "model/position/Position.h"
@@ -34,7 +35,7 @@ namespace {
 
     // What each type has a schema for: written, and read back.
     static_assert(MadeFromFields<TradeTick> && MadeFromFields<QuoteTick> && MadeFromFields<FundingRate>);
-    static_assert(MadeFromFields<Bar> && MadeFromFields<OrderBookDeltas>);
+    static_assert(MadeFromFields<Bar> && MadeFromFields<OrderBookDeltas> && MadeFromFields<Liquidation>);
     static_assert(HasSchema<OrderFilled> && !MadeFromFields<OrderFilled>); // its currency's precision is not shown
     static_assert(HasSchema<MarkedPosition> && !MadeFromFields<MarkedPosition>); // made of fills
     static_assert(!HasSchema<Position>); // shown marked
@@ -54,6 +55,8 @@ TEST(SchemaTest, FieldsAreNamedInTheirOrder) {
     constexpr auto quote = field_names<QuoteTick>();
     EXPECT_EQ(quote, (std::array<std::string_view, 7>{"instrument", "bid", "ask", "bid_size", "ask_size", "ts_venue", "ts_local"}));
     EXPECT_EQ(field_names<FundingRate>()[3], "mark_price");
+    constexpr auto liquidation = field_names<Liquidation>();
+    EXPECT_EQ(liquidation, (std::array<std::string_view, 6>{"instrument", "side", "price", "size", "ts_venue", "ts_local"}));
     EXPECT_EQ(field_names<OrderFilled>().size(), 12u);
     EXPECT_EQ(Schema<TradeTick>::name, "trade");
 }
@@ -85,6 +88,12 @@ TEST(SchemaTest, MakeBuildsThroughTheTypesOwnChecks) {
     const auto funding = Schema<FundingRate>::make(BTC, Rate<>(1, 4), 8h, std::nullopt, 1ms, 2ms);
     ASSERT_TRUE(funding);
     EXPECT_FALSE(funding->mark_price());
+
+    const auto liquidation = Schema<Liquidation>::make(BTC, PositionSide::Short, Price<>(670005, 1), Quantity<>(2, 3), 1ms, 2ms);
+    ASSERT_TRUE(liquidation);
+    EXPECT_EQ(liquidation->side(), PositionSide::Short);
+    EXPECT_EQ(Schema<Liquidation>::make(BTC, PositionSide::Flat, Price<>(1, 1), Quantity<>(1, 3), 1ms, 2ms).error(), FieldError{"side"});
+    EXPECT_EQ(Schema<Liquidation>::make(BTC, PositionSide::Long, Price<>(1, 1), Quantity<>(0, 3), 1ms, 2ms).error(), FieldError{"size"});
 }
 
 TEST(SchemaTest, ABarIsMadeOfTheTypeItsReaderGives) {

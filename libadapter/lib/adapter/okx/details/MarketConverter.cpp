@@ -45,6 +45,25 @@ namespace scoof::adapter::okx::details {
         return TradeTick::from(spec.id(), *trade_price, *trade_size, aggressor, trade.trade_id, trade.ts, ts_local);
     }
 
+    std::optional<Liquidation> to_liquidation(const Instrument& instrument, const scoof::okx::LiquidationDetail& liquidation, const LocalTime ts_local) {
+        namespace api = scoof::okx;
+        std::optional<PositionSide> side;
+        if (liquidation.pos_side == api::PositionSide::Long) {
+            side = PositionSide::Long;
+        } else if (liquidation.pos_side == api::PositionSide::Short) {
+            side = PositionSide::Short;
+        } else if (liquidation.side) { // one-way mode: a long is closed by a sell
+            side = *liquidation.side == api::Side::Sell ? PositionSide::Long : PositionSide::Short;
+        }
+        const InstrumentSpec& spec = spec_of(instrument);
+        const auto bankruptcy = liquidation.bk_px ? price(spec, *liquidation.bk_px) : std::nullopt;
+        const auto size = quantity_of(instrument, liquidation.sz);
+        if (!side || !bankruptcy || !size) {
+            return std::nullopt;
+        }
+        return Liquidation::from(spec.id(), *side, *bankruptcy, *size, liquidation.ts, ts_local);
+    }
+
     std::optional<Bar> to_bar(const Instrument& instrument, const BarType& bar_type, const scoof::okx::Candle& candle, const std::chrono::milliseconds interval,
                               const LocalTime ts_local) {
         const InstrumentSpec& spec = spec_of(instrument);

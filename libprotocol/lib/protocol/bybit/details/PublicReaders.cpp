@@ -56,6 +56,14 @@ namespace scoof::bybit::details {
             out.seq = fields.optional_count(item, "seq");
         }
 
+        void read_liquidation(Fields& fields, Object& item, Liquidation& out) {
+            out.time = fields.time(item, "T");
+            out.symbol = fields.string(item, "s");
+            out.side = fields.enumeration<Side>(item, "S");
+            out.size = fields.decimal(item, "v");
+            out.price = fields.decimal(item, "p");
+        }
+
         void read_kline_item(Fields& fields, Object& item, Kline& out) {
             out.start = fields.time(item, "start");
             out.end = fields.time(item, "end");
@@ -110,6 +118,11 @@ namespace scoof::bybit::details {
     void read_public_trades(Fields& fields, Object& message, PublicTrades& out) {
         out.ts = fields.time(message, "ts");
         fields.objects(message, "data", out.trades, read_public_trade);
+    }
+
+    void read_liquidations(Fields& fields, Object& message, Liquidations& out) {
+        out.ts = fields.time(message, "ts");
+        fields.objects(message, "data", out.data, read_liquidation);
     }
 
     void read_ticker(Fields& fields, Object& message, Ticker& out) {

@@ -5,6 +5,7 @@
 #include "protocol/bybit/OpResponse.h"
 #include "protocol/bybit/msg/Execution.h"
 #include "protocol/bybit/msg/KlineUpdate.h"
+#include "protocol/bybit/msg/Liquidations.h"
 #include "protocol/bybit/msg/Order.h"
 #include "protocol/bybit/msg/OrderBookUpdate.h"
 #include "protocol/bybit/msg/Position.h"
@@ -20,6 +21,7 @@ namespace scoof::bybit {
         PublicTrades,
         Ticker,
         KlineUpdate,
+        Liquidations,
         OrderUpdate,
         ExecutionUpdate,
         PositionUpdate,

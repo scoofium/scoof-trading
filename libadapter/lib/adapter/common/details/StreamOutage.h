@@ -29,9 +29,14 @@ namespace scoof::adapter::details {
             _stream(stream) {}
 
         // `topic`, subscribed to on the stream, carries `data` of `key`; of bars, the bar types
-        // BarSubscriptions keeps for the topic, so `key` is not used. Kept until the stream next
-        // goes down without the topic among its subscriptions.
+        // BarSubscriptions keeps for the topic, so `key` is not used. A topic may carry the data
+        // of several keys, each tracked so, as OKX's of every instrument of a type does. Kept
+        // until the stream next goes down without the topic among its subscriptions.
         void track(std::string_view topic, FeedData data, std::string_view key);
+
+        // `topic` no longer carries what it did of `key`, though it stays subscribed to for
+        // other keys.
+        void untrack(std::string_view topic, std::string_view key);
 
         // The stream connected: ends an outage, telling `on_reconnected`.
         void connected(std::chrono::milliseconds now, const std::function<void(const FeedOutage&)>& on_reconnected);
@@ -44,7 +49,7 @@ namespace scoof::adapter::details {
 
     private:
         std::string _stream;
-        StringMap<FeedSubscription> _topics; // what each topic carries; of bars, no key
+        StringMap<std::vector<FeedSubscription>> _topics; // what each topic carries; of bars, no key
         bool _connected = false;
         std::optional<std::chrono::milliseconds> _since; // the outage's start, while one lasts
         std::vector<FeedSubscription> _lost;              // what it took down

@@ -1,5 +1,8 @@
 #include "adapter/okx/feed/MarketFeed.h"
 
+#include <algorithm>
+#include <cstddef>
+#include <optional>
 #include <random>
 #include <utility>
 #include <variant>
@@ -16,6 +19,7 @@
 #include "adapter/okx/feed/Streams.h"
 #include "adapter/okx/instrument/ContractSizing.h"
 #include "adapter/okx/instrument/Symbology.h"
+#include "protocol/okx/Channels.h"
 #include "protocol/okx/parser/WSParser.h"
 
 namespace scoof::adapter::okx {
@@ -33,6 +37,20 @@ namespace scoof::adapter::okx {
             const auto id = InstrumentId::from(instrument_id);
             const auto inst = id ? okx::inst_id(*id) : std::nullopt;
             return inst && inst->ends_with("-SWAP") ? std::optional(instrument_id.substr(0, inst->size())) : std::nullopt;
+        }
+
+        // The type of instrument `inst_id` names, of those whose liquidations are followed: a
+        // swap's ends in "-SWAP", a future's in its delivery day, as "BTC-USDT-251226". Nothing
+        // for spot and margin, whose pushes may have no side, nor options, which are not modelled.
+        std::optional<api::InstType> liquidated_type(const std::string_view inst) noexcept {
+            if (inst.ends_with("-SWAP")) {
+                return api::InstType::Swap;
+            }
+            const auto dash = inst.rfind('-');
+            const std::string_view day = dash == std::string_view::npos ? std::string_view() : inst.substr(dash + 1);
+            const bool dated = day.size() == 6 && std::ranges::all_of(day, [](const char c) { return c >= '0' && c <= '9'; });
+            // Base, quote and day: an option has its strike and kind after the day.
+            return dated && std::ranges::count(inst, '-') == 2 ? std::optional(api::InstType::Futures) : std::nullopt;
         }
 
         std::string candle_channel(const std::string_view bar) {
@@ -81,6 +99,7 @@ namespace scoof::adapter::okx {
         api::WSParser parser;
         adapter::details::StringMap<adapter::details::BookSync> books; // subscribe_book()'s, by inst_id
         adapter::details::FundingChanges funding;                      // the rates passed on
+        adapter::details::StringMap<std::size_t> liquidated;           // subscribe_liquidations()' counts, by inst_id
     };
 
     MarketFeed::MarketFeed(const io::IOContext& context, RestFetch fetch, Instruments& instruments, Currencies& currencies, MarketFeedConfig config,
@@ -204,6 +223,46 @@ namespace scoof::adapter::okx {
         return true;
     }
 
+    bool MarketFeed::change_liquidations(const std::string_view instrument_id, const bool subscribe) {
+        const auto id = InstrumentId::from(instrument_id);
+        const auto inst = id ? okx::inst_id(*id) : std::nullopt;
+        const auto type = inst ? liquidated_type(*inst) : std::nullopt;
+        if (!type) {
+            return false;
+        }
+        const std::string named = topic(api::LIQUIDATION_ORDERS, to_string(*type));
+        if (subscribe) {
+            Stream& target = stream(StreamKind::Public);
+            target.connection.subscribe(named);
+            target.outage.track(named, FeedData::Liquidations, id->value());
+            ++target.liquidated.try_emplace(std::string(*inst), 0).first->second;
+            return true;
+        }
+        // A stream never made has nothing to unsubscribe from; making it would connect it.
+        Stream* target = _streams.find(static_cast<std::size_t>(StreamKind::Public));
+        if (target == nullptr) {
+            return true;
+        }
+        const auto found = target->liquidated.find(*inst);
+        if (found == target->liquidated.end()) {
+            return true; // not subscribed to: nothing to end, and the type's other instruments keep theirs
+        }
+        target->connection.unsubscribe(named);
+        if (--found->second == 0) {
+            target->liquidated.erase(found);
+            target->outage.untrack(named, id->value());
+        }
+        return true;
+    }
+
+    bool MarketFeed::subscribe_liquidations(const std::string_view instrument_id) {
+        return change_liquidations(instrument_id, true);
+    }
+
+    bool MarketFeed::unsubscribe_liquidations(const std::string_view instrument_id) {
+        return change_liquidations(instrument_id, false);
+    }
+
     bool MarketFeed::subscribe_trades(const std::string_view instrument_id) {
         return change(instrument_id, TRADES, StreamKind::Business, FeedData::Trades, true);
     }
@@ -304,6 +363,17 @@ namespace scoof::adapter::okx {
                 }
                 const Instrument* instrument = loaded(rate.inst_id);
                 adapter::details::deliver(instrument ? details::to_funding(spec_of(*instrument), rate, ts_local) : std::nullopt, _callbacks.on_funding, _stats.funding_rates, _stats);
+            }
+        } else if (const auto* liquidations = std::get_if<api::LiquidationUpdate>(&*message)) {
+            for (const auto& order: liquidations->data) {
+                if (!stream.liquidated.contains(order.inst_id)) {
+                    continue; // of another instrument of the type: the channel carries them all
+                }
+                const Instrument* instrument = loaded(order.inst_id);
+                for (const auto& detail: order.details) {
+                    adapter::details::deliver(instrument ? details::to_liquidation(*instrument, detail, ts_local) : std::nullopt, _callbacks.on_liquidation,
+                                              _stats.liquidations, _stats);
+                }
             }
         } else if (const auto* candles = std::get_if<api::CandleUpdate>(&*message)) {
             const auto* subscribed = _bars.subscribed(topic(candle_channel(candles->bar), candles->arg.inst_id));

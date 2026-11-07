@@ -7,10 +7,12 @@
 #include "model/domain/Timestamp.h"
 #include "model/funding/FundingRate.h"
 #include "model/instrument/InstrumentSpec.h"
+#include "model/liquidation/Liquidation.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
 #include "protocol/bybit/msg/Kline.h"
 #include "protocol/bybit/msg/KlineHistory.h"
+#include "protocol/bybit/msg/Liquidation.h"
 #include "protocol/bybit/msg/OrderBookLevel.h"
 #include "protocol/bybit/msg/PublicTrade.h"
 #include "protocol/common/DecimalText.h"
@@ -34,6 +36,11 @@ namespace scoof::adapter::bybit::details {
     // Bybit's side of a trade is the taker's, which is the aggressor.
     [[nodiscard]]
     std::optional<TradeTick> to_trade(const InstrumentSpec& spec, const scoof::bybit::PublicTrade& trade, LocalTime ts_local);
+
+    // Bybit's side of a liquidation is the position's, Buy a long; its price the bankruptcy one,
+    // at the tick, as Bybit sends it.
+    [[nodiscard]]
+    std::optional<Liquidation> to_liquidation(const InstrumentSpec& spec, const scoof::bybit::Liquidation& liquidation, LocalTime ts_local);
 
     // A closed kline as a bar of `bar_type`, which must outlive it, as a Bar refers to its type;
     // nothing for one still open. Its time is when it closed: the millisecond after its end.

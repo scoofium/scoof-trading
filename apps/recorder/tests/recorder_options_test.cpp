@@ -28,7 +28,7 @@ TEST(RecorderOptionsTest, DefaultsToEverythingOfTheVenuesDefaultInstrument) {
     ASSERT_TRUE(options);
     EXPECT_EQ(options->venue, "bybit");
     EXPECT_TRUE(options->instruments.empty());
-    EXPECT_EQ(options->data, (std::vector{FeedData::Trades, FeedData::Quotes, FeedData::Book, FeedData::Funding}));
+    EXPECT_EQ(options->data, (std::vector{FeedData::Trades, FeedData::Quotes, FeedData::Book, FeedData::Funding, FeedData::Liquidations}));
     EXPECT_EQ(options->out, "recordings");
     EXPECT_EQ(options->period, 1h);
     EXPECT_EQ(options->stats_every, 60s);

@@ -26,6 +26,12 @@ namespace scoof::bybit {
         return std::format("tickers.{}", symbol);
     }
 
+    // Linear and inverse contracts only.
+    [[nodiscard]]
+    inline std::string liquidation_topic(const std::string_view symbol) {
+        return std::format("allLiquidation.{}", symbol);
+    }
+
     [[nodiscard]]
     inline std::string kline_topic(const KlineInterval interval, const std::string_view symbol) {
         return std::format("kline.{}.{}", to_string(interval), symbol);

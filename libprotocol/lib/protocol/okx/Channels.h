@@ -36,6 +36,14 @@ namespace scoof::okx {
         return {.channel = "funding-rate", .inst_id = std::string(inst_id)};
     }
 
+    // The liquidations of every instrument of `inst_type`: SWAP, FUTURES, MARGIN or OPTION.
+    inline constexpr std::string_view LIQUIDATION_ORDERS = "liquidation-orders";
+
+    [[nodiscard]]
+    inline ChannelArg liquidation_orders_channel(const InstType inst_type) {
+        return {.channel = std::string(LIQUIDATION_ORDERS), .inst_type = std::string(to_string(inst_type))};
+    }
+
     // Business stream.
 
     // Every trade, unmerged.

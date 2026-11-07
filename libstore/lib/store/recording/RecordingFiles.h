@@ -27,6 +27,7 @@ namespace scoof::store {
         std::vector<std::filesystem::path> quotes{};
         std::vector<std::filesystem::path> books{};
         std::vector<std::filesystem::path> funding{};
+        std::vector<std::filesystem::path> liquidations{};
         // The saved pages of the venue's instruments, in their order, of the list the replay
         // starts under (see find_recording()); none if none were saved.
         std::vector<std::filesystem::path> instruments{};
@@ -43,7 +44,7 @@ namespace scoof::store {
         // Whether there is no Parquet file at all.
         [[nodiscard]]
         bool empty() const noexcept {
-            return trades.empty() && quotes.empty() && books.empty() && funding.empty();
+            return trades.empty() && quotes.empty() && books.empty() && funding.empty() && liquidations.empty();
         }
     };
 

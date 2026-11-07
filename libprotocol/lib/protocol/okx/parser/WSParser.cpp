@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "protocol/details/JsonDocument.h"
+#include "protocol/okx/Channels.h"
 #include "protocol/okx/details/Readers.h"
 
 namespace scoof::okx {
@@ -92,6 +93,9 @@ namespace scoof::okx {
             }
             if (channel == "funding-rate") {
                 return read_push<FundingRate>(fields, message, std::move(arg), details::read_funding_rate);
+            }
+            if (channel == LIQUIDATION_ORDERS) {
+                return read_push<LiquidationOrder>(fields, message, std::move(arg), details::read_liquidation_order);
             }
             if (channel.starts_with("candle")) {
                 return read_candle_update(fields, message, std::move(arg));

@@ -89,6 +89,12 @@ namespace scoof::adapter::bybit {
         bool subscribe_funding(std::string_view instrument_id);
         bool unsubscribe_funding(std::string_view instrument_id);
 
+        // The positions of `instrument_id` Bybit liquidates ("allLiquidation."), each as it
+        // pushes it, every 500 ms when there are any; not all of them, as Bybit says, so a
+        // sample. Linear and inverse contracts only: false for spot.
+        bool subscribe_liquidations(std::string_view instrument_id);
+        bool unsubscribe_liquidations(std::string_view instrument_id);
+
         // History, given to `done` once, oldest first, on the loop's thread; not if the feed is
         // destroyed first. Each returns false, without calling `done`, for a key as above.
         //

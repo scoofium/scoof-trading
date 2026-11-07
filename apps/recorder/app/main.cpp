@@ -1,6 +1,7 @@
 // The market data recorder: a venue's public market data, live, written to Parquet files that
-// libstore's readers, and so backtests, read back: trades, quotes, order books and perpetuals'
-// funding rates, of the instruments asked for, a file each period of each. See
+// libstore's readers, and so backtests, read back: trades, quotes, order books, perpetuals'
+// funding rates and contracts' liquidations, of the instruments asked for, a file each period
+// of each. See
 // recorder/RecorderOptions.h for the options, and recorder/Recording.h for what it does.
 //
 // It needs no API key: the data is public, and always mainnet's, which demo trading trades on

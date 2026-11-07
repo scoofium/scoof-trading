@@ -120,6 +120,47 @@ TEST_F(OkxParserTest, FundingRates) {
     EXPECT_EQ(funding.ts, 1700724675402ms);
 }
 
+TEST_F(OkxParserTest, LiquidationOrders) {
+    // As OKX pushed them: of a swap in long/short mode, its size in contracts, and in one-way mode.
+    const auto update = parse_as<okx::LiquidationUpdate>(parser, R"({"arg":{"channel":"liquidation-orders","instType":"SWAP"},
+        "data":[{"details":[{"bkLoss":"0","bkPx":"0.003733","ccy":"","posSide":"long","side":"sell","sz":"6039","ts":"1794063550737"},
+                            {"bkLoss":"1.5","bkPx":"0.0038","ccy":"","posSide":"net","side":"buy","sz":"2","ts":"1794063550800"}],
+                 "instFamily":"PUMP-USDT","instId":"PUMP-USDT-SWAP","instType":"SWAP","uly":"PUMP-USDT"}]})");
+    EXPECT_EQ(update.arg.channel, "liquidation-orders");
+    EXPECT_EQ(update.arg.inst_type, "SWAP");
+    ASSERT_EQ(update.data.size(), 1u);
+    const auto& order = update.data[0];
+    EXPECT_EQ(order.inst_id, "PUMP-USDT-SWAP");
+    EXPECT_EQ(order.inst_type, okx::InstType::Swap);
+    EXPECT_EQ(order.inst_family, "PUMP-USDT");
+    ASSERT_EQ(order.details.size(), 2u);
+
+    const auto& first = order.details[0];
+    expect_decimal(first.bk_px, 3733, 6);
+    EXPECT_EQ(first.pos_side, okx::PositionSide::Long);
+    EXPECT_EQ(first.side, okx::Side::Sell);
+    expect_decimal(first.sz, 6039, 0);
+    EXPECT_EQ(first.ts, 1794063550737ms);
+    EXPECT_EQ(order.details[1].pos_side, okx::PositionSide::Net);
+    EXPECT_EQ(order.details[1].side, okx::Side::Buy);
+}
+
+TEST_F(OkxParserTest, AMarginLiquidationMayLeaveItsSidesAndPriceEmpty) {
+    // As OKX pushed it: of margin, a loss to 16 decimals, rounded, and no side or price.
+    const auto update = parse_as<okx::LiquidationUpdate>(parser, R"({"arg":{"channel":"liquidation-orders","instType":"MARGIN"},
+        "data":[{"details":[{"bkLoss":"-1.4640019240075755","bkPx":"","ccy":"USDT","dealAmount":"8.9573","posSide":"","side":"",
+                             "sz":"10.4213019240075755","ts":"1794063555000"}],"instId":"PUMP-USDT","instType":"MARGIN","uly":""}]})");
+    ASSERT_EQ(update.data.size(), 1u);
+    ASSERT_EQ(update.data[0].details.size(), 1u);
+    const auto& detail = update.data[0].details[0];
+    EXPECT_FALSE(detail.bk_px);
+    EXPECT_FALSE(detail.pos_side);
+    EXPECT_FALSE(detail.side);
+    EXPECT_TRUE(detail.bk_loss);
+    EXPECT_EQ(detail.ccy, "USDT");
+    EXPECT_TRUE(update.data[0].inst_family.empty());
+}
+
 TEST_F(OkxParserTest, Trades) {
     const auto update = parse_as<okx::TradeUpdate>(parser, R"({"arg":{"channel":"trades","instId":"BTC-USDT"},
         "data":[{"instId":"BTC-USDT","tradeId":"130639474","px":"42219.9","sz":"0.12060306","side":"buy","ts":"1630048897897",

@@ -2,9 +2,11 @@
 
 #include <chrono>
 #include <span>
+#include <string_view>
 #include <utility>
 #include <vector>
 
+#include "protocol/okx/Channels.h"
 #include "protocol/okx/Endpoints.h"
 #include "protocol/okx/Requests.h"
 
@@ -20,6 +22,11 @@ namespace scoof::adapter::okx {
             };
         }
 
+        // Whether OKX serves `channel` for every instrument of a type, named in place of an inst_id.
+        bool of_a_type(const std::string_view channel) noexcept {
+            return channel == api::LIQUIDATION_ORDERS;
+        }
+
         // "<channel>:<rest>" as the channel and the rest, which is empty without a colon.
         std::pair<std::string, std::string> split(const std::string_view named) {
             const auto colon = named.find(':');
@@ -31,8 +38,12 @@ namespace scoof::adapter::okx {
             std::vector<api::ChannelArg> out;
             out.reserve(topics.size());
             for (const std::string_view named: topics) {
-                auto [channel, inst_id] = split(named);
-                out.push_back({.channel = std::move(channel), .inst_id = std::move(inst_id)});
+                auto [channel, rest] = split(named);
+                if (of_a_type(channel)) {
+                    out.push_back({.channel = std::move(channel), .inst_type = std::move(rest)});
+                } else {
+                    out.push_back({.channel = std::move(channel), .inst_id = std::move(rest)});
+                }
             }
             return out;
         }

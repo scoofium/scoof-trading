@@ -7,7 +7,9 @@
 //   inst_id:  every channel of it: bbo-tbt, books, tickers, trades-all and candle1m, and
 //             funding-rate of a swap (an inst_id ending in -SWAP)
 //   channels: bbo-tbt, books5, books, tickers, trades and funding-rate go to the public stream;
-//             trades-all and candle<bar> (candle1m, candle1H, candle1Dutc, ...) to the business stream
+//             trades-all and candle<bar> (candle1m, candle1H, candle1Dutc, ...) to the business stream;
+//             liquidation-orders, of an instrument type rather than an inst_id (liquidation-orders:SWAP),
+//             to the public stream
 
 #include <algorithm>
 #include <array>
@@ -77,6 +79,16 @@ namespace {
             for (const auto& funding: update.data) {
                 std::println("funding {} rate {} at {} ms, next {}", funding.inst_id, funding.funding_rate ? std::format("{}", *funding.funding_rate) : std::string("-"),
                              funding.funding_time.count(), funding.next_funding_time ? std::format("at {} ms", funding.next_funding_time->count()) : std::string("-"));
+            }
+        }
+
+        // The side is the closing order's: sell is a long liquidated.
+        void operator()(const api::LiquidationUpdate& update) const {
+            for (const auto& order: update.data) {
+                for (const auto& detail: order.details) {
+                    std::println("liquidation {} {} {} {} at {}", order.inst_id, detail.pos_side ? to_string(*detail.pos_side) : "-",
+                                 detail.side ? to_string(*detail.side) : "-", detail.sz, detail.bk_px ? std::format("{}", *detail.bk_px) : std::string("-"));
+                }
             }
         }
 

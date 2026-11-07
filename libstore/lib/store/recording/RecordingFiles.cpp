@@ -16,7 +16,7 @@
 
 namespace scoof::store {
     namespace {
-        constexpr std::array KINDS{RecordedData::Trades, RecordedData::Quotes, RecordedData::Book, RecordedData::Funding};
+        constexpr std::array KINDS{RecordedData::Trades, RecordedData::Quotes, RecordedData::Book, RecordedData::Funding, RecordedData::Liquidations};
 
         bool in_range(const PeriodName& period, const RecordingRange& range) {
             return (!range.from || period.begin >= *range.from) && (!range.until || period.begin < *range.until);
@@ -25,10 +25,11 @@ namespace scoof::store {
 
     const std::vector<std::filesystem::path>& RecordingFiles::of(const RecordedData data) const noexcept {
         switch (data) {
-            case RecordedData::Trades:  return trades;
-            case RecordedData::Quotes:  return quotes;
-            case RecordedData::Book:    return books;
-            case RecordedData::Funding: return funding;
+            case RecordedData::Trades:       return trades;
+            case RecordedData::Quotes:       return quotes;
+            case RecordedData::Book:         return books;
+            case RecordedData::Funding:      return funding;
+            case RecordedData::Liquidations: return liquidations;
         }
         return trades;
     }
@@ -73,7 +74,7 @@ namespace scoof::store {
                 break;
             }
         }
-        const std::array<std::vector<std::filesystem::path>*, KINDS.size()> into{&files.trades, &files.quotes, &files.books, &files.funding};
+        const std::array<std::vector<std::filesystem::path>*, KINDS.size()> into{&files.trades, &files.quotes, &files.books, &files.funding, &files.liquidations};
         for (std::size_t i = 0; i < KINDS.size(); ++i) {
             std::ranges::sort(found[i], {}, &std::pair<PeriodName, std::filesystem::path>::first);
             for (auto& [period, path]: found[i]) {

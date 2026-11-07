@@ -80,10 +80,11 @@ namespace scoof::robot {
         // What the items of `data` are called.
         std::string_view items_of(const store::RecordedData data) {
             switch (data) {
-                case store::RecordedData::Trades:  return "trades";
-                case store::RecordedData::Quotes:  return "quotes";
-                case store::RecordedData::Book:    return "book updates";
-                case store::RecordedData::Funding: return "funding rates";
+                case store::RecordedData::Trades:       return "trades";
+                case store::RecordedData::Quotes:       return "quotes";
+                case store::RecordedData::Book:         return "book updates";
+                case store::RecordedData::Funding:      return "funding rates";
+                case store::RecordedData::Liquidations: return "liquidations";
             }
             return "items";
         }
@@ -382,6 +383,9 @@ namespace scoof::robot {
             }
             reporter.info("{}: {} files of trades, {} of order books, {} of quotes, {} of funding rates{}", *options.data, files->trades.size(), files->books.size(),
                           files->quotes.size(), files->funding.size(), days);
+            if (!files->liquidations.empty()) {
+                reporter.info("  its {} files of liquidations are not replayed: no strategy takes them", files->liquidations.size());
+            }
             if (!files->incomplete.empty()) {
                 reporter.info("  {} files left out, still a .part: being recorded, or cut short, as {}", files->incomplete.size(), files->incomplete.front().string());
             }
@@ -465,6 +469,9 @@ namespace scoof::robot {
                     break;
                 case store::RecordedData::Funding:
                     source = source_of<FundingFile, store::FundingReader>(files, layout.funding_columns(spec));
+                    break;
+                case store::RecordedData::Liquidations: // never among those replayed, see above
+                    source = std::unexpected(store::StoreError{store::StoreErrc::unsupported_column_type, "liquidations are not replayed"});
                     break;
             }
             if (!source) {

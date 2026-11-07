@@ -24,12 +24,20 @@ namespace scoof::adapter::bybit {
         constexpr std::string_view QUOTES = "orderbook.1.";
         constexpr std::string_view TRADES = "publicTrade.";
         constexpr std::string_view TICKERS = "tickers.";
+        constexpr std::string_view LIQUIDATIONS = "allLiquidation.";
 
         // The symbol of `id`, of a category the feed serves; nothing for an id of another venue,
         // or an option. It views `id`.
         std::optional<BybitSymbol> served_symbol(const InstrumentId& id) noexcept {
             const auto symbol = bybit_symbol(id);
             return symbol && symbol->category != api::Category::Option ? symbol : std::nullopt;
+        }
+
+        // Whether `instrument_id` is of a contract the feed serves: linear or inverse, not spot.
+        bool contract_of(const std::string_view instrument_id) noexcept {
+            const auto id = InstrumentId::from(instrument_id);
+            const auto symbol = id ? served_symbol(*id) : std::nullopt;
+            return symbol && symbol->category != api::Category::Spot;
         }
 
         bool served(const BarType& type) noexcept {
@@ -212,21 +220,19 @@ namespace scoof::adapter::bybit {
     }
 
     bool MarketFeed::subscribe_funding(const std::string_view instrument_id) {
-        const auto id = InstrumentId::from(instrument_id);
-        const auto symbol = id ? served_symbol(*id) : std::nullopt;
-        if (!symbol || symbol->category == api::Category::Spot) {
-            return false;
-        }
-        return change(instrument_id, TICKERS, FeedData::Funding, true);
+        return contract_of(instrument_id) && change(instrument_id, TICKERS, FeedData::Funding, true);
     }
 
     bool MarketFeed::unsubscribe_funding(const std::string_view instrument_id) {
-        const auto id = InstrumentId::from(instrument_id);
-        const auto symbol = id ? served_symbol(*id) : std::nullopt;
-        if (!symbol || symbol->category == api::Category::Spot) {
-            return false;
-        }
-        return change(instrument_id, TICKERS, FeedData::Funding, false);
+        return contract_of(instrument_id) && change(instrument_id, TICKERS, FeedData::Funding, false);
+    }
+
+    bool MarketFeed::subscribe_liquidations(const std::string_view instrument_id) {
+        return contract_of(instrument_id) && change(instrument_id, LIQUIDATIONS, FeedData::Liquidations, true);
+    }
+
+    bool MarketFeed::unsubscribe_liquidations(const std::string_view instrument_id) {
+        return contract_of(instrument_id) && change(instrument_id, LIQUIDATIONS, FeedData::Liquidations, false);
     }
 
     bool MarketFeed::subscribe_trades(const std::string_view instrument_id) {
@@ -318,6 +324,12 @@ namespace scoof::adapter::bybit {
             }
         } else if (const auto* ticker = std::get_if<api::Ticker>(&*message)) {
             on_ticker(stream, *ticker, ts_local);
+        } else if (const auto* liquidations = std::get_if<api::Liquidations>(&*message)) {
+            for (const auto& liquidation: liquidations->data) {
+                const InstrumentSpec* instrument = spec(liquidation.symbol);
+                adapter::details::deliver(instrument ? details::to_liquidation(*instrument, liquidation, ts_local) : std::nullopt, _callbacks.on_liquidation,
+                                          _stats.liquidations, _stats);
+            }
         } else if (const auto* klines = std::get_if<api::KlineUpdate>(&*message)) {
             const auto* subscribed = _bars.subscribed(api::kline_topic(klines->interval, klines->symbol));
             if (subscribed == nullptr) {

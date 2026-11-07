@@ -18,6 +18,7 @@
 #include "adapter/common/feed/MarketFeedStats.h"
 #include "io/IOContext.h"
 #include "model/instrument/Instruments.h"
+#include "model/liquidation/Liquidation.h"
 #include "recorder/MarketRecorder.h"
 #include "recorder/RecorderErrc.h"
 #include "recorder/RecorderError.h"
@@ -89,6 +90,17 @@ namespace {
             return true;
         }
 
+        // Gives one liquidation, a long of 1.5 at 142.25.
+        bool subscribe_liquidations(const std::string_view id) {
+            subscribed.emplace(FeedData::Liquidations, id);
+            _context.post([this, instrument = *InstrumentId::from(id)] {
+                const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch());
+                ++_stats.liquidations;
+                _callbacks.on_liquidation(*Liquidation::from(instrument, PositionSide::Long, Price<>(142250, 3), Quantity<>(15, 1), now, now));
+            });
+            return true;
+        }
+
         std::set<std::pair<FeedData, std::string>> subscribed;
         std::string refused;
 
@@ -153,6 +165,22 @@ TEST_F(RecordingTest, SubscribesOnceReadyAndWritesWhatComesUntilStopped) {
         EXPECT_TRUE(files[0].starts_with(std::format("{}_trades_", id.symbol()))) << files[0];
         EXPECT_TRUE(files[0].ends_with(".parquet")) << files[0];
     }
+}
+
+TEST_F(RecordingTest, LiquidationsAreRecordedOfContractsAlone) {
+    const io::IOContext context;
+    MarketRecorder market({.directory = directory});
+    FakeFeed feed(context, recorder::recording_callbacks<LoadError>(market, log));
+    const auto code = recorder::run_recording(context, feed, instruments, market, plan({"SOLUSDT-LINEAR.BYBIT", "BTCUSDT-SPOT.BYBIT"}, {FeedData::Liquidations}), log);
+    EXPECT_EQ(code, 0) << (errors.empty() ? "" : errors.front());
+
+    EXPECT_EQ(feed.subscribed, (std::set<std::pair<FeedData, std::string>>{{FeedData::Liquidations, "SOLUSDT-LINEAR.BYBIT"}}));
+    EXPECT_TRUE(said(infos, "BTCUSDT-SPOT.BYBIT: no liquidations, as it is not a contract"));
+    EXPECT_TRUE(said(infos, "1 liquidations received"));
+    EXPECT_EQ(market.stats().written, 1u);
+    const auto files = file_names(market.directory_of(SOL));
+    ASSERT_EQ(files.size(), 1u);
+    EXPECT_TRUE(files[0].starts_with("SOLUSDT-LINEAR_liquidations_")) << files[0];
 }
 
 TEST_F(RecordingTest, FailsForAnInstrumentTheVenueDoesNotList) {

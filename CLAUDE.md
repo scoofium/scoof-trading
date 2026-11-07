@@ -64,8 +64,9 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   MSVC), and `tools/decimal/` (`Fixed`, and `DecimalText.h`, which reads decimals from their text exactly:
   what strategies, programs and libprotocol's parsers read numbers with).
 - **libmodel** (`model`): the domain's values: prices, quantities, instruments, ticks, bars,
-  order books and deltas, orders, fills, positions, funding rates and the payments they make.
-  Nothing runs here. A pair's `Position` holds its base currency (`Position::of()`): a fee
+  order books and deltas, orders, fills, positions, funding rates and the payments they make,
+  and the liquidations venues push (`Liquidation`: the side of the position, its bankruptcy
+  price and size; a sample, as venues leave some out). Nothing runs here. A pair's `Position` holds its base currency (`Position::of()`): a fee
   charged in it comes out of the quantity, and what is finer than the size precision is kept
   as `dust()`. Contracts (`CryptoPerpetual`, `CryptoFuture`) are linear only, settled in the
   quote currency and sized in the base currency: a venue that sizes them in contracts converts
@@ -118,7 +119,9 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   streams and libprotocol messages into the model's data, orders and positions, handed on through
   callbacks. It handles reconnecting streams, instrument loading, history (`MarketFeed`, with
   perpetuals' funding rates: Bybit's from its tickers, OKX's from "funding-rate", each passed
-  on only when it changes, and each stream's outages, as `FeedOutage`s of what it carried, from
+  on only when it changes; contracts' liquidations: Bybit's "allLiquidation", OKX's
+  "liquidation-orders", one subscription of every instrument of a type, filtered to those
+  subscribed to; and each stream's outages, as `FeedOutage`s of what it carried, from
   `on_disconnected` to `on_reconnected`), execution tracking and the private feeds (`PrivateFeed`: login, then the account's orders,
   fills, positions and balances, the latter also as the model's `AccountBalance`s, which the
   trackers make at the precisions of `Currencies`, and, of Bybit, the funding its positions pay, which the
@@ -248,14 +251,14 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   layout of the recordings in `data/`.
 - **recorder** (in `apps/recorder/`: `recorder`, `recorder_redis`, program `scoof_recorder`, namespace `scoof::recorder`): records a
   venue's public market data, live, to Parquet files libstore reads back. `MarketRecorder`
-  owns libstore's `AsyncRecorder` of trades, quotes, books and funding rates: `add()` an
+  owns libstore's `AsyncRecorder` of trades, quotes, books, funding rates and liquidations: `add()` an
   instrument's data before `start()`, each to files of its own under `<out>/<instrument id>/`,
-  named `<symbol>_<trades|quotes|orderbook|funding>_<period>.parquet`, at the instrument's
+  named `<symbol>_<trades|quotes|orderbook|funding|liquidations>_<period>.parquet`, at the instrument's
   scales; `record()` on the feed's loop; what was not added is counted, not written.
   `Recording.h`: `recording_callbacks<LoadError>()` makes a venue's `MarketFeedCallbacks` that
   record, and log outages; `run_recording()` runs any `RecordableFeed` (Bybit's and OKX's
   `MarketFeed`) into it: once the feed is ready, adds each instrument's data (funding of
-  perpetuals only), starts the recorder, subscribes, says the counts every `--stats`, and on
+  perpetuals only, liquidations of contracts only), starts the recorder, subscribes, says the counts every `--stats`, and on
   SIGINT/SIGTERM or `--seconds` writes and closes every file. Its log is a `RecorderLog` of the
   program's, not librobot's `Reporter`, as it links no robot. `InstrumentPages` keeps the venue's
   instruments responses as the feed fetched them (through the `RestFetch` it wraps), and
@@ -287,10 +290,10 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   is all that knows the venues. Nothing reads these files back yet: libstore has no reader of
   bars, and a backtest refuses a strategy that asks for the venue's. A `network` test
   sees that two days' bars meet at their end on each venue, which offline tests only assume.
-- **libstore** (`store`, optional): `reader/`'s `TradeReader`, `QuoteReader`, `BookReader` and
-  `FundingReader` read Parquet files into model ticks, order book updates and funding rates,
-  with the columns described by `TradeColumns`, `QuoteColumns`, `BookColumns` and
-  `FundingColumns`. A book file has a level a row; `BookReader` gives the rows
+- **libstore** (`store`, optional): `reader/`'s `TradeReader`, `QuoteReader`, `BookReader`,
+  `FundingReader` and `LiquidationReader` read Parquet files into model ticks, order book
+  updates, funding rates and liquidations, with the columns described by `TradeColumns`,
+  `QuoteColumns`, `BookColumns`, `FundingColumns` and `LiquidationColumns`. A book file has a level a row; `BookReader` gives the rows
   of one update together as `OrderBookDeltas`. `writer/ParquetWriter<T>` writes any type with
   a model `Schema`, a column a field: text, TIMESTAMP in milliseconds (UTC), INT64 whole
   numbers, and `DECIMAL(18)` at one scale a column, the finest of the first row group's unless
@@ -344,7 +347,7 @@ Conventions visible across the code:
   way too. Namespaces are not the prefixes: libprotocol's venues are `scoof::bybit`.
 - Under that, sources are grouped in folders by what they are about:
   - model: `tick/`, `bar/`, `book/`, `order/` (its events in `order/event/`), `position/`,
-    `funding/`, `instrument/`, `domain/`, `account/`, `schema/`.
+    `funding/`, `liquidation/`, `instrument/`, `domain/`, `account/`, `schema/`.
   - connect: `https/` (`message/`, `error/`), `ws/` (`error/`), `redis/` (`message/`, `error/`, `stream/`), `tls/`.
   - protocol, per venue: `enums/`, `msg/`, `parser/`, `trade/` (the order requests).
   - adapter: `common/` (`stream/`, `feed/`, `history/`, `instrument/`, `execution/`, `rest/`),

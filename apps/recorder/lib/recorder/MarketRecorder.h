@@ -13,6 +13,7 @@
 #include "model/book/OrderBookDeltas.h"
 #include "model/funding/FundingRate.h"
 #include "model/instrument/InstrumentSpec.h"
+#include "model/liquidation/Liquidation.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
 #include "recorder/DataSeen.h"
@@ -40,7 +41,7 @@ namespace scoof::recorder {
     // for any.
     class MarketRecorder final {
     public:
-        using Recorder = store::AsyncRecorder<TradeTick, QuoteTick, OrderBookDeltas, FundingRate>;
+        using Recorder = store::AsyncRecorder<TradeTick, QuoteTick, OrderBookDeltas, FundingRate, Liquidation>;
 
         explicit MarketRecorder(MarketRecorderConfig config);
 
@@ -61,6 +62,7 @@ namespace scoof::recorder {
         void record(const QuoteTick& quote);
         void record(const OrderBookDeltas& book);
         void record(const FundingRate& funding);
+        void record(const Liquidation& liquidation);
 
         // Writes everything recorded before, closes every file, giving it its name, and stops
         // the thread: the first error closing a file, all of which take_errors() has too.
@@ -87,7 +89,7 @@ namespace scoof::recorder {
         template<typename Visit>
         void each_seen(Visit&& visit) const {
             for (const auto& [id, sinks]: _sinks) {
-                const bool added[]{sinks.trades.has_value(), sinks.quotes.has_value(), sinks.books.has_value(), sinks.funding.has_value()};
+                const bool added[]{sinks.trades.has_value(), sinks.quotes.has_value(), sinks.books.has_value(), sinks.funding.has_value(), sinks.liquidations.has_value()};
                 for (std::size_t i = 0; i < sinks.seen.size(); ++i) {
                     if (added[i]) {
                         visit(id.view(), static_cast<store::RecordedData>(i), sinks.seen[i]);
@@ -103,7 +105,8 @@ namespace scoof::recorder {
             std::optional<Recorder::Sink<QuoteTick>> quotes;
             std::optional<Recorder::Sink<OrderBookDeltas>> books;
             std::optional<Recorder::Sink<FundingRate>> funding;
-            std::array<DataSeen, 4> seen{}; // by store::RecordedData
+            std::optional<Recorder::Sink<Liquidation>> liquidations;
+            std::array<DataSeen, 5> seen{}; // by store::RecordedData
         };
 
         template<typename T>

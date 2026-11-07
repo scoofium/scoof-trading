@@ -18,7 +18,8 @@ namespace scoof::adapter::okx {
     ws::WSEndpoint business_stream_endpoint(bool demo = false);
 
     // A StreamConnection's topic for `channel` of `inst_id`, "<channel>:<inst_id>", which
-    // stream_protocol() turns back into OKX's arguments.
+    // stream_protocol() turns back into OKX's arguments. Of a channel OKX serves for all the
+    // instruments of a type, such as "liquidation-orders", `inst_id` is the type: "SWAP".
     [[nodiscard]]
     std::string topic(std::string_view channel, std::string_view inst_id);
 

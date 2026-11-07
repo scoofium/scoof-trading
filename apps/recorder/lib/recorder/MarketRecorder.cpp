@@ -17,11 +17,12 @@ namespace scoof::recorder {
         // What the recording keeps of `data`; bars are none of it, refused before.
         store::RecordedData recorded(const adapter::FeedData data) noexcept {
             switch (data) {
-                case adapter::FeedData::Trades:  return store::RecordedData::Trades;
-                case adapter::FeedData::Quotes:  return store::RecordedData::Quotes;
-                case adapter::FeedData::Book:    return store::RecordedData::Book;
-                case adapter::FeedData::Funding: return store::RecordedData::Funding;
-                case adapter::FeedData::Bars:    break;
+                case adapter::FeedData::Trades:       return store::RecordedData::Trades;
+                case adapter::FeedData::Quotes:       return store::RecordedData::Quotes;
+                case adapter::FeedData::Book:         return store::RecordedData::Book;
+                case adapter::FeedData::Funding:      return store::RecordedData::Funding;
+                case adapter::FeedData::Liquidations: return store::RecordedData::Liquidations;
+                case adapter::FeedData::Bars:         break;
             }
             return store::RecordedData::Trades;
         }
@@ -54,10 +55,11 @@ namespace scoof::recorder {
             return std::unexpected(RecorderError{RecorderErrc::not_recordable, std::format("bars of {}: not recorded, as they are made of the trades", id.value())});
         }
         Sinks& sinks = _sinks[CString<>(id.value())];
-        const bool added = data == adapter::FeedData::Trades ? sinks.trades.has_value()
-                         : data == adapter::FeedData::Quotes ? sinks.quotes.has_value()
-                         : data == adapter::FeedData::Book   ? sinks.books.has_value()
-                                                             : sinks.funding.has_value();
+        const bool added = data == adapter::FeedData::Trades  ? sinks.trades.has_value()
+                         : data == adapter::FeedData::Quotes  ? sinks.quotes.has_value()
+                         : data == adapter::FeedData::Book    ? sinks.books.has_value()
+                         : data == adapter::FeedData::Funding ? sinks.funding.has_value()
+                                                              : sinks.liquidations.has_value();
         if (added) {
             return std::unexpected(RecorderError{RecorderErrc::conflict, std::format("{} of {}: recorded already", data, id.value())});
         }
@@ -99,6 +101,14 @@ namespace scoof::recorder {
                     return std::unexpected(not_made(instrument, data, writer.error()));
                 }
                 sinks.funding = _recorder.add<FundingRate>(std::move(*writer));
+                break;
+            }
+            case adapter::FeedData::Liquidations: {
+                auto writer = rotating<Liquidation>(std::move(rotation), instrument);
+                if (!writer) {
+                    return std::unexpected(not_made(instrument, data, writer.error()));
+                }
+                sinks.liquidations = _recorder.add<Liquidation>(std::move(*writer));
                 break;
             }
             case adapter::FeedData::Bars:
@@ -143,6 +153,10 @@ namespace scoof::recorder {
 
     void MarketRecorder::record(const FundingRate& funding) {
         record(funding, &Sinks::funding, store::RecordedData::Funding);
+    }
+
+    void MarketRecorder::record(const Liquidation& liquidation) {
+        record(liquidation, &Sinks::liquidations, store::RecordedData::Liquidations);
     }
 
     MarketRecorderStats MarketRecorder::stats() const noexcept {

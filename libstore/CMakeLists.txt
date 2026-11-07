@@ -12,6 +12,7 @@ add_library(store STATIC
         lib/store/details/ParquetSink.cpp
         lib/store/reader/BookReader.cpp
         lib/store/reader/FundingReader.cpp
+        lib/store/reader/LiquidationReader.cpp
         lib/store/reader/QuoteReader.cpp
         lib/store/reader/TradeReader.cpp
         lib/store/recording/RecordingFiles.cpp

@@ -6,7 +6,8 @@
 //   defaults: linear BTCUSDT
 //   symbol:   every topic of it: orderbook.1.<symbol>, orderbook.50.<symbol>, publicTrade.<symbol>,
 //             tickers.<symbol> (with the funding rate of a perpetual) and kline.1.<symbol>
-//   topics:   orderbook.<depth>.<symbol>, publicTrade.<symbol>, tickers.<symbol>, kline.<interval>.<symbol>
+//   topics:   orderbook.<depth>.<symbol>, publicTrade.<symbol>, tickers.<symbol>, kline.<interval>.<symbol>,
+//             allLiquidation.<symbol> (contracts only: Bybit refuses a request with it for spot)
 
 #include <chrono>
 #include <csignal>
@@ -57,6 +58,13 @@ namespace {
             std::println("ticker {} {:<8} last {} mark {} funding {} next at {}", ticker.symbol, to_string(ticker.type),
                          value(ticker.last_price), value(ticker.mark_price), value(ticker.funding_rate),
                          ticker.next_funding_time ? std::format("{} ms", ticker.next_funding_time->count()) : std::string("-"));
+        }
+
+        // The side is the position's: Buy is a long liquidated.
+        void operator()(const api::Liquidations& liquidations) const {
+            for (const auto& liquidation: liquidations.data) {
+                std::println("liquidation {} {:<4} {} at {}", liquidation.symbol, to_string(liquidation.side), liquidation.size, liquidation.price);
+            }
         }
 
         void operator()(const api::KlineUpdate& update) const {

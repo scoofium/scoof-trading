@@ -110,6 +110,30 @@ TEST_F(BybitParserTest, PublicTrades) {
     EXPECT_EQ(second.seq, 0u);
 }
 
+TEST_F(BybitParserTest, Liquidations) {
+    // As Bybit pushed it: Buy is a long liquidated, as the price fell.
+    const auto liquidations = parse_as<bybit::Liquidations>(parser, R"({
+        "topic":"allLiquidation.ENAUSDT","type":"snapshot","ts":1794063706848,
+        "data":[{"T":1794063706448,"s":"ENAUSDT","S":"Buy","v":"14225","p":"0.15831"},
+                {"T":1794063706500,"s":"ENAUSDT","S":"Sell","v":"0.5","p":"0.16"}]})");
+    EXPECT_EQ(liquidations.ts, 1794063706848ms);
+    ASSERT_EQ(liquidations.data.size(), 2u);
+
+    const auto& first = liquidations.data[0];
+    EXPECT_EQ(first.time, 1794063706448ms);
+    EXPECT_EQ(first.symbol, "ENAUSDT");
+    EXPECT_EQ(first.side, bybit::Side::Buy);
+    expect_decimal(first.size, 14225, 0);
+    expect_decimal(first.price, 15831, 5);
+    EXPECT_EQ(liquidations.data[1].side, bybit::Side::Sell);
+}
+
+TEST_F(BybitParserTest, ALiquidationWithoutItsPriceIsUnreadable) {
+    const auto parsed = parser.parse(R"({"topic":"allLiquidation.ENAUSDT","ts":1,"data":[{"T":1,"s":"ENAUSDT","S":"Buy","v":"1"}]})");
+    ASSERT_FALSE(parsed);
+    EXPECT_EQ(parsed.error().field, "p");
+}
+
 TEST_F(BybitParserTest, LinearTickerSnapshot) {
     const auto ticker = parse_as<bybit::Ticker>(parser, R"({
         "topic":"tickers.BTCUSDT","type":"snapshot",

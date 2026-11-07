@@ -51,6 +51,16 @@ namespace scoof::adapter::bybit::details {
         return TradeTick::from(spec.id(), *trade_price, *trade_size, aggressor, trade.trade_id, trade.time, ts_local);
     }
 
+    std::optional<Liquidation> to_liquidation(const InstrumentSpec& spec, const scoof::bybit::Liquidation& liquidation, const LocalTime ts_local) {
+        const auto bankruptcy = price(spec, liquidation.price);
+        const auto size = quantity(spec, liquidation.size);
+        if (!bankruptcy || !size) {
+            return std::nullopt;
+        }
+        const PositionSide side = liquidation.side == scoof::bybit::Side::Buy ? PositionSide::Long : PositionSide::Short;
+        return Liquidation::from(spec.id(), side, *bankruptcy, *size, liquidation.time, ts_local);
+    }
+
     std::optional<Bar> to_bar(const InstrumentSpec& spec, const BarType& bar_type, const scoof::bybit::Kline& kline, const LocalTime ts_local) {
         if (!kline.confirm) {
             return std::nullopt;

@@ -20,6 +20,7 @@ namespace scoof::recorder {
         std::uint64_t quotes = 0;
         std::uint64_t book_updates = 0;
         std::uint64_t funding_rates = 0;
+        std::uint64_t liquidations = 0;
         std::uint64_t disconnects = 0;
         std::uint64_t book_resyncs = 0;
         std::uint64_t recorded = 0;
@@ -37,6 +38,7 @@ namespace scoof::recorder {
                 .quotes = feed.quotes,
                 .book_updates = feed.books,
                 .funding_rates = feed.funding_rates,
+                .liquidations = feed.liquidations,
                 .disconnects = feed.disconnects,
                 .book_resyncs = feed.book_resyncs,
                 .recorded = recorder.recorded,
@@ -61,6 +63,7 @@ namespace scoof {
             Field{"quotes", [](const recorder::RecorderCounters& counters) { return counters.quotes; }},
             Field{"book_updates", [](const recorder::RecorderCounters& counters) { return counters.book_updates; }},
             Field{"funding_rates", [](const recorder::RecorderCounters& counters) { return counters.funding_rates; }},
+            Field{"liquidations", [](const recorder::RecorderCounters& counters) { return counters.liquidations; }},
             Field{"disconnects", [](const recorder::RecorderCounters& counters) { return counters.disconnects; }},
             Field{"book_resyncs", [](const recorder::RecorderCounters& counters) { return counters.book_resyncs; }},
             Field{"recorded", [](const recorder::RecorderCounters& counters) { return counters.recorded; }},

@@ -17,8 +17,10 @@ namespace scoof::recorder {
         std::string venue = "bybit";
         // The instruments, by their ids; the venue's default if none is given.
         std::vector<std::string> instruments{};
-        // What is recorded of each, in order, each once. Funding only of perpetuals.
-        std::vector<adapter::FeedData> data{adapter::FeedData::Trades, adapter::FeedData::Quotes, adapter::FeedData::Book, adapter::FeedData::Funding};
+        // What is recorded of each, in order, each once. Funding only of perpetuals,
+        // liquidations only of contracts.
+        std::vector<adapter::FeedData> data{adapter::FeedData::Trades, adapter::FeedData::Quotes, adapter::FeedData::Book, adapter::FeedData::Funding,
+                                            adapter::FeedData::Liquidations};
         std::filesystem::path out = "recordings";
         std::chrono::minutes period = std::chrono::hours(1); // of each file
         std::chrono::seconds stats_every = std::chrono::minutes(1); // none if zero
@@ -35,10 +37,11 @@ namespace scoof::recorder {
     inline constexpr std::string_view RECORDER_USAGE =
         "  [--venue NAME] [--instrument ID ...] [--data LIST] [--out DIR] [--period MINUTES] [--stats SECONDS] [--seconds N]\n"
         "  [--redis HOST[:PORT]] [--redis-prefix NAME]\n"
-        "  defaults: --venue bybit, its default instrument, --data trades,quotes,book,funding --out recordings\n"
+        "  defaults: --venue bybit, its default instrument, --data trades,quotes,book,funding,liquidations --out recordings\n"
         "            --period 60 --stats 60, until stopped\n"
         "  --instrument, given again, records another instrument too\n"
-        "  --data: of trades, quotes, book, funding, comma separated; funding is recorded of perpetuals only\n"
+        "  --data: of trades, quotes, book, funding, liquidations, comma separated; funding is recorded of perpetuals\n"
+        "         only, liquidations of contracts only, and only those the venue pushes, which may not be all\n"
         "  --out: a directory of each instrument's under it, a file in it each --period of each data, as\n"
         "         BTCUSDT-LINEAR.BYBIT/BTCUSDT-LINEAR_trades_20261101_10.parquet; .part until complete; the venue's\n"
         "         instruments list beside them, each run's as instruments_<YYYYMMDD_HHMM>_1.json, so that\n"

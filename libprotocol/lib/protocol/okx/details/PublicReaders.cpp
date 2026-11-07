@@ -90,6 +90,22 @@ namespace scoof::okx::details {
         out.ts = fields.time(item, "ts");
     }
 
+    void read_liquidation_order(Fields& fields, Object& item, LiquidationOrder& out) {
+        fields.objects(item, "details", out.details, [](Fields& in, Object& detail, LiquidationDetail& liquidation) {
+            liquidation.bk_loss = in.optional_rounded_decimal(detail, "bkLoss");
+            liquidation.bk_px = in.optional_decimal(detail, "bkPx");
+            liquidation.ccy = in.optional_string(detail, "ccy");
+            liquidation.pos_side = in.optional_enum<PositionSide>(detail, "posSide");
+            liquidation.side = in.optional_enum<Side>(detail, "side");
+            liquidation.sz = in.decimal(detail, "sz");
+            liquidation.ts = in.time(detail, "ts");
+        });
+        out.inst_family = fields.optional_string(item, "instFamily");
+        out.inst_id = fields.string(item, "instId");
+        out.inst_type = fields.enumeration<InstType>(item, "instType");
+        out.uly = fields.optional_string(item, "uly");
+    }
+
     void read_trade(Fields& fields, Object& item, Trade& out) {
         out.inst_id = fields.string(item, "instId");
         out.trade_id = fields.string(item, "tradeId");

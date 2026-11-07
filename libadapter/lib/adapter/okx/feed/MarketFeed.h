@@ -89,6 +89,14 @@ namespace scoof::adapter::okx {
         bool subscribe_funding(std::string_view instrument_id);
         bool unsubscribe_funding(std::string_view instrument_id);
 
+        // The positions of `instrument_id` OKX liquidates, each as it pushes it; not all of
+        // them, so a sample. OKX's channel ("liquidation-orders") is of every instrument of a
+        // type, so one subscription is made of each type, and what it carries of instruments
+        // not subscribed to is dropped. Swaps and futures only: false for any other
+        // instrument, whose id neither ends in "-SWAP" nor in a delivery day.
+        bool subscribe_liquidations(std::string_view instrument_id);
+        bool unsubscribe_liquidations(std::string_view instrument_id);
+
         // History, given to `done` once, oldest first, on the loop's thread; not if the feed is
         // destroyed first. Each returns false, without calling `done`, for a key as above.
         //
@@ -124,6 +132,7 @@ namespace scoof::adapter::okx {
 
         bool change(std::string_view instrument_id, std::string_view channel, StreamKind kind, FeedData data, bool subscribe);
         bool change_book(std::string_view instrument_id, bool subscribe);
+        bool change_liquidations(std::string_view instrument_id, bool subscribe);
         Stream& stream(StreamKind kind);
         void on_message(Stream& stream, std::string_view frame);
         void on_book(Stream& stream, const scoof::okx::BookUpdate& update, LocalTime ts_local);

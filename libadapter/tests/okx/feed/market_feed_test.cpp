@@ -20,6 +20,8 @@ namespace {
     namespace data = scoof::adapter::okx::test;
     using scoof::Bar;
     using scoof::FundingRate;
+    using scoof::Liquidation;
+    using scoof::PositionSide;
     using scoof::BookSide;
     using scoof::OrderBookDeltas;
     using scoof::Price;
@@ -51,6 +53,15 @@ namespace {
     constexpr std::string_view CANDLES = R"({"arg":{"channel":"candle1m","instId":"BTC-USDT-SWAP"},
         "data":[["1700000040000","65000.0","65010.0","64990.0","65005.0","300","3","195015","1"],
                 ["1700000100000","65005.0","65006.0","65004.0","65005.5","10","0.1","6500","0"]]})";
+
+    // The channel's push of every swap: a long of BTC-USDT-SWAP in long/short mode, 2.5
+    // contracts, a short in one-way mode, and one of another swap.
+    constexpr std::string_view LIQUIDATIONS = R"({"arg":{"channel":"liquidation-orders","instType":"SWAP"},
+        "data":[{"details":[{"bkLoss":"0","bkPx":"64000.1","ccy":"","posSide":"long","side":"sell","sz":"2.5","ts":"1700000000200"},
+                            {"bkLoss":"0","bkPx":"66000.5","ccy":"","posSide":"net","side":"buy","sz":"1","ts":"1700000000300"}],
+                 "instFamily":"BTC-USDT","instId":"BTC-USDT-SWAP","instType":"SWAP","uly":"BTC-USDT"},
+                {"details":[{"bkLoss":"0","bkPx":"3000","ccy":"","posSide":"short","side":"buy","sz":"7","ts":"1700000000400"}],
+                 "instFamily":"ETH-USDT","instId":"ETH-USDT-SWAP","instType":"SWAP","uly":"ETH-USDT"}]})";
 
     class OkxMarketFeedTest: public testing::Test {
     protected:
@@ -85,6 +96,7 @@ namespace {
                              .on_bar = [this](const Bar& bar) { bars.push_back(bar); },
                              .on_book = [this](const OrderBookDeltas& deltas) { books.push_back(deltas); },
                              .on_funding = [this](const FundingRate& funding) { funding_rates.push_back(funding); },
+                             .on_liquidation = [this](const Liquidation& liquidation) { liquidations.push_back(liquidation); },
                              .on_refused = [this](const std::string_view topic) { refused.emplace_back(topic); },
                              .on_disconnected = [this](const FeedOutage& outage) { disconnected.emplace_back(outage); },
                              .on_reconnected = [this](const FeedOutage& outage) { reconnected.emplace_back(outage); },
@@ -114,6 +126,7 @@ namespace {
         std::vector<Bar> bars;
         std::vector<OrderBookDeltas> books;
         std::vector<FundingRate> funding_rates;
+        std::vector<Liquidation> liquidations;
         std::vector<std::string> refused;
         std::vector<RecordedOutage> disconnected;
         std::vector<RecordedOutage> reconnected;
@@ -370,6 +383,65 @@ TEST_F(OkxMarketFeedTest, OnlySwapsHaveFunding) {
     EXPECT_FALSE(market.subscribe_funding("BTC-USDT-SWAP.BYBIT"));
     EXPECT_FALSE(market.unsubscribe_funding("BTC-USDT.OKX"));
     EXPECT_TRUE(market.subscribe_funding("BTC-USD-SWAP.OKX"));
+}
+
+TEST_F(OkxMarketFeedTest, LiquidationsOfTheInstrumentsSubscribedToArePassedOn) {
+    auto& market = make();
+    ASSERT_TRUE(market.subscribe_liquidations("BTC-USDT-SWAP.OKX"));
+    ASSERT_TRUE(market.subscribe_liquidations("BTC-USD-SWAP.OKX")); // of the same type: one subscription
+    market.start();
+    ASSERT_TRUE(run_until(context, [&] { return received().size() == 1; }));
+    EXPECT_EQ(received().front(), R"({"id":"1","op":"subscribe","args":[{"channel":"liquidation-orders","instType":"SWAP"}]})");
+
+    server.send(std::string(LIQUIDATIONS));
+    ASSERT_TRUE(run_until(context, [&] { return market.stats().messages == 1; }));
+    ASSERT_EQ(liquidations.size(), 2u);
+    const auto& first = liquidations[0];
+    EXPECT_EQ(first.instrument_id().value(), "BTC-USDT-SWAP.OKX");
+    EXPECT_EQ(first.side(), PositionSide::Long);
+    EXPECT_EQ(first.price(), Price<>(640001, 1));
+    EXPECT_EQ(first.size(), Quantity<>(25, 3)); // 2.5 contracts of 0.01 BTC
+    EXPECT_EQ(first.ts_venue(), 1700000000200ms);
+    EXPECT_EQ(first.ts_local(), NOW);
+    EXPECT_EQ(liquidations[1].side(), PositionSide::Short); // one-way mode: closed by a buy
+    EXPECT_EQ(market.stats().liquidations, 2u);
+    EXPECT_EQ(market.stats().unconvertible, 0u); // ETH-USDT-SWAP's was not asked for, so is no failure
+
+    // The type's subscription goes with its last instrument.
+    ASSERT_TRUE(market.unsubscribe_liquidations("BTC-USDT-SWAP.OKX"));
+    run_for(context, 50ms);
+    EXPECT_EQ(received().size(), 1u);
+    ASSERT_TRUE(market.unsubscribe_liquidations("BTC-USD-SWAP.OKX"));
+    ASSERT_TRUE(run_until(context, [&] { return received().size() == 2; }));
+    EXPECT_EQ(received()[1], R"({"op":"unsubscribe","args":[{"channel":"liquidation-orders","instType":"SWAP"}]})");
+}
+
+TEST_F(OkxMarketFeedTest, OnlySwapsAndFuturesHaveLiquidations) {
+    auto& market = make();
+    EXPECT_FALSE(market.subscribe_liquidations("BTC-USDT.OKX"));
+    EXPECT_FALSE(market.subscribe_liquidations("BTC-USD-241227-50000-C.OKX"));
+    EXPECT_FALSE(market.subscribe_liquidations("BTC-USDT-SWAP.BYBIT"));
+    EXPECT_FALSE(market.unsubscribe_liquidations("BTC-USDT.OKX"));
+    EXPECT_TRUE(market.subscribe_liquidations("BTC-USDT-241227.OKX"));
+}
+
+TEST_F(OkxMarketFeedTest, AnOutageTellsOfTheLiquidationsOfEachInstrumentOnTheTypesChannel) {
+    auto& market = make();
+    ASSERT_TRUE(market.subscribe_liquidations("BTC-USDT-SWAP.OKX"));
+    ASSERT_TRUE(market.subscribe_liquidations("BTC-USD-SWAP.OKX"));
+    ASSERT_TRUE(market.subscribe_liquidations("ETH-USDT-SWAP.OKX"));
+    ASSERT_TRUE(market.unsubscribe_liquidations("ETH-USDT-SWAP.OKX"));
+    market.start();
+    ASSERT_TRUE(run_until(context, [&] { return !received().empty(); }));
+
+    server.drop();
+    ASSERT_TRUE(run_until(context, [&] { return !reconnected.empty(); }));
+    const std::vector<FeedSubscription> lost{
+        {.data = FeedData::Liquidations, .key = "BTC-USD-SWAP.OKX"},
+        {.data = FeedData::Liquidations, .key = "BTC-USDT-SWAP.OKX"},
+    };
+    ASSERT_EQ(disconnected.size(), 1u);
+    EXPECT_EQ(disconnected[0].subscriptions, lost);
 }
 
 TEST(StreamKindTest, NamesEachStream) {

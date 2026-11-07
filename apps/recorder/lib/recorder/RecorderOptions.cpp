@@ -18,7 +18,7 @@ namespace scoof::recorder {
             if (name == "books") {
                 return FeedData::Book;
             }
-            for (const FeedData data: {FeedData::Trades, FeedData::Quotes, FeedData::Book, FeedData::Funding}) {
+            for (const FeedData data: {FeedData::Trades, FeedData::Quotes, FeedData::Book, FeedData::Funding, FeedData::Liquidations}) {
                 if (name == to_string(data)) {
                     return data;
                 }
@@ -32,7 +32,7 @@ namespace scoof::recorder {
                 const std::string_view name(part.begin(), part.end());
                 const auto data = data_of(name);
                 if (!data) {
-                    return std::unexpected(RecorderError{RecorderErrc::invalid_value, std::format("--data {}: {} is none of trades, quotes, book, funding", list, name)});
+                    return std::unexpected(RecorderError{RecorderErrc::invalid_value, std::format("--data {}: {} is none of trades, quotes, book, funding, liquidations", list, name)});
                 }
                 if (!std::ranges::contains(out, *data)) {
                     out.push_back(*data);

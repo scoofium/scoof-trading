@@ -18,6 +18,8 @@ namespace {
     namespace api = scoof::bybit;
     using scoof::Bar;
     using scoof::FundingRate;
+    using scoof::Liquidation;
+    using scoof::PositionSide;
     using scoof::BookSide;
     using scoof::OrderBookDeltas;
     using scoof::Price;
@@ -55,6 +57,11 @@ namespace {
     constexpr std::string_view KLINE = R"({"topic":"kline.1.BTCUSDT","type":"snapshot","ts":1672324988882,
         "data":[{"start":1672324800000,"end":1672324859999,"interval":"1","open":"16649.5","close":"16677","high":"16677","low":"16608",
                  "volume":"2.081","turnover":"34666.4005","confirm":true,"timestamp":1672324988882}]})";
+
+    // Two positions liquidated: a long, then a short, the second finer than the tick.
+    constexpr std::string_view LIQUIDATIONS = R"({"topic":"allLiquidation.BTCUSDT","type":"snapshot","ts":1794063706848,
+        "data":[{"T":1794063706448,"s":"BTCUSDT","S":"Buy","v":"0.025","p":"101234.5"},
+                {"T":1794063706500,"s":"BTCUSDT","S":"Sell","v":"0.010","p":"101300.555"}]})";
 
     class MarketFeedTest: public testing::Test {
     protected:
@@ -108,6 +115,7 @@ namespace {
                 .on_bar = [this](const Bar& bar) { bars.push_back(bar); },
                 .on_book = [this](const OrderBookDeltas& deltas) { books.push_back(deltas); },
                 .on_funding = [this](const FundingRate& funding) { funding_rates.push_back(funding); },
+                .on_liquidation = [this](const Liquidation& liquidation) { liquidations.push_back(liquidation); },
                 .on_refused = [this](const std::string_view topic) { refused.emplace_back(topic); },
                 .on_instrument_error = [this](const InstrumentLoadError& error) { load_errors.push_back(error); },
                 .on_disconnected = [this](const FeedOutage& outage) { disconnected.emplace_back(outage); },
@@ -130,6 +138,7 @@ namespace {
         std::vector<Bar> bars;
         std::vector<OrderBookDeltas> books;
         std::vector<FundingRate> funding_rates;
+        std::vector<Liquidation> liquidations;
         std::vector<std::string> refused;
         std::vector<InstrumentLoadError> load_errors;
         std::vector<RecordedOutage> disconnected;
@@ -497,6 +506,38 @@ TEST_F(MarketFeedTest, SpotHasNoFunding) {
     EXPECT_FALSE(market.subscribe_funding("BTCUSDT-SPOT.BYBIT"));
     EXPECT_FALSE(market.subscribe_funding("BTC-29DEC23-80000-C-OPTION.BYBIT"));
     EXPECT_FALSE(market.unsubscribe_funding("BTCUSDT-SPOT.BYBIT"));
+}
+
+TEST_F(MarketFeedTest, LiquidationsArePassedOnAsBybitPushesThem) {
+    auto& market = make();
+    ASSERT_TRUE(market.subscribe_liquidations("BTCUSDT-LINEAR.BYBIT"));
+    market.start();
+    ASSERT_TRUE(run_until(context, [&] { return !server.received_on(0).empty(); }));
+    EXPECT_EQ(server.received_on(0).front(), R"({"req_id":"1","op":"subscribe","args":["allLiquidation.BTCUSDT"]})");
+
+    server.send(std::string(LIQUIDATIONS));
+    ASSERT_TRUE(run_until(context, [&] { return market.stats().messages == 1; }));
+    ASSERT_EQ(liquidations.size(), 1u);
+    const auto& first = liquidations.front();
+    EXPECT_EQ(first.instrument_id().value(), "BTCUSDT-LINEAR.BYBIT");
+    EXPECT_EQ(first.side(), PositionSide::Long); // Bybit's Buy
+    EXPECT_EQ(first.price(), Price<>(10123450, 2));
+    EXPECT_EQ(first.size(), Quantity<>(25, 3));
+    EXPECT_EQ(first.ts_venue(), 1794063706448ms);
+    EXPECT_EQ(first.ts_local(), NOW);
+    EXPECT_EQ(market.stats().liquidations, 1u);
+    EXPECT_EQ(market.stats().unconvertible, 1u); // the short's price is finer than the tick
+
+    ASSERT_TRUE(market.unsubscribe_liquidations("BTCUSDT-LINEAR.BYBIT"));
+    ASSERT_TRUE(run_until(context, [&] { return server.received_on(0).size() == 2; }));
+    EXPECT_EQ(server.received_on(0)[1], R"({"op":"unsubscribe","args":["allLiquidation.BTCUSDT"]})");
+}
+
+TEST_F(MarketFeedTest, SpotHasNoLiquidations) {
+    auto& market = make();
+    EXPECT_FALSE(market.subscribe_liquidations("BTCUSDT-SPOT.BYBIT"));
+    EXPECT_FALSE(market.subscribe_liquidations("BTC-29DEC23-80000-C-OPTION.BYBIT"));
+    EXPECT_FALSE(market.unsubscribe_liquidations("BTCUSDT-SPOT.BYBIT"));
 }
 
 TEST_F(MarketFeedTest, ALostConnectionIsToldWithWhatItCarriedAndAgainOnceItIsBack) {

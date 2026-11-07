@@ -13,17 +13,19 @@ namespace scoof::adapter {
         Bars,
         Book,
         Funding,
+        Liquidations,
     };
 
     // Its name, for reports and logs.
     [[nodiscard]]
     constexpr std::string_view to_string(const FeedData data) noexcept {
         switch (data) {
-            case FeedData::Quotes:  return "quotes";
-            case FeedData::Trades:  return "trades";
-            case FeedData::Bars:    return "bars";
-            case FeedData::Book:    return "book";
-            case FeedData::Funding: return "funding";
+            case FeedData::Quotes:       return "quotes";
+            case FeedData::Trades:       return "trades";
+            case FeedData::Bars:         return "bars";
+            case FeedData::Book:         return "book";
+            case FeedData::Funding:      return "funding";
+            case FeedData::Liquidations: return "liquidations";
         }
         return "?";
     }

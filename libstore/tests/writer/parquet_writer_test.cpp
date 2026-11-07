@@ -37,11 +37,13 @@
 #include "model/domain/Quantity.h"
 #include "model/domain/Rate.h"
 #include "model/funding/FundingRate.h"
+#include "model/liquidation/Liquidation.h"
 #include "model/order/event/OrderFilled.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
 #include "store/reader/BookReader.h"
 #include "store/reader/FundingReader.h"
+#include "store/reader/LiquidationReader.h"
 #include "store/reader/QuoteReader.h"
 #include "store/reader/TradeReader.h"
 #include "store/writer/BookWriter.h"
@@ -142,6 +144,11 @@ TEST(SchemaColumnsTest, TheReadersDefaultToTheSchemasNames) {
     EXPECT_EQ(funding.rate, "rate");
     EXPECT_EQ(funding.funding_time, "funding_time");
     EXPECT_EQ(funding.mark_price, "mark_price");
+
+    const store::LiquidationColumns liquidations;
+    EXPECT_EQ(liquidations.side, "side");
+    EXPECT_EQ(liquidations.price, "price");
+    EXPECT_EQ(liquidations.size, "size");
 
     const store::BookColumns books;
     EXPECT_EQ(books.instrument.column, "instrument");
@@ -254,6 +261,55 @@ TEST_F(ParquetWriterTest, AFundingRateWithoutAMarkPriceHasANull) {
     EXPECT_EQ(marked->funding_time(), 8h);
     EXPECT_EQ(marked->mark_price(), Price<>(670012, 1));
     EXPECT_FALSE(unmarked->mark_price());
+}
+
+TEST_F(ParquetWriterTest, LiquidationsAreReadBackByTheLiquidationReader) {
+    write_all(std::vector{*Liquidation::from(BTC, PositionSide::Long, Price<>(670005, 1), Quantity<>(25, 3), 1ms, 2ms),
+                          *Liquidation::from(BTC, PositionSide::Short, Price<>(671000, 1), Quantity<>(1, 3), 3ms, 4ms)});
+
+    const auto table = table_of(path);
+    EXPECT_TRUE(table->schema()->GetFieldByName("side")->type()->Equals(arrow::utf8()));
+    EXPECT_EQ(std::static_pointer_cast<arrow::StringArray>(table->GetColumnByName("side")->chunk(0))->GetView(0), "long");
+
+    store::LiquidationColumns columns; // its defaults are the schema's columns
+    columns.price_precision = 1;
+    columns.size_precision = 3;
+    auto reader = store::LiquidationReader::open(path, columns);
+    ASSERT_TRUE(reader) << reader.error().detail;
+    const auto first = reader->next();
+    const auto second = reader->next();
+    ASSERT_TRUE(first && second) << (reader->error() ? reader->error()->detail : "too few liquidations");
+    EXPECT_FALSE(reader->next());
+    EXPECT_FALSE(reader->error());
+    EXPECT_EQ(first->instrument_id(), BTC);
+    EXPECT_EQ(first->side(), PositionSide::Long);
+    EXPECT_EQ(first->price(), Price<>(670005, 1));
+    EXPECT_EQ(first->size(), Quantity<>(25, 3));
+    EXPECT_EQ(first->ts_venue(), 1ms);
+    EXPECT_EQ(first->ts_local(), 2ms);
+    EXPECT_EQ(second->side(), PositionSide::Short);
+    EXPECT_EQ(reader->count(), 2u);
+}
+
+TEST_F(ParquetWriterTest, LiquidationsPushedOutOfOrderAreReadInTheOrderOfTheirTimes) {
+    // As OKX pushes them now and then, and the recorder writes them: as they came.
+    const auto at = [](const std::chrono::milliseconds venue, const std::int64_t price) {
+        return *Liquidation::from(BTC, PositionSide::Long, Price<>(price, 1), Quantity<>(1, 3), venue, venue + 1s);
+    };
+    write_all(std::vector{at(1000ms, 1), at(1600ms, 2), at(1200ms, 3), at(1600ms, 4), at(2000ms, 5)});
+
+    store::LiquidationColumns columns;
+    columns.price_precision = 1;
+    columns.size_precision = 3;
+    auto reader = store::LiquidationReader::open(path, columns);
+    ASSERT_TRUE(reader) << reader.error().detail;
+    std::vector<std::int64_t> prices;
+    while (const auto next = reader->next()) {
+        prices.push_back(next->price().raw());
+    }
+    EXPECT_FALSE(reader->error());
+    EXPECT_EQ(prices, (std::vector<std::int64_t>{1, 3, 2, 4, 5})); // those of one time as written
+    EXPECT_EQ(reader->count(), 5u);
 }
 
 TEST_F(ParquetWriterTest, FillsAreWrittenThoughNotReadBack) {
