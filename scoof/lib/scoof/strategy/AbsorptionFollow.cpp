@@ -1,5 +1,7 @@
 #include "scoof/strategy/AbsorptionFollow.h"
 
+#include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <format>
@@ -19,7 +21,8 @@ namespace scoof::strategies {
     AbsorptionFollow::AbsorptionFollow(const RobotContext context, Reporter& reporter, const InstrumentId instrument, const Quantity<> qty, const AbsorptionTerms& terms):
         PositionHolder("absorption", context, reporter, instrument, qty),
         _terms(terms),
-        _absorption(terms.window) {}
+        _absorption(terms.window),
+        _liquidations(terms.window) {}
 
     void AbsorptionFollow::on_start() {
         if (!size_up()) {
@@ -29,9 +32,17 @@ namespace scoof::strategies {
             reporter().error("could not subscribe to the trades and quotes of {}", instrument().value());
             return;
         }
-        reporter().info("trading {} of {} with whoever absorbs {:.1f} times what a level shows within {}, keeping {:.0f}% of it; held {} at most", qty(),
+        // Only when they decide anything: live, each is a subscription at the venue.
+        if (_terms.liquidations != LiquidationRule::Ignore && !subscribe<Liquidation>(instrument().value())) {
+            reporter().error("could not subscribe to the liquidations of {}", instrument().value());
+            return;
+        }
+        reporter().info("trading {} of {} with whoever absorbs {:.1f} times what a level shows within {}, keeping {:.0f}% of it; held {} at most{}", qty(),
                         instrument().value(), _terms.ratio, std::chrono::duration_cast<std::chrono::seconds>(_terms.window), 100.0 * _terms.kept,
-                        std::chrono::duration_cast<std::chrono::seconds>(_terms.hold));
+                        std::chrono::duration_cast<std::chrono::seconds>(_terms.hold),
+                        _terms.liquidations == LiquidationRule::Require ? "; only where the flow absorbed began with liquidations"
+                        : _terms.liquidations == LiquidationRule::Avoid ? "; only where the flow absorbed had no liquidations"
+                                                                         : "");
     }
 
     void AbsorptionFollow::on_stop() {
@@ -44,12 +55,19 @@ namespace scoof::strategies {
 
     void AbsorptionFollow::on_trade(const TradeTick& trade) {
         _absorption.update(indicator::input::flow(trade));
+        _liquidations.expire(trade.ts_venue());
         act();
     }
 
     void AbsorptionFollow::on_quote(const QuoteTick& quote) {
         _absorption.update(indicator::input::flow(quote));
+        _liquidations.expire(quote.ts_venue());
         act();
+    }
+
+    // Counted only: the flow they make comes as trades, which act() looks at.
+    void AbsorptionFollow::on_liquidation(const Liquidation& liquidation) {
+        _liquidations.update(liquidation);
     }
 
     bool AbsorptionFollow::absorbing(const indicator::AbsorptionSide& side) const noexcept {
@@ -85,15 +103,39 @@ namespace scoof::strategies {
         const bool bid = absorbing(flow.bid) && _last_bid != flow.bid.level;
         const bool ask = absorbing(flow.ask) && _last_ask != flow.ask.level;
         if (bid && (!ask || flow.bid.ratio() >= flow.ask.ratio())) {
-            enter(1, flow.bid);
-        } else if (ask) {
+            if (allowed(1, flow.bid)) {
+                enter(1, flow.bid);
+            }
+        } else if (ask && allowed(-1, flow.ask)) {
             enter(-1, flow.ask);
         }
     }
 
+    bool AbsorptionFollow::allowed(const int side, const indicator::AbsorptionSide& at) {
+        if (_terms.liquidations == LiquidationRule::Ignore) {
+            return true;
+        }
+        const auto& liquidated = _liquidations.value();
+        const std::size_t count = side > 0 ? liquidated.long_count : liquidated.short_count;
+        if ((count > 0) == (_terms.liquidations == LiquidationRule::Require)) {
+            return true;
+        }
+        // Left out as a level followed is: not looked at again while it stands.
+        (side > 0 ? _last_bid : _last_ask) = at.level;
+        const std::string_view positions = side > 0 ? "longs" : "shorts";
+        reporter().info("{} {} absorbed {:.3f} into {:.3f} shown ({:.1f}x), not followed: {}", side > 0 ? "bid" : "ask", at.level, at.absorbed, at.shown, at.ratio(),
+                        count > 0 ? std::format("{} {} liquidated within {}", count, positions, std::chrono::duration_cast<std::chrono::seconds>(_terms.window))
+                                  : std::format("no {} liquidated within {}", positions, std::chrono::duration_cast<std::chrono::seconds>(_terms.window)));
+        return false;
+    }
+
     void AbsorptionFollow::enter(const int side, const indicator::AbsorptionSide& at) {
-        reporter().info("{} {} absorbed {:.3f} into {:.3f} shown ({:.1f}x), {:.0f}% kept", side > 0 ? "bid" : "ask", at.level, at.absorbed, at.shown, at.ratio(),
-                        100.0 * at.refilled / at.absorbed);
+        const auto& liquidated = _liquidations.value();
+        const std::size_t forced = side > 0 ? liquidated.long_count : liquidated.short_count;
+        reporter().info("{} {} absorbed {:.3f} into {:.3f} shown ({:.1f}x), {:.0f}% kept{}", side > 0 ? "bid" : "ask", at.level, at.absorbed, at.shown, at.ratio(),
+                        100.0 * at.refilled / at.absorbed,
+                        _terms.liquidations == LiquidationRule::Ignore ? std::string()
+                                                                         : std::format("; {} {} liquidated", forced, side > 0 ? "longs" : "shorts"));
         const Hold held = hold(side);
         // Tried once a level, whether or not the risk limits let the order go: a level that
         // cannot be traded now is not asked again with every tick. Not if an order of its own was
@@ -200,6 +242,11 @@ namespace scoof::strategies {
             if (*kept > 100) {
                 return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("\"kept\": {} is not a percentage, 0 to 100", *kept)});
             }
+            const std::string_view rule = text_of(values, "liquidations");
+            const auto liquidations = parse_liquidation_rule(rule);
+            if (!liquidations) {
+                return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("\"liquidations\": {} is not ignore, require or avoid", rule)});
+            }
             double times_shown = static_cast<double>(ratio->raw());
             for (auto digits = ratio->precision(); digits > 0; --digits) {
                 times_shown /= 10.0;
@@ -210,7 +257,8 @@ namespace scoof::strategies {
                 .terms = {.window = std::chrono::seconds(*window),
                           .ratio = times_shown,
                           .kept = *kept / 100.0,
-                          .hold = std::chrono::seconds(*hold)},
+                          .hold = std::chrono::seconds(*hold),
+                          .liquidations = *liquidations},
             };
         }
     }
@@ -224,7 +272,9 @@ namespace scoof::strategies {
                        {.name = "window", .fallback = "10", .help = "seconds of flow counted"},
                        {.name = "ratio", .fallback = "3", .help = "times what a level showed it must take to be followed"},
                        {.name = "kept", .fallback = "50", .help = "percent of that the level must not have lost"},
-                       {.name = "hold", .fallback = "60", .help = "seconds a position is held, unless its level gives way first"}},
+                       {.name = "hold", .fallback = "60", .help = "seconds a position is held, unless its level gives way first"},
+                       {.name = "liquidations", .fallback = "ignore",
+                        .help = "ignore, or follow a level only where the venue pushed liquidations of the side it absorbed within the window (require), or none (avoid)"}},
             .needs = [](const StrategyValues& values) -> std::expected<StrategyNeeds, OptionError> {
                 const auto made = made_of(values);
                 if (!made) {

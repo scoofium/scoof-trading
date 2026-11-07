@@ -6,9 +6,11 @@
 
 #include "engine/indicator/Absorption.h"
 #include "engine/indicator/AbsorptionSide.h"
+#include "engine/indicator/LiquidationFlow.h"
 #include "model/domain/InstrumentId.h"
 #include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
+#include "model/liquidation/Liquidation.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
 #include "robot/strategy/StrategyFactory.h"
@@ -29,6 +31,11 @@ namespace scoof::strategies {
     //
     // It needs quotes that tell the top of the book: a venue's, live; in a backtest, those a
     // replayed order book makes. With trades alone it never trades.
+    //
+    // Asked to (AbsorptionTerms::liquidations), it follows a level only if the venue pushed
+    // liquidations of the side whose flow it absorbed within the window, longs at the bid,
+    // shorts at the ask, as indicator::LiquidationFlow tells; or only if it pushed none. A level
+    // the rule leaves out is not looked at again while it stands, as one that is followed.
     class AbsorptionFollow final: public PositionHolder {
     public:
         AbsorptionFollow(RobotContext context, Reporter& reporter, InstrumentId instrument, Quantity<> qty, const AbsorptionTerms& terms);
@@ -38,6 +45,7 @@ namespace scoof::strategies {
         void on_stop() override;
         void on_trade(const TradeTick& trade) override;
         void on_quote(const QuoteTick& quote) override;
+        void on_liquidation(const Liquidation& liquidation) override;
         void on_orders_done() override;
 
     private:
@@ -47,6 +55,11 @@ namespace scoof::strategies {
         // Whether `side` is absorbing, as the terms have it.
         [[nodiscard]]
         bool absorbing(const indicator::AbsorptionSide& side) const noexcept;
+
+        // Whether the liquidations the terms ask about let it follow `side`, 1 the bid, -1 the
+        // ask; saying, if not, why it does not.
+        [[nodiscard]]
+        bool allowed(int side, const indicator::AbsorptionSide& at);
 
         // Goes with the level `at`, which absorbs: long for the bid, 1, short for the ask, -1.
         void enter(int side, const indicator::AbsorptionSide& at);
@@ -59,6 +72,7 @@ namespace scoof::strategies {
 
         AbsorptionTerms _terms;
         indicator::Absorption _absorption;
+        indicator::LiquidationFlow _liquidations;
         int _side = 0;                     // 1 long, -1 short, 0 out
         bool _leaving = false;             // the order that closes it has not gone yet
         Price<> _level{0, 0};              // the level followed, while in
@@ -68,8 +82,8 @@ namespace scoof::strategies {
     };
 
     // AbsorptionFollow as the robot offers it, "absorption", with its parameters in a strategy file:
-    // "instrument", the program's by default, "qty", "window" and "hold" in seconds, "ratio"
-    // and "kept" in percent. It asks for risk limits of its size: it never holds more, nor
+    // "instrument", the program's by default, "qty", "window" and "hold" in seconds, "ratio",
+    // "kept" in percent, and "liquidations": ignore, the default, require or avoid. It asks for risk limits of its size: it never holds more, nor
     // sends more at once.
     [[nodiscard]]
     StrategyFactory absorption_follow_factory();

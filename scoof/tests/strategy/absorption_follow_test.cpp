@@ -23,8 +23,10 @@
 #include "model/domain/Money.h"
 #include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
+#include "model/liquidation/Liquidation.h"
 #include "model/order/LiquiditySide.h"
 #include "model/order/OrderSide.h"
+#include "model/position/PositionSide.h"
 #include "model/tick/AggressorSide.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
@@ -109,6 +111,14 @@ namespace {
             return *this;
         }
 
+        // A position of `side` of `size` whole units liquidated, its bankruptcy price a dollar
+        // past the market, as the venue pushes it.
+        Market& liquidated(const std::chrono::milliseconds at, const scoof::PositionSide side, const std::uint64_t size) {
+            const std::int64_t cents = side == scoof::PositionSide::Long ? 9900 : 10100;
+            _trades.emplace_back(*scoof::Liquidation::from(perp(), side, Price<>(cents, 2), Quantity<>(size * 1000, 3), at, at));
+            return *this;
+        }
+
         // The book first, so that a trade meets it as it stood.
         [[nodiscard]]
         std::vector<std::unique_ptr<BacktestData>> data() const {
@@ -166,7 +176,7 @@ TEST(AbsorptionFollowTest, TheRobotOffersItAfterEmaCross) {
     const auto* factory = builtin_strategies().find("absorption");
     ASSERT_NE(factory, nullptr);
     EXPECT_NE(builtin_strategies().first(), factory);
-    for (const std::string_view option: {"instrument", "qty", "window", "ratio", "kept", "hold"}) {
+    for (const std::string_view option: {"instrument", "qty", "window", "ratio", "kept", "hold", "liquidations"}) {
         EXPECT_NE(factory->param(option), nullptr) << option;
     }
 
@@ -176,6 +186,7 @@ TEST(AbsorptionFollowTest, TheRobotOffersItAfterEmaCross) {
     EXPECT_EQ(plan->instruments[0].value(), PERP);
     EXPECT_EQ(*plan->params.find("ratio"), "3");
     EXPECT_EQ(*plan->params.find("hold"), "60");
+    EXPECT_EQ(*plan->params.find("liquidations"), "ignore");
     EXPECT_EQ(plan->strategy->param("wait"), nullptr); // market orders in and out: nothing waits
     EXPECT_FALSE(plan->venue_bars);
     // Held to its size: one position at a time, entered and left whole.
@@ -192,7 +203,10 @@ TEST(AbsorptionFollowTest, WhatItCannotTradeIsSaid) {
     EXPECT_EQ(plan_of({{"kept", "150"}}).error().detail, "\"kept\": 150 is not a percentage, 0 to 100");
     EXPECT_EQ(plan_of({{"fast", "5"}}).error().detail, "\"fast\" is no parameter of the strategy absorption");
     EXPECT_EQ(plan_of({{"wait", "5"}}).error().detail, "\"wait\" is no parameter of the strategy absorption");
+    EXPECT_EQ(plan_of({{"liquidations", "maybe"}}).error().detail, "\"liquidations\": maybe is not ignore, require or avoid");
     EXPECT_TRUE(plan_of({{"ratio", "1.5"}, {"kept", "0"}}));
+    EXPECT_TRUE(plan_of({{"liquidations", "require"}}));
+    EXPECT_TRUE(plan_of({{"liquidations", "avoid"}}));
 }
 
 TEST(AbsorptionFollowTest, FlowTheLevelDoesNotKeepOrTakeEnoughOfIsNotFollowed) {
@@ -319,4 +333,62 @@ TEST(AbsorptionFollowTest, WhileItsOrderIsUnderWayItWaitsAndActsOnceItIsDone) {
     EXPECT_EQ(result.venues[0].stats.orders, 2u); // the move made once, not again with each tick
     EXPECT_TRUE(said.said(ReportLevel::info, "leaving: the bid it followed gave way"));
     EXPECT_TRUE(said.lines(ReportLevel::error).empty());
+}
+
+TEST(AbsorptionFollowTest, AskedToRequireLiquidationsItFollowsABidOnlyWhereLongsWereLiquidated) {
+    // The selling the bid absorbed began with a long liquidated, within the window.
+    Market forced = selling_absorbed();
+    forced.liquidated(1500ms, scoof::PositionSide::Long, 20);
+    RecordingReporter said;
+    const auto result = run(forced, said, {{"liquidations", "require"}});
+    ASSERT_GE(result.fills.size(), 1u);
+    EXPECT_EQ(result.fills[0].side, OrderSide::Buy);
+    EXPECT_TRUE(said.said(ReportLevel::info, "only where the flow absorbed began with liquidations"));
+    EXPECT_TRUE(said.said(ReportLevel::info, "bid 100.00 absorbed 80.000 into 50.000 shown (1.6x), 98% kept; 1 longs liquidated"));
+}
+
+TEST(AbsorptionFollowTest, AskedToRequireLiquidationsItLeavesOutABidWithoutThem) {
+    RecordingReporter said;
+    EXPECT_TRUE(run(selling_absorbed(), said, {{"liquidations", "require"}}).fills.empty());
+    EXPECT_TRUE(said.said(ReportLevel::info, "bid 100.00 absorbed 80.000 into 50.000 shown (1.6x), not followed: no longs liquidated within 10s"));
+
+    // Shorts liquidated are buying, not the selling the bid took; and longs liquidated before
+    // the window are no longer in it.
+    Market other = selling_absorbed();
+    other.liquidated(1500ms, scoof::PositionSide::Short, 20);
+    EXPECT_TRUE(run(other, said, {{"liquidations", "require"}}).fills.empty());
+    Market old;
+    old.liquidated(500ms, scoof::PositionSide::Long, 20);
+    old.trade(12s, AggressorSide::Seller, 10000, 30).book(12100ms, {level(BookSide::Bid, 10000, 48)}).trade(13s, AggressorSide::Seller, 10000, 50);
+    EXPECT_TRUE(run(old, said, {{"liquidations", "require"}}).fills.empty());
+
+    // Each level is said once, however long it goes on absorbing.
+    int told = 0;
+    for (const std::string& line: said.lines(ReportLevel::info)) {
+        told += line.find("not followed") != std::string::npos ? 1 : 0;
+    }
+    EXPECT_EQ(told, 3);
+}
+
+TEST(AbsorptionFollowTest, AskedToAvoidLiquidationsItFollowsOnlyWhereNoneCame) {
+    Market forced = selling_absorbed();
+    forced.liquidated(1500ms, scoof::PositionSide::Long, 20);
+    RecordingReporter said;
+    EXPECT_TRUE(run(forced, said, {{"liquidations", "avoid"}}).fills.empty());
+    EXPECT_TRUE(said.said(ReportLevel::info, "not followed: 1 longs liquidated within 10s"));
+
+    RecordingReporter quiet;
+    const auto result = run(selling_absorbed(), quiet, {{"liquidations", "avoid"}});
+    ASSERT_GE(result.fills.size(), 1u);
+    EXPECT_EQ(result.fills[0].side, OrderSide::Buy);
+}
+
+TEST(AbsorptionFollowTest, ByDefaultLiquidationsChangeNothing) {
+    Market forced = selling_absorbed();
+    forced.liquidated(1500ms, scoof::PositionSide::Long, 20);
+    RecordingReporter said;
+    const auto result = run(forced, said);
+    ASSERT_GE(result.fills.size(), 1u);
+    EXPECT_TRUE(said.said(ReportLevel::info, "bid 100.00 absorbed 80.000 into 50.000 shown (1.6x), 98% kept"));
+    EXPECT_FALSE(said.said(ReportLevel::info, "liquidated"));
 }

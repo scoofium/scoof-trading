@@ -237,7 +237,8 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   `scoof::strategies`): the robot this repository ships, on librobot. `scoof/strategy/` holds
   its strategies, each with its factory: `EmaCross` (bars) and `AbsorptionFollow` (trades and
   the quotes of the book's top, through `indicator::Absorption`; in and out with market
-  orders), both on `PositionHolder`,
+  orders; optionally following a level only where liquidations of the side it absorbed came, or
+  none did, its "liquidations" parameter), both on `PositionHolder`,
   the base of a strategy that holds one size of one instrument, long, short or none (of a
   pair, long or none: a short asked for is held flat, and a long a fee in the base currency
   shrank is not bought up again); and
