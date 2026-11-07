@@ -1,7 +1,6 @@
 #pragma once
 
 #include <algorithm>
-#include <charconv>
 #include <chrono>
 #include <cstddef>
 #include <filesystem>
@@ -9,10 +8,10 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <system_error>
 
 #include "model/domain/InstrumentId.h"
 #include "store/recording/RecordedData.h"
+#include "tools/str/WholeNumber.h"
 
 namespace scoof::store {
     // How a recording is laid out on disk, the one place the recorder that writes it and the
@@ -98,11 +97,7 @@ namespace scoof::store {
             }
             return digits;
         };
-        const auto number = [](const std::string_view digits) {
-            std::size_t value = 0;
-            const auto [end, errc] = std::from_chars(digits.data(), digits.data() + digits.size(), value);
-            return errc == std::errc{} && end == digits.data() + digits.size() ? std::optional(value) : std::nullopt;
-        };
+        const auto number = [](const std::string_view digits) { return whole_number<std::size_t>(digits); };
         const auto first = part();
         if (!first) {
             return std::nullopt;

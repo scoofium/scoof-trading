@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstdint>
 #include <format>
+#include <optional>
 #include <random>
 #include <string>
 #include <vector>
@@ -14,9 +15,11 @@
 #include "model/instrument/CurrencyPair.h"
 #include "model/instrument/Instrument.h"
 #include "model/instrument/InstrumentSpec.h"
+#include "model/position/ClosingPrice.h"
 #include "model/position/Position.h"
 #include "model/position/PositionError.h"
 #include "model/position/PositionSide.h"
+#include "model/tick/QuoteTick.h"
 
 namespace {
     using scoof::Commission;
@@ -401,4 +404,18 @@ TEST(PositionNames, NameEachValue) {
     EXPECT_EQ(std::format("{:>6}", scoof::PositionSide::Long), "  long");
     EXPECT_EQ(to_string(scoof::PositionError::WrongInstrument), "wrong instrument");
     EXPECT_EQ(to_string(scoof::PositionError::Overflow), "overflow");
+}
+
+TEST(ClosingPriceTest, ALongClosesAtTheBidAndAShortAtTheAsk) {
+    const auto quote = scoof::QuoteTick::from(BTCUSDT, px(10000), px(10001), Quantity<>(1, 0), Quantity<>(1, 0), 1ms, 1ms).value();
+    EXPECT_EQ(scoof::closing_price(PositionSide::Long, quote), px(10000));
+    EXPECT_EQ(scoof::closing_price(PositionSide::Short, quote), px(10001));
+    EXPECT_EQ(scoof::closing_price(PositionSide::Flat, quote), px(10000));
+}
+
+TEST(ClosingPriceTest, ABookSideNotKnownGivesNothing) {
+    const std::optional<Price<>> bid = px(10000);
+    const std::optional<Price<>> no_ask;
+    EXPECT_EQ(scoof::closing_price(PositionSide::Long, bid, no_ask), bid);
+    EXPECT_FALSE(scoof::closing_price(PositionSide::Short, bid, no_ask));
 }

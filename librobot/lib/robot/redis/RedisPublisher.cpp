@@ -21,8 +21,8 @@
 #include "model/domain/Money.h"
 #include "model/instrument/Instrument.h"
 #include "model/order/event/OrderFilled.h"
+#include "model/position/ClosingPrice.h"
 #include "model/position/MarkedPosition.h"
-#include "model/position/PositionSide.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
 #include "protocol/redis/Absent.h"
@@ -350,7 +350,7 @@ namespace scoof::robot {
     std::optional<Price<>> RedisPublisher::mark(const Position& position) const {
         const std::string_view key = position.instrument_id().value();
         if (const QuoteTick* quote = _node.data().template last<QuoteTick>(key)) {
-            return position.side() == PositionSide::Short ? quote->ask() : quote->bid();
+            return closing_price(position.side(), *quote);
         }
         if (const TradeTick* trade = _node.data().template last<TradeTick>(key)) {
             return trade->price();

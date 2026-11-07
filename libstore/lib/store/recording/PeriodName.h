@@ -1,12 +1,13 @@
 #pragma once
 
-#include <charconv>
 #include <chrono>
 #include <cstddef>
 #include <format>
 #include <optional>
 #include <string>
 #include <string_view>
+
+#include "tools/str/WholeNumber.h"
 
 namespace scoof::store {
     // What the name of a file of one period says: when the period starts, UTC, and which file of
@@ -41,15 +42,10 @@ namespace scoof::store {
         file.remove_suffix(EXTENSION.size());
         // The digits of `count` characters at the front of `file`, taken off it.
         const auto digits = [&file](const std::size_t count) -> std::optional<unsigned> {
-            unsigned value = 0;
-            if (file.size() < count) {
-                return std::nullopt;
+            const auto value = file.size() < count ? std::nullopt : whole_number<unsigned>(file.substr(0, count));
+            if (value) {
+                file.remove_prefix(count);
             }
-            const auto [end, errc] = std::from_chars(file.data(), file.data() + count, value);
-            if (errc != std::errc{} || end != file.data() + count) {
-                return std::nullopt;
-            }
-            file.remove_prefix(count);
             return value;
         };
         const auto separator = [&file](const char c) {

@@ -9,11 +9,11 @@
 
 #include "engine/indicator/Inputs.h"
 #include "engine/risk/RateLimit.h"
-#include "tools/decimal/DecimalText.h"
 #include "robot/setup/OptionError.h"
-#include "robot/setup/WholeNumber.h"
 #include "robot/strategy/StrategyNeeds.h"
 #include "robot/strategy/StrategyValues.h"
+#include "tools/decimal/DecimalText.h"
+#include "tools/str/WholeNumber.h"
 
 namespace scoof::strategies {
     AbsorptionFollow::AbsorptionFollow(const RobotContext context, Reporter& reporter, const InstrumentId instrument, const Quantity<> qty, const AbsorptionTerms& terms):
@@ -168,7 +168,7 @@ namespace scoof::strategies {
         // A whole number of at least `least`, as seconds or a percentage are given.
         std::expected<std::uint32_t, OptionError> number_of(const StrategyValues& values, const std::string_view name, const std::uint32_t least, const std::string_view what) {
             const std::string_view text = text_of(values, name);
-            const auto number = robot::whole_number<std::uint32_t>(text);
+            const auto number = whole_number<std::uint32_t>(text);
             if (!number || *number < least) {
                 return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("\"{}\": {} is not {}", name, text, what)});
             }

@@ -1,26 +1,16 @@
 #include "recorder/RecorderOptions.h"
 
 #include <algorithm>
-#include <charconv>
 #include <cstdint>
 #include <format>
 #include <optional>
 #include <ranges>
 
 #include "tools/net/HostPort.h"
+#include "tools/str/WholeNumber.h"
 
 namespace scoof::recorder {
     namespace {
-        // `text` as a whole number, nothing if it is not one, or has anything after it.
-        std::optional<std::int64_t> whole_number(const std::string_view text) {
-            std::int64_t value = 0;
-            const auto [end, errc] = std::from_chars(text.data(), text.data() + text.size(), value);
-            if (errc != std::errc{} || end != text.data() + text.size() || text.empty()) {
-                return std::nullopt;
-            }
-            return value;
-        }
-
         // A name of --data's: what to_string(FeedData) calls it, "books" too. Bars are not
         // recorded, being made of the trades.
         std::optional<adapter::FeedData> data_of(const std::string_view name) {
@@ -91,19 +81,19 @@ namespace scoof::recorder {
                 }
                 options.out = value;
             } else if (arg == "--period") {
-                const auto minutes = whole_number(value);
+                const auto minutes = whole_number<std::int64_t>(value);
                 if (!minutes || *minutes <= 0 || *minutes > DAY.count() || DAY.count() % *minutes != 0) {
                     return std::unexpected(RecorderError{RecorderErrc::invalid_value, std::format("--period {}: a number of minutes that divides a day", value)});
                 }
                 options.period = std::chrono::minutes(*minutes);
             } else if (arg == "--stats") {
-                const auto seconds = whole_number(value);
+                const auto seconds = whole_number<std::int64_t>(value);
                 if (!seconds || *seconds < 0 || *seconds > LONGEST.count()) {
                     return std::unexpected(RecorderError{RecorderErrc::invalid_value, std::format("--stats {}: a number of seconds", value)});
                 }
                 options.stats_every = std::chrono::seconds(*seconds);
             } else if (arg == "--seconds") {
-                const auto seconds = whole_number(value);
+                const auto seconds = whole_number<std::int64_t>(value);
                 if (!seconds || *seconds < 0 || *seconds > LONGEST.count()) {
                     return std::unexpected(RecorderError{RecorderErrc::invalid_value, std::format("--seconds {}: a number of seconds", value)});
                 }

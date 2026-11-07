@@ -1,10 +1,10 @@
 #pragma once
 
-#include <charconv>
 #include <cstdint>
 #include <optional>
 #include <string_view>
-#include <system_error>
+
+#include "tools/str/WholeNumber.h"
 
 namespace scoof {
     // A server's address as a command line gives it: its host, and its port if given, both
@@ -41,9 +41,8 @@ namespace scoof {
             return std::nullopt;
         }
         if (!port.empty()) {
-            std::uint32_t number = 0;
-            const auto [end, errc] = std::from_chars(port.data(), port.data() + port.size(), number);
-            if (errc != std::errc{} || end != port.data() + port.size() || number == 0 || number > 65535) {
+            const auto number = whole_number<std::uint32_t>(port);
+            if (!number || *number == 0 || *number > 65535) {
                 return std::nullopt;
             }
         }

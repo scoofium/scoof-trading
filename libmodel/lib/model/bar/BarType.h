@@ -9,7 +9,7 @@
 
 #include "model/bar/AggregationSource.h"
 #include "model/bar/BarSpecification.h"
-#include "model/bar/ParseEnum.h"
+#include "tools/str/ParseEnum.h"
 #include "model/domain/InstrumentId.h"
 
 namespace scoof {
@@ -41,7 +41,7 @@ namespace scoof {
             const auto source_dash = text.rfind('-');
             const auto instrument_id = InstrumentId::from(text.substr(0, dash));
             const auto spec = BarSpecification::from(text.substr(dash + 1, source_dash - dash - 1));
-            const auto source = details::parse_enum<AggregationSource>(details::AGGREGATION_SOURCE_NAMES, text.substr(source_dash + 1));
+            const auto source = parse_enum<AggregationSource>(details::AGGREGATION_SOURCE_NAMES, text.substr(source_dash + 1));
             if (!instrument_id || !spec || !source) {
                 return std::nullopt;
             }

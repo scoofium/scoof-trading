@@ -274,8 +274,10 @@ namespace scoof {
         [[nodiscard]]
         std::optional<Price<>> reference_price(const InstrumentId& instrument) const {
             if constexpr (one_of<QuoteTick, Ts...>) {
-                if (const QuoteTick* quote = _data.template last<QuoteTick>(instrument.value())) {
-                    return (quote->bid() + quote->ask()) / 2;
+                // The mid, exact: one digit finer than the quote, so that half a tick is not lost.
+                const QuoteTick* quote = _data.template last<QuoteTick>(instrument.value());
+                if (const auto mid = quote ? quote->mid_price() : std::nullopt) {
+                    return mid;
                 }
             }
             if constexpr (one_of<TradeTick, Ts...>) {

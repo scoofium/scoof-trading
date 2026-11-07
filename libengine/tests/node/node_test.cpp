@@ -17,6 +17,7 @@
 #include "engine/node/NodeStage.h"
 #include "engine/node/VenueErrc.h"
 #include "engine/risk/RiskConfig.h"
+#include "engine/risk/RiskDenial.h"
 #include "engine/time/ManualClock.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
@@ -137,6 +138,23 @@ TEST(NodeTest, TheRiskEngineIsThereOnlyWhenConfigured) {
 
     Node guarded(clock, {.risk = scoof::RiskConfig{}});
     EXPECT_NE(guarded.risk(), nullptr);
+}
+
+TEST(NodeTest, TheRiskEnginesReferenceIsTheQuotesExactMid) {
+    // Held to the reference price itself, an order at the bid or the ask is off it by half a
+    // tick: the mid of 100.0 and 100.1 is 100.05, not either of them rounded.
+    scoof::ManualClock clock;
+    Node node(clock, {.risk = scoof::RiskConfig{.max_price_deviation_bps = 0}}, scoof::test::instruments());
+    const auto quote = QuoteTick::from(scoof::test::btc_perpetual(), scoof::Price<>(1000, 1), scoof::Price<>(1001, 1), scoof::Quantity<>(1, 3), scoof::Quantity<>(1, 3), 1ms, 1ms);
+    ASSERT_TRUE(quote);
+    ASSERT_TRUE(node.data().process(*quote));
+
+    const auto at_bid = scoof::test::limit_buy(node.instruments(), "at-bid", 1, 1000);
+    EXPECT_FALSE(node.risk()->allow_submit(at_bid, "test"));
+    EXPECT_EQ(node.risk()->last_denial(), scoof::RiskDenial::PriceBand);
+    const auto at_ask = scoof::test::limit_buy(node.instruments(), "at-ask", 1, 1001);
+    EXPECT_FALSE(node.risk()->allow_submit(at_ask, "test"));
+    EXPECT_EQ(node.risk()->last_denial(), scoof::RiskDenial::PriceBand);
 }
 
 TEST(NodeTest, StrategiesWorkOnItsOwnEnginesAndTheInstrumentsGiven) {

@@ -12,6 +12,7 @@
 #include "model/instrument/CurrencyPair.h"
 #include "model/instrument/Instrument.h"
 #include "model/instrument/InstrumentSpec.h"
+#include "model/position/ClosingPrice.h"
 #include "model/position/PositionSide.h"
 #include "tools/decimal/details/MathUtils.h"
 
@@ -221,7 +222,7 @@ namespace scoof::sim {
         if (market == nullptr) {
             return std::nullopt;
         }
-        const auto quoted = position.side() == PositionSide::Short ? market->ask() : market->bid();
+        const auto quoted = closing_price(position.side(), market->bid(), market->ask());
         return quoted ? quoted : market->last();
     }
 

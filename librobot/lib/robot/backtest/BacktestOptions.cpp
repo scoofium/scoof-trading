@@ -5,7 +5,7 @@
 #include <format>
 #include <string>
 
-#include "robot/setup/WholeNumber.h"
+#include "tools/str/WholeNumber.h"
 #include "tools/time/DayText.h"
 
 namespace scoof::robot {

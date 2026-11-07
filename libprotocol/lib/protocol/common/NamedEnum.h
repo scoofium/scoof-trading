@@ -1,23 +1,13 @@
 #pragma once
 
-#include <array>
 #include <cstddef>
 #include <optional>
 #include <string_view>
 #include <type_traits>
 
-namespace scoof::protocol {
-    // The enumerator named `name` in `names`, in the enum's order.
-    template<typename E, std::size_t N>
-    constexpr std::optional<E> parse_enum(const std::array<std::string_view, N>& names, const std::string_view name) noexcept {
-        for (std::size_t i = 0; i < N; ++i) {
-            if (names[i] == name) {
-                return static_cast<E>(i);
-            }
-        }
-        return std::nullopt;
-    }
+#include "tools/str/ParseEnum.h"
 
+namespace scoof::protocol {
     // An enum with `enum_names(E)`: the names an exchange writes, listed in the order of the
     // enumerators, and found by argument-dependent lookup.
     template<typename E>
@@ -26,7 +16,7 @@ namespace scoof::protocol {
     // The enumerator the exchange writes as `text`, or nothing for a name this library does not know.
     template<NamedEnum E>
     constexpr std::optional<E> parse(const std::string_view text) noexcept {
-        return parse_enum<E>(enum_names(E{}), text);
+        return scoof::parse_enum<E>(enum_names(E{}), text);
     }
 
     // The name the exchange writes for `value`. Each exchange's enum headers bring it into their

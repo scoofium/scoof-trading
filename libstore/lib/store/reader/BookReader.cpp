@@ -1,10 +1,8 @@
 #include "store/reader/BookReader.h"
 
 #include <cctype>
-#include <charconv>
 #include <format>
 #include <string_view>
-#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -17,6 +15,7 @@
 #include "store/details/Fields.h"
 #include "store/details/ParquetRows.h"
 #include "store/details/RowHead.h"
+#include "tools/str/WholeNumber.h"
 
 namespace scoof::store {
     namespace {
@@ -152,10 +151,11 @@ namespace scoof::store {
             if (!digits) {
                 return std::unexpected(digits.error());
             }
-            const auto [end, parsed] = std::from_chars(digits->data(), digits->data() + digits->size(), sequence);
-            if (parsed != std::errc{} || end != digits->data() + digits->size()) {
+            const auto parsed = whole_number<std::uint64_t>(*digits);
+            if (!parsed) {
                 return std::unexpected(_rows->error_at(_at.sequence, StoreErrc::invalid_value, std::format("'{}' is not an update's number", *digits)));
             }
+            sequence = *parsed;
         }
         _last_event = head->ts_venue.since_epoch();
         // A level of no size is one that went, which update() takes as well.

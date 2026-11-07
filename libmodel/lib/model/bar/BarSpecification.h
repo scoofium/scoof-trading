@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cassert>
-#include <charconv>
 #include <chrono>
 #include <cstdint>
 #include <format>
@@ -9,11 +8,11 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <system_error>
 
 #include "model/bar/BarAggregation.h"
-#include "model/bar/ParseEnum.h"
 #include "model/bar/PriceType.h"
+#include "tools/str/ParseEnum.h"
+#include "tools/str/WholeNumber.h"
 
 namespace scoof {
     // How bars are made: a step of an aggregation, following one price type, written
@@ -47,18 +46,17 @@ namespace scoof {
             if (step_text.starts_with('0')) {
                 return std::nullopt;
             }
-            std::uint64_t step = 0;
-            const auto [end, error] = std::from_chars(step_text.data(), step_text.data() + step_text.size(), step);
-            if (error != std::errc{} || end != step_text.data() + step_text.size()) {
+            const auto step = whole_number<std::uint64_t>(step_text);
+            if (!step) {
                 return std::nullopt;
             }
 
-            const auto aggregation = details::parse_enum<BarAggregation>(details::BAR_AGGREGATION_NAMES, text.substr(first + 1, second - first - 1));
-            const auto price_type = details::parse_enum<PriceType>(details::PRICE_TYPE_NAMES, text.substr(second + 1));
+            const auto aggregation = parse_enum<BarAggregation>(details::BAR_AGGREGATION_NAMES, text.substr(first + 1, second - first - 1));
+            const auto price_type = parse_enum<PriceType>(details::PRICE_TYPE_NAMES, text.substr(second + 1));
             if (!aggregation || !price_type) {
                 return std::nullopt;
             }
-            return from(step, *aggregation, *price_type);
+            return from(*step, *aggregation, *price_type);
         }
 
         [[nodiscard]]

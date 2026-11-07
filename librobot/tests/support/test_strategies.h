@@ -24,11 +24,11 @@
 #include "robot/Robot.h"
 #include "robot/report/Reporter.h"
 #include "robot/setup/OptionError.h"
-#include "robot/setup/WholeNumber.h"
 #include "robot/strategy/StrategyFactory.h"
 #include "robot/strategy/StrategyNeeds.h"
 #include "robot/strategy/StrategyRegistry.h"
 #include "robot/strategy/StrategyValues.h"
+#include "tools/str/WholeNumber.h"
 
 namespace scoof::robot::test {
     // The instrument the tests' programs trade by default: prices in cents, sizes in thousandths.

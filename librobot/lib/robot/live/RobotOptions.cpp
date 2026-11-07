@@ -7,9 +7,9 @@
 #include <string>
 #include <string_view>
 
-#include "robot/setup/WholeNumber.h"
 #include "tools/decimal/DecimalText.h"
 #include "tools/net/HostPort.h"
+#include "tools/str/WholeNumber.h"
 
 namespace scoof::robot {
     namespace {

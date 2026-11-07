@@ -14,11 +14,11 @@
 
 #include "engine/indicator/Inputs.h"
 #include "engine/risk/RateLimit.h"
-#include "tools/decimal/DecimalText.h"
 #include "robot/setup/OptionError.h"
-#include "robot/setup/WholeNumber.h"
 #include "robot/strategy/StrategyNeeds.h"
 #include "robot/strategy/StrategyValues.h"
+#include "tools/decimal/DecimalText.h"
+#include "tools/str/WholeNumber.h"
 
 namespace scoof::strategies {
     namespace {
@@ -123,7 +123,7 @@ namespace scoof::strategies {
         // A period of bars: a whole number above zero.
         std::expected<std::size_t, OptionError> period_of(const StrategyValues& values, const std::string_view name) {
             const std::string_view text = text_of(values, name);
-            const auto period = robot::whole_number<std::size_t>(text);
+            const auto period = whole_number<std::size_t>(text);
             if (!period || *period == 0) {
                 return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("\"{}\": {} is no period of bars", name, text)});
             }

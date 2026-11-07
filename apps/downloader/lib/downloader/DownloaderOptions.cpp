@@ -1,29 +1,17 @@
 #include "downloader/DownloaderOptions.h"
 
 #include <algorithm>
-#include <charconv>
 #include <cstddef>
 #include <cstdint>
 #include <format>
 #include <ranges>
-#include <system_error>
 #include <utility>
 
 #include "tools/time/DayText.h"
+#include "tools/str/WholeNumber.h"
 
 namespace scoof::downloader {
     namespace {
-        // `text` as a whole number, nothing if it is not one, or has anything after it.
-        template<typename N>
-        std::optional<N> whole_number(const std::string_view text) {
-            N value{};
-            const auto [end, errc] = std::from_chars(text.data(), text.data() + text.size(), value);
-            if (errc != std::errc{} || end != text.data() + text.size()) {
-                return std::nullopt;
-            }
-            return value;
-        }
-
         // The bars `list` names, comma separated, each once. Only bars of a span of time and of
         // the last price: venues have no others, and only those have a number to a day.
         std::expected<std::vector<BarSpecification>, DownloaderError> bars_list(const std::string_view list) {
