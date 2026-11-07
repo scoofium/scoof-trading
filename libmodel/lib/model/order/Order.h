@@ -180,11 +180,17 @@ namespace scoof {
             return _ts_local;
         }
 
-        // When the last event applied happened, by the venue's clock if it gave a time, else
-        // by ours; ts_local before any.
+        // When the last event applied happened by the venue's clock; nothing before any, or
+        // when that event had no venue time, as an OrderSubmitted the engine made has not.
         [[nodiscard]]
-        std::chrono::milliseconds ts_last() const noexcept {
-            return _ts_last;
+        std::optional<VenueTime> ts_last_venue() const noexcept {
+            return _ts_last_venue;
+        }
+
+        // When the last event applied was made here; ts_local before any.
+        [[nodiscard]]
+        LocalTime ts_last_local() const noexcept {
+            return _ts_last_local;
         }
 
         // Events applied so far.
@@ -200,10 +206,10 @@ namespace scoof {
             _price_precision(spec.price_precision()),
             _size_precision(spec.size_precision()),
             _ts_local(ts_local),
-            _ts_last(ts_local.since_epoch()) {}
+            _ts_last_local(ts_local) {}
 
         // Moves to `next` when `allowed`, for an event of this order.
-        std::expected<void, OrderError> transition(const ClientOrderId& id, const std::chrono::milliseconds ts, const bool allowed, const OrderStatus next);
+        std::expected<void, OrderError> transition(const ClientOrderId& id, std::optional<VenueTime> ts_venue, LocalTime ts_local, bool allowed, OrderStatus next);
 
         OrderParams _params;
         InstrumentId _instrument_id;
@@ -216,7 +222,8 @@ namespace scoof {
         std::vector<TradeId> _trade_ids;
         std::string _reject_reason;
         LocalTime _ts_local;
-        std::chrono::milliseconds _ts_last;
+        std::optional<VenueTime> _ts_last_venue{};
+        LocalTime _ts_last_local;
         std::uint64_t _events = 0;
     };
 }

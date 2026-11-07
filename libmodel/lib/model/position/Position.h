@@ -180,11 +180,18 @@ namespace scoof {
             return _ts_opened;
         }
 
-        // When the last fill applied happened; before any, when the snapshot it was seeded from
-        // says it last changed, or else when that snapshot was made.
+        // When the last fill applied happened by the venue's clock; before any, when the
+        // snapshot it was seeded from says it last changed, if it says. Nothing otherwise.
         [[nodiscard]]
-        std::chrono::milliseconds ts_last() const noexcept {
-            return _ts_last;
+        std::optional<VenueTime> ts_last_venue() const noexcept {
+            return _ts_last_venue;
+        }
+
+        // When the last fill applied was made here; before any, when the snapshot it was
+        // seeded from was. Nothing before either.
+        [[nodiscard]]
+        std::optional<LocalTime> ts_last_local() const noexcept {
+            return _ts_last_local;
         }
 
     private:
@@ -216,7 +223,8 @@ namespace scoof {
         std::vector<Commission> _commissions;
         Money<> _funding = Money<>(0, 0);
         std::optional<VenueTime> _ts_opened{};
-        std::chrono::milliseconds _ts_last{};
+        std::optional<VenueTime> _ts_last_venue{};
+        std::optional<LocalTime> _ts_last_local{};
         std::uint64_t _fills = 0;
     };
 }

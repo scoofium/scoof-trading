@@ -80,8 +80,3 @@ TEST(Timestamp, SaysItsTimeAsMilliseconds) {
     out << LocalTime(1500ms);
     EXPECT_EQ(out.str(), "1500ms");
 }
-
-TEST(Timestamp, TheVenuesTimeComesFirstWhenThereIsOne) {
-    EXPECT_EQ(scoof::venue_or_local(VenueTime(1ms), LocalTime(2ms)), 1ms);
-    EXPECT_EQ(scoof::venue_or_local(std::nullopt, LocalTime(2ms)), 2ms);
-}

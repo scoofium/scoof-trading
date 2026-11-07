@@ -23,7 +23,7 @@ namespace scoof {
     }
 
     std::expected<void, OrderError> Order::apply(const OrderSubmitted& event) {
-        return transition(event.client_order_id, venue_or_local(event.ts_venue, event.ts_local), status() == OrderStatus::Initialized, OrderStatus::Submitted);
+        return transition(event.client_order_id, event.ts_venue, event.ts_local, status() == OrderStatus::Initialized, OrderStatus::Submitted);
     }
 
     std::expected<void, OrderError> Order::apply(const OrderAccepted& event) {
@@ -38,12 +38,12 @@ namespace scoof {
             return std::unexpected(OrderError::InvalidTransition);
         }
         _venue_order_id = event.venue_order_id;
-        return transition(event.client_order_id, venue_or_local(event.ts_venue, event.ts_local), true, late ? _status : OrderStatus::Accepted);
+        return transition(event.client_order_id, event.ts_venue, event.ts_local, true, late ? _status : OrderStatus::Accepted);
     }
 
     std::expected<void, OrderError> Order::apply(const OrderRejected& event) {
         const bool allowed = _status == OrderStatus::Initialized || _status == OrderStatus::Submitted;
-        auto applied = transition(event.client_order_id, venue_or_local(event.ts_venue, event.ts_local), allowed, OrderStatus::Rejected);
+        auto applied = transition(event.client_order_id, event.ts_venue, event.ts_local, allowed, OrderStatus::Rejected);
         if (applied) {
             _reject_reason = event.reason;
         }
@@ -51,7 +51,7 @@ namespace scoof {
     }
 
     std::expected<void, OrderError> Order::apply(const OrderTriggered& event) {
-        return transition(event.client_order_id, event.ts_venue.since_epoch(), _status == OrderStatus::Accepted && has_trigger(_params.type), OrderStatus::Triggered);
+        return transition(event.client_order_id, event.ts_venue, event.ts_local, _status == OrderStatus::Accepted && has_trigger(_params.type), OrderStatus::Triggered);
     }
 
     std::expected<void, OrderError> Order::apply(const OrderUpdated& event) {
@@ -75,15 +75,15 @@ namespace scoof {
         if (event.trigger_price) {
             _params.trigger_price = event.trigger_price;
         }
-        return transition(event.client_order_id, event.ts_venue.since_epoch(), true, _status);
+        return transition(event.client_order_id, event.ts_venue, event.ts_local, true, _status);
     }
 
     std::expected<void, OrderError> Order::apply(const OrderCanceled& event) {
-        return transition(event.client_order_id, event.ts_venue.since_epoch(), scoof::is_open(_status), OrderStatus::Canceled);
+        return transition(event.client_order_id, event.ts_venue, event.ts_local, scoof::is_open(_status), OrderStatus::Canceled);
     }
 
     std::expected<void, OrderError> Order::apply(const OrderExpired& event) {
-        return transition(event.client_order_id, event.ts_venue.since_epoch(), scoof::is_open(_status), OrderStatus::Expired);
+        return transition(event.client_order_id, event.ts_venue, event.ts_local, scoof::is_open(_status), OrderStatus::Expired);
     }
 
     std::expected<void, OrderError> Order::apply(const OrderFilled& event) {
@@ -114,12 +114,14 @@ namespace scoof {
         _filled += event.last_quantity.raw();
         _notional = notional;
         _status = _filled == _params.quantity.raw() ? OrderStatus::Filled : OrderStatus::PartiallyFilled;
-        _ts_last = event.ts_venue.since_epoch();
+        _ts_last_venue = event.ts_venue;
+        _ts_last_local = event.ts_local;
         ++_events;
         return {};
     }
 
-    std::expected<void, OrderError> Order::transition(const ClientOrderId& id, const std::chrono::milliseconds ts, const bool allowed, const OrderStatus next) {
+    std::expected<void, OrderError> Order::transition(const ClientOrderId& id, const std::optional<VenueTime> ts_venue, const LocalTime ts_local, const bool allowed,
+                                                      const OrderStatus next) {
         if (id != _params.client_order_id) {
             return std::unexpected(OrderError::WrongOrder);
         }
@@ -127,7 +129,8 @@ namespace scoof {
             return std::unexpected(OrderError::InvalidTransition);
         }
         _status = next;
-        _ts_last = ts;
+        _ts_last_venue = ts_venue;
+        _ts_last_local = ts_local;
         ++_events;
         return {};
     }

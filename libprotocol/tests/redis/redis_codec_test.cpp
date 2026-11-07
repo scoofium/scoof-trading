@@ -311,10 +311,10 @@ TEST(RedisCodecTest, AFillIsWrittenWhole) {
 TEST(RedisCodecTest, APositionHasEveryFieldEmptyOnesToo) {
     const scoof::Position flat(BTC, 1, 3);
     const auto all = encoded_position(flat, std::nullopt);
-    for (const std::string_view name: {"instrument", "side", "quantity", "average_price", "mark", "realized_pnl", "unrealized_pnl", "funding", "commissions", "fills", "ts_opened", "ts_last"}) {
+    for (const std::string_view name: {"instrument", "side", "quantity", "average_price", "mark", "realized_pnl", "unrealized_pnl", "funding", "commissions", "fills", "ts_opened", "ts_last_venue", "ts_last_local"}) {
         EXPECT_TRUE(value_of(all, name)) << name;
     }
-    EXPECT_EQ(FieldList(all).size(), 12u);
+    EXPECT_EQ(FieldList(all).size(), 13u);
     EXPECT_EQ(value_of(all, "side"), "flat");
     EXPECT_EQ(value_of(all, "average_price"), "");
     EXPECT_EQ(value_of(all, "mark"), "");
@@ -350,8 +350,10 @@ TEST(RedisCodecTest, APositionLeavesOutWhatItHasNotWhenAsked) {
     EXPECT_FALSE(value_of(parts, "average_price"));
     EXPECT_FALSE(value_of(parts, "mark"));
     EXPECT_FALSE(value_of(parts, "ts_opened")); // no fill has opened it
+    EXPECT_FALSE(value_of(parts, "ts_last_venue")); // nor moved it
+    EXPECT_FALSE(value_of(parts, "ts_last_local"));
     EXPECT_EQ(value_of(parts, "commissions"), ""); // a list, empty, is still written
-    EXPECT_EQ(FieldList(parts).size(), 8u);
+    EXPECT_EQ(FieldList(parts).size(), 7u);
 }
 
 TEST(RedisCodecTest, ABookOfAPrecisionThatIsNoneIsInvalid) {

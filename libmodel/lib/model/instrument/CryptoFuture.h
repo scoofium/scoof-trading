@@ -1,10 +1,10 @@
 #pragma once
 
-#include <chrono>
 #include <optional>
 
 #include "model/domain/Currency.h"
 #include "model/domain/Quantity.h"
+#include "model/domain/Timestamp.h"
 #include "model/instrument/InstrumentSpec.h"
 
 namespace scoof {
@@ -17,7 +17,7 @@ namespace scoof {
         // size is not above zero.
         [[nodiscard]]
         static constexpr std::optional<CryptoFuture> from(const InstrumentSpec& spec, const Currency& base_currency, const Currency& quote_currency, const Currency& settlement_currency,
-                                                          const std::chrono::milliseconds activation, const std::chrono::milliseconds expiration,
+                                                          const VenueTime activation, const VenueTime expiration,
                                                           const Quantity<> contract_size = Quantity<>(1, 0)) noexcept {
             if (base_currency.symbol() == quote_currency.symbol()) {
                 return std::nullopt;
@@ -60,15 +60,15 @@ namespace scoof {
             return _contract_size;
         }
 
-        // When it started trading, in milliseconds since the Unix epoch.
+        // When it started trading, by the venue's clock.
         [[nodiscard]]
-        constexpr std::chrono::milliseconds activation() const noexcept {
+        constexpr VenueTime activation() const noexcept {
             return _activation;
         }
 
-        // When it expires, in milliseconds since the Unix epoch.
+        // When it expires, by the venue's clock.
         [[nodiscard]]
-        constexpr std::chrono::milliseconds expiration() const noexcept {
+        constexpr VenueTime expiration() const noexcept {
             return _expiration;
         }
 
@@ -76,7 +76,7 @@ namespace scoof {
 
     private:
         constexpr CryptoFuture(const InstrumentSpec& spec, const Currency& base_currency, const Currency& quote_currency, const Currency& settlement_currency,
-                               const std::chrono::milliseconds activation, const std::chrono::milliseconds expiration, const Quantity<> contract_size) noexcept:
+                               const VenueTime activation, const VenueTime expiration, const Quantity<> contract_size) noexcept:
             _spec(spec),
             _base_currency(base_currency),
             _quote_currency(quote_currency),
@@ -90,7 +90,7 @@ namespace scoof {
         Currency _quote_currency;
         Currency _settlement_currency;
         Quantity<> _contract_size;
-        std::chrono::milliseconds _activation;
-        std::chrono::milliseconds _expiration;
+        VenueTime _activation;
+        VenueTime _expiration;
     };
 }

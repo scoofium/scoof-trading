@@ -68,7 +68,8 @@ namespace scoof {
             Field{"commissions", [](const MarkedPosition& marked) { return marked.position().commissions(); }},
             Field{"fills", [](const MarkedPosition& marked) { return marked.position().fill_count(); }},
             Field{"ts_opened", [](const MarkedPosition& marked) { return marked.position().ts_opened(); }},
-            Field{"ts_last", [](const MarkedPosition& marked) { return marked.position().ts_last(); }},
+            Field{"ts_last_venue", [](const MarkedPosition& marked) { return marked.position().ts_last_venue(); }},
+            Field{"ts_last_local", [](const MarkedPosition& marked) { return marked.position().ts_last_local(); }},
         };
     };
 }

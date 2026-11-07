@@ -43,7 +43,7 @@ namespace {
                 std::println("{}: linear {}, settled in {}", spec.id().value(), std::is_same_v<Kind, scoof::CryptoPerpetual> ? "perpetual" : "future",
                              kind.settlement_currency().symbol());
                 if constexpr (std::is_same_v<Kind, scoof::CryptoFuture>) {
-                    std::println("  expires at {} ms", kind.expiration().count());
+                    std::println("  expires at {} ms", kind.expiration().since_epoch().count());
                 }
             }
             print_spec(spec, kind.quote_currency());

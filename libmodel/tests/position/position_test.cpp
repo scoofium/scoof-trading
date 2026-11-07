@@ -98,7 +98,7 @@ TEST(Position, BuysOpenALongAtTheirAveragePrice) {
     EXPECT_EQ(position.average_open_price(), px(10001));
     EXPECT_EQ(position.average_open_price(4), Price<>(1000067, 4));
     EXPECT_EQ(position.ts_opened(), 5ms);
-    EXPECT_EQ(position.ts_last(), 6ms);
+    EXPECT_EQ(position.ts_last_venue(), scoof::VenueTime(6ms));
     EXPECT_EQ(position.fill_count(), 2u);
     EXPECT_EQ(position.unrealized_pnl(px(10100)), usd(298)); // 303.00 - 300.02
 }
@@ -217,7 +217,8 @@ TEST(Position, ASeededOneIsTimedFromTheSnapshotAndOpensOnItsNextReversal) {
     auto position = Position::from(spec, snapshot);
     ASSERT_TRUE(position);
     EXPECT_FALSE(position->ts_opened());
-    EXPECT_EQ(position->ts_last(), 4ms); // the venue gave no time: when we were told
+    EXPECT_EQ(position->ts_last_venue(), std::nullopt); // the venue gave no time
+    EXPECT_EQ(position->ts_last_local(), scoof::LocalTime(4ms)); // but we know when we were told
 
     ASSERT_TRUE(position->apply(buy(1, 10000, 5ms)));
     EXPECT_FALSE(position->ts_opened()); // reduced, still the one of unknown age
@@ -237,7 +238,7 @@ TEST(Position, ASnapshotSeedsOne) {
     EXPECT_EQ(position->cost_basis(), usd(30001)); // 300.0099 rounded
     EXPECT_EQ(position->realized_pnl(), usd(0));
     EXPECT_FALSE(position->ts_opened()); // a snapshot says when it last changed, not when it opened
-    EXPECT_EQ(position->ts_last(), 7ms);
+    EXPECT_EQ(position->ts_last_venue(), scoof::VenueTime(7ms));
     EXPECT_TRUE(position->matches(snapshot));
 
     auto flat = snapshot;

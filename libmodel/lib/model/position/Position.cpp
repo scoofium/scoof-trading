@@ -46,7 +46,8 @@ namespace scoof {
         position._quantity = *quantity;
         position._cost = cost->raw();
         // A snapshot does not say when the position was opened, only when it last changed.
-        position._ts_last = venue_or_local(snapshot.ts_venue, snapshot.ts_local);
+        position._ts_last_venue = snapshot.ts_venue;
+        position._ts_last_local = snapshot.ts_local;
         return position;
     }
 
@@ -141,7 +142,8 @@ namespace scoof {
             charged->amount = *commission;
         }
         _ts_opened = opened;
-        _ts_last = fill.ts_venue.since_epoch();
+        _ts_last_venue = fill.ts_venue;
+        _ts_last_local = fill.ts_local;
         ++_fills;
         return {};
     }

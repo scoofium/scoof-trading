@@ -212,7 +212,7 @@ TEST_F(ExecutionTrackerTest, OurOrderMovesThroughItsLife) {
     ASSERT_NE(order, nullptr);
     EXPECT_EQ(order->status(), OrderStatus::Accepted);
     EXPECT_EQ(order->venue_order_id()->value(), "venue-1");
-    EXPECT_EQ(order->ts_last(), 1000ms);
+    EXPECT_EQ(order->ts_last_venue(), scoof::VenueTime(1000ms));
 
     const auto events = tracker.on_execution(parse(BybitExecution{}), NOW);
     ASSERT_EQ(kinds(events), (Kinds{"filled"}));

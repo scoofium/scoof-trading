@@ -145,19 +145,23 @@ TEST(Order, KeepsItsTerms) {
     EXPECT_EQ(order.leaves_quantity(), qty(3000));
     EXPECT_FALSE(order.average_fill_price());
     EXPECT_EQ(order.ts_local(), 1ms);
-    EXPECT_EQ(order.ts_last(), 1ms);
+    EXPECT_EQ(order.ts_last_venue(), std::nullopt);
+    EXPECT_EQ(order.ts_last_local(), scoof::LocalTime(1ms));
 }
 
-TEST(Order, EventsWithoutAVenueTimeAreTimedByOurs) {
+TEST(Order, KeepsTheLastEventsTimesByEachClock) {
     auto order = limit();
     ASSERT_TRUE(order.apply(scoof::OrderSubmitted{.client_order_id = order.client_order_id(), .ts_local = 2ms}));
-    EXPECT_EQ(order.ts_last(), 2ms);
+    EXPECT_EQ(order.ts_last_venue(), std::nullopt); // the engine's, which the venue has not heard of
+    EXPECT_EQ(order.ts_last_local(), scoof::LocalTime(2ms));
     ASSERT_TRUE(order.apply(scoof::OrderAccepted{.client_order_id = order.client_order_id(), .venue_order_id = vid(), .ts_venue = 3ms, .ts_local = 9ms}));
-    EXPECT_EQ(order.ts_last(), 3ms); // the venue's, when it gave one
+    EXPECT_EQ(order.ts_last_venue(), scoof::VenueTime(3ms));
+    EXPECT_EQ(order.ts_last_local(), scoof::LocalTime(9ms));
 
     auto refused = limit();
     ASSERT_TRUE(refused.apply(scoof::OrderRejected{.client_order_id = refused.client_order_id(), .reason = "no", .ts_local = 5ms}));
-    EXPECT_EQ(refused.ts_last(), 5ms);
+    EXPECT_EQ(refused.ts_last_venue(), std::nullopt);
+    EXPECT_EQ(refused.ts_last_local(), scoof::LocalTime(5ms));
 }
 
 TEST(Order, FillsUntilFilled) {
@@ -182,7 +186,7 @@ TEST(Order, FillsUntilFilled) {
     EXPECT_EQ(order.average_fill_price(4), Price<>(1000067, 4));
     EXPECT_EQ(order.average_fill_price(1), Price<>(1000, 1));
     EXPECT_EQ(order.trade_ids().size(), 2u);
-    EXPECT_EQ(order.ts_last(), 11ms);
+    EXPECT_EQ(order.ts_last_venue(), scoof::VenueTime(11ms));
     EXPECT_EQ(order.event_count(), 4u);
 }
 

@@ -4,7 +4,6 @@
 #include <compare>
 #include <format>
 #include <iosfwd>
-#include <optional>
 #include <type_traits>
 
 namespace scoof {
@@ -77,13 +76,6 @@ namespace scoof {
     // A time by either clock: what a format writes the same way.
     template<typename T>
     concept AnyTimestamp = IsTimestamp<T>::value;
-
-    // The venue's time if it gave one, else ours: for saying when something last happened, not
-    // for working anything out, as what it comes to may be of either clock.
-    [[nodiscard]]
-    constexpr std::chrono::milliseconds venue_or_local(const std::optional<VenueTime> venue, const LocalTime local) noexcept {
-        return venue ? venue->since_epoch() : local.since_epoch();
-    }
 }
 
 template<typename Clock, typename Char>

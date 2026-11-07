@@ -45,7 +45,7 @@ namespace {
                 std::println("{}: linear {}, settled in {}", spec.id().value(), std::is_same_v<Kind, scoof::CryptoPerpetual> ? "swap" : "future",
                              kind.settlement_currency().symbol());
                 if constexpr (std::is_same_v<Kind, scoof::CryptoFuture>) {
-                    std::println("  expires at {} ms", kind.expiration().count());
+                    std::println("  expires at {} ms", kind.expiration().since_epoch().count());
                 }
                 // OKX sizes contracts; the model sizes them in the base currency.
                 std::println("  a contract is {} {}: sizes below are in {}", kind.contract_size(), kind.base_currency().symbol(), kind.base_currency().symbol());
