@@ -334,6 +334,18 @@ TEST_F(ExecutionTrackerTest, ATradeSentTwiceCountsOnce) {
     EXPECT_EQ(tracker.position(LINEAR)->quantity(), qty(4));
 }
 
+TEST_F(ExecutionTrackerTest, ATradeSentAgainAfterItsOrderClosedCountsOnce) {
+    // As a sync after a reconnect may send the fills of an order that closed in the meantime.
+    track_mine();
+    static_cast<void>(tracker.on_order(parse(BybitOrder{}), NOW));
+    ASSERT_EQ(tracker.on_execution(parse(BybitExecution{.qty = "0.010"}), NOW).size(), 1u);
+    static_cast<void>(tracker.on_order(parse(BybitOrder{.status = "Filled", .cum_exec = "0.010"}), NOW));
+    ASSERT_EQ(tracker.order(id("my-1"))->status(), OrderStatus::Filled);
+
+    EXPECT_TRUE(tracker.on_execution(parse(BybitExecution{.qty = "0.010"}), NOW).empty());
+    EXPECT_EQ(tracker.position(LINEAR)->quantity(), qty(10)); // not twice
+}
+
 TEST_F(ExecutionTrackerTest, SpotFeesAreInTheCoinReceived) {
     const auto bought = tracker.on_execution(parse(BybitExecution{.category = "spot", .qty = "0.000100", .fee = "0.0000001"}), NOW);
     ASSERT_EQ(bought.size(), 1u);

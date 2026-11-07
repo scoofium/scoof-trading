@@ -91,14 +91,17 @@ namespace scoof {
             || (_venue_order_id && *_venue_order_id != event.venue_order_id)) {
             return std::unexpected(OrderError::WrongOrder);
         }
+        // A repeat is told apart before the status: a fill applied before the order closed, sent
+        // again after, must still say so, as the position took it the first time, and refusing
+        // it as any other fill would have it taken again.
+        if (std::ranges::contains(_trade_ids, event.trade_id)) {
+            return std::unexpected(OrderError::DuplicateFill);
+        }
         if (!scoof::is_open(_status)) {
             return std::unexpected(OrderError::InvalidTransition);
         }
         if (event.last_quantity.raw() == 0 || event.last_quantity.precision() != _size_precision || event.last_price.precision() != _price_precision) {
             return std::unexpected(OrderError::InvalidFill);
-        }
-        if (std::ranges::contains(_trade_ids, event.trade_id)) {
-            return std::unexpected(OrderError::DuplicateFill);
         }
         if (event.last_quantity.raw() > _params.quantity.raw() - _filled) {
             return std::unexpected(OrderError::Overfill);

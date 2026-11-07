@@ -219,6 +219,25 @@ TEST(Order, BadFillsAreRefused) {
     EXPECT_EQ(order.event_count(), 3u);
 }
 
+TEST(Order, AFillSentAgainAfterTheOrderClosedIsADuplicate) {
+    // As a venue's sync after a reconnect may send the fills of an order already closed: what
+    // says the fill was applied lets its owner leave the position as it is.
+    auto filled = limit();
+    working(filled);
+    ASSERT_TRUE(filled.apply(fill("t1", 3000, 10000)));
+    ASSERT_EQ(filled.status(), OrderStatus::Filled);
+    EXPECT_EQ(filled.apply(fill("t1", 3000, 10000)), std::unexpected(OrderError::DuplicateFill));
+    EXPECT_EQ(filled.apply(fill("t2", 1, 10000)), std::unexpected(OrderError::InvalidTransition)) << "a new fill of a closed order";
+
+    auto canceled = limit();
+    working(canceled);
+    ASSERT_TRUE(canceled.apply(fill("t1", 1000, 10000)));
+    ASSERT_TRUE(canceled.apply(scoof::OrderCanceled{.client_order_id = cid()}));
+    EXPECT_EQ(canceled.apply(fill("t1", 1000, 10000)), std::unexpected(OrderError::DuplicateFill));
+    EXPECT_EQ(canceled.filled_quantity(), qty(1000));
+    EXPECT_EQ(canceled.event_count(), 4u);
+}
+
 TEST(Order, EventsMustFitItsStatus) {
     auto order = limit();
     const auto accepted = scoof::OrderAccepted{.client_order_id = cid(), .venue_order_id = vid()};
