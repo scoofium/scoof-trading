@@ -92,6 +92,7 @@ TEST_F(OkxInstrumentLoaderTest, SpotIsAPair) {
     EXPECT_EQ(pair.spec().price_increment(), Price<>(1, 1));
     EXPECT_EQ(pair.spec().size_increment(), Quantity<>(1, 8));
     EXPECT_EQ(pair.spec().min_quantity(), Quantity<>(1, 5));
+    EXPECT_FALSE(pair.spec().max_market_quantity()) << "a pair's maxMktSz is in the quote currency";
     EXPECT_FALSE(scoof::contract_size_of(*instruments.find("BTC-USDT.OKX")));
 }
 
@@ -105,6 +106,7 @@ TEST_F(OkxInstrumentLoaderTest, LinearContractsAreSizedInTheBaseCurrency) {
     EXPECT_EQ(swap.spec().size_increment(), Quantity<>(1, 3));
     EXPECT_EQ(swap.spec().min_quantity(), Quantity<>(1, 3));
     EXPECT_EQ(swap.spec().max_quantity(), Quantity<>(100000000, 2)); // 1e8 contracts, 1e6 BTC
+    EXPECT_EQ(swap.spec().max_market_quantity(), Quantity<>(12000, 2)); // 12000 contracts, 120 BTC
     EXPECT_EQ(swap.contract_size(), Quantity<>(1, 2));
     const scoof::Instrument& instrument = *instruments.find("BTC-USDT-SWAP.OKX");
     EXPECT_EQ(quantity_of(instrument, scoof::protocol::Decimal(25, 1)), Quantity<>(25, 3)); // 2.5 contracts

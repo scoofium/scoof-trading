@@ -58,7 +58,11 @@ namespace scoof::bybit::details {
                 } else {
                     out.qty_step = fields.decimal(lot, "basePrecision");
                 }
+                // Linear and inverse name a market order's maximum maxMktOrderQty, spot maxMarketOrderQty.
                 out.max_market_order_qty = fields.optional_decimal(lot, "maxMktOrderQty");
+                if (!out.max_market_order_qty) {
+                    out.max_market_order_qty = fields.optional_decimal(lot, "maxMarketOrderQty");
+                }
                 out.min_notional = fields.optional_decimal(lot, "minNotionalValue");
                 if (!out.min_notional) {
                     out.min_notional = fields.optional_decimal(lot, "minOrderAmt");

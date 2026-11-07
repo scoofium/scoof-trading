@@ -112,7 +112,8 @@ TEST_F(BybitRestParserTest, SpotNamesItsStepAndOrderValuesDifferently) {
     const auto page = instruments(R"({"retCode":0,"retMsg":"OK","result":{"category":"spot","list":[{
         "symbol":"BTCUSDT","baseCoin":"BTC","quoteCoin":"USDT","innovation":"0","status":"Trading","marginTrading":"utaOnly",
         "stTag":"0","lotSizeFilter":{"basePrecision":"0.000001","quotePrecision":"0.00000001","minOrderQty":"0.000048",
-        "maxOrderQty":"71.73956243","minOrderAmt":"1","maxOrderAmt":"2000000"},"priceFilter":{"tickSize":"0.01"},
+        "maxOrderQty":"71.73956243","minOrderAmt":"1","maxOrderAmt":"2000000","maxLimitOrderQty":"71.73956243",
+        "maxMarketOrderQty":"120"},"priceFilter":{"tickSize":"0.01"},
         "riskParameters":{"priceLimitRatioX":"0.01","priceLimitRatioY":"0.02"}}]},"retExtInfo":{},"time":1672712468011})");
     EXPECT_EQ(page.category, bybit::Category::Spot);
     EXPECT_EQ(page.next_page_cursor, ""); // spot does not page
@@ -128,6 +129,7 @@ TEST_F(BybitRestParserTest, SpotNamesItsStepAndOrderValuesDifferently) {
     expect_decimal(spot.min_order_qty, 48, 6);
     expect_decimal(spot.min_notional, 1, 0);
     expect_decimal(spot.max_notional, 2000000, 0);
+    expect_decimal(spot.max_market_order_qty, 120, 0); // maxMarketOrderQty, where linear has maxMktOrderQty
     EXPECT_FALSE(spot.min_leverage);
     EXPECT_FALSE(spot.launch_time);
     EXPECT_FALSE(spot.funding_interval);

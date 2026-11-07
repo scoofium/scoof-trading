@@ -71,6 +71,20 @@ TEST(InstrumentSpec, LimitsKeepTheirOwnPrecision) {
     EXPECT_TRUE(InstrumentSpec::from(id("X.V"), Price<>(1, 2), Quantity<>(1, 1), Quantity<>(20, 1))); // no maximum
 }
 
+TEST(InstrumentSpec, AMarketOrderMayHaveALowerMaximumOfItsOwn) {
+    // Bybit's BTCUSDT perpetual: 1500 BTC on a limit order, 150 on a market one.
+    const auto spec = InstrumentSpec::from(id("BTCUSDT-LINEAR.BYBIT"), Price<>(10, 2), Quantity<>(1, 3), Quantity<>(1, 3), Quantity<>(1500000, 3), Money<>(5, 0),
+                                           Quantity<>(150000, 3));
+    ASSERT_TRUE(spec);
+    EXPECT_EQ(spec->max_quantity(), Quantity<>(1500000, 3));
+    EXPECT_EQ(spec->max_market_quantity(), Quantity<>(150000, 3));
+    EXPECT_FALSE(linear_spec().max_market_quantity()) << "none unless the venue sets one";
+
+    // Held to the minimum as the other maximum is.
+    EXPECT_FALSE(InstrumentSpec::from(id("X.V"), Price<>(1, 2), Quantity<>(1, 1), Quantity<>(20, 1), std::nullopt, std::nullopt, Quantity<>(199, 2)));
+    EXPECT_TRUE(InstrumentSpec::from(id("X.V"), Price<>(1, 2), Quantity<>(1, 1), Quantity<>(20, 1), std::nullopt, std::nullopt, Quantity<>(200, 2)));
+}
+
 TEST(InstrumentSpec, MakePriceRescalesExactly) {
     const auto spec = linear_spec(); // prices at precision 2
     EXPECT_EQ(spec.make_price(Price<>(166495, 1)), Price<>(1664950, 2)); // "16649.5": finer, exact

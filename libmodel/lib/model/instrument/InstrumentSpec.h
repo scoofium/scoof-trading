@@ -41,20 +41,26 @@ namespace scoof {
     // limits on an order. The precisions of its prices and sizes are those of the steps.
     //
     // The limits keep the precision the venue gave them, which may be finer than the size
-    // step's: Bybit gives a spot maximum of 71.73956243 with a step of 0.000001.
+    // step's: Bybit gives a spot maximum of 71.73956243 with a step of 0.000001. A market
+    // order may have a lower maximum of its own, as Bybit's and OKX's have: Bybit takes 1500 BTC
+    // of BTCUSDT on a limit order, but 150 on a market one.
     class InstrumentSpec final {
     public:
-        // Nothing unless both steps are above zero, and the minimum quantity is at most the
-        // maximum, when there is one.
+        // Nothing unless both steps are above zero, and the minimum quantity is at most each
+        // maximum there is.
         [[nodiscard]]
-        static constexpr std::optional<InstrumentSpec> from(const InstrumentId& id, const Price<> price_increment, const Quantity<> size_increment, const Quantity<> min_quantity, const std::optional<Quantity<>> max_quantity = std::nullopt, const std::optional<Money<>> min_notional = std::nullopt) noexcept {
+        static constexpr std::optional<InstrumentSpec> from(const InstrumentId& id, const Price<> price_increment, const Quantity<> size_increment, const Quantity<> min_quantity, const std::optional<Quantity<>> max_quantity = std::nullopt, const std::optional<Money<>> min_notional = std::nullopt,
+                                                            const std::optional<Quantity<>> max_market_quantity = std::nullopt) noexcept {
             if (price_increment.raw() <= 0 || size_increment.raw() == 0) {
                 return std::nullopt;
             }
             if (max_quantity && !details::at_most(min_quantity, *max_quantity)) {
                 return std::nullopt;
             }
-            return InstrumentSpec(id, price_increment, size_increment, min_quantity, max_quantity, min_notional);
+            if (max_market_quantity && !details::at_most(min_quantity, *max_market_quantity)) {
+                return std::nullopt;
+            }
+            return InstrumentSpec(id, price_increment, size_increment, min_quantity, max_quantity, min_notional, max_market_quantity);
         }
 
         [[nodiscard]]
@@ -95,6 +101,13 @@ namespace scoof {
             return _max_quantity;
         }
 
+        // The most of a market order, a stop-market one's too once it triggers, when the venue
+        // sets one of its own, lower than max_quantity(); nothing when it sets none.
+        [[nodiscard]]
+        constexpr std::optional<Quantity<>> max_market_quantity() const noexcept {
+            return _max_market_quantity;
+        }
+
         // The least value of an order, in the currency it is quoted in; nothing when the venue
         // sets none.
         [[nodiscard]]
@@ -119,12 +132,14 @@ namespace scoof {
         friend constexpr bool operator==(const InstrumentSpec&, const InstrumentSpec&) noexcept = default;
 
     private:
-        constexpr InstrumentSpec(const InstrumentId& id, const Price<> price_increment, const Quantity<> size_increment, const Quantity<> min_quantity, const std::optional<Quantity<>> max_quantity, const std::optional<Money<>> min_notional) noexcept:
+        constexpr InstrumentSpec(const InstrumentId& id, const Price<> price_increment, const Quantity<> size_increment, const Quantity<> min_quantity, const std::optional<Quantity<>> max_quantity, const std::optional<Money<>> min_notional,
+                                 const std::optional<Quantity<>> max_market_quantity) noexcept:
             _id(id),
             _price_increment(price_increment),
             _size_increment(size_increment),
             _min_quantity(min_quantity),
             _max_quantity(max_quantity),
+            _max_market_quantity(max_market_quantity),
             _min_notional(min_notional) {}
 
         InstrumentId _id;
@@ -132,6 +147,7 @@ namespace scoof {
         Quantity<> _size_increment;
         Quantity<> _min_quantity;
         std::optional<Quantity<>> _max_quantity;
+        std::optional<Quantity<>> _max_market_quantity;
         std::optional<Money<>> _min_notional;
     };
 }

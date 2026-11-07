@@ -39,10 +39,14 @@ namespace scoof::adapter::okx::details {
             const auto size_increment = size(info.lot_size, per_contract);
             const auto min_quantity = size(info.min_size, per_contract);
             const auto max_quantity = info.max_limit_size ? size(*info.max_limit_size, per_contract) : std::nullopt;
-            if (!id || !size_increment || !min_quantity || (info.max_limit_size && !max_quantity)) {
+            // A derivative's maxMktSz is in contracts; a pair's is in the quote currency, as
+            // maxMktAmt is, and so no quantity at all: it is left out.
+            const bool market_in_contracts = derivative(info.inst_type) && info.max_market_size;
+            const auto max_market_quantity = market_in_contracts ? size(*info.max_market_size, per_contract) : std::nullopt;
+            if (!id || !size_increment || !min_quantity || (info.max_limit_size && !max_quantity) || (market_in_contracts && !max_market_quantity)) {
                 return std::nullopt;
             }
-            return InstrumentSpec::from(*id, to_price(info.tick_size), *size_increment, *min_quantity, max_quantity);
+            return InstrumentSpec::from(*id, to_price(info.tick_size), *size_increment, *min_quantity, max_quantity, std::nullopt, max_market_quantity);
         }
     }
 

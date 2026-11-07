@@ -24,11 +24,12 @@ namespace scoof::adapter::bybit::details {
             const auto size_increment = to_quantity(info.qty_step);
             const auto min_quantity = to_quantity(info.min_order_qty);
             const auto max_quantity = to_quantity(info.max_order_qty);
-            if (!id || !size_increment || !min_quantity || !max_quantity) {
+            const auto max_market_quantity = info.max_market_order_qty ? to_quantity(*info.max_market_order_qty) : std::nullopt;
+            if (!id || !size_increment || !min_quantity || !max_quantity || (info.max_market_order_qty && !max_market_quantity)) {
                 return std::nullopt;
             }
             const std::optional<Money<>> min_notional = info.min_notional ? std::optional(to_money(*info.min_notional)) : std::nullopt;
-            return InstrumentSpec::from(*id, to_price(info.tick_size), *size_increment, *min_quantity, *max_quantity, min_notional);
+            return InstrumentSpec::from(*id, to_price(info.tick_size), *size_increment, *min_quantity, *max_quantity, min_notional, max_market_quantity);
         }
     }
 

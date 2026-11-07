@@ -38,6 +38,7 @@ namespace {
         info.qty_step = decimal(1, 3);
         info.min_order_qty = decimal(1, 3);
         info.max_order_qty = decimal(1190000, 3);
+        info.max_market_order_qty = decimal(119000, 3);
         info.min_notional = decimal(5, 0);
         info.launch_time = 1585526400000ms;
         return info;
@@ -65,6 +66,7 @@ TEST_F(InstrumentConverterTest, LinearPerpetual) {
     EXPECT_EQ(perpetual->spec().size_increment(), Quantity<>(1, 3));
     EXPECT_EQ(perpetual->spec().min_quantity(), Quantity<>(1, 3));
     EXPECT_EQ(perpetual->spec().max_quantity(), Quantity<>(1190000, 3));
+    EXPECT_EQ(perpetual->spec().max_market_quantity(), Quantity<>(119000, 3));
     EXPECT_EQ(perpetual->spec().min_notional(), Money<>(5, 0));
     EXPECT_EQ(perpetual->base_currency().symbol(), "BTC");
     EXPECT_EQ(perpetual->settlement_currency().symbol(), "USDT");
@@ -77,6 +79,7 @@ TEST_F(InstrumentConverterTest, SpotPairKeepsAFinerMaximum) {
     info.contract_type.reset();
     info.qty_step = decimal(1, 6);            // basePrecision
     info.max_order_qty = decimal(7173956243, 8); // finer than the step, as Bybit lists it
+    info.max_market_order_qty = decimal(120, 0);
     const auto instrument = to_instrument(api::Category::Spot, info, currencies);
     ASSERT_TRUE(instrument);
     const auto* pair = std::get_if<CurrencyPair>(&*instrument);
@@ -84,6 +87,7 @@ TEST_F(InstrumentConverterTest, SpotPairKeepsAFinerMaximum) {
     EXPECT_EQ(pair->spec().id().value(), "BTCUSDT-SPOT.BYBIT");
     EXPECT_EQ(pair->spec().size_precision(), 6);
     EXPECT_EQ(pair->spec().max_quantity(), Quantity<>(7173956243, 8));
+    EXPECT_EQ(pair->spec().max_market_quantity(), Quantity<>(120, 0));
     EXPECT_EQ(pair->quote_currency().symbol(), "USDT");
 }
 

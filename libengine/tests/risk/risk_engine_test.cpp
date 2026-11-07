@@ -38,7 +38,7 @@ namespace {
     using scoof::test::usdt;
     using namespace std::chrono_literals;
 
-    constexpr std::string_view ETH_PERPETUAL = "ETHUSDT-LINEAR.BYBIT"; // prices at 0.01, sizes at 0.001; 0.01 to 100 an order, worth 5 USDT at least
+    constexpr std::string_view ETH_PERPETUAL = "ETHUSDT-LINEAR.BYBIT"; // prices at 0.01, sizes at 0.001; 0.01 to 100 an order, 50 a market one, worth 5 USDT at least
 
     scoof::ClientOrderId id_of(const std::string_view id) {
         return *scoof::ClientOrderId::from(id);
@@ -48,7 +48,7 @@ namespace {
     protected:
         void SetUp() override {
             const auto spec = *scoof::InstrumentSpec::from(*scoof::InstrumentId::from(ETH_PERPETUAL), Price<>(1, 2), Quantity<>(1, 3), Quantity<>(10, 3),
-                                                           Quantity<>(100000, 3), Money<>(5, 0));
+                                                           Quantity<>(100000, 3), Money<>(5, 0), Quantity<>(50000, 3));
             instruments.add(scoof::Instrument(*scoof::CryptoPerpetual::from(spec, *scoof::Currency::from(8, "ETH"), usdt(), usdt())));
             auto made = std::make_unique<ScriptedClient>("BYBIT", "BYBIT", log);
             bybit = made.get();
@@ -262,6 +262,25 @@ TEST_F(RiskEngineTest, HoldsOrdersToTheInstrumentsOwnLimits) {
 
     reference.reset();
     EXPECT_EQ(denial(eth("e2", 10)), std::nullopt); // no value to check; the venue will
+}
+
+TEST_F(RiskEngineTest, HoldsAMarketOrderToTheInstrumentsLowerMaximumForOne) {
+    risk_with();
+    reference = Price<>(300000, 2); // 3000.00
+    // An order allowed is submitted, so each is of an id of its own.
+    EXPECT_EQ(denial(eth("m1", 50001)), RiskDenial::AboveMaxMarketQuantity);
+    EXPECT_EQ(denial(eth("m2", 50000)), std::nullopt);
+    EXPECT_EQ(denial(eth("l1", 100001, 300000)), RiskDenial::AboveMaxQuantity);
+    EXPECT_EQ(denial(eth("l2", 50001, 300000)), std::nullopt) << "a limit order is held to the higher maximum";
+
+    // A stop-market order trades as a market one once it triggers.
+    const auto& spec = scoof::spec_of(*instruments.find(ETH_PERPETUAL));
+    const auto stop = [&](const std::string_view id, const std::uint64_t quantity) {
+        return *Order::from(spec, scoof::OrderParams{.client_order_id = id_of(id), .side = OrderSide::Buy, .type = scoof::OrderType::StopMarket,
+                                                     .quantity = Quantity<>(quantity, 3), .trigger_price = Price<>(310000, 2)}, 0ms);
+    };
+    EXPECT_EQ(denial(stop("s1", 50001)), RiskDenial::AboveMaxMarketQuantity);
+    EXPECT_EQ(denial(stop("s2", 50000)), std::nullopt);
 }
 
 TEST_F(RiskEngineTest, LimitsTheSizeAndWorthOfAnOrder) {

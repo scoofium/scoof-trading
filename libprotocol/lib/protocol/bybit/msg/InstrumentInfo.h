@@ -33,7 +33,7 @@ namespace scoof::bybit {
         protocol::Decimal qty_step{0, 0}; // spot's basePrecision
         protocol::Decimal min_order_qty{0, 0};
         protocol::Decimal max_order_qty{0, 0}; // of a limit order
-        std::optional<protocol::Decimal> max_market_order_qty; // linear and inverse
+        std::optional<protocol::Decimal> max_market_order_qty; // linear's and inverse's maxMktOrderQty, spot's maxMarketOrderQty
         std::optional<protocol::Decimal> min_notional;         // linear's minNotionalValue, spot's minOrderAmt
         std::optional<protocol::Decimal> max_notional;         // spot's maxOrderAmt
 

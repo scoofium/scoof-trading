@@ -37,6 +37,7 @@
 #include "model/order/ModifyOrder.h"
 #include "model/order/Order.h"
 #include "model/order/OrderSide.h"
+#include "model/order/OrderType.h"
 #include "model/position/Commission.h"
 #include "model/position/Position.h"
 #include "model/position/PositionSide.h"
@@ -284,6 +285,11 @@ namespace scoof {
             }
             if (spec.max_quantity() && !details::at_most(quantity, *spec.max_quantity())) {
                 return RiskDenial::AboveMaxQuantity;
+            }
+            // A stop-market order trades as a market one once triggered, when it is too late to say.
+            const bool market = order.type() == OrderType::Market || order.type() == OrderType::StopMarket;
+            if (market && spec.max_market_quantity() && !details::at_most(quantity, *spec.max_market_quantity())) {
+                return RiskDenial::AboveMaxMarketQuantity;
             }
             if (limits.max_order_quantity && !details::at_most(quantity, *limits.max_order_quantity)) {
                 return RiskDenial::OrderQuantityLimit;
