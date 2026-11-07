@@ -4,6 +4,7 @@ add_test_executable(internal_bars_test    data/internal_bars_test.cpp        LIB
 add_test_executable(aggregator_test       aggregator/aggregator_test.cpp     LIBS engine)
 add_test_executable(indicator_test        indicator/indicator_test.cpp       LIBS engine)
 add_test_executable(absorption_test       indicator/absorption_test.cpp      LIBS engine)
+add_test_executable(liquidation_flow_test indicator/liquidation_flow_test.cpp LIBS engine)
 add_test_executable(manual_clock_test     time/manual_clock_test.cpp         LIBS engine)
 add_test_executable(strategy_test         strategy/strategy_test.cpp         LIBS engine)
 add_test_executable(execution_engine_test execution/execution_engine_test.cpp LIBS engine)

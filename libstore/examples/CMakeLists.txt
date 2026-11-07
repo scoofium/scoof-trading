@@ -14,7 +14,7 @@ target_compile_definitions(replay_bars PRIVATE SCOOF_DATA_DIR="${SCOOF_DATA_DIR}
 
 add_executable(scan_absorption scan_absorption.cpp)
 strict_build_mode(scan_absorption)
-target_link_libraries(scan_absorption PRIVATE store sim)
+target_link_libraries(scan_absorption PRIVATE store sim engine)
 target_compile_definitions(scan_absorption PRIVATE SCOOF_DATA_DIR="${SCOOF_DATA_DIR}")
 
 # Reads only a file's metadata, through Arrow's Parquet reader itself.

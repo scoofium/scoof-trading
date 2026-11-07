@@ -82,7 +82,7 @@ a folder named for the library with its sources and headers), `tests/`, and opti
 - **libengine** (`engine`, header-only, templated over the market-data types): message bus,
   `DataEngine` with its cache and `DataClient`s, bar aggregators, clocks (live and
   `ManualClock`), indicators bound to the bus (and order flow ones, such as `Absorption`, which a
-  strategy feeds its trades and quotes as `FlowEvent`s), `ExecutionEngine` (which also keeps each venue's
+  strategy feeds its trades and quotes as `FlowEvent`s, and `LiquidationFlow`, its liquidations by side within a window), `ExecutionEngine` (which also keeps each venue's
   `AccountBalance`s, from its client's `handle_balances()`: a pair's position is checked against,
   or seeded from, its base currency's balance, less the `set_reserve()` of coins that are not
   the strategies'), `RiskEngine` (pre-trade checks, trading state; of a pair, a sell no larger
