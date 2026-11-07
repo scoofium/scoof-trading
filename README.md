@@ -6,7 +6,7 @@
 and writes them to Parquet, a file for each UTC day of each instrument's bars:
 
 ```sh
-scoof_downloader --venue bybit --instrument BTCUSDT-LINEAR.BYBIT --bars 1-MINUTE-LAST,1-HOUR-LAST                  --from 2026-09-01 --to 2026-09-30 --out history
+scoof_downloader --venue bybit --instrument BTCUSDT-LINEAR.BYBIT --bars 1-MINUTE-LAST,1-HOUR-LAST --from 2026-09-01 --to 2026-09-30 --out history
 ```
 
 ```text
