@@ -40,11 +40,13 @@
 #include "sim/data/TrackedReader.h"
 #include "store/reader/BookReader.h"
 #include "store/reader/FundingReader.h"
+#include "store/reader/LiquidationReader.h"
 #include "store/reader/QuoteReader.h"
 #include "store/StoreError.h"
 #include "store/reader/TradeReader.h"
 #include "store/columns/BookColumns.h"
 #include "store/columns/FundingColumns.h"
+#include "store/columns/LiquidationColumns.h"
 #include "store/columns/QuoteColumns.h"
 #include "store/columns/TradeColumns.h"
 #include "store/reader/ChainedReader.h"
@@ -66,6 +68,7 @@ namespace scoof::robot {
         using QuoteFile = RobotTypes::apply_after<sim::ReaderSource, Files<store::QuoteReader, store::QuoteColumns>>;
         using BookFile = RobotTypes::apply_after<sim::BookQuoteSource, Files<store::BookReader, store::BookColumns>>;
         using FundingFile = RobotTypes::apply_after<sim::ReaderSource, Files<store::FundingReader, store::FundingColumns>>;
+        using LiquidationFile = RobotTypes::apply_after<sim::ReaderSource, Files<store::LiquidationReader, store::LiquidationColumns>>;
 
         // What is replayed of one kind: a file given, or a recording's files of the kind, read
         // as one; how far it was read is kept here, as its source goes with the backtest.
@@ -87,6 +90,14 @@ namespace scoof::robot {
                 case store::RecordedData::Liquidations: return "liquidations";
             }
             return "items";
+        }
+
+        // How the recorder writes liquidations: by their schema, at the instrument's precisions.
+        store::LiquidationColumns recorded_liquidations(const InstrumentSpec& spec) {
+            store::LiquidationColumns columns;
+            columns.price_precision = spec.price_precision();
+            columns.size_precision = spec.size_precision();
+            return columns;
         }
 
         // How the recorder's files are laid out: as libstore writes the types, by their schemas,
@@ -116,6 +127,7 @@ namespace scoof::robot {
                 columns.price_precision = spec.price_precision();
                 return columns;
             };
+            layout.liquidation_columns = recorded_liquidations;
             return layout;
         }
 
@@ -381,15 +393,13 @@ namespace scoof::robot {
                 reporter.error("error: {} has no recording of {}{}", *options.data, recorded->value(), days);
                 return 2;
             }
-            reporter.info("{}: {} files of trades, {} of order books, {} of quotes, {} of funding rates{}", *options.data, files->trades.size(), files->books.size(),
-                          files->quotes.size(), files->funding.size(), days);
-            if (!files->liquidations.empty()) {
-                reporter.info("  its {} files of liquidations are not replayed: no strategy takes them", files->liquidations.size());
-            }
+            reporter.info("{}: {} files of trades, {} of order books, {} of quotes, {} of funding rates, {} of liquidations{}", *options.data, files->trades.size(),
+                          files->books.size(), files->quotes.size(), files->funding.size(), files->liquidations.size(), days);
             if (!files->incomplete.empty()) {
                 reporter.info("  {} files left out, still a .part: being recorded, or cut short, as {}", files->incomplete.size(), files->incomplete.front().string());
             }
-            for (const store::RecordedData data: {store::RecordedData::Trades, store::RecordedData::Book, store::RecordedData::Quotes, store::RecordedData::Funding}) {
+            for (const store::RecordedData data: {store::RecordedData::Trades, store::RecordedData::Book, store::RecordedData::Quotes, store::RecordedData::Funding,
+                                                  store::RecordedData::Liquidations}) {
                 const auto& paths = files->of(data);
                 if (paths.empty()) {
                     continue;
@@ -420,6 +430,7 @@ namespace scoof::robot {
             add(store::RecordedData::Book, options.books);
             add(store::RecordedData::Quotes, options.quotes);
             add(store::RecordedData::Funding, options.funding);
+            add(store::RecordedData::Liquidations, options.liquidations);
         }
         // The files given are laid out as the program says; a recording's as the recorder wrote them.
         const BacktestInputs recorder_files = recorded_layout();
@@ -427,11 +438,13 @@ namespace scoof::robot {
         const auto has = [&](const store::RecordedData data) {
             return std::ranges::any_of(replayed, [&](const Replayed& files) { return files.data == data; });
         };
-        for (const store::RecordedData data: {store::RecordedData::Trades, store::RecordedData::Quotes, store::RecordedData::Book, store::RecordedData::Funding}) {
-            const bool known = data == store::RecordedData::Trades ? bool(layout.trade_columns)
-                             : data == store::RecordedData::Quotes ? bool(layout.quote_columns)
-                             : data == store::RecordedData::Book   ? bool(layout.book_columns)
-                                                                   : bool(layout.funding_columns);
+        for (const store::RecordedData data: {store::RecordedData::Trades, store::RecordedData::Quotes, store::RecordedData::Book, store::RecordedData::Funding,
+                                              store::RecordedData::Liquidations}) {
+            const bool known = data == store::RecordedData::Trades  ? bool(layout.trade_columns)
+                             : data == store::RecordedData::Quotes  ? bool(layout.quote_columns)
+                             : data == store::RecordedData::Book    ? bool(layout.book_columns)
+                             : data == store::RecordedData::Funding ? bool(layout.funding_columns)
+                                                                    : bool(layout.liquidation_columns);
             if (has(data) && !known) {
                 reporter.error("error: the program does not say how its files of {} are laid out", items_of(data));
                 return 2;
@@ -470,8 +483,8 @@ namespace scoof::robot {
                 case store::RecordedData::Funding:
                     source = source_of<FundingFile, store::FundingReader>(files, layout.funding_columns(spec));
                     break;
-                case store::RecordedData::Liquidations: // never among those replayed, see above
-                    source = std::unexpected(store::StoreError{store::StoreErrc::unsupported_column_type, "liquidations are not replayed"});
+                case store::RecordedData::Liquidations:
+                    source = source_of<LiquidationFile, store::LiquidationReader>(files, layout.liquidation_columns(spec));
                     break;
             }
             if (!source) {
@@ -503,8 +516,8 @@ namespace scoof::robot {
                 reporter.info("{}: {} book updates, {} quotes made of them{}{}", files.name, made.updates, made.quotes,
                               made.refused > 0 ? std::format(", {} updates out of turn", made.refused) : "",
                               made.crossed > 0 ? std::format(", {} crossed books", made.crossed) : "");
-            } else if (files.data == store::RecordedData::Funding) {
-                reporter.info("{}: {} funding rates", files.name, files.read.items);
+            } else if (files.data == store::RecordedData::Funding || files.data == store::RecordedData::Liquidations) {
+                reporter.info("{}: {} {}", files.name, files.read.items, items_of(files.data));
             } else if (files.read.skipped != 0) {
                 reporter.info("{}: {} {}, {} rows of no size left out", files.name, files.read.items, items_of(files.data), files.read.skipped);
             }

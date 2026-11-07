@@ -20,6 +20,7 @@
 #include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
 #include "model/instrument/InstrumentSpec.h"
+#include "model/liquidation/Liquidation.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
 #include "robot/backtest/BacktestInputs.h"
@@ -133,7 +134,7 @@ TEST_F(BacktestRecordingTest, ARecordingsFilesAreReplayedAsOneWithItsSavedInstru
     save_instruments("perp");
     ASSERT_EQ(run({}), 0) << (said.lines(ReportLevel::error).empty() ? "" : said.lines(ReportLevel::error).front());
 
-    EXPECT_TRUE(said.said(ReportLevel::info, ": 2 files of trades, 0 of order books, 0 of quotes, 0 of funding rates")) << said.lines().front();
+    EXPECT_TRUE(said.said(ReportLevel::info, ": 2 files of trades, 0 of order books, 0 of quotes, 0 of funding rates, 0 of liquidations")) << said.lines().front();
     EXPECT_TRUE(said.said(ReportLevel::info, "SOLUSDT-PERP.BINANCE: prices at 0.01, sizes at 0.001, at least 0.001, settled in USDT; as its venue listed it on 2026-10-07 09:00"));
     EXPECT_TRUE(said.said(ReportLevel::info, "backtest of SOLUSDT-PERP.BINANCE: 5 items replayed, 2026-10-07 09:00:00 to 2026-10-07 10:00:04"));
     EXPECT_TRUE(said.said(ReportLevel::info, "orders: 1 submitted, 1 fills"));
@@ -159,11 +160,22 @@ TEST_F(BacktestRecordingTest, ItsQuotesAreFilledAgainstWhenThereAreNoBooks) {
     EXPECT_FALSE(said.said(ReportLevel::info, "no order books or quotes"));
 }
 
+TEST_F(BacktestRecordingTest, ItsLiquidationsAreGivenToTheStrategy) {
+    record_trades();
+    const auto at = on_7th(9h + 500ms);
+    record(store::RecordedData::Liquidations, std::vector{*Liquidation::from(perp(), PositionSide::Long, Price<>(9950, 2), Quantity<>(2000, 3), at, at)});
+    ASSERT_EQ(run({}), 0) << (said.lines(ReportLevel::error).empty() ? "" : said.lines(ReportLevel::error).front());
+    EXPECT_TRUE(said.said(ReportLevel::info, ": 2 files of trades, 0 of order books, 0 of quotes, 0 of funding rates, 1 of liquidations"));
+    EXPECT_TRUE(said.said(ReportLevel::info, "hold: a long of 2.000 liquidated at 99.50"));
+    EXPECT_TRUE(said.said(ReportLevel::info, "6 items replayed"));
+    EXPECT_TRUE(said.said(ReportLevel::info, "1 liquidations")) << "its file's count";
+}
+
 TEST_F(BacktestRecordingTest, ItsDaysAreChosen) {
     record_trades();
     using namespace std::chrono;
     ASSERT_EQ(run({.from = sys_days(2026y / October / 7), .to = sys_days(2026y / October / 7)}), 0);
-    EXPECT_TRUE(said.said(ReportLevel::info, "2 files of trades, 0 of order books, 0 of quotes, 0 of funding rates from 2026-10-07 to 2026-10-07"));
+    EXPECT_TRUE(said.said(ReportLevel::info, "2 files of trades, 0 of order books, 0 of quotes, 0 of funding rates, 0 of liquidations from 2026-10-07 to 2026-10-07"));
 
     RecordingReporter later;
     EXPECT_EQ(run({.from = sys_days(2026y / October / 8)}, later), 2);

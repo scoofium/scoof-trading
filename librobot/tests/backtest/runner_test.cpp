@@ -225,7 +225,7 @@ namespace {
         std::size_t _next = 0;
     };
 
-    using BookUpdates = scoof::sim::BookQuoteSource<Updates, QuoteTick, scoof::TradeTick, scoof::Bar, OrderBookDeltas, scoof::FundingRate>;
+    using BookUpdates = scoof::robot::RobotTypes::apply_after<scoof::sim::BookQuoteSource, Updates>;
 
     // The book of PERP before its first trade, bid 99.90 and ask 100.10, then its best ask
     // lifted to 100.20: prices in cents, sizes in thousandths.

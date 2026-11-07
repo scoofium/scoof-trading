@@ -32,6 +32,7 @@
 #include "model/book/OrderBookDeltas.h"
 #include "model/domain/Timestamp.h"
 #include "model/funding/FundingRate.h"
+#include "model/liquidation/Liquidation.h"
 #include "model/domain/Identifier.h"
 #include "model/domain/InstrumentId.h"
 #include "model/order/ModifyOrder.h"
@@ -53,8 +54,8 @@ namespace scoof {
     // start() runs on_start(), where a strategy subscribes, binds its indicators, asks for the
     // history to warm them up, and sets its timers; stop() runs on_stop(), where it may cancel
     // its orders, then ends all of those, which the next start() makes again. The data a
-    // strategy subscribes to comes to on_quote(), on_trade(), on_bar(), on_book() and
-    // on_funding(), after the engine's aggregations and the indicators have taken it (see
+    // strategy subscribes to comes to on_quote(), on_trade(), on_bar(), on_book(), on_funding()
+    // and on_liquidation(), after the engine's aggregations and the indicators have taken it (see
     // INDICATOR_PRIORITY): an indicator a strategy reads in on_bar() has that bar already.
     //
     // Its orders go through the execution engine, with client ids of its own (see
@@ -147,6 +148,7 @@ namespace scoof {
         virtual void on_bar(const Bar& /*bar*/) {}
         virtual void on_book(const OrderBookDeltas& /*deltas*/) {}
         virtual void on_funding(const FundingRate& /*funding*/) {}
+        virtual void on_liquidation(const Liquidation& /*liquidation*/) {}
 
         // An event of one of its orders, with the order as it is after it.
         virtual void on_order_event(const Order& /*order*/, const OrderEvent& /*event*/) {}
@@ -518,6 +520,10 @@ namespace scoof {
 
         void deliver(const FundingRate& funding) {
             on_funding(funding);
+        }
+
+        void deliver(const Liquidation& liquidation) {
+            on_liquidation(liquidation);
         }
 
         TimerId schedule(const LocalTime due, const std::optional<std::chrono::milliseconds> interval, std::move_only_function<void()> callback) {

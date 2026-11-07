@@ -17,6 +17,7 @@
 #include "model/domain/Quantity.h"
 #include "model/instrument/CryptoPerpetual.h"
 #include "model/instrument/Instruments.h"
+#include "model/liquidation/Liquidation.h"
 #include "model/order/OrderSide.h"
 #include "model/tick/AggressorSide.h"
 #include "model/tick/QuoteTick.h"
@@ -53,7 +54,8 @@ namespace scoof::robot::test {
         return out;
     }
 
-    // Buys its size at the market on the first trade of its instrument it sees, and holds it.
+    // Buys its size at the market on the first trade of its instrument it sees, and holds it;
+    // says each liquidation of its instrument it is given.
     class BuyAndHold final: public RobotStrategy {
     public:
         BuyAndHold(const RobotContext context, const InstrumentId instrument, const Quantity<> qty, std::string label, Reporter& reporter):
@@ -65,9 +67,13 @@ namespace scoof::robot::test {
 
     protected:
         void on_start() override {
-            if (!subscribe<TradeTick>(_instrument.value())) {
+            if (!subscribe<TradeTick>(_instrument.value()) || !subscribe<Liquidation>(_instrument.value())) {
                 _reporter.error("{}: could not subscribe to {}", _label, _instrument.value());
             }
+        }
+
+        void on_liquidation(const Liquidation& liquidation) override {
+            _reporter.info("{}: a {} of {} liquidated at {}", _label, to_string(liquidation.side()), liquidation.size(), liquidation.price());
         }
 
         void on_trade(const TradeTick& trade) override {

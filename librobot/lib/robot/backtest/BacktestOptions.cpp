@@ -51,6 +51,8 @@ namespace scoof::robot {
                 options.books.emplace_back(value);
             } else if (arg == "--funding") {
                 options.funding.emplace_back(value);
+            } else if (arg == "--liquidations") {
+                options.liquidations.emplace_back(value);
             } else if (arg == "--instruments") {
                 options.instruments.emplace_back(value);
             } else if (arg == "--touch-fills") {
@@ -96,9 +98,10 @@ namespace scoof::robot {
             return std::unexpected(OptionError{OptionErrc::conflict,
                                                std::format("{} makes an instrument, but --instruments gives the venue's own: one or the other", options.makes_instrument)});
         }
-        const bool files = !options.trades.empty() || !options.quotes.empty() || !options.books.empty() || !options.funding.empty();
+        const bool files = !options.trades.empty() || !options.quotes.empty() || !options.books.empty() || !options.funding.empty() || !options.liquidations.empty();
         if (options.data && files) {
-            return std::unexpected(OptionError{OptionErrc::conflict, "--data finds the recording's files itself: no --trades, --quotes, --books or --funding with it"});
+            return std::unexpected(OptionError{OptionErrc::conflict,
+                                               "--data finds the recording's files itself: no --trades, --quotes, --books, --funding or --liquidations with it"});
         }
         if ((options.from || options.to) && !options.data) {
             return std::unexpected(OptionError{OptionErrc::conflict, std::format("{} chooses the days of a recording: give one with --data", options.from ? "--from" : "--to")});

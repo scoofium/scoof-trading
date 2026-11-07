@@ -36,6 +36,9 @@ namespace scoof::robot {
         // Parquet files of its funding rates, each in time order, which the simulated venue
         // charges its position at.
         std::vector<std::string> funding{};
+        // Parquet files of its liquidations, as the recorder writes them, which are given to
+        // the strategies that subscribe to them.
+        std::vector<std::string> liquidations{};
         // The venue's instruments request, as answered and saved: the instrument is then the
         // venue's own, as the live robot loads it. One file a page.
         std::vector<std::string> instruments{};
@@ -66,16 +69,17 @@ namespace scoof::robot {
     // registry's to list, see StrategyRegistry::usage().
     inline constexpr std::string_view BACKTEST_USAGE =
         "  [--data DIR [--from DAY] [--to DAY]] [--config FILE] [--verbose]\n"
-        "  [--trades FILE ...] [--quotes FILE ...] [--books FILE ...] [--funding FILE ...]\n"
+        "  [--trades FILE ...] [--quotes FILE ...] [--books FILE ...] [--funding FILE ...] [--liquidations FILE ...]\n"
         "  [--instruments FILE ...] [--base CCY] [--quote CCY] [--price-precision N] [--size-precision N]\n"
         "  [--deposit AMOUNT] [--maker-fee-ppm N] [--taker-fee-ppm N] [--latency-ms N] [--slippage-ticks N]\n"
         "  [--touch-fills never|queue|always] [--out DIR]\n"
         "  --config: the strategy and its parameters, a JSON file, the same the live robot takes; without it, the\n"
         "         first strategy at its fallbacks. There are no venue's bars, only those built from the trades\n"
         "  --data: an instrument's recording, as scoof_recorder writes it, the directory named for its id, as\n"
-        "         recordings/BTCUSDT-LINEAR.BYBIT: its trades, order books, quotes (when there are no books) and\n"
-        "         funding rates are replayed, every file of each, and its instrument is traded, as the venue\n"
-        "         listed it when recorded; instead of --trades, --quotes, --books and --funding\n"
+        "         recordings/BTCUSDT-LINEAR.BYBIT: its trades, order books, quotes (when there are no books),\n"
+        "         funding rates and liquidations are replayed, every file of each, and its instrument is traded,\n"
+        "         as the venue listed it when recorded; instead of --trades, --quotes, --books, --funding and\n"
+        "         --liquidations\n"
         "  --from, --to: the first and the last day of the recording to replay, as 2026-10-01, UTC\n"
         "  --trades: Parquet files of one instrument's trades, every row taken as the strategy's instrument's\n"
         "  --books: Parquet files of its order book's updates; the book is replayed, and its best bid and ask\n"
@@ -86,6 +90,8 @@ namespace scoof::robot {
         "  at least one file of trades, quotes or books; they are merged by time\n"
         "  --funding: Parquet files of its funding rates, which the simulated venue charges its position at\n"
         "         each funding time; without any, a position pays no funding\n"
+        "  --liquidations: Parquet files of its liquidations, as scoof_recorder writes them, for the strategies\n"
+        "         that subscribe to them; they move no market\n"
         "  --instruments: the venue's instruments request as saved, the instrument then being the venue's own;\n"
         "         one --instruments a page; without any, the instrument is that saved with --data's recording,\n"
         "         or else a linear perpetual made of --base, --quote and the precisions\n"

@@ -59,6 +59,9 @@ TEST(BacktestOptionsTest, OrderBooksAreGivenWithOrWithoutTrades) {
     const auto funding = parse(std::to_array<std::string_view>({"--books", "one.parquet", "--funding", "rates.parquet"}));
     ASSERT_TRUE(funding) << funding.error().detail;
     EXPECT_EQ(funding->funding, (std::vector<std::string>{"rates.parquet"}));
+    const auto liquidations = parse(std::to_array<std::string_view>({"--trades", "t.parquet", "--liquidations", "l.parquet"}));
+    ASSERT_TRUE(liquidations) << liquidations.error().detail;
+    EXPECT_EQ(liquidations->liquidations, (std::vector<std::string>{"l.parquet"}));
 
     // Books alone will do: quotes are made of them.
     const auto alone = parse(std::to_array<std::string_view>({"--books", "one.parquet"}));
@@ -89,8 +92,9 @@ TEST(BacktestOptionsTest, ARecordingIsNotGivenWithFilesOrDaysWithoutOne) {
     const auto files = parse(std::to_array<std::string_view>({"--data", "d", "--trades", "a.parquet"}));
     ASSERT_FALSE(files);
     EXPECT_EQ(files.error().errc, OptionErrc::conflict);
-    EXPECT_EQ(files.error().detail, "--data finds the recording's files itself: no --trades, --quotes, --books or --funding with it");
+    EXPECT_EQ(files.error().detail, "--data finds the recording's files itself: no --trades, --quotes, --books, --funding or --liquidations with it");
     EXPECT_EQ(parse(std::to_array<std::string_view>({"--data", "d", "--funding", "f.parquet"})).error().errc, OptionErrc::conflict);
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--data", "d", "--liquidations", "l.parquet"})).error().errc, OptionErrc::conflict);
 
     EXPECT_EQ(parse(std::to_array<std::string_view>({"--trades", "a.parquet", "--to", "2026-10-01"})).error().detail,
               "--to chooses the days of a recording: give one with --data");

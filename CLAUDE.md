@@ -177,7 +177,7 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   both. Separate libraries, so that a live program never links the simulation, nor a backtest
   the venues, nor a program without a dashboard Boost.Redis.
   - `robot/Robot.h`: the market data the robot's strategies take, quotes, trades, bars, order
-    book updates and funding rates, written once as `RobotTypes` (a `TypeList`, from
+    book updates, funding rates and liquidations (`on_liquidation()`), written once as `RobotTypes` (a `TypeList`, from
     `tools/TypePack.h`), of which every template of them is made with `RobotTypes::apply`:
     `Node`, `RobotStrategy`, `Venue` here, and those of `robot/live/RobotVenue.h`,
     `robot/backtest/BacktestTypes.h` and a program's venues.
@@ -222,8 +222,9 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   - `robot/backtest/` (`robot_backtest`): `run_plan()` over any data sources on a `SimVenue`,
     which the tests use, `report()` for the summary, with libsim's statistics of it,
     `write_results()` for `--out DIR`, and `run_backtest()`, which reads
-    Parquet files of one instrument's trades (`--trades`), order books (`--books`) and funding
-    rates (`--funding`), quotes (`--quotes`, without books), or, with `--data DIR` (and
+    Parquet files of one instrument's trades (`--trades`), order books (`--books`), funding
+    rates (`--funding`) and liquidations (`--liquidations`, given to the strategies, moving no
+    market), quotes (`--quotes`, without books), or, with `--data DIR` (and
     `--from`/`--to` days), a recorder's directory: each kind's files read as one through
     `ChainedReader`, at libstore's own columns, the instrument the directory's, from its saved
     instruments if there are any. The program says what is its to know in

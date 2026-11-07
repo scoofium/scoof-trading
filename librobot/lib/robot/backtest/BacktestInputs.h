@@ -8,12 +8,13 @@
 #include "robot/backtest/BacktestVenue.h"
 #include "store/columns/BookColumns.h"
 #include "store/columns/FundingColumns.h"
+#include "store/columns/LiquidationColumns.h"
 #include "store/columns/QuoteColumns.h"
 #include "store/columns/TradeColumns.h"
 
 namespace scoof::robot {
     // What a program gives a backtest that is the program's to know, not the robot's: what it
-    // backtests by default, how its files of trades, quotes, order books and funding rates are
+    // backtests by default, how its files of trades, quotes, order books, funding rates and liquidations are
     // laid out, and the venues whose saved instruments it can read. A recording's files, of
     // --data, are the recorder's, laid out as libstore writes them, whatever these say.
     struct BacktestInputs final {
@@ -28,6 +29,8 @@ namespace scoof::robot {
         std::function<store::BookColumns(const InstrumentSpec& spec)> book_columns{};
         // The same, of a file of its funding rates; none if the program reads no funding.
         std::function<store::FundingColumns(const InstrumentSpec& spec)> funding_columns{};
+        // The same, of a file of its liquidations; none if the program reads no liquidations.
+        std::function<store::LiquidationColumns(const InstrumentSpec& spec)> liquidation_columns{};
         std::span<const BacktestVenue> venues{};
     };
 }
