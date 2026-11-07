@@ -14,3 +14,7 @@ CMakeUserPresets.json
 __pycache__/
 # Results of backtests
 /out/
+# JetBrains IDEs' (CLion's) project settings
+/.idea/
+# What the recorder records locally
+/recordings/
