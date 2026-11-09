@@ -10,17 +10,14 @@ add_library(ui STATIC
         lib/ui/app/UiContext.cpp
         lib/ui/app/Window.cpp
         lib/ui/layout/Dockspace.cpp
+        lib/ui/layout/SideDock.cpp
         lib/ui/layout/StatusBar.cpp
         lib/ui/plot/CandleChart.cpp
         lib/ui/plot/CandleColumns.cpp
         lib/ui/plot/CandleLevels.cpp
         lib/ui/plot/TimeTicks.cpp
 )
-target_sources(ui PUBLIC
-        FILE_SET HEADERS
-        BASE_DIRS lib
-        FILES ${HEADERS}
-)
+target_sources(ui PUBLIC FILE_SET HEADERS BASE_DIRS lib FILES ${HEADERS})
 target_compile_features(ui PUBLIC cxx_std_23)
 target_include_directories(ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib)
 target_link_libraries(ui PUBLIC imgui::imgui implot::implot PRIVATE imgui::glfw_opengl3)

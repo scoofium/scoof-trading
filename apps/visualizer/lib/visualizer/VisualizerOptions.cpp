@@ -5,10 +5,7 @@
 #include <filesystem>
 #include <format>
 #include <optional>
-#include <utility>
 
-#include "model/bar/BarAggregation.h"
-#include "model/bar/PriceType.h"
 #include "tools/time/DayText.h"
 
 namespace scoof::visualizer {
@@ -20,11 +17,7 @@ namespace scoof::visualizer {
 
     std::expected<VisualizerOptions, VisualizerError> parse_visualizer_options(const std::span<const std::string_view> args) {
         VisualizerOptions options;
-        std::optional<InstrumentId> instrument;
-        std::filesystem::path data = "history"; // the downloader's --out
-        BarSpecification bars = *BarSpecification::from(1, BarAggregation::Minute, PriceType::Last);
-        std::optional<std::chrono::sys_days> from;
-        std::optional<std::chrono::sys_days> to;
+        ViewerSettings& settings = options.settings;
         for (std::size_t i = 0; i < args.size(); ++i) {
             const std::string_view arg = args[i];
             if (arg == "--help" || arg == "-h") {
@@ -36,15 +29,15 @@ namespace scoof::visualizer {
             }
             const std::string_view value = args[++i];
             if (arg == "--instrument") {
-                instrument = InstrumentId::from(value);
-                if (!instrument) {
+                options.instrument = InstrumentId::from(value);
+                if (!options.instrument) {
                     return std::unexpected(invalid(arg, value, "an instrument id, as BTCUSDT-LINEAR.BYBIT"));
                 }
             } else if (arg == "--data") {
                 if (value.empty()) {
                     return std::unexpected(VisualizerError{VisualizerErrc::invalid_value, "--data: a directory, not nothing"});
                 }
-                data = value;
+                settings.data = value;
             } else if (arg == "--bars") {
                 const auto spec = BarSpecification::from(value);
                 if (!spec) {
@@ -53,7 +46,7 @@ namespace scoof::visualizer {
                 if (!spec->is_time_aggregated()) {
                     return std::unexpected(invalid(arg, value, "not of a span of time, as the downloader's are"));
                 }
-                bars = *spec;
+                options.bars = *spec;
             } else if (arg == "--layout") {
                 if (value.empty()) {
                     return std::unexpected(VisualizerError{VisualizerErrc::invalid_value, "--layout: a file, not nothing"});
@@ -64,21 +57,14 @@ namespace scoof::visualizer {
                 if (!day) {
                     return std::unexpected(invalid(arg, value, "a day, as 2026-10-01"));
                 }
-                (arg == "--from" ? from : to) = *day;
+                (arg == "--from" ? settings.from : settings.to) = *day;
             } else {
                 return std::unexpected(VisualizerError{VisualizerErrc::unknown_option, std::format("{}: no such option", arg)});
             }
         }
-        if (options.help) {
-            return options;
+        if (settings.from && settings.to && *settings.to < *settings.from) {
+            return std::unexpected(VisualizerError{VisualizerErrc::invalid_value, std::format("--to {:%F} is before --from {:%F}", *settings.to, *settings.from)});
         }
-        if (!instrument) {
-            return std::unexpected(VisualizerError{VisualizerErrc::missing_value, "--instrument: the instrument to show must be given, as BTCUSDT-LINEAR.BYBIT"});
-        }
-        if (from && to && *to < *from) {
-            return std::unexpected(VisualizerError{VisualizerErrc::invalid_value, std::format("--to {:%F} is before --from {:%F}", *to, *from)});
-        }
-        options.request = BarRequest{.data = std::move(data), .instrument = *instrument, .bars = bars, .from = from, .to = to};
         return options;
     }
 }

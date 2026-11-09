@@ -16,6 +16,7 @@ add_library(store STATIC
         lib/store/reader/LiquidationReader.cpp
         lib/store/reader/QuoteReader.cpp
         lib/store/reader/TradeReader.cpp
+        lib/store/recording/AvailableBars.cpp
         lib/store/recording/BarHistoryFiles.cpp
         lib/store/recording/RecordingFiles.cpp
         lib/store/writer/BookWriter.cpp

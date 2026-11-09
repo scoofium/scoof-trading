@@ -5,6 +5,7 @@
 
 #include "support/HeadlessUi.h"
 #include "ui/layout/Dockspace.h"
+#include "ui/layout/SideDock.h"
 #include "ui/layout/StatusBar.h"
 
 namespace {
@@ -69,4 +70,59 @@ TEST(LayoutTest, WithoutABarTheDockspaceIsTheWholeViewport) {
     EXPECT_TRUE(layout.docked);
     EXPECT_FLOAT_EQ(layout.panel.Max.y, DISPLAY.y);
     EXPECT_EQ(ImGui::FindWindowByName("##status_bar"), nullptr);
+}
+
+namespace {
+    // A frame of a dockspace with the windows "side" and "rest" docked side by side, if they
+    // are not laid out yet; whether it laid them out.
+    bool side_by_side_frame(HeadlessUi& ui) {
+        bool laid_out = false;
+        static_cast<void>(ui.frame([&] {
+            const ImGuiID dock = scoof::ui::dockspace();
+            laid_out = scoof::ui::dock_side_by_side(dock, "side", ImGuiDir_Left, 0.25f, "rest###rest");
+            ImGui::Begin("side");
+            ImGui::End();
+            // Of another title the next time, but of the same window.
+            ImGui::Begin("rest###rest");
+            ImGui::End();
+        }));
+        return laid_out;
+    }
+}
+
+TEST(LayoutTest, TwoWindowsAreDockedSideBySideTheFirstTime) {
+    HeadlessUi ui(DISPLAY);
+    EXPECT_TRUE(side_by_side_frame(ui));
+    EXPECT_FALSE(side_by_side_frame(ui)); // laid out once
+    EXPECT_FALSE(side_by_side_frame(ui));
+
+    const ImGuiWindow* side = ImGui::FindWindowByName("side");
+    const ImGuiWindow* rest = ImGui::FindWindowByName("rest###rest");
+    ASSERT_NE(side, nullptr);
+    ASSERT_NE(rest, nullptr);
+    EXPECT_NE(side->DockNode, nullptr);
+    EXPECT_NE(rest->DockNode, nullptr);
+    EXPECT_FLOAT_EQ(side->Pos.x, 0.0f);
+    EXPECT_NEAR(side->Size.x, DISPLAY.x * 0.25f, 2.0f);
+    EXPECT_NEAR(rest->Pos.x, side->Pos.x + side->Size.x, 2.0f);
+    EXPECT_NEAR(rest->Pos.x + rest->Size.x, DISPLAY.x, 1.0f);
+}
+
+TEST(LayoutTest, AWindowTheUserPlacedIsNotDockedForThem) {
+    HeadlessUi ui(DISPLAY);
+    // "side" floating where it was put, before there was any side by side: as a layout of
+    // ImGui's settings would have it.
+    static_cast<void>(ui.frame([&] {
+        static_cast<void>(scoof::ui::dockspace());
+        ImGui::SetNextWindowPos({500, 300});
+        ImGui::Begin("side");
+        ImGui::End();
+    }));
+
+    EXPECT_FALSE(side_by_side_frame(ui));
+    EXPECT_FALSE(side_by_side_frame(ui));
+    const ImGuiWindow* side = ImGui::FindWindowByName("side");
+    ASSERT_NE(side, nullptr);
+    EXPECT_EQ(side->DockNode, nullptr);
+    EXPECT_FLOAT_EQ(side->Pos.x, 500.0f);
 }

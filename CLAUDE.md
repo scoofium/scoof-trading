@@ -305,19 +305,24 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   that asks for the venue's bars. A `network` test
   sees that two days' bars meet at their end on each venue, which offline tests only assume.
 - **visualizer** (in `apps/visualizer/`: `visualizer`, program `scoof_visualizer`, namespace
-  `scoof::visualizer`, with `SCOOF_BUILD_UI`): the downloader's bars of one instrument, as
-  candles in a window of libui's. It reads files only, so knows no venue: an instrument is its
-  id. `VisualizerOptions.h` parses the command line into a `BarRequest` (`--instrument`, `--data`,
-  `--bars`, `--from`/`--to`, `--layout`), the layout of its windows kept between runs
-  in `default_layout_file()` (`LayoutFile.h`: `scoof/visualizer.ini` of the user's
-  configuration directory) unless `--layout` names another, its directory made by the program. `load_candles()` (`BarCandles.h`) reads the days through
-  `find_bar_history()` and a chained `BarReader` into `LoadedCandles`, each bar a candle opening
-  its interval before its ts_venue (`candle_of()`, prices as doubles, for the chart only),
-  counting the bars that are no candle after those before; `BarSource` runs it on a thread of
-  its own, stopped and joined when destroyed, so that the window keeps drawing; `Viewer` is a
-  frame: the status bar, the dockspace, and the `CandleChart` once loaded, or why there is none.
-  Its tests draw the viewer headless, through `ui_test_support`, over days written as the
-  downloader writes them.
+  `scoof::visualizer`, with `SCOOF_BUILD_UI`): the downloader's bars as candles in a window of
+  libui's, `scoof_visualizer --data DIR` listing every instrument's under it to choose from.
+  It reads files only, so knows no venue: an instrument is its id. `VisualizerOptions.h`
+  parses the command line: `ViewerSettings` (`--data`, `--from`/`--to`), and `--instrument`
+  with `--bars` to show one at once; the layout of its windows is kept between runs in
+  `default_layout_file()` (`LayoutFile.h`: `scoof/visualizer.ini` of the user's configuration
+  directory) unless `--layout` names another, its directory made by the program.
+  `load_candles()` (`BarCandles.h`) reads a `BarRequest`'s days through `find_bar_history()`
+  and a chained `BarReader` into `LoadedCandles`, each bar a candle opening its interval before
+  its ts_venue (`candle_of()`, prices as doubles, for the chart only), counting the bars that
+  are no candle after those before; `BarSource` runs it on a thread of its own, stopped and
+  joined when destroyed, so that the window keeps drawing. `ChartSession` is one request's
+  chart, or why there is none; `Viewer` is a frame: the status bar, the dockspace, the
+  "Instruments" panel (libstore's `find_available_bars()`, filtered, rescanned on asking)
+  docked along the left the first time (libui's `dock_side_by_side()`), and the chart of the
+  bars chosen in it, which replace those before, a window of one id whatever it shows
+  (`Viewer::CHART_ID`). Its tests draw the viewer headless, through `ui_test_support`, over
+  days written as the downloader writes them, a row clicked as a user would.
 - **libstore** (`store`, optional): `reader/`'s `TradeReader`, `QuoteReader`, `BookReader`,
   `FundingReader`, `LiquidationReader` and `BarReader` read Parquet files into model ticks,
   order book updates, funding rates, liquidations and bars, with the columns described by
@@ -351,7 +356,9 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   within a `RecordingRange`, and the saved list the replay starts under. `reader/ChainedReader` reads a list of files as one, a file open at a time, passing each
   reader's `open()` what it takes besides its columns (a `BarReader`'s `BarType`, by
   `std::reference_wrapper`). `recording/BarHistoryFiles.h`'s `find_bar_history()` finds the
-  downloader's files of one instrument's bars, a day each, in order, within a `RecordingRange`.
+  downloader's files of one instrument's bars, a day each, in order, within a `RecordingRange`. `recording/AvailableBars.h`'s
+  `find_available_bars()` lists every instrument's bars under a root by the files' names: of
+  each, its specification and how many days, from which to which.
   `sim::ReaderSource` turns a reader into a backtest `DataSource`, and `sim::BookQuoteSource`
   a reader of books into one that also gives a `QuoteTick` each time the top of the book
   changes, so libsim doesn't depend on Arrow.
@@ -367,7 +374,9 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   a few frames to settle after each; one after `WindowOptions::idle_frame_after` without), a
   frame showing what moves by itself asking for the next with `request_frame()`; GLFW and GL stay in its source and
   `details/`, the few GL functions it calls looked up through GLFW (`GlFunctions`). `layout/`:
-  `dockspace()` over the main viewport, and `status_bar()` (`begin_status_bar()` /
+  `dockspace()` over the main viewport, `dock_side_by_side()` (`SideDock.h`: two windows docked
+  side by side, only while nothing has been laid out, so that a saved layout is kept), and
+  `status_bar()` (`begin_status_bar()` /
   `end_status_bar()`) along its bottom, drawn before it. `plot/`: `Candle`s, in seconds since
   the epoch, UTC, as ImPlot's time axis takes them, kept as `CandleColumns` of one span (only
   candles that could be: in order, not overlapping, their high and low bounding them);

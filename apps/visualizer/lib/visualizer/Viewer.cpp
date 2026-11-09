@@ -1,105 +1,140 @@
 #include "visualizer/Viewer.h"
 
+#include <cfloat>
+#include <cstddef>
 #include <format>
-#include <string_view>
 #include <utility>
 
-#include <imgui.h>
-
-#include "ui/app/RequestFrame.h"
 #include "ui/layout/Dockspace.h"
+#include "ui/layout/SideDock.h"
 #include "ui/layout/StatusBar.h"
-#include "visualizer/LoadedCandles.h"
+#include "visualizer/BarRequest.h"
 
 namespace scoof::visualizer {
     namespace {
-        // A span of seconds as people say it: 1m, 4h, 2d, 1w.
-        std::string span_text(const double seconds) {
-            const auto whole = static_cast<long long>(seconds);
-            if (whole % 604800 == 0) {
-                return std::format("{}w", whole / 604800);
-            }
-            if (whole % 86400 == 0) {
-                return std::format("{}d", whole / 86400);
-            }
-            if (whole % 3600 == 0) {
-                return std::format("{}h", whole / 3600);
-            }
-            if (whole % 60 == 0) {
-                return std::format("{}m", whole / 60);
-            }
-            return std::format("{}s", whole);
-        }
-
         constexpr ImVec4 ERROR_COLOUR{0.95f, 0.45f, 0.40f, 1.0f};
+        // The share of the window the instruments take at first, along its left.
+        constexpr float INSTRUMENTS_SHARE = 0.22f;
     }
 
-    Viewer::Viewer(BarRequest request):
-        _title(std::format("{} {}", request.instrument.value(), request.bars.to_string())),
-        _source(std::move(request)) {}
+    Viewer::Viewer(ViewerSettings settings):
+        _settings(std::move(settings)) {
+        rescan();
+    }
 
-    void Viewer::take_loaded() {
-        if (_chart || _error) {
+    void Viewer::rescan() {
+        auto found = store::find_available_bars(_settings.data);
+        if (!found) {
+            _available.clear();
+            _scan_error = VisualizerError{VisualizerErrc::no_data, found.error().detail};
             return;
         }
-        auto result = _source.take();
-        if (!result) {
-            return;
-        }
-        if (!*result) {
-            _error = std::move(result->error());
-            return;
-        }
-        LoadedCandles& loaded = **result;
-        _days = loaded.days;
-        _refused = loaded.refused;
-        _incomplete = loaded.incomplete.size();
-        _chart.emplace(_title, std::move(loaded.candles));
+        _available = std::move(*found);
+        _scan_error.reset();
+    }
+
+    void Viewer::open(const InstrumentId& instrument, const BarSpecification& bars) {
+        // The one shown goes first, its load stopped, before another begins.
+        _session.reset();
+        _session.emplace(BarRequest{.data = _settings.data, .instrument = instrument, .bars = bars, .from = _settings.from, .to = _settings.to});
+    }
+
+    bool Viewer::is_shown(const store::AvailableBars& bars) const noexcept {
+        return _session && _session->request().instrument == bars.instrument && _session->request().bars == bars.bars;
     }
 
     std::string Viewer::status() const {
-        if (_error) {
-            return std::format("{}: {}", _title, _error->detail);
+        if (_session) {
+            return _session->status();
         }
-        if (!_chart) {
-            return std::format("{}: loading, {} bars read", _title, _source.bars_read());
+        if (_scan_error) {
+            return _scan_error->detail;
         }
-        const auto& shown = _chart->shown();
-        std::string text = std::format("{}: {} bars of {} days, candles of {} shown, {} of them", _title, _chart->levels().candles().size(), _days,
-                                       span_text(shown.candle_span), shown.candles);
-        if (_refused > 0) {
-            text += std::format(", {} bars left out, of times shown already", _refused);
+        if (_available.empty()) {
+            return std::format("no bars under {}", _settings.data.string());
         }
-        if (_incomplete > 0) {
-            text += std::format(", {} days still being written left out", _incomplete);
+        // Listed by instrument, so that each one's are together.
+        std::size_t instruments = 0;
+        for (std::size_t i = 0; i < _available.size(); ++i) {
+            instruments += i == 0 || _available[i].instrument != _available[i - 1].instrument ? 1 : 0;
         }
-        text += ". F shows all";
-        return text;
+        return std::format("bars of {} instrument{} under {}: choose one on the left", instruments, instruments == 1 ? "" : "s", _settings.data.string());
     }
 
     void Viewer::draw() {
-        take_loaded();
         ui::status_bar([&] {
             const std::string text = status();
-            if (_error) {
+            if (_scan_error || (_session && _session->error())) {
                 ImGui::TextColored(ERROR_COLOUR, "%s", text.c_str());
             } else {
                 ImGui::TextUnformatted(text.c_str());
             }
         });
         const ImGuiID dock = ui::dockspace();
-        ImGui::SetNextWindowDockID(dock, ImGuiCond_FirstUseEver);
-        if (ImGui::Begin(_title.c_str())) {
-            if (_chart) {
-                _chart->draw();
-            } else if (_error) {
-                const std::string_view errc = to_string(_error->errc);
-                ImGui::TextColored(ERROR_COLOUR, "%.*s", static_cast<int>(errc.size()), errc.data());
-                ImGui::TextWrapped("%s", _error->detail.c_str());
+        const std::string chart_window = std::format("{}{}", _session ? _session->title() : std::string("Chart"), CHART_ID);
+        // Along the left at first, and after as the user leaves them.
+        static_cast<void>(ui::dock_side_by_side(dock, INSTRUMENTS_WINDOW, ImGuiDir_Left, INSTRUMENTS_SHARE, chart_window.c_str())); // laid out or not, they are drawn
+        draw_instruments();
+        if (ImGui::Begin(chart_window.c_str())) {
+            if (_session) {
+                _session->draw();
             } else {
-                ImGui::Text("Loading %s: %llu bars read", _title.c_str(), static_cast<unsigned long long>(_source.bars_read()));
-                // The count moves, and the bars come in, with nothing else changing.
-                ui::request_frame();
+                ImGui::TextDisabled("Choose an instrument's bars on the left.");
+            }
+        }
+        ImGui::End();
+    }
+
+    void Viewer::draw_instruments() {
+        if (!ImGui::Begin(INSTRUMENTS_WINDOW)) {
+            ImGui::End();
+            return;
+        }
+        if (ImGui::SmallButton("Rescan")) {
+            rescan();
+        }
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(-FLT_MIN); // the rest of the line
+        static_cast<void>(_filter.DrawWithHint("##filter", "filter, as BTC or -SWAP")); // the filter is read below, changed or not
+        if (_scan_error) {
+            ImGui::TextColored(ERROR_COLOUR, "%s", _scan_error->detail.c_str());
+        } else if (_available.empty()) {
+            ImGui::TextWrapped("No bars under %s. Fetch some with: scoof_downloader --out %s", _settings.data.string().c_str(), _settings.data.string().c_str());
+        }
+        constexpr ImGuiTableFlags TABLE = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_BordersInnerV;
+        if (!_available.empty() && ImGui::BeginTable("##bars", 3, TABLE)) {
+            ImGui::TableSetupScrollFreeze(0, 1);
+            ImGui::TableSetupColumn("Instrument", ImGuiTableColumnFlags_WidthStretch, 3.0f);
+            ImGui::TableSetupColumn("Bars", ImGuiTableColumnFlags_WidthStretch, 2.0f);
+            ImGui::TableSetupColumn("Days", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+            ImGui::TableHeadersRow();
+            // Chosen after the table is through, so that what it lists stays as it was this frame.
+            const store::AvailableBars* chosen = nullptr;
+            for (const store::AvailableBars& bars: _available) {
+                const std::string instrument(bars.instrument.value());
+                const std::string spec = bars.bars.to_string();
+                if (!_filter.PassFilter(instrument.c_str()) && !_filter.PassFilter(spec.c_str())) {
+                    continue;
+                }
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::PushID(&bars);
+                if (ImGui::Selectable(instrument.c_str(), is_shown(bars), ImGuiSelectableFlags_SpanAllColumns)) {
+                    chosen = &bars;
+                }
+                if (ImGui::IsItemHovered()) {
+                    ImGui::SetTooltip("%s %s: %zu days, %s to %s", instrument.c_str(), spec.c_str(), bars.days, std::format("{:%F}", bars.first).c_str(),
+                                      std::format("{:%F}", bars.last).c_str());
+                }
+                ImGui::PopID();
+                ImGui::TableNextColumn();
+                ImGui::TextUnformatted(spec.c_str());
+                ImGui::TableNextColumn();
+                ImGui::Text("%zu", bars.days);
+            }
+            ImGui::EndTable();
+            if (chosen != nullptr && !is_shown(*chosen)) {
+                open(chosen->instrument, chosen->bars);
             }
         }
         ImGui::End();

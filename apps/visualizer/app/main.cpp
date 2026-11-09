@@ -1,5 +1,6 @@
-// The viewer: a window of the bars the downloader fetched, of one instrument, as candles. See
-// visualizer/VisualizerOptions.h for the options, and visualizer/Viewer.h for what it shows.
+// The viewer: a window of the bars the downloader fetched, as candles, of the instrument chosen
+// in it among those under --data, or of --instrument. See visualizer/VisualizerOptions.h for the
+// options, and visualizer/Viewer.h for what it shows.
 //
 // It reads the downloader's files only, knowing no venue: an instrument is its id. The layout
 // of its windows is kept between runs (visualizer/LayoutFile.h). Exits 0 once its window is
@@ -45,9 +46,12 @@ int main(const int argc, char** argv) {
         }
     }
 
-    // The viewer starts loading before the window opens, as the window takes a moment too.
-    visualizer::Viewer viewer(*options->request);
-    auto window = scoof::ui::Window::open({.title = std::format("scoof: {}", viewer.title()), .context = {.settings_file = layout}});
+    // The bars asked for start loading before the window opens, as the window takes a moment too.
+    visualizer::Viewer viewer(options->settings);
+    if (options->instrument) {
+        viewer.open(*options->instrument, options->bars);
+    }
+    auto window = scoof::ui::Window::open({.title = "scoof visualizer", .context = {.settings_file = layout}});
     if (!window) {
         std::println(stderr, "error: {}", window.error().detail);
         return 1;

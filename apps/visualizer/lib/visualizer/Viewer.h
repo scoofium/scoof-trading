@@ -1,59 +1,74 @@
 #pragma once
 
-#include <cstddef>
-#include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
-#include "ui/plot/CandleChart.h"
-#include "visualizer/BarRequest.h"
-#include "visualizer/BarSource.h"
+#include <imgui.h>
+
+#include "model/bar/BarSpecification.h"
+#include "model/domain/InstrumentId.h"
+#include "store/recording/AvailableBars.h"
+#include "visualizer/ChartSession.h"
 #include "visualizer/VisualizerError.h"
+#include "visualizer/ViewerSettings.h"
 
 namespace scoof::visualizer {
-    // What the viewer's window shows, a frame at a time: a status bar of what is shown, and the
-    // chart of the bars asked for, docked in the rest, once they are loaded, which goes on
-    // behind it; until then, how many have been read; or why none can be shown.
+    // What the viewer's window shows, a frame at a time: a status bar, the instruments whose
+    // bars are under the data directory in a panel along its left, filtered by what is typed,
+    // and the chart of the bars chosen among them, docked in the rest, loaded behind it.
+    // Choosing others replaces them, and stops their load if it is not through.
     class Viewer final {
     public:
-        explicit Viewer(BarRequest request);
+        // The windows' names, which ImGui keeps their places by: the chart's the same whatever
+        // it shows, its title before "###".
+        static constexpr const char* INSTRUMENTS_WINDOW = "Instruments";
+        static constexpr const char* CHART_ID = "###chart";
+
+        // Lists what is under `settings.data`, showing none of it until one is chosen.
+        explicit Viewer(ViewerSettings settings);
+
+        // Shows the bars of `instrument` of `bars`, whether listed or not.
+        void open(const InstrumentId& instrument, const BarSpecification& bars);
+
+        // Lists again what is under the data directory, as after a download.
+        void rescan();
 
         // Draws a frame: between ImGui's NewFrame() and Render(), as Window::run() calls it.
         void draw();
 
-        // The chart, once the bars are loaded.
         [[nodiscard]]
-        const ui::CandleChart* chart() const noexcept {
-            return _chart ? &*_chart : nullptr;
+        const std::vector<store::AvailableBars>& available() const noexcept {
+            return _available;
         }
 
-        // Why the bars cannot be shown, once that is known.
+        // Why nothing could be listed, as when there is no data directory.
         [[nodiscard]]
-        const std::optional<VisualizerError>& error() const noexcept {
-            return _error;
+        const std::optional<VisualizerError>& scan_error() const noexcept {
+            return _scan_error;
+        }
+
+        // What is shown, once something is chosen.
+        [[nodiscard]]
+        const ChartSession* session() const noexcept {
+            return _session ? &*_session : nullptr;
         }
 
         // What the status bar says.
         [[nodiscard]]
         std::string status() const;
 
-        // The title of the window, and of the chart's: the instrument and its bars.
-        [[nodiscard]]
-        const std::string& title() const noexcept {
-            return _title;
-        }
-
     private:
-        // Takes what the load came to, if it is through.
-        void take_loaded();
+        void draw_instruments();
 
-        std::string _title;
-        BarSource _source;
-        std::optional<ui::CandleChart> _chart{};
-        // Of what was loaded, but for the candles, which are the chart's: what the status says.
-        std::size_t _days = 0;
-        std::uint64_t _refused = 0;
-        std::size_t _incomplete = 0;
-        std::optional<VisualizerError> _error{};
+        // Whether `bars` are those shown.
+        [[nodiscard]]
+        bool is_shown(const store::AvailableBars& bars) const noexcept;
+
+        ViewerSettings _settings;
+        std::vector<store::AvailableBars> _available;
+        std::optional<VisualizerError> _scan_error{};
+        std::optional<ChartSession> _session{};
+        ImGuiTextFilter _filter;
     };
 }

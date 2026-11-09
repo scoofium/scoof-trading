@@ -1,10 +1,12 @@
-# The viewer: the bars the downloader fetched, of one instrument, as candles in a window. The
-# library is what it shows, knowing no venue, as it reads files only; the program opens the window.
+# The viewer: the bars the downloader fetched, of an instrument chosen among them, as candles in a
+# window. The library is what it shows, knowing no venue, as it reads files only; the program opens
+# the window.
 file(GLOB VISUALIZER_HEADERS CONFIGURE_DEPENDS lib/visualizer/*.h)
 
 add_library(visualizer STATIC
         lib/visualizer/BarCandles.cpp
         lib/visualizer/BarSource.cpp
+        lib/visualizer/ChartSession.cpp
         lib/visualizer/LayoutFile.cpp
         lib/visualizer/Viewer.cpp
         lib/visualizer/VisualizerOptions.cpp
