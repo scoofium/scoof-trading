@@ -10,6 +10,8 @@ list(APPEND HEADERS lib/store/details/ParquetSink.h)
 add_library(store STATIC
         lib/store/details/ParquetRows.cpp
         lib/store/details/ParquetSink.cpp
+        lib/store/metadata/FileMetadata.cpp
+        lib/store/metadata/InstrumentMetadata.cpp
         lib/store/reader/BarReader.cpp
         lib/store/reader/BookReader.cpp
         lib/store/reader/FundingReader.cpp

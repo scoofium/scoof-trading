@@ -281,7 +281,7 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   owns libstore's `AsyncRecorder` of trades, quotes, books, funding rates and liquidations: `add()` an
   instrument's data before `start()`, each to files of its own under `<out>/<instrument id>/`,
   named `<symbol>_<trades|quotes|orderbook|funding|liquidations>_<period>.parquet`, at the instrument's
-  scales; `record()` on the feed's loop; what was not added is counted, not written.
+  scales, each saying in its metadata what instrument it is of; `record()` on the feed's loop; what was not added is counted, not written.
   `Recording.h`: `recording_callbacks<LoadError>()` makes a venue's `MarketFeedCallbacks` that
   record, and log outages; `run_recording()` runs any `RecordableFeed` (Bybit's and OKX's
   `MarketFeed`) into it: once the feed is ready, adds each instrument's data (funding of
@@ -307,7 +307,7 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   `DownloaderOptions.h` parses the command line. `plan_download()` makes the `DownloadPlan`, the
   `DayDownload`s left: only days already over, and not those with their file, so that running
   it again goes on from where it stopped. `write_bars_file()` writes a day through a `.part`,
-  renamed once complete; its rows' ts_local is when they were fetched, so says nothing of their
+  renamed once complete, the instrument as the venue listed it in its metadata; its rows' ts_local is when they were fetched, so says nothing of their
   delay; no bars make a file of no rows, so that the day is not fetched again.
   `run_download()` (`Download.h`) fetches a plan from any `BarHistoryFeed`, a day at a time, as a
   feed gives its history only once it has all of it, trying again as `DownloadConfig` says,
@@ -354,7 +354,9 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   a model `Schema`, a column a field: text, TIMESTAMP in milliseconds (UTC), INT64 whole
   numbers, and `DECIMAL(18)` at one scale a column, the finest of the first row group's unless
   `ParquetWriterOptions::scales` gives it (`instrument_scales<T>()` gives them from the
-  instrument); a finer value later fails, never rounded. Each is encoded as suits it (see
+  instrument); a finer value later fails, never rounded; `ParquetWriterOptions::metadata` is
+  the footer's key-value metadata, what holds of every row (`instrument_options<T>()`: an
+  instrument's scales and its metadata both). Each is encoded as suits it (see
   `details/ParquetSink.h`): text by a dictionary, so that the instrument in every row costs
   next to nothing; times and whole numbers by their differences; decimals as INT64 split by
   byte; zstd over all. `examples/parquet_columns` says what each column of a file costs. `RotatingWriter<T>` and
@@ -379,7 +381,12 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   `std::reference_wrapper`). `recording/BarHistoryFiles.h`'s `find_bar_history()` finds the
   downloader's files of one instrument's bars, a day each, in order, within a `RecordingRange`. `recording/AvailableBars.h`'s
   `find_available_bars()` lists every instrument's bars under a root by the files' names: of
-  each, its specification and how many days, from which to which.
+  each, its specification and how many days, from which to which. `metadata/`: a file's
+  key-value metadata, `read_file_metadata()` of its footer alone, and of it the instrument the
+  file is of (`InstrumentMetadata.h`: a key each under `scoof.instrument.`, as any reader of
+  Parquet shows them, decimals as their text at their precision; `instrument_metadata()`,
+  and `instrument_from_metadata()` / `read_instrument()`, made back through the model's checks,
+  nothing of a file written before), which the recorder's and the downloader's files hold.
   `sim::ReaderSource` turns a reader into a backtest `DataSource`, and `sim::BookQuoteSource`
   a reader of books into one that also gives a `QuoteTick` each time the top of the book
   changes, so libsim doesn't depend on Arrow.

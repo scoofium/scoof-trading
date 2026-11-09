@@ -180,7 +180,7 @@ namespace scoof::recorder {
                         info(std::format("{}: no liquidations, as it is not a contract", id));
                         continue;
                     }
-                    if (auto added = recorder.add(spec_of(*instrument), data); !added) {
+                    if (auto added = recorder.add(*instrument, data); !added) {
                         return std::unexpected(std::move(added.error()));
                     }
                     subscriptions.emplace_back(&spec_of(*instrument), data);

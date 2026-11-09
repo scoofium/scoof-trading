@@ -16,6 +16,7 @@
 #include "model/tick/QuoteTick.h"
 #include "recorder/MarketRecorder.h"
 #include "recorder/RecorderErrc.h"
+#include "store/metadata/InstrumentMetadata.h"
 #include "store/reader/BookReader.h"
 #include "store/reader/FundingReader.h"
 #include "store/reader/QuoteReader.h"
@@ -47,7 +48,7 @@ namespace {
 TEST_F(MarketRecorderTest, WritesEachDataOfAnInstrumentToFilesOfItsOwn) {
     MarketRecorder recorder({.directory = directory});
     for (const FeedData data: {FeedData::Trades, FeedData::Quotes, FeedData::Book, FeedData::Funding}) {
-        ASSERT_TRUE(recorder.add(SOL_SPEC, data));
+        ASSERT_TRUE(recorder.add(SOL_PERPETUAL, data));
     }
     recorder.start();
 
@@ -104,9 +105,30 @@ TEST_F(MarketRecorderTest, WritesEachDataOfAnInstrumentToFilesOfItsOwn) {
     EXPECT_EQ(funding[0].rate(), Rate<>(1, 4));
 }
 
+TEST_F(MarketRecorderTest, EachFileSaysWhatInstrumentItIsOf) {
+    MarketRecorder recorder({.directory = directory});
+    for (const FeedData data: {FeedData::Trades, FeedData::Quotes, FeedData::Book, FeedData::Funding, FeedData::Liquidations}) {
+        ASSERT_TRUE(recorder.add(SOL_PERPETUAL, data));
+    }
+    recorder.start();
+    recorder.record(trade(SOL, 142500, "1", on_7th(10h + 1s)));
+    recorder.record(book({OrderBookDelta::add(BookSide::Bid, Price<>(142500, 3), Quantity<>(100, 1))}, true, 10, on_7th(10h + 1s)));
+    ASSERT_TRUE(recorder.close());
+
+    // The files of what came, a kind of nothing having none: the trades', and the books', of
+    // a writer of their own, which takes the metadata as the others do.
+    const auto files = recorder.directory_of(SOL);
+    ASSERT_EQ(file_names(files), (std::vector<std::string>{"SOLUSDT-LINEAR_orderbook_20261007_10.parquet", "SOLUSDT-LINEAR_trades_20261007_10.parquet"}));
+    for (const std::string& name: file_names(files)) {
+        const auto instrument = store::read_instrument(files / name);
+        ASSERT_TRUE(instrument) << name << ": " << instrument.error().detail;
+        EXPECT_EQ(*instrument, std::optional<scoof::Instrument>(SOL_PERPETUAL)) << name;
+    }
+}
+
 TEST_F(MarketRecorderTest, CountsWhatWasNotAddedWithoutWritingIt) {
     MarketRecorder recorder({.directory = directory});
-    ASSERT_TRUE(recorder.add(SOL_SPEC, FeedData::Trades));
+    ASSERT_TRUE(recorder.add(SOL_PERPETUAL, FeedData::Trades));
     recorder.start();
 
     recorder.record(trade(BTC_SPOT, 650000, "1", on_7th(1s))); // another instrument
@@ -122,7 +144,7 @@ TEST_F(MarketRecorderTest, CountsWhatWasNotAddedWithoutWritingIt) {
 
 TEST_F(MarketRecorderTest, CutsFilesToThePeriod) {
     MarketRecorder recorder({.directory = directory, .period = 15min});
-    ASSERT_TRUE(recorder.add(SOL_SPEC, FeedData::Trades));
+    ASSERT_TRUE(recorder.add(SOL_PERPETUAL, FeedData::Trades));
     recorder.start();
     recorder.record(trade(SOL, 142500, "1", on_7th(14min)));
     recorder.record(trade(SOL, 142500, "2", on_7th(15min)));
@@ -134,17 +156,17 @@ TEST_F(MarketRecorderTest, CutsFilesToThePeriod) {
 
 TEST_F(MarketRecorderTest, RefusesWhatItCannotRecord) {
     MarketRecorder recorder({.directory = directory});
-    const auto bars = recorder.add(SOL_SPEC, FeedData::Bars);
+    const auto bars = recorder.add(SOL_PERPETUAL, FeedData::Bars);
     ASSERT_FALSE(bars);
     EXPECT_EQ(bars.error().errc, RecorderErrc::not_recordable);
 
-    ASSERT_TRUE(recorder.add(SOL_SPEC, FeedData::Trades));
-    const auto twice = recorder.add(SOL_SPEC, FeedData::Trades);
+    ASSERT_TRUE(recorder.add(SOL_PERPETUAL, FeedData::Trades));
+    const auto twice = recorder.add(SOL_PERPETUAL, FeedData::Trades);
     ASSERT_FALSE(twice);
     EXPECT_EQ(twice.error().errc, RecorderErrc::conflict);
 
     recorder.start();
-    const auto late = recorder.add(SOL_SPEC, FeedData::Quotes);
+    const auto late = recorder.add(SOL_PERPETUAL, FeedData::Quotes);
     ASSERT_FALSE(late);
     EXPECT_EQ(late.error().errc, RecorderErrc::conflict);
     ASSERT_TRUE(recorder.close());
@@ -152,7 +174,7 @@ TEST_F(MarketRecorderTest, RefusesWhatItCannotRecord) {
 
 TEST_F(MarketRecorderTest, RefusesAPeriodThatDoesNotDivideADay) {
     MarketRecorder recorder({.directory = directory, .period = 7min});
-    const auto added = recorder.add(SOL_SPEC, FeedData::Trades);
+    const auto added = recorder.add(SOL_PERPETUAL, FeedData::Trades);
     ASSERT_FALSE(added);
     EXPECT_EQ(added.error().errc, RecorderErrc::invalid_value);
     ASSERT_TRUE(recorder.close());

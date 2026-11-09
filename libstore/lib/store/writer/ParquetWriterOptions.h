@@ -2,6 +2,7 @@
 
 #include <cstddef>
 
+#include "store/metadata/FileMetadata.h"
 #include "tools/decimal/FixedValue.h"
 #include "tools/str/CStringMap.h"
 
@@ -14,5 +15,9 @@ namespace scoof::store {
         // than in the first row group, such as a price of an instrument whose tick size shrinks.
         // Every other decimal column takes the finest precision of the first row group's values.
         CStringMap<FixedPrecision> scales{};
+        // What the file's footer keys to values, besides its columns: what is true of all of
+        // its rows, as the instrument they are of (instrument_metadata()). Read back with
+        // read_file_metadata().
+        FileMetadata metadata{};
     };
 }

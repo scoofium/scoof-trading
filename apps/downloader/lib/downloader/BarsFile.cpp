@@ -5,7 +5,7 @@
 #include <system_error>
 #include <utility>
 
-#include "store/writer/InstrumentScales.h"
+#include "store/writer/InstrumentOptions.h"
 #include "store/writer/ParquetWriter.h"
 
 namespace scoof::downloader {
@@ -15,8 +15,9 @@ namespace scoof::downloader {
         }
 
         // Writes the whole of the file at `part`, closed once this returns, whatever it returns.
-        std::expected<void, DownloaderError> write_part(const std::filesystem::path& part, const std::span<const Bar> bars, const InstrumentSpec& instrument) {
-            auto writer = store::ParquetWriter<Bar>::create(part, {.scales = store::instrument_scales<Bar>(instrument)});
+        std::expected<void, DownloaderError> write_part(const std::filesystem::path& part, const std::span<const Bar> bars, const Instrument& instrument) {
+            // At the instrument's scales, and saying what the bars are of in its metadata.
+            auto writer = store::ParquetWriter<Bar>::create(part, store::instrument_options<Bar>(instrument));
             if (!writer) {
                 return std::unexpected(write_failed(part, writer.error().detail));
             }
@@ -32,7 +33,7 @@ namespace scoof::downloader {
         }
     }
 
-    std::expected<void, DownloaderError> write_bars_file(const std::filesystem::path& file, const std::span<const Bar> bars, const InstrumentSpec& instrument) {
+    std::expected<void, DownloaderError> write_bars_file(const std::filesystem::path& file, const std::span<const Bar> bars, const Instrument& instrument) {
         std::error_code error;
         if (const auto directory = file.parent_path(); !directory.empty()) {
             static_cast<void>(std::filesystem::create_directories(directory, error)); // false for one already there: `error` says what matters

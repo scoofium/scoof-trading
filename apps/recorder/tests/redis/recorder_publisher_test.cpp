@@ -37,6 +37,7 @@ namespace {
     using recorder::RecorderPublisher;
     using recorder::RecorderPublisherConfig;
     using recorder::test::SOL;
+    using recorder::test::SOL_PERPETUAL;
     using recorder::test::SOL_SPEC;
     using test::RedisTestServer;
 
@@ -78,7 +79,7 @@ namespace {
             }),
             _client(make_client()) {
             // Quotes and trades of SOL: added, so watched, never started, so nothing is written.
-            if (!market.add(SOL_SPEC, adapter::FeedData::Quotes) || !market.add(SOL_SPEC, adapter::FeedData::Trades)) {
+            if (!market.add(SOL_PERPETUAL, adapter::FeedData::Quotes) || !market.add(SOL_PERPETUAL, adapter::FeedData::Trades)) {
                 throw std::logic_error("the recorder would not take SOL");
             }
         }

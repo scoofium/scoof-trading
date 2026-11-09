@@ -6,7 +6,9 @@
 
 #include "store/recording/RecordedData.h"
 #include "store/recording/RecordingLayout.h"
-#include "store/writer/InstrumentScales.h"
+#include "model/instrument/InstrumentSpec.h"
+#include "store/metadata/InstrumentMetadata.h"
+#include "store/writer/InstrumentOptions.h"
 #include "store/writer/RotatingBookWriter.h"
 #include "store/writer/RotatingWriter.h"
 #include "store/writer/RotationOptions.h"
@@ -33,8 +35,9 @@ namespace scoof::recorder {
 
         // A RotatingWriter of `T` for `rotation`, its decimal columns at `instrument`'s scales.
         template<typename T>
-        std::expected<store::RotatingWriter<T>, store::StoreError> rotating(store::RotationOptions rotation, const InstrumentSpec& instrument) {
-            return store::RotatingWriter<T>::create(std::move(rotation), {.scales = store::instrument_scales<T>(instrument)});
+        // Each file of the instrument's scales, and saying what it is of in its metadata.
+        std::expected<store::RotatingWriter<T>, store::StoreError> rotating(store::RotationOptions rotation, const Instrument& instrument) {
+            return store::RotatingWriter<T>::create(std::move(rotation), store::instrument_options<T>(instrument));
         }
     }
 
@@ -46,8 +49,9 @@ namespace scoof::recorder {
         return store::recording_directory(_config.directory, instrument);
     }
 
-    std::expected<void, RecorderError> MarketRecorder::add(const InstrumentSpec& instrument, const adapter::FeedData data) {
-        const auto& id = instrument.id();
+    std::expected<void, RecorderError> MarketRecorder::add(const Instrument& instrument, const adapter::FeedData data) {
+        const InstrumentSpec& spec = spec_of(instrument);
+        const auto& id = spec.id();
         if (_started) {
             return std::unexpected(RecorderError{RecorderErrc::conflict, std::format("{} of {}: the recording has started", data, id.value())});
         }
@@ -74,7 +78,7 @@ namespace scoof::recorder {
             case adapter::FeedData::Trades: {
                 auto writer = rotating<TradeTick>(std::move(rotation), instrument);
                 if (!writer) {
-                    return std::unexpected(not_made(instrument, data, writer.error()));
+                    return std::unexpected(not_made(spec, data, writer.error()));
                 }
                 sinks.trades = _recorder.add<TradeTick>(std::move(*writer));
                 break;
@@ -82,15 +86,15 @@ namespace scoof::recorder {
             case adapter::FeedData::Quotes: {
                 auto writer = rotating<QuoteTick>(std::move(rotation), instrument);
                 if (!writer) {
-                    return std::unexpected(not_made(instrument, data, writer.error()));
+                    return std::unexpected(not_made(spec, data, writer.error()));
                 }
                 sinks.quotes = _recorder.add<QuoteTick>(std::move(*writer));
                 break;
             }
             case adapter::FeedData::Book: {
-                auto writer = store::RotatingBookWriter::create(std::move(rotation), instrument);
+                auto writer = store::RotatingBookWriter::create(std::move(rotation), spec, {.metadata = store::instrument_metadata(instrument)});
                 if (!writer) {
-                    return std::unexpected(not_made(instrument, data, writer.error()));
+                    return std::unexpected(not_made(spec, data, writer.error()));
                 }
                 sinks.books = _recorder.add<OrderBookDeltas>(std::move(*writer));
                 break;
@@ -98,7 +102,7 @@ namespace scoof::recorder {
             case adapter::FeedData::Funding: {
                 auto writer = rotating<FundingRate>(std::move(rotation), instrument);
                 if (!writer) {
-                    return std::unexpected(not_made(instrument, data, writer.error()));
+                    return std::unexpected(not_made(spec, data, writer.error()));
                 }
                 sinks.funding = _recorder.add<FundingRate>(std::move(*writer));
                 break;
@@ -106,7 +110,7 @@ namespace scoof::recorder {
             case adapter::FeedData::Liquidations: {
                 auto writer = rotating<Liquidation>(std::move(rotation), instrument);
                 if (!writer) {
-                    return std::unexpected(not_made(instrument, data, writer.error()));
+                    return std::unexpected(not_made(spec, data, writer.error()));
                 }
                 sinks.liquidations = _recorder.add<Liquidation>(std::move(*writer));
                 break;

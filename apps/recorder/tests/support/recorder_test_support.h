@@ -19,6 +19,7 @@
 #include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
 #include "model/instrument/CryptoPerpetual.h"
+#include "model/instrument/Instrument.h"
 #include "model/instrument/CurrencyPair.h"
 #include "model/instrument/InstrumentSpec.h"
 #include "model/tick/TradeTick.h"
@@ -37,6 +38,9 @@ namespace scoof::recorder::test {
         const auto usdt = *Currency::from(8, "USDT");
         return *CryptoPerpetual::from(SOL_SPEC, sol, usdt, usdt);
     }
+
+    // SOL's spec as the instrument the recorder is given, which its files name in their metadata.
+    inline const Instrument SOL_PERPETUAL{sol_perpetual()};
 
     inline CurrencyPair btc_pair() {
         return *CurrencyPair::from(BTC_SPOT_SPEC, *Currency::from(8, "BTC"), *Currency::from(8, "USDT"));

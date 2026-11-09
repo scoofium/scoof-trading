@@ -116,7 +116,15 @@ namespace scoof::store::details {
                 }
                 fields.push_back(arrow::field(column.spec.name, std::move(type), column.spec.nullable));
             }
-            schema = arrow::schema(std::move(fields));
+            // The file's own metadata, which Arrow's writer keeps in the footer of Parquet's.
+            std::shared_ptr<arrow::KeyValueMetadata> metadata;
+            if (!options.metadata.empty()) {
+                metadata = std::make_shared<arrow::KeyValueMetadata>();
+                for (const auto& [key, value]: options.metadata) {
+                    metadata->Append(key, value);
+                }
+            }
+            schema = arrow::schema(std::move(fields), std::move(metadata));
 
             // See ColumnType for why each is encoded as it is, as measured on recordings of a
             // book: a third smaller than with the defaults. Decimals of 18 digits fit an INT64,

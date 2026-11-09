@@ -12,7 +12,7 @@
 #include "adapter/common/feed/FeedData.h"
 #include "model/book/OrderBookDeltas.h"
 #include "model/funding/FundingRate.h"
-#include "model/instrument/InstrumentSpec.h"
+#include "model/instrument/Instrument.h"
 #include "model/liquidation/Liquidation.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
@@ -52,7 +52,7 @@ namespace scoof::recorder {
         // which are made of the trades, for data of the instrument added already, once started,
         // and for a period the files cannot be cut to.
         [[nodiscard]]
-        std::expected<void, RecorderError> add(const InstrumentSpec& instrument, adapter::FeedData data);
+        std::expected<void, RecorderError> add(const Instrument& instrument, adapter::FeedData data);
 
         // Starts the writing thread; items recorded before wait for it.
         void start();

@@ -182,7 +182,7 @@ namespace scoof::downloader {
                     give_up(std::format("{} bars, more than the {} a day has", bars->size(), *expected));
                     return;
                 }
-                if (auto written = write_bars_file(day().file, *bars, spec_of(*instrument)); !written) {
+                if (auto written = write_bars_file(day().file, *bars, *instrument); !written) {
                     give_up(written.error().detail); // the disk, which trying again soon will not mend
                     return;
                 }
