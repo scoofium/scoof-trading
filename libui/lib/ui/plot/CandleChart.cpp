@@ -61,6 +61,16 @@ namespace scoof::ui {
         }
     }
 
+    bool CandleChart::fit_key_pressed() const {
+        if (_style.fit_key == ImGuiKey_None || ImGui::GetIO().WantTextInput) {
+            return false;
+        }
+        // Of the window the chart is in, as it is about to be drawn: hovered, so that it needs
+        // no click first, or focused.
+        const bool ours = ImGui::IsWindowHovered(ImGuiHoveredFlags_RootAndChildWindows) || ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+        return ours && ImGui::IsKeyPressed(_style.fit_key, false);
+    }
+
     std::pair<const CandleColumns*, CandleColumns::Range> CandleChart::visible(const float width) const noexcept {
         const double seconds_per_pixel = (_to - _from) / std::max(1.0, static_cast<double>(width));
         const CandleColumns& level = _levels.level_for(seconds_per_pixel, _style.min_candle_pixels);
@@ -70,6 +80,10 @@ namespace scoof::ui {
     void CandleChart::draw(const ImVec2 size) {
         const ImVec2 available = ImGui::GetContentRegionAvail();
         const ImVec2 extent{size.x > 0.0f ? size.x : available.x, size.y > 0.0f ? size.y : available.y};
+        // Before the range shown is read, so that this frame shows all.
+        if (fit_key_pressed()) {
+            show_all();
+        }
         if (_width <= 0.0f) {
             _width = extent.x; // until the plot has been drawn once, and its own width is known
         }

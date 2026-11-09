@@ -18,7 +18,8 @@ namespace scoof::ui {
     //
     // It is panned and zoomed in time by the mouse, as ImPlot's plots are, and fitted to all of
     // the candles by a double click; the prices follow what is shown, from the lowest low to
-    // the highest high, leaving the bottom to the volumes. However far it is zoomed out it draws
+    // the highest high, leaving the bottom to the volumes. A key, F unless its style says
+    // another, fits it to all of them too. However far it is zoomed out it draws
     // no more candles than it has room for, those of the level of CandleLevels of its scale, so
     // that years of minutes cost a frame what a few hundred do. Hovered, it shows the candle
     // under the mouse, with the time it opened.
@@ -66,6 +67,10 @@ namespace scoof::ui {
         // The level of candles drawn of `width` pixels, and those of it in the range shown.
         [[nodiscard]]
         std::pair<const CandleColumns*, CandleColumns::Range> visible(float width) const noexcept;
+
+        // Whether the fit key was pressed for this chart in this frame.
+        [[nodiscard]]
+        bool fit_key_pressed() const;
 
         void draw_candles(const CandleColumns& level, CandleColumns::Range range) const;
         void draw_tooltip(const Candle& candle) const;

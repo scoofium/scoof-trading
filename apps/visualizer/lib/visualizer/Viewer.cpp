@@ -73,6 +73,7 @@ namespace scoof::visualizer {
         if (_incomplete > 0) {
             text += std::format(", {} days still being written left out", _incomplete);
         }
+        text += ". F shows all";
         return text;
     }
 

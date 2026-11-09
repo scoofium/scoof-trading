@@ -79,6 +79,7 @@ TEST(ViewerTest, TheBarsAreChartedOnceLoaded) {
     EXPECT_GT(viewer.chart()->shown().candles, 0u);
     EXPECT_NE(viewer.status().find("2040 bars of 2 days"), std::string::npos) << viewer.status();
     EXPECT_NE(viewer.status().find("candles of 1m"), std::string::npos) << viewer.status();
+    EXPECT_NE(viewer.status().find("F shows all"), std::string::npos) << viewer.status();
 }
 
 TEST(ViewerTest, WhyThereIsNoChartIsShown) {

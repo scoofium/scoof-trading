@@ -147,3 +147,84 @@ TEST(CandleChartTest, NoCandlesIsAnEmptyChart) {
     EXPECT_EQ(chart.shown().candles, 0u);
     EXPECT_FALSE(chart.hovered());
 }
+
+namespace {
+    // Presses `key` for a frame, and lets it go the next.
+    void press(HeadlessUi& ui, CandleChart& chart, const ImGuiKey key) {
+        ImGui::GetIO().AddKeyEvent(key, true);
+        frame_of(ui, chart);
+        ImGui::GetIO().AddKeyEvent(key, false);
+        frame_of(ui, chart);
+    }
+
+    void hover_the_plot(HeadlessUi& ui, CandleChart& chart) {
+        frame_of(ui, chart);
+        ImGui::GetIO().AddMousePosEvent(plot_rect.GetCenter().x, plot_rect.GetCenter().y);
+        frame_of(ui, chart);
+    }
+}
+
+TEST(CandleChartTest, TheFitKeyShowsAllOfTheCandles) {
+    HeadlessUi ui(DISPLAY);
+    CandleChart chart("chart", minutes(1000), narrow());
+    hover_the_plot(ui, chart);
+    ASSERT_EQ(chart.shown().from, START + 700 * MINUTE);
+
+    press(ui, chart, ImGuiKey_F);
+
+    EXPECT_EQ(chart.shown().from, START);
+    EXPECT_EQ(chart.shown().to, START + 1000 * MINUTE);
+}
+
+TEST(CandleChartTest, TheFitKeyIsTheStylesOrNone) {
+    HeadlessUi ui(DISPLAY);
+    CandleChartStyle style = narrow();
+    style.fit_key = ImGuiKey_Home;
+    CandleChart chart("chart", minutes(1000), style);
+    hover_the_plot(ui, chart);
+
+    press(ui, chart, ImGuiKey_F);
+    EXPECT_EQ(chart.shown().from, START + 700 * MINUTE);
+    press(ui, chart, ImGuiKey_Home);
+    EXPECT_EQ(chart.shown().from, START);
+
+    style.fit_key = ImGuiKey_None;
+    CandleChart keyless("keyless", minutes(1000), style);
+    hover_the_plot(ui, keyless);
+    press(ui, keyless, ImGuiKey_F);
+    press(ui, keyless, ImGuiKey_Home);
+    EXPECT_EQ(keyless.shown().from, START + 700 * MINUTE);
+}
+
+TEST(CandleChartTest, TheFitKeyIsNotTheChartsWhileAnotherWindowHasTheMouseAndTheFocus) {
+    HeadlessUi ui(DISPLAY);
+    CandleChart chart("chart", minutes(1000), narrow());
+    // The chart in the left half, another window in the right, focused, under the mouse.
+    const auto both = [&] {
+        static_cast<void>(ui.frame([&] {
+            ImGui::SetNextWindowPos({0, 0});
+            ImGui::SetNextWindowSize({DISPLAY.x / 2, DISPLAY.y});
+            if (ImGui::Begin("window", nullptr, ImGuiWindowFlags_NoDecoration)) {
+                chart.draw();
+            }
+            ImGui::End();
+            ImGui::SetNextWindowPos({DISPLAY.x / 2, 0});
+            ImGui::SetNextWindowSize({DISPLAY.x / 2, DISPLAY.y});
+            ImGui::SetNextWindowFocus();
+            if (ImGui::Begin("other", nullptr, ImGuiWindowFlags_NoDecoration)) {
+                ImGui::TextUnformatted("other");
+            }
+            ImGui::End();
+        })); // what was drawn is looked at through the chart
+    };
+    ImGui::GetIO().AddMousePosEvent(DISPLAY.x * 0.75f, DISPLAY.y / 2);
+    both();
+    both();
+
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_F, true);
+    both();
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_F, false);
+    both();
+
+    EXPECT_EQ(chart.shown().from, START + 700 * MINUTE);
+}
