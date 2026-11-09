@@ -3,12 +3,11 @@
 #include <chrono>
 #include <utility>
 
-#include <imgui.h>
-
 #include "ui/UiErrc.h"
 #include "ui/app/RequestFrame.h"
 #include "ui/app/Window.h"
 #include "ui/app/WindowOptions.h"
+#include "ui/widget/Text.h"
 
 // These open a real window, hidden: they need a display and OpenGL 3.3 (the "display" label).
 namespace {
@@ -30,7 +29,7 @@ TEST(WindowTest, FramesAreDrawnUntilItIsClosed) {
     int frames = 0;
     window->run([&] {
         ++frames;
-        ImGui::TextUnformatted("frame");
+        scoof::ui::text("frame");
         if (frames == 3) {
             window->close();
         }

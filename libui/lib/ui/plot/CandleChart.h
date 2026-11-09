@@ -5,8 +5,7 @@
 #include <string>
 #include <utility>
 
-#include <imgui.h>
-
+#include "ui/geometry/Size.h"
 #include "ui/plot/Candle.h"
 #include "ui/plot/CandleChartStyle.h"
 #include "ui/plot/CandleColumns.h"
@@ -40,7 +39,7 @@ namespace scoof::ui {
 
         // Draws it, of `size`, or of what is left of the window's width or height where a
         // dimension is zero or less.
-        void draw(ImVec2 size = {-1.0f, -1.0f});
+        void draw(Size size = {});
 
         // Shows [from, to) from the next frame on, in seconds since the epoch.
         void show(double from, double to) noexcept;

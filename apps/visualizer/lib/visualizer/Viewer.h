@@ -4,11 +4,10 @@
 #include <string>
 #include <vector>
 
-#include <imgui.h>
-
 #include "model/bar/BarSpecification.h"
 #include "model/domain/InstrumentId.h"
 #include "store/recording/AvailableBars.h"
+#include "ui/widget/TextFilter.h"
 #include "visualizer/ChartSession.h"
 #include "visualizer/VisualizerError.h"
 #include "visualizer/ViewerSettings.h"
@@ -20,8 +19,8 @@ namespace scoof::visualizer {
     // Choosing others replaces them, and stops their load if it is not through.
     class Viewer final {
     public:
-        // The windows' names, which ImGui keeps their places by: the chart's the same whatever
-        // it shows, its title before "###".
+        // The windows' names, which the layout keeps their places by: the chart's the same
+        // whatever it shows, its title before "###" (as ui::Panel names a window).
         static constexpr const char* INSTRUMENTS_WINDOW = "Instruments";
         static constexpr const char* CHART_ID = "###chart";
 
@@ -34,7 +33,7 @@ namespace scoof::visualizer {
         // Lists again what is under the data directory, as after a download.
         void rescan();
 
-        // Draws a frame: between ImGui's NewFrame() and Render(), as Window::run() calls it.
+        // Draws a frame, as Window::run() calls for one.
         void draw();
 
         [[nodiscard]]
@@ -69,6 +68,6 @@ namespace scoof::visualizer {
         std::vector<store::AvailableBars> _available;
         std::optional<VisualizerError> _scan_error{};
         std::optional<ChartSession> _session{};
-        ImGuiTextFilter _filter;
+        ui::TextFilter _filter;
     };
 }

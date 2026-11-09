@@ -1,6 +1,9 @@
 #pragma once
 
-#include <imgui.h>
+#include <string_view>
+
+#include "ui/layout/DockId.h"
+#include "ui/layout/Side.h"
 
 namespace scoof::ui {
     // Docks the window named `side` along the `at` edge of the dockspace `dockspace`, taking
@@ -9,5 +12,5 @@ namespace scoof::ui {
     // time, so that a layout the user made, which ImGui keeps in its settings, is left as it
     // is. Call it each frame after dockspace(), before the windows; true the frame it laid
     // them out.
-    bool dock_side_by_side(ImGuiID dockspace, const char* side, ImGuiDir at, float share, const char* rest);
+    bool dock_side_by_side(DockId dockspace, std::string_view side, Side at, float share, std::string_view rest);
 }

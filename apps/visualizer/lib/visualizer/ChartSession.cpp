@@ -4,9 +4,9 @@
 #include <string_view>
 #include <utility>
 
-#include <imgui.h>
-
 #include "ui/app/RequestFrame.h"
+#include "ui/style/Colour.h"
+#include "ui/widget/Text.h"
 #include "visualizer/LoadedCandles.h"
 
 namespace scoof::visualizer {
@@ -29,7 +29,7 @@ namespace scoof::visualizer {
             return std::format("{}s", whole);
         }
 
-        constexpr ImVec4 ERROR_COLOUR{0.95f, 0.45f, 0.40f, 1.0f}; // as the viewer's own errors
+        constexpr ui::Colour ERROR_COLOUR{0.95f, 0.45f, 0.40f, 1.0f}; // as the viewer's own errors
     }
 
     ChartSession::ChartSession(BarRequest request):
@@ -80,11 +80,10 @@ namespace scoof::visualizer {
         if (_chart) {
             _chart->draw();
         } else if (_error) {
-            const std::string_view errc = to_string(_error->errc);
-            ImGui::TextColored(ERROR_COLOUR, "%.*s", static_cast<int>(errc.size()), errc.data());
-            ImGui::TextWrapped("%s", _error->detail.c_str());
+            ui::text(ERROR_COLOUR, to_string(_error->errc));
+            ui::text_wrapped(_error->detail);
         } else {
-            ImGui::Text("Loading %s: %llu bars read", _title.c_str(), static_cast<unsigned long long>(_source.bars_read()));
+            ui::text(std::format("Loading {}: {} bars read", _title, _source.bars_read()));
             // The count moves, and the bars come in, with nothing else changing.
             ui::request_frame();
         }

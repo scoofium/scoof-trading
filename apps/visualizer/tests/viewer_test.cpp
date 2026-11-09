@@ -6,11 +6,9 @@
 #include <string>
 #include <thread>
 
-#include <imgui.h>
-#include <imgui_internal.h>
-
 #include "HeadlessUi.h"
 #include "support/bar_files.h"
+#include "ui/widget/Panel.h"
 #include "visualizer/BarRequest.h"
 #include "visualizer/BarSource.h"
 #include "visualizer/ChartSession.h"
@@ -41,12 +39,10 @@ namespace {
     // Frames of a session in a window, until it has its chart or why it has none.
     void frames_until_loaded(HeadlessUi& ui, ChartSession& session) {
         const auto draw = [&] {
-            ImGui::SetNextWindowPos({0, 0});
-            ImGui::SetNextWindowSize({1280, 720});
-            if (ImGui::Begin("chart")) {
+            ui.fill_display_with_next_window();
+            if (const scoof::ui::Panel panel{"chart"}) {
                 session.draw();
             }
-            ImGui::End();
         };
         frames_until(ui, draw, [&] { return session.chart() != nullptr || session.error().has_value(); });
     }
@@ -163,15 +159,16 @@ TEST(ViewerTest, TheInstrumentsAreAlongTheLeftAndTheChartTakesTheRest) {
     Viewer viewer(ViewerSettings{.data = data.root()});
     frames(ui, viewer, 3);
 
-    const ImGuiWindow* instruments = ImGui::FindWindowByName(Viewer::INSTRUMENTS_WINDOW);
-    const ImGuiWindow* chart = ImGui::FindWindowByName(std::format("Chart{}", Viewer::CHART_ID).c_str());
-    ASSERT_NE(instruments, nullptr);
-    ASSERT_NE(chart, nullptr);
-    EXPECT_NE(instruments->DockNode, nullptr);
-    EXPECT_NE(chart->DockNode, nullptr);
-    EXPECT_FLOAT_EQ(instruments->Pos.x, 0.0f);
-    EXPECT_NEAR(chart->Pos.x, 1280.0f * 0.22f, 2.0f);
-    EXPECT_NEAR(chart->Pos.x + chart->Size.x, 1280.0f, 1.0f);
+    const std::string chart_window = std::format("Chart{}", Viewer::CHART_ID);
+    const auto instruments = ui.window_rect(Viewer::INSTRUMENTS_WINDOW);
+    const auto chart = ui.window_rect(chart_window);
+    ASSERT_TRUE(instruments);
+    ASSERT_TRUE(chart);
+    EXPECT_TRUE(ui.is_docked(Viewer::INSTRUMENTS_WINDOW));
+    EXPECT_TRUE(ui.is_docked(chart_window));
+    EXPECT_FLOAT_EQ(instruments->x, 0.0f);
+    EXPECT_NEAR(chart->x, 1280.0f * 0.22f, 2.0f);
+    EXPECT_NEAR(chart->right(), 1280.0f, 1.0f);
 }
 
 TEST(ViewerTest, ClickingARowShowsItsBars) {
@@ -180,18 +177,16 @@ TEST(ViewerTest, ClickingARowShowsItsBars) {
     HeadlessUi ui({1280, 720});
     Viewer viewer(ViewerSettings{.data = data.root()});
     frames(ui, viewer, 3);
-    const ImGuiWindow* instruments = ImGui::FindWindowByName(Viewer::INSTRUMENTS_WINDOW);
-    ASSERT_NE(instruments, nullptr);
-    const ImRect panel = instruments->Rect();
+    const auto panel = ui.window_rect(Viewer::INSTRUMENTS_WINDOW);
+    ASSERT_TRUE(panel);
 
     // Down the panel, a click at each step, until one shows something: the first row's.
-    ImGuiIO& io = ImGui::GetIO();
-    for (float y = panel.Min.y; y < panel.Max.y && !viewer.session(); y += 4.0f) {
-        io.AddMousePosEvent(panel.GetCenter().x, y);
+    for (float y = panel->y; y < panel->bottom() && !viewer.session(); y += 4.0f) {
+        ui.move_mouse(panel->x + panel->width / 2, y);
         frames(ui, viewer, 1);
-        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        ui.mouse_button(true);
         frames(ui, viewer, 1);
-        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+        ui.mouse_button(false);
         frames(ui, viewer, 1);
     }
 

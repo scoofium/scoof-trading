@@ -15,6 +15,7 @@
 #include "support/HeadlessUi.h"
 #include "ui/app/ContextOptions.h"
 #include "ui/app/UiContext.h"
+#include "ui/layout/DockId.h"
 #include "ui/layout/Dockspace.h"
 
 namespace {
@@ -75,7 +76,7 @@ TEST(UiContextTest, APlotIsDrawnWithNoDisplay) {
     const double ys[] = {1.0, 3.0, 2.0};
     bool plotted = false;
 
-    const ImDrawData& drawn = ui.frame([&] {
+    const scoof::ui::test::FrameDrawn drawn = ui.frame([&] {
         ImGui::SetNextWindowSize({400, 300});
         if (ImGui::Begin("chart")) {
             if (ImPlot::BeginPlot("line")) {
@@ -88,9 +89,9 @@ TEST(UiContextTest, APlotIsDrawnWithNoDisplay) {
     });
 
     EXPECT_TRUE(plotted);
-    EXPECT_TRUE(drawn.Valid);
-    EXPECT_GT(drawn.TotalVtxCount, 0);
-    EXPECT_FLOAT_EQ(drawn.DisplaySize.x, 1280.0f);
+    EXPECT_TRUE(drawn.valid);
+    EXPECT_GT(drawn.vertices, 0);
+    EXPECT_FLOAT_EQ(drawn.display.width, 1280.0f);
 }
 
 TEST(UiContextTest, TheLayoutIsKeptInTheSettingsFileForTheNextRun) {
@@ -102,8 +103,8 @@ TEST(UiContextTest, TheLayoutIsKeptInTheSettingsFileForTheNextRun) {
         // A window docked, and another left floating where it was put.
         for (int frame = 0; frame < 3; ++frame) {
             static_cast<void>(ui.frame([&] {
-                const ImGuiID dock = scoof::ui::dockspace();
-                ImGui::SetNextWindowDockID(dock, ImGuiCond_FirstUseEver);
+                const scoof::ui::DockId dock = scoof::ui::dockspace();
+                ImGui::SetNextWindowDockID(dock.value, ImGuiCond_FirstUseEver);
                 ImGui::Begin("panel");
                 ImGui::End();
                 ImGui::SetNextWindowPos(SIDE_AT, ImGuiCond_FirstUseEver);

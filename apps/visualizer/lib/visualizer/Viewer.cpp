@@ -1,18 +1,27 @@
 #include "visualizer/Viewer.h"
 
-#include <cfloat>
+#include <array>
 #include <cstddef>
 #include <format>
 #include <utility>
 
+#include "ui/layout/DockId.h"
 #include "ui/layout/Dockspace.h"
+#include "ui/layout/Side.h"
 #include "ui/layout/SideDock.h"
 #include "ui/layout/StatusBar.h"
+#include "ui/style/Colour.h"
+#include "ui/widget/Controls.h"
+#include "ui/widget/IdScope.h"
+#include "ui/widget/Panel.h"
+#include "ui/widget/Table.h"
+#include "ui/widget/TableColumn.h"
+#include "ui/widget/Text.h"
 #include "visualizer/BarRequest.h"
 
 namespace scoof::visualizer {
     namespace {
-        constexpr ImVec4 ERROR_COLOUR{0.95f, 0.45f, 0.40f, 1.0f};
+        constexpr ui::Colour ERROR_COLOUR{0.95f, 0.45f, 0.40f, 1.0f};
         // The share of the window the instruments take at first, along its left.
         constexpr float INSTRUMENTS_SHARE = 0.22f;
     }
@@ -65,78 +74,70 @@ namespace scoof::visualizer {
         ui::status_bar([&] {
             const std::string text = status();
             if (_scan_error || (_session && _session->error())) {
-                ImGui::TextColored(ERROR_COLOUR, "%s", text.c_str());
+                ui::text(ERROR_COLOUR, text);
             } else {
-                ImGui::TextUnformatted(text.c_str());
+                ui::text(text);
             }
         });
-        const ImGuiID dock = ui::dockspace();
+        const ui::DockId dock = ui::dockspace();
         const std::string chart_window = std::format("{}{}", _session ? _session->title() : std::string("Chart"), CHART_ID);
         // Along the left at first, and after as the user leaves them.
-        static_cast<void>(ui::dock_side_by_side(dock, INSTRUMENTS_WINDOW, ImGuiDir_Left, INSTRUMENTS_SHARE, chart_window.c_str())); // laid out or not, they are drawn
+        static_cast<void>(ui::dock_side_by_side(dock, INSTRUMENTS_WINDOW, ui::Side::left, INSTRUMENTS_SHARE, chart_window)); // laid out or not, they are drawn
         draw_instruments();
-        if (ImGui::Begin(chart_window.c_str())) {
+        if (const ui::Panel chart{chart_window}) {
             if (_session) {
                 _session->draw();
             } else {
-                ImGui::TextDisabled("Choose an instrument's bars on the left.");
+                ui::text_faint("Choose an instrument's bars on the left.");
             }
         }
-        ImGui::End();
     }
 
     void Viewer::draw_instruments() {
-        if (!ImGui::Begin(INSTRUMENTS_WINDOW)) {
-            ImGui::End();
+        const ui::Panel panel{INSTRUMENTS_WINDOW};
+        if (!panel) {
             return;
         }
-        if (ImGui::SmallButton("Rescan")) {
+        if (ui::small_button("Rescan")) {
             rescan();
         }
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth(-FLT_MIN); // the rest of the line
-        static_cast<void>(_filter.DrawWithHint("##filter", "filter, as BTC or -SWAP")); // the filter is read below, changed or not
+        ui::same_line();
+        static_cast<void>(_filter.draw("filter, as BTC or -SWAP")); // read below, changed or not
         if (_scan_error) {
-            ImGui::TextColored(ERROR_COLOUR, "%s", _scan_error->detail.c_str());
+            ui::text(ERROR_COLOUR, _scan_error->detail);
         } else if (_available.empty()) {
-            ImGui::TextWrapped("No bars under %s. Fetch some with: scoof_downloader --out %s", _settings.data.string().c_str(), _settings.data.string().c_str());
+            ui::text_wrapped(std::format("No bars under {0}. Fetch some with: scoof_downloader --out {0}", _settings.data.string()));
         }
-        constexpr ImGuiTableFlags TABLE = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_BordersInnerV;
-        if (!_available.empty() && ImGui::BeginTable("##bars", 3, TABLE)) {
-            ImGui::TableSetupScrollFreeze(0, 1);
-            ImGui::TableSetupColumn("Instrument", ImGuiTableColumnFlags_WidthStretch, 3.0f);
-            ImGui::TableSetupColumn("Bars", ImGuiTableColumnFlags_WidthStretch, 2.0f);
-            ImGui::TableSetupColumn("Days", ImGuiTableColumnFlags_WidthStretch, 1.0f);
-            ImGui::TableHeadersRow();
-            // Chosen after the table is through, so that what it lists stays as it was this frame.
-            const store::AvailableBars* chosen = nullptr;
+        if (_available.empty()) {
+            return;
+        }
+        constexpr std::array COLUMNS{ui::TableColumn{"Instrument", 3.0f}, ui::TableColumn{"Bars", 2.0f}, ui::TableColumn{"Days", 1.0f}};
+        // Chosen after the table is through, so that what it lists stays as it was this frame.
+        const store::AvailableBars* chosen = nullptr;
+        if (ui::Table table{"##bars", COLUMNS}) {
             for (const store::AvailableBars& bars: _available) {
                 const std::string instrument(bars.instrument.value());
                 const std::string spec = bars.bars.to_string();
-                if (!_filter.PassFilter(instrument.c_str()) && !_filter.PassFilter(spec.c_str())) {
+                if (!_filter.passes(instrument) && !_filter.passes(spec)) {
                     continue;
                 }
-                ImGui::TableNextRow();
-                ImGui::TableNextColumn();
-                ImGui::PushID(&bars);
-                if (ImGui::Selectable(instrument.c_str(), is_shown(bars), ImGuiSelectableFlags_SpanAllColumns)) {
-                    chosen = &bars;
+                table.next_row();
+                table.next_cell();
+                {
+                    const ui::IdScope row{&bars};
+                    if (ui::selectable(instrument, is_shown(bars))) {
+                        chosen = &bars;
+                    }
+                    ui::tooltip(std::format("{} {}: {} days, {:%F} to {:%F}", instrument, spec, bars.days, bars.first, bars.last));
                 }
-                if (ImGui::IsItemHovered()) {
-                    ImGui::SetTooltip("%s %s: %zu days, %s to %s", instrument.c_str(), spec.c_str(), bars.days, std::format("{:%F}", bars.first).c_str(),
-                                      std::format("{:%F}", bars.last).c_str());
-                }
-                ImGui::PopID();
-                ImGui::TableNextColumn();
-                ImGui::TextUnformatted(spec.c_str());
-                ImGui::TableNextColumn();
-                ImGui::Text("%zu", bars.days);
-            }
-            ImGui::EndTable();
-            if (chosen != nullptr && !is_shown(*chosen)) {
-                open(chosen->instrument, chosen->bars);
+                table.next_cell();
+                ui::text(spec);
+                table.next_cell();
+                ui::text(std::format("{}", bars.days));
             }
         }
-        ImGui::End();
+        if (chosen != nullptr && !is_shown(*chosen)) {
+            open(chosen->instrument, chosen->bars);
+        }
     }
 }

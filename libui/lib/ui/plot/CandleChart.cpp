@@ -11,6 +11,7 @@
 #include <implot.h>
 #include <implot_internal.h>
 
+#include "ui/details/ImGuiTypes.h"
 #include "ui/plot/TimeTick.h"
 #include "ui/plot/TimeTicks.h"
 
@@ -33,8 +34,8 @@ namespace scoof::ui {
             return ImFormatString(buffer, static_cast<std::size_t>(size), "%.10g", value);
         }
 
-        ImU32 colour(const ImVec4& of, const float alpha) {
-            return ImGui::GetColorU32(ImVec4(of.x, of.y, of.z, of.w * alpha));
+        ImU32 colour(const Colour& of, const float alpha) {
+            return ImGui::GetColorU32(ImVec4(of.red, of.green, of.blue, of.alpha * alpha));
         }
     }
 
@@ -66,13 +67,13 @@ namespace scoof::ui {
     }
 
     bool CandleChart::fit_key_pressed() const {
-        if (_style.fit_key == ImGuiKey_None || ImGui::GetIO().WantTextInput) {
+        if (_style.fit_key == Key::none || ImGui::GetIO().WantTextInput) {
             return false;
         }
         // Of the window the chart is in, as it is about to be drawn: hovered, so that it needs
         // no click first, or focused.
         const bool ours = ImGui::IsWindowHovered(ImGuiHoveredFlags_RootAndChildWindows) || ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
-        return ours && ImGui::IsKeyPressed(_style.fit_key, false);
+        return ours && ImGui::IsKeyPressed(details::to_imgui(_style.fit_key), false);
     }
 
     std::pair<const CandleColumns*, CandleColumns::Range> CandleChart::visible(const float width) const noexcept {
@@ -81,9 +82,9 @@ namespace scoof::ui {
         return {&level, level.overlapping(_from, _to)};
     }
 
-    void CandleChart::draw(const ImVec2 size) {
+    void CandleChart::draw(const Size size) {
         const ImVec2 available = ImGui::GetContentRegionAvail();
-        const ImVec2 extent{size.x > 0.0f ? size.x : available.x, size.y > 0.0f ? size.y : available.y};
+        const ImVec2 extent{size.width > 0.0f ? size.width : available.x, size.height > 0.0f ? size.height : available.y};
         // Before the range shown is read, so that this frame shows all.
         if (fit_key_pressed()) {
             show_all();
@@ -185,7 +186,7 @@ namespace scoof::ui {
         for (std::size_t i = range.begin; i < range.end; ++i) {
             const double time = level.time()[i];
             const bool up = level.close()[i] >= level.open()[i];
-            const ImVec4& of = up ? _style.up : _style.down;
+            const Colour& of = up ? _style.up : _style.down;
             // In pixels; the body at least one wide and high, so that a flat candle still shows.
             const float left = ImPlot::PlotToPixels(time + gap, 0.0, ImAxis_X1, ImAxis_Y1).x;
             const float right = std::max(left + 1.0f, ImPlot::PlotToPixels(time + span - gap, 0.0, ImAxis_X1, ImAxis_Y1).x);

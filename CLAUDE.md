@@ -364,8 +364,13 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   changes, so libsim doesn't depend on Arrow.
 
 - **libui** (`ui`, namespace `scoof::ui`, with `SCOOF_BUILD_UI`): the viewer's primitives over
-  Dear ImGui and ImPlot, which are public, as a frame is drawn with them; it knows nothing of
-  the model, its charts taking plain columns of numbers, a program turning its data into them.
+  Dear ImGui and ImPlot, both linked privately, with GLFW and OpenGL: its headers are of its own
+  types (`geometry/` `Size`, `Rect`; `style/Colour`; `input/Key`; `layout/` `DockId`, `Side`),
+  so that a program draws with libui alone, and cannot reach ImGui. It knows nothing of the
+  model, its charts taking plain columns of numbers, a program turning its data into them.
+  `widget/`: what a program draws in a frame, `Panel` (a window while it lives, "###" giving
+  it an id of its own), `text()` and its kin, `small_button()`, `selectable()`, `tooltip()`,
+  `IdScope`, `TextFilter`, `Table` (`TableColumn`).
   `app/`: `UiContext` (ImGui's and ImPlot's contexts, current while it lives, one at a time;
   `ContextOptions`: the settings file, none by default, and docking), and `Window`, GLFW's with
   an OpenGL 3.3 context, one open at a time, whose `run()` calls a frame function between
@@ -390,7 +395,9 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   its style's `fit_key` (F) while its window is hovered or focused, the candle under the mouse
   in a tooltip. `ui_test_support` gives tests of it
   and of the programs on it `support/HeadlessUi.h`: frames drawn by ImGui's null backends, for
-  a display of any size, with no window.
+  a display of any size, with no window, input given and windows looked at in libui's types,
+  ImGui in its source alone. libui's own tests, which test it against ImGui and ImPlot, link
+  them themselves.
 
 Conventions visible across the code:
 

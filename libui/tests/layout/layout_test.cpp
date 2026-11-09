@@ -4,7 +4,10 @@
 #include <imgui_internal.h>
 
 #include "support/HeadlessUi.h"
+#include "ui/geometry/Size.h"
+#include "ui/layout/DockId.h"
 #include "ui/layout/Dockspace.h"
+#include "ui/layout/Side.h"
 #include "ui/layout/SideDock.h"
 #include "ui/layout/StatusBar.h"
 
@@ -12,6 +15,7 @@ namespace {
     using scoof::ui::test::HeadlessUi;
 
     constexpr ImVec2 DISPLAY{1280, 720};
+    constexpr scoof::ui::Size SIZE{DISPLAY.x, DISPLAY.y};
 
     // How a frame of a status bar, a dockspace and a window docked into it came out.
     struct Layout final {
@@ -30,8 +34,8 @@ namespace {
                     layout.in_bar = true;
                 });
             }
-            const ImGuiID dock = scoof::ui::dockspace();
-            ImGui::SetNextWindowDockID(dock, ImGuiCond_FirstUseEver);
+            const scoof::ui::DockId dock = scoof::ui::dockspace();
+            ImGui::SetNextWindowDockID(dock.value, ImGuiCond_FirstUseEver);
             if (ImGui::Begin("panel")) {
                 layout.docked = ImGui::IsWindowDocked();
                 layout.panel = ImGui::GetCurrentWindow()->Rect();
@@ -43,7 +47,7 @@ namespace {
 }
 
 TEST(LayoutTest, AWindowDockedFillsTheViewportAboveTheStatusBar) {
-    HeadlessUi ui(DISPLAY);
+    HeadlessUi ui(SIZE);
     // Docking takes effect a frame after it is asked for.
     static_cast<void>(frame_of(ui, true));
     const Layout layout = frame_of(ui, true);
@@ -63,7 +67,7 @@ TEST(LayoutTest, AWindowDockedFillsTheViewportAboveTheStatusBar) {
 }
 
 TEST(LayoutTest, WithoutABarTheDockspaceIsTheWholeViewport) {
-    HeadlessUi ui(DISPLAY);
+    HeadlessUi ui(SIZE);
     static_cast<void>(frame_of(ui, false));
     const Layout layout = frame_of(ui, false);
 
@@ -78,8 +82,8 @@ namespace {
     bool side_by_side_frame(HeadlessUi& ui) {
         bool laid_out = false;
         static_cast<void>(ui.frame([&] {
-            const ImGuiID dock = scoof::ui::dockspace();
-            laid_out = scoof::ui::dock_side_by_side(dock, "side", ImGuiDir_Left, 0.25f, "rest###rest");
+            const scoof::ui::DockId dock = scoof::ui::dockspace();
+            laid_out = scoof::ui::dock_side_by_side(dock, "side", scoof::ui::Side::left, 0.25f, "rest###rest");
             ImGui::Begin("side");
             ImGui::End();
             // Of another title the next time, but of the same window.
@@ -91,7 +95,7 @@ namespace {
 }
 
 TEST(LayoutTest, TwoWindowsAreDockedSideBySideTheFirstTime) {
-    HeadlessUi ui(DISPLAY);
+    HeadlessUi ui(SIZE);
     EXPECT_TRUE(side_by_side_frame(ui));
     EXPECT_FALSE(side_by_side_frame(ui)); // laid out once
     EXPECT_FALSE(side_by_side_frame(ui));
@@ -109,7 +113,7 @@ TEST(LayoutTest, TwoWindowsAreDockedSideBySideTheFirstTime) {
 }
 
 TEST(LayoutTest, AWindowTheUserPlacedIsNotDockedForThem) {
-    HeadlessUi ui(DISPLAY);
+    HeadlessUi ui(SIZE);
     // "side" floating where it was put, before there was any side by side: as a layout of
     // ImGui's settings would have it.
     static_cast<void>(ui.frame([&] {

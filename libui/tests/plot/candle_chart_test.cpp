@@ -10,6 +10,8 @@
 #include <implot_internal.h>
 
 #include "support/HeadlessUi.h"
+#include "ui/geometry/Size.h"
+#include "ui/input/Key.h"
 #include "ui/plot/CandleChart.h"
 #include "ui/plot/CandleChartStyle.h"
 #include "ui/plot/CandleColumns.h"
@@ -18,11 +20,13 @@ namespace {
     using scoof::ui::CandleChart;
     using scoof::ui::CandleChartStyle;
     using scoof::ui::CandleColumns;
+    using scoof::ui::Key;
     using scoof::ui::test::HeadlessUi;
 
     constexpr double MINUTE = 60.0;
     constexpr double START = 1'793'491'200.0; // 2026-11-01 00:00 UTC
     constexpr ImVec2 DISPLAY{1280, 720};
+    constexpr scoof::ui::Size SIZE{DISPLAY.x, DISPLAY.y};
 
     // `count` minutes from START, the n-th of a price of 1000 + n % 500, its volume 1 + n % 7.
     CandleColumns minutes(const std::size_t count) {
@@ -64,7 +68,7 @@ namespace {
 }
 
 TEST(CandleChartTest, TheLastCandlesAreShownAtFirst) {
-    HeadlessUi ui(DISPLAY);
+    HeadlessUi ui(SIZE);
     CandleChart chart("chart", minutes(1000), narrow());
     frame_of(ui, chart);
     frame_of(ui, chart);
@@ -81,7 +85,7 @@ TEST(CandleChartTest, TheLastCandlesAreShownAtFirst) {
 }
 
 TEST(CandleChartTest, ZoomedOutItDrawsNoMoreCandlesThanItHasRoomFor) {
-    HeadlessUi ui(DISPLAY);
+    HeadlessUi ui(SIZE);
     const CandleChartStyle style;
     CandleChart chart("chart", minutes(100 * 1440), style); // 100 days
     chart.show_all();
@@ -98,7 +102,7 @@ TEST(CandleChartTest, ZoomedOutItDrawsNoMoreCandlesThanItHasRoomFor) {
 }
 
 TEST(CandleChartTest, TheCandleUnderTheMouseIsShown) {
-    HeadlessUi ui(DISPLAY);
+    HeadlessUi ui(SIZE);
     CandleChart chart("chart", minutes(1000), narrow());
     frame_of(ui, chart);
     EXPECT_FALSE(chart.hovered());
@@ -121,7 +125,7 @@ TEST(CandleChartTest, TheCandleUnderTheMouseIsShown) {
 }
 
 TEST(CandleChartTest, ARangeShownIsKeptUntilThePlotIsMoved) {
-    HeadlessUi ui(DISPLAY);
+    HeadlessUi ui(SIZE);
     CandleChart chart("chart", minutes(1000), narrow());
     chart.show(START + 10 * MINUTE, START + 20 * MINUTE);
     frame_of(ui, chart);
@@ -140,7 +144,7 @@ TEST(CandleChartTest, ARangeShownIsKeptUntilThePlotIsMoved) {
 }
 
 TEST(CandleChartTest, NoCandlesIsAnEmptyChart) {
-    HeadlessUi ui(DISPLAY);
+    HeadlessUi ui(SIZE);
     CandleChart chart("chart", CandleColumns(MINUTE));
     chart.show_all();
     frame_of(ui, chart);
@@ -152,10 +156,10 @@ TEST(CandleChartTest, NoCandlesIsAnEmptyChart) {
 
 namespace {
     // Presses `key` for a frame, and lets it go the next.
-    void press(HeadlessUi& ui, CandleChart& chart, const ImGuiKey key) {
-        ImGui::GetIO().AddKeyEvent(key, true);
+    void press(HeadlessUi& ui, CandleChart& chart, const Key key) {
+        ui.key(key, true);
         frame_of(ui, chart);
-        ImGui::GetIO().AddKeyEvent(key, false);
+        ui.key(key, false);
         frame_of(ui, chart);
     }
 
@@ -167,39 +171,39 @@ namespace {
 }
 
 TEST(CandleChartTest, TheFitKeyShowsAllOfTheCandles) {
-    HeadlessUi ui(DISPLAY);
+    HeadlessUi ui(SIZE);
     CandleChart chart("chart", minutes(1000), narrow());
     hover_the_plot(ui, chart);
     ASSERT_EQ(chart.shown().from, START + 700 * MINUTE);
 
-    press(ui, chart, ImGuiKey_F);
+    press(ui, chart, Key::f);
 
     EXPECT_EQ(chart.shown().from, START);
     EXPECT_EQ(chart.shown().to, START + 1000 * MINUTE);
 }
 
 TEST(CandleChartTest, TheFitKeyIsTheStylesOrNone) {
-    HeadlessUi ui(DISPLAY);
+    HeadlessUi ui(SIZE);
     CandleChartStyle style = narrow();
-    style.fit_key = ImGuiKey_Home;
+    style.fit_key = Key::home;
     CandleChart chart("chart", minutes(1000), style);
     hover_the_plot(ui, chart);
 
-    press(ui, chart, ImGuiKey_F);
+    press(ui, chart, Key::f);
     EXPECT_EQ(chart.shown().from, START + 700 * MINUTE);
-    press(ui, chart, ImGuiKey_Home);
+    press(ui, chart, Key::home);
     EXPECT_EQ(chart.shown().from, START);
 
-    style.fit_key = ImGuiKey_None;
+    style.fit_key = Key::none;
     CandleChart keyless("keyless", minutes(1000), style);
     hover_the_plot(ui, keyless);
-    press(ui, keyless, ImGuiKey_F);
-    press(ui, keyless, ImGuiKey_Home);
+    press(ui, keyless, Key::f);
+    press(ui, keyless, Key::home);
     EXPECT_EQ(keyless.shown().from, START + 700 * MINUTE);
 }
 
 TEST(CandleChartTest, TheFitKeyIsNotTheChartsWhileAnotherWindowHasTheMouseAndTheFocus) {
-    HeadlessUi ui(DISPLAY);
+    HeadlessUi ui(SIZE);
     CandleChart chart("chart", minutes(1000), narrow());
     // The chart in the left half, another window in the right, focused, under the mouse.
     const auto both = [&] {
@@ -223,16 +227,16 @@ TEST(CandleChartTest, TheFitKeyIsNotTheChartsWhileAnotherWindowHasTheMouseAndThe
     both();
     both();
 
-    ImGui::GetIO().AddKeyEvent(ImGuiKey_F, true);
+    ui.key(Key::f, true);
     both();
-    ImGui::GetIO().AddKeyEvent(ImGuiKey_F, false);
+    ui.key(Key::f, false);
     both();
 
     EXPECT_EQ(chart.shown().from, START + 700 * MINUTE);
 }
 
 TEST(CandleChartTest, TheTimeAxisIsLabelledAsTimeTicksSays) {
-    HeadlessUi ui(DISPLAY);
+    HeadlessUi ui(SIZE);
     CandleChart chart("chart", minutes(1000), narrow());
     std::vector<std::string> labels;
     // Candles 700 to 999 shown: 11:40 to 16:40 of November 1st.
