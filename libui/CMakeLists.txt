@@ -6,6 +6,7 @@ file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS lib/*.h)
 list(FILTER HEADERS EXCLUDE REGEX "/details/")
 
 add_library(ui STATIC
+        lib/ui/app/RequestFrame.cpp
         lib/ui/app/UiContext.cpp
         lib/ui/app/Window.cpp
         lib/ui/layout/Dockspace.cpp

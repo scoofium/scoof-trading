@@ -1,6 +1,7 @@
 #include "ui/app/Window.h"
 
 #include <atomic>
+#include <chrono>
 #include <format>
 #include <optional>
 #include <string>
@@ -10,7 +11,9 @@
 #include <imgui_impl_glfw.h>
 #include <imgui_impl_opengl3.h>
 
+#include "ui/app/FramePacer.h"
 #include "ui/app/UiContext.h"
+#include "ui/details/FrameRequests.h"
 #include "ui/details/GlFunctions.h"
 
 namespace scoof::ui {
@@ -25,6 +28,32 @@ namespace scoof::ui {
 
         void record_glfw_error(const int code, const char* description) {
             glfw_error = std::format("GLFW error {:#x}: {}", code, description != nullptr ? description : "no description");
+        }
+
+        // Whether the window's input or its size changed since the loop last looked, which its
+        // callbacks say: set on the thread that draws, by glfwPollEvents() and its kin.
+        std::atomic<bool> window_changed{false};
+
+        void mark_changed() noexcept {
+            window_changed.store(true, std::memory_order_relaxed);
+        }
+
+        // Callbacks of every input and of the window's size and state, set before ImGui's
+        // backend installs its own, which call those they replace, so that ImGui is given
+        // every event as before, and the loop knows of each.
+        void watch_for_changes(GLFWwindow* window) {
+            static_cast<void>(glfwSetWindowFocusCallback(window, [](GLFWwindow*, int) { mark_changed(); }));
+            static_cast<void>(glfwSetCursorEnterCallback(window, [](GLFWwindow*, int) { mark_changed(); }));
+            static_cast<void>(glfwSetCursorPosCallback(window, [](GLFWwindow*, double, double) { mark_changed(); }));
+            static_cast<void>(glfwSetMouseButtonCallback(window, [](GLFWwindow*, int, int, int) { mark_changed(); }));
+            static_cast<void>(glfwSetScrollCallback(window, [](GLFWwindow*, double, double) { mark_changed(); }));
+            static_cast<void>(glfwSetKeyCallback(window, [](GLFWwindow*, int, int, int, int) { mark_changed(); }));
+            static_cast<void>(glfwSetCharCallback(window, [](GLFWwindow*, unsigned) { mark_changed(); }));
+            // ImGui's backend has none of these: they are this window's alone.
+            static_cast<void>(glfwSetFramebufferSizeCallback(window, [](GLFWwindow*, int, int) { mark_changed(); }));
+            static_cast<void>(glfwSetWindowRefreshCallback(window, [](GLFWwindow*) { mark_changed(); }));
+            static_cast<void>(glfwSetWindowIconifyCallback(window, [](GLFWwindow*, int) { mark_changed(); }));
+            static_cast<void>(glfwSetWindowContentScaleCallback(window, [](GLFWwindow*, float, float) { mark_changed(); }));
         }
 
         UiError failure(const UiErrc errc, const std::string_view what) {
@@ -63,6 +92,8 @@ namespace scoof::ui {
             std::optional<UiContext> context;
             bool platform_backend = false;
             bool renderer_backend = false;
+            bool wait_for_events = true;
+            double idle_frame_after = 1.0; // seconds, as GLFW takes them
         };
     }
 
@@ -101,7 +132,10 @@ namespace scoof::ui {
 
         state->context.emplace(options.context);
         state->context->set_scale(ImGui_ImplGlfw_GetContentScaleForWindow(state->window));
-        // Its callbacks installed, chained to any the window had.
+        state->wait_for_events = options.wait_for_events;
+        state->idle_frame_after = std::chrono::duration<double>(options.idle_frame_after).count();
+        watch_for_changes(state->window);
+        // Its callbacks installed, chained to those the window had: watch_for_changes()'s.
         state->platform_backend = ImGui_ImplGlfw_InitForOpenGL(state->window, true);
         if (!state->platform_backend) {
             return std::unexpected(failure(UiErrc::renderer_failed, "ImGui's GLFW backend failed"));
@@ -122,11 +156,24 @@ namespace scoof::ui {
 
     void Window::run(const std::function<void()>& frame) {
         details::WindowState& state = *_state;
+        FramePacer pacer;
         while (glfwWindowShouldClose(state.window) == GLFW_FALSE) {
-            glfwPollEvents();
-            // Nothing to see while minimized: wait for it to come back.
+            if (state.wait_for_events && pacer.idle()) {
+                glfwWaitEventsTimeout(state.idle_frame_after);
+            } else {
+                glfwPollEvents();
+            }
+            if (glfwWindowShouldClose(state.window) != GLFW_FALSE) {
+                break; // closed while it waited: no frame of a window going
+            }
+            if (window_changed.exchange(false, std::memory_order_relaxed)) {
+                pacer.changed();
+            } else if (pacer.idle()) {
+                pacer.timed_out();
+            }
+            // Nothing to see while minimized: wait for it to come back, which is a change.
             if (glfwGetWindowAttrib(state.window, GLFW_ICONIFIED) != 0) {
-                ImGui_ImplGlfw_Sleep(10);
+                glfwWaitEvents();
                 continue;
             }
             ImGui_ImplOpenGL3_NewFrame();
@@ -144,6 +191,8 @@ namespace scoof::ui {
             state.gl->clear(details::GlFunctions::COLOR_BUFFER_BIT);
             ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
             glfwSwapBuffers(state.window);
+            // Text being typed has a caret that blinks.
+            pacer.drawn(details::take_frame_request() || ImGui::GetIO().WantTextInput);
         }
     }
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <string>
 
 #include "ui/app/ContextOptions.h"
@@ -16,6 +17,12 @@ namespace scoof::ui {
         bool visible = true;
         // Frames at the display's rate, rather than as fast as they are drawn.
         bool vsync = true;
+        // Frames only after something changes (see FramePacer), rather than one after another
+        // always, which a window that animates on its own would rather.
+        bool wait_for_events = true;
+        // Waiting for a change, a frame after this long without one, of what is due by time
+        // alone, such as ImGui's saving of its settings.
+        std::chrono::milliseconds idle_frame_after{1000};
         ContextOptions context{};
     };
 }

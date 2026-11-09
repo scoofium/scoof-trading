@@ -360,7 +360,10 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   `app/`: `UiContext` (ImGui's and ImPlot's contexts, current while it lives, one at a time;
   `ContextOptions`: the settings file, none by default, and docking), and `Window`, GLFW's with
   an OpenGL 3.3 context, one open at a time, whose `run()` calls a frame function between
-  `NewFrame()` and `Render()` until it is closed; GLFW and GL stay in its source and
+  `NewFrame()` and `Render()` until it is closed, only after something changes, as `FramePacer`
+  says (input or a resize, seen by callbacks set before ImGui's backend, which chains to them;
+  a few frames to settle after each; one after `WindowOptions::idle_frame_after` without), a
+  frame showing what moves by itself asking for the next with `request_frame()`; GLFW and GL stay in its source and
   `details/`, the few GL functions it calls looked up through GLFW (`GlFunctions`). `layout/`:
   `dockspace()` over the main viewport, and `status_bar()` (`begin_status_bar()` /
   `end_status_bar()`) along its bottom, drawn before it. `plot/`: `Candle`s, in seconds since

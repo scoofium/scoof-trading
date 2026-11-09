@@ -6,6 +6,7 @@
 
 #include <imgui.h>
 
+#include "ui/app/RequestFrame.h"
 #include "ui/layout/Dockspace.h"
 #include "ui/layout/StatusBar.h"
 #include "visualizer/LoadedCandles.h"
@@ -96,6 +97,8 @@ namespace scoof::visualizer {
                 ImGui::TextWrapped("%s", _error->detail.c_str());
             } else {
                 ImGui::Text("Loading %s: %llu bars read", _title.c_str(), static_cast<unsigned long long>(_source.bars_read()));
+                // The count moves, and the bars come in, with nothing else changing.
+                ui::request_frame();
             }
         }
         ImGui::End();

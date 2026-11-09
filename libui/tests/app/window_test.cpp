@@ -1,10 +1,12 @@
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <utility>
 
 #include <imgui.h>
 
 #include "ui/UiErrc.h"
+#include "ui/app/RequestFrame.h"
 #include "ui/app/Window.h"
 #include "ui/app/WindowOptions.h"
 
@@ -52,4 +54,62 @@ TEST(WindowTest, OneIsOpenAtATime) {
     { const Window gone = std::move(moved); }
     const auto third = Window::open(hidden());
     EXPECT_TRUE(third) << third.error().detail;
+}
+
+TEST(WindowTest, AWindowLeftAloneDrawsAFrameOnlyNowAndThen) {
+    WindowOptions options = hidden();
+    options.idle_frame_after = std::chrono::milliseconds(100);
+    auto window = Window::open(options);
+    ASSERT_TRUE(window) << window.error().detail;
+
+    // A hidden window has no input: after the first frames, one each 100 ms, for 0.6 s.
+    const auto start = std::chrono::steady_clock::now();
+    int frames = 0;
+    window->run([&] {
+        ++frames;
+        if (std::chrono::steady_clock::now() - start >= std::chrono::milliseconds(600)) {
+            window->close();
+        }
+    });
+
+    // Drawn one after another, without vsync, it would have been thousands.
+    EXPECT_GE(frames, 4);
+    EXPECT_LE(frames, 15);
+}
+
+TEST(WindowTest, AFrameAskedForComesWithoutWaiting) {
+    WindowOptions options = hidden();
+    options.idle_frame_after = std::chrono::seconds(30);
+    auto window = Window::open(options);
+    ASSERT_TRUE(window) << window.error().detail;
+
+    const auto start = std::chrono::steady_clock::now();
+    int frames = 0;
+    window->run([&] {
+        if (++frames == 50) {
+            window->close();
+        }
+        scoof::ui::request_frame();
+    });
+
+    EXPECT_EQ(frames, 50);
+    // Each waiting for its 30 s, it would not be through yet.
+    EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(10));
+}
+
+TEST(WindowTest, FramesComeOneAfterAnotherIfToldNotToWait) {
+    WindowOptions options = hidden();
+    options.wait_for_events = false;
+    options.idle_frame_after = std::chrono::seconds(30);
+    auto window = Window::open(options);
+    ASSERT_TRUE(window) << window.error().detail;
+
+    int frames = 0;
+    window->run([&] {
+        if (++frames == 50) {
+            window->close();
+        }
+    });
+
+    EXPECT_EQ(frames, 50);
 }

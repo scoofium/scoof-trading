@@ -27,7 +27,10 @@ namespace scoof::ui {
 
         // Draws frames until the window is closed, by its user or by close(), calling `frame`
         // for each between ImGui's NewFrame() and Render(): what it draws with ImGui and ImPlot
-        // is the frame. Frames come at the display's rate with vsync; none while minimized.
+        // is the frame. Frames come only after something changes, as FramePacer says, unless
+        // WindowOptions::wait_for_events is off; at most at the display's rate with vsync;
+        // none while minimized. A frame that shows what moves by itself asks for the next
+        // with request_frame().
         void run(const std::function<void()>& frame);
 
         // Ends run() once the frame being drawn is done; from a frame, as of a menu's "Quit".
