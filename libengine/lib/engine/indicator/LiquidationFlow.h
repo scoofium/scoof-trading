@@ -10,6 +10,7 @@
 #include "model/domain/Timestamp.h"
 #include "model/liquidation/Liquidation.h"
 #include "model/position/PositionSide.h"
+#include "tools/decimal/FixedDouble.h"
 
 namespace scoof::indicator {
     // The liquidations of one instrument within the last `window`, by side: how much of the

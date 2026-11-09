@@ -164,9 +164,9 @@ TEST(Indicators, AWindowOfOneFollowsItsInput) {
     Sma sma(1);
     for (const auto price: prices()) {
         highest.update(price);
-        sma.update(scoof::indicator::to_double(price));
+        sma.update(scoof::to_double(price));
         EXPECT_EQ(highest.value(), price);
-        EXPECT_NEAR(sma.value(), scoof::indicator::to_double(price), 1e-9);
+        EXPECT_NEAR(sma.value(), scoof::to_double(price), 1e-9);
     }
 }
 

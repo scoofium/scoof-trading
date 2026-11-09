@@ -6,6 +6,7 @@
 #include "model/domain/Price.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
+#include "tools/decimal/FixedDouble.h"
 
 // What indicators read of the model's data: projections from a bar, quote or trade to an
 // indicator's Input, for IndicatorBinding and chain(). Those of doubles suit the averaging

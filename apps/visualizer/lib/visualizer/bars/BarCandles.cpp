@@ -1,7 +1,6 @@
 #include "visualizer/bars/BarCandles.h"
 
 #include <chrono>
-#include <cmath>
 #include <format>
 #include <functional>
 #include <utility>
@@ -13,15 +12,10 @@
 #include "store/recording/BarHistoryFiles.h"
 #include "store/recording/BarHistoryLayout.h"
 #include "store/recording/RecordingLayout.h"
+#include "tools/decimal/FixedDouble.h"
 
 namespace scoof::visualizer {
     namespace {
-        // A value as a double, for a chart only: the nearest to its raw value at its precision.
-        template<typename F>
-        double plain(const F value) {
-            return static_cast<double>(value.raw()) / std::pow(10.0, static_cast<double>(value.precision()));
-        }
-
         double seconds_of(const std::chrono::milliseconds since_epoch) {
             return std::chrono::duration<double>(since_epoch).count();
         }
@@ -31,11 +25,11 @@ namespace scoof::visualizer {
         const auto opened = bar.ts_venue().since_epoch() - bar.bar_type().spec().interval();
         return ui::Candle{
             .time = seconds_of(opened),
-            .open = plain(bar.open()),
-            .high = plain(bar.high()),
-            .low = plain(bar.low()),
-            .close = plain(bar.close()),
-            .volume = plain(bar.volume()),
+            .open = to_double(bar.open()),
+            .high = to_double(bar.high()),
+            .low = to_double(bar.low()),
+            .close = to_double(bar.close()),
+            .volume = to_double(bar.volume()),
         };
     }
 

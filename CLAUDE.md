@@ -73,7 +73,10 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   `tools/time/DayText.h` (`parse_day()`, a day as 2026-10-01, for the programs' `--from` and
   `--to`, refusing one no month has, which `std::chrono::parse` into `sys_days` does not with
   MSVC), and `tools/decimal/` (`Fixed`, and `DecimalText.h`, which reads decimals from their text exactly:
-  what strategies, programs and libprotocol's parsers read numbers with).
+  what strategies, programs and libprotocol's parsers read numbers with; `FixedDouble.h`'s
+  `to_double()`, a value as the nearest double, for what is not exact anyway, indicators and
+  charts, never to decide an order, a header of its own so that it is not offered at every
+  `Fixed`).
 - **libmodel** (`model`): the domain's values: prices, quantities, instruments, ticks, bars,
   order books and deltas, orders, fills, positions, funding rates and the payments they make,
   and the liquidations venues push (`Liquidation`: the side of the position, its bankruptcy
@@ -319,8 +322,8 @@ a folder named for the library with its sources and headers), `tests/`, and opti
     `ui::wake`: of bars now, of ticks and books as they are shown.
   - `bars/`: `load_candles()` (`BarCandles.h`) reads a `BarRequest`'s days through
     `find_bar_history()` and a chained `BarReader` into `LoadedCandles`, each bar a candle
-    opening its interval before its ts_venue (`candle_of()`, prices as doubles, for the chart
-    only), counting the bars that are no candle after those before.
+    opening its interval before its ts_venue (`candle_of()`, prices as doubles by `to_double()`,
+    for the chart only), counting the bars that are no candle after those before.
   - `view/`: `ChartSession`, one request's chart, or why there is none, its load taken by
     `update()` each frame, whether it is drawn or not; `Viewer`, a frame: the status bar, the
     dockspace, the "Instruments" panel (libstore's `find_available_bars()`, `listed()` as the
