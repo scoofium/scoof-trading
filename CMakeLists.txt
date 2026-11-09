@@ -22,6 +22,9 @@ list(APPEND CMAKE_MODULE_PATH ${PROJECT_SOURCE_DIR}/cmake)
 
 option(SCOOF_BUILD_BENCHMARKS "Build the benchmarks, with a smoke run of each among the tests" ON)
 option(SCOOF_BUILD_EXAMPLES "Build the example programs" ON)
+# The viewer and libui, its primitives over Dear ImGui and ImPlot, in a GLFW window: OFF for a
+# build where there is no use for them, which then needs neither these nor X11's headers.
+option(SCOOF_BUILD_UI "Build libui and the viewer" ON)
 
 # Turns testing on (BUILD_TESTING, ON by default); each library adds its tests only with it.
 include(CTest)
@@ -40,6 +43,11 @@ include(Boost)
 include(BoringSSL)
 include(SimdJson)
 include(Arrow)
+if (SCOOF_BUILD_UI)
+    include(Glfw)
+    include(ImGui)
+    include(ImPlot)
+endif ()
 
 add_subdirectory(libtools)
 add_subdirectory(libmodel)

@@ -12,4 +12,12 @@ RUN apt update && apt install -y \
     cmake \
     ninja-build \
     git \
-    make
+    make \
+    pkg-config \
+    libx11-dev \
+    libxrandr-dev \
+    libxinerama-dev \
+    libxcursor-dev \
+    libxi-dev \
+    libwayland-dev \
+    libxkbcommon-dev

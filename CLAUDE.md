@@ -33,12 +33,21 @@ ctest --preset network                  # only the tests against the real exchan
   the sanitizer. UBSan is `-fno-sanitize-recover`, so UB fails the test.
 - Release/RelWithDebInfo use LTO (`SCOOF_LTO`). Warnings are errors for the project's own targets
   (`SCOOF_WARNINGS_AS_ERRORS`, via `strict_build_mode()`); fetched dependencies are `SYSTEM`.
-- Other options: `SCOOF_BUILD_BENCHMARKS`, `SCOOF_BUILD_EXAMPLES`, `SCOOF_EMBED_CA_BUNDLE`.
+- Other options: `SCOOF_BUILD_BENCHMARKS`, `SCOOF_BUILD_EXAMPLES`, `SCOOF_EMBED_CA_BUNDLE`,
+  `SCOOF_BUILD_UI` (libui and the viewer, with GLFW, Dear ImGui and ImPlot).
 - Dependencies are fetched by FetchContent with pinned URL + SHA256 (`cmake/Boost.cmake`,
   `BoringSSL.cmake`, `SimdJson.cmake`, `Testing.cmake` for GoogleTest, `Benchmarks.cmake`). Their
   archives need a UTF-8 locale to extract (`LANG=C.UTF-8`). BoringSSL stands in for OpenSSL:
   `cmake/FindOpenSSL.cmake` answers `find_package(OpenSSL)` (Boost.Redis asks) with its targets,
   aliased `OpenSSL::SSL` and `OpenSSL::Crypto`, so the system's OpenSSL is never linked.
+- The UI's (`cmake/Glfw.cmake`, `ImGui.cmake`, `ImPlot.cmake`), fetched the same way:
+  GLFW 3.5.1, ImGui 1.93.0 of its docking branch, and ImPlot 1.1, the release that supports it.
+  ImGui and ImPlot have no CMake build, so their targets are made there, built only when
+  linked: `imgui::imgui`, `imgui::glfw_opengl3` (the backends of a window), `imgui::null` (no
+  window, for tests, which run with no display), `implot::implot`; obsolete functions left
+  out. GLFW and the OpenGL 3 backend load GL at run time, so no GL headers are needed
+  (`GLFW_INCLUDE_NONE`); X11's are, on Linux, and Wayland's are built for when found
+  (`libwayland-dev`, `libxkbcommon-dev`), else GLFW opens its windows through X11.
 - Apache Arrow (`cmake/Arrow.cmake`) is the exception: FetchContent only downloads it, and
   `ExternalProject` builds it as a separate Release project (its build can't be an
   `add_subdirectory`), exposing `Parquet::parquet`/`Arrow::arrow` as imported targets. Its own
