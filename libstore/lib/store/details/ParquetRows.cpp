@@ -160,6 +160,17 @@ namespace scoof::store::details {
             return out;
         }
 
+        // The scale of a column of `type`, if it is of decimals: a dictionary's by its values'.
+        std::optional<std::int32_t> scale_of(const arrow::DataType& type) noexcept {
+            if (type.id() == arrow::Type::DICTIONARY) {
+                return scale_of(*static_cast<const arrow::DictionaryType&>(type).value_type());
+            }
+            if (!arrow::is_decimal(type.id())) {
+                return std::nullopt;
+            }
+            return static_cast<const arrow::DecimalType&>(type).scale();
+        }
+
         // The field of `column`, or below zero. Files written before the times were renamed have
         // them under their old names, and hold the same values, so that recordings stay readable.
         [[nodiscard]]
@@ -209,8 +220,10 @@ namespace scoof::store::details {
         const parquet::arrow::SchemaManifest& manifest = (*file)->manifest();
         std::vector<int> leaves;
         std::vector<int> slots;
+        std::vector<std::optional<std::int32_t>> scales;
         for (std::size_t i = 0; i < columns.size(); ++i) {
             const arrow::DataType& type = *schema->field(fields[i])->type();
+            scales.push_back(scale_of(type));
             const int leaf = manifest.schema_fields[fields[i]].column_index;
             if (leaf < 0 || !readable_as(type, kinds[i])) {
                 return std::unexpected(StoreError{StoreErrc::unsupported_column_type, std::format("column '{}' is {}", columns[i], type.ToString())});
@@ -222,11 +235,13 @@ namespace scoof::store::details {
             }
         }
 
-        return std::unique_ptr<ParquetRows>(new ParquetRows(std::move(columns), std::move(slots), std::move(leaves), std::move(*file)));
+        return std::unique_ptr<ParquetRows>(new ParquetRows(std::move(columns), std::move(scales), std::move(slots), std::move(leaves), std::move(*file)));
     }
 
-    ParquetRows::ParquetRows(std::vector<std::string> columns, std::vector<int> slots, std::vector<int> leaves, std::unique_ptr<parquet::arrow::FileReader> file):
+    ParquetRows::ParquetRows(std::vector<std::string> columns, std::vector<std::optional<std::int32_t>> scales, std::vector<int> slots, std::vector<int> leaves,
+                             std::unique_ptr<parquet::arrow::FileReader> file):
         _columns(std::move(columns)),
+        _scales(std::move(scales)),
         _slots(std::move(slots)),
         _file(std::move(file)),
         _leaves(std::move(leaves)) {}

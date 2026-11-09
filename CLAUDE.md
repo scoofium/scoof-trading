@@ -24,21 +24,32 @@ ctest --preset asan                     # offline tests only
 ctest --preset release -R bybit_symbology            # tests whose name matches
 build/release/libadapter/tests/bybit/bybit_symbology_test --gtest_filter='BybitSymbologyTest.*'   # one gtest binary directly
 ctest --preset network                  # only the tests against the real exchanges (release build)
+ctest --preset display                  # only the tests that open a window (debug build)
 ```
 
 - Test labels: `network` hits Bybit/OKX live servers and is excluded from every preset but
-  `network`; `bench` is a one-iteration smoke run of each benchmark, excluded from the
+  `network`; `display` opens a real window, needing a display and OpenGL 3.3, which CI's
+  machines lack, and is excluded from every preset but `display`; `bench` is a one-iteration smoke run of each benchmark, excluded from the
   unoptimized presets (debug, asan, usan, coverage).
 - `Asan` / `Usan` / `Coverage` are custom build types (`cmake/BuildType.cmake`): Debug flags plus
   the sanitizer. UBSan is `-fno-sanitize-recover`, so UB fails the test.
 - Release/RelWithDebInfo use LTO (`SCOOF_LTO`). Warnings are errors for the project's own targets
   (`SCOOF_WARNINGS_AS_ERRORS`, via `strict_build_mode()`); fetched dependencies are `SYSTEM`.
-- Other options: `SCOOF_BUILD_BENCHMARKS`, `SCOOF_BUILD_EXAMPLES`, `SCOOF_EMBED_CA_BUNDLE`.
+- Other options: `SCOOF_BUILD_BENCHMARKS`, `SCOOF_BUILD_EXAMPLES`, `SCOOF_EMBED_CA_BUNDLE`,
+  `SCOOF_BUILD_UI` (libui and the viewer, with GLFW, Dear ImGui and ImPlot).
 - Dependencies are fetched by FetchContent with pinned URL + SHA256 (`cmake/Boost.cmake`,
   `BoringSSL.cmake`, `SimdJson.cmake`, `Testing.cmake` for GoogleTest, `Benchmarks.cmake`). Their
   archives need a UTF-8 locale to extract (`LANG=C.UTF-8`). BoringSSL stands in for OpenSSL:
   `cmake/FindOpenSSL.cmake` answers `find_package(OpenSSL)` (Boost.Redis asks) with its targets,
   aliased `OpenSSL::SSL` and `OpenSSL::Crypto`, so the system's OpenSSL is never linked.
+- The UI's (`cmake/Glfw.cmake`, `ImGui.cmake`, `ImPlot.cmake`), fetched the same way:
+  GLFW 3.5.1, ImGui 1.93.0 of its docking branch, and ImPlot 1.1, the release that supports it.
+  ImGui and ImPlot have no CMake build, so their targets are made there, built only when
+  linked: `imgui::imgui`, `imgui::glfw_opengl3` (the backends of a window), `imgui::null` (no
+  window, for tests, which run with no display), `implot::implot`; obsolete functions left
+  out. GLFW and the OpenGL 3 backend load GL at run time, so no GL headers are needed
+  (`GLFW_INCLUDE_NONE`); X11's are, on Linux, and Wayland's are built for when found
+  (`libwayland-dev`, `libxkbcommon-dev`), else GLFW opens its windows through X11.
 - Apache Arrow (`cmake/Arrow.cmake`) is the exception: FetchContent only downloads it, and
   `ExternalProject` builds it as a separate Release project (its build can't be an
   `add_subdirectory`), exposing `Parquet::parquet`/`Arrow::arrow` as imported targets. Its own
@@ -62,7 +73,10 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   `tools/time/DayText.h` (`parse_day()`, a day as 2026-10-01, for the programs' `--from` and
   `--to`, refusing one no month has, which `std::chrono::parse` into `sys_days` does not with
   MSVC), and `tools/decimal/` (`Fixed`, and `DecimalText.h`, which reads decimals from their text exactly:
-  what strategies, programs and libprotocol's parsers read numbers with).
+  what strategies, programs and libprotocol's parsers read numbers with; `FixedDouble.h`'s
+  `to_double()`, a value as the nearest double, for what is not exact anyway, indicators and
+  charts, never to decide an order, a header of its own so that it is not offered at every
+  `Fixed`).
 - **libmodel** (`model`): the domain's values: prices, quantities, instruments, ticks, bars,
   order books and deltas, orders, fills, positions, funding rates and the payments they make,
   and the liquidations venues push (`Liquidation`: the side of the position, its bankruptcy
@@ -289,13 +303,42 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   stopping once `give_up_after` days in a row have failed, passing over what the venue does not
   have, and saying what `bars_in_a_day()` finds short; it comes to a `DownloadResult`.
   `paced_fetch()` keeps a `RestFetch`'s requests apart, as a feed pages by itself. `app/main.cpp`
-  is all that knows the venues. Nothing reads these files back yet: libstore has no reader of
-  bars, and a backtest refuses a strategy that asks for the venue's. A `network` test
+  is all that knows the venues. libstore's `BarReader` reads them back (`find_bar_history()`
+  finds their days), and the visualizer shows them, but a backtest still refuses a strategy
+  that asks for the venue's bars. A `network` test
   sees that two days' bars meet at their end on each venue, which offline tests only assume.
+- **visualizer** (in `apps/visualizer/`: `visualizer`, program `scoof_visualizer`, namespace
+  `scoof::visualizer`, with `SCOOF_BUILD_UI`): the downloader's bars as candles in a window of
+  libui's, `scoof_visualizer --data DIR` listing every instrument's under it to choose from.
+  It reads files only, so knows no venue: an instrument is its id. By folder:
+  - `options/`: `VisualizerOptions.h` parses the command line, into `ViewerSettings`
+    (`--data`, `--from`/`--to`) and `--instrument` with `--bars` to show one at once (`--bars`
+    alone is a conflict); `LayoutFile.h`'s `default_layout_file()`, where the layout of the
+    windows is kept between runs (`scoof/visualizer.ini` of the user's configuration
+    directory) unless `--layout` names another, its directory made by the program.
+  - `load/`: `BackgroundLoad<T>`, any load on a thread of its own, stopped and joined when
+    destroyed, what it came to given once by `take()`, its `LoadProgress` counted as it goes
+    and `notify` called every `LoadProgress::EVERY` and once done, which the viewer gives
+    `ui::wake`: of bars now, of ticks and books as they are shown.
+  - `bars/`: `load_candles()` (`BarCandles.h`) reads a `BarRequest`'s days through
+    `find_bar_history()` and a chained `BarReader` into `LoadedCandles`, each bar a candle
+    opening its interval before its ts_venue (`candle_of()`, prices as doubles by `to_double()`,
+    for the chart only), counting the bars that are no candle after those before.
+  - `view/`: `ChartSession`, one request's chart, or why there is none, its load taken by
+    `update()` each frame, whether it is drawn or not; `Viewer`, a frame: the status bar, the
+    dockspace, the "Instruments" panel (libstore's `find_available_bars()`, `listed()` as the
+    filter passes the row of instrument and bars, rescanned on asking) docked along the left
+    the first time (libui's `dock_side_by_side()`), and the chart of the bars chosen in it,
+    which replace those before, a window of one id whatever it shows (`Viewer::CHART_ID`).
+
+  Its tests draw the viewer headless, through `ui_test_support`, over days written as the
+  downloader writes them, a row clicked as a user would.
 - **libstore** (`store`, optional): `reader/`'s `TradeReader`, `QuoteReader`, `BookReader`,
-  `FundingReader` and `LiquidationReader` read Parquet files into model ticks, order book
-  updates, funding rates and liquidations, with the columns described by `TradeColumns`,
-  `QuoteColumns`, `BookColumns`, `FundingColumns` and `LiquidationColumns`. A book file has a level a row; `BookReader` gives the rows
+  `FundingReader`, `LiquidationReader` and `BarReader` read Parquet files into model ticks,
+  order book updates, funding rates, liquidations and bars, with the columns described by
+  `TradeColumns`, `QuoteColumns`, `BookColumns`, `FundingColumns`, `LiquidationColumns` and
+  `BarColumns`. `BarReader` is given the `BarType` its bars refer to, the caller's, and takes
+  the precisions it is not given from the scales of the file's DECIMAL columns. A book file has a level a row; `BookReader` gives the rows
   of one update together as `OrderBookDeltas`. `writer/ParquetWriter<T>` writes any type with
   a model `Schema`, a column a field: text, TIMESTAMP in milliseconds (UTC), INT64 whole
   numbers, and `DECIMAL(18)` at one scale a column, the finest of the first row group's unless
@@ -320,10 +363,60 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   (`RecordingLayout.h`: `<root>/<instrument id>/<symbol>_<kind>_<period>.parquet` and
   `instruments_<saved>_<n>.json`; `PeriodName.h`, the period files' names, which `PeriodFiles`
   gives), and `find_recording()`, a directory's files of each `RecordedData` in period order,
-  within a `RecordingRange`, and the saved list the replay starts under. `reader/ChainedReader` reads a list of files as one, a file open at a time.
+  within a `RecordingRange`, and the saved list the replay starts under. `reader/ChainedReader` reads a list of files as one, a file open at a time, passing each
+  reader's `open()` what it takes besides its columns (a `BarReader`'s `BarType`, by
+  `std::reference_wrapper`). `recording/BarHistoryFiles.h`'s `find_bar_history()` finds the
+  downloader's files of one instrument's bars, a day each, in order, within a `RecordingRange`. `recording/AvailableBars.h`'s
+  `find_available_bars()` lists every instrument's bars under a root by the files' names: of
+  each, its specification and how many days, from which to which.
   `sim::ReaderSource` turns a reader into a backtest `DataSource`, and `sim::BookQuoteSource`
   a reader of books into one that also gives a `QuoteTick` each time the top of the book
   changes, so libsim doesn't depend on Arrow.
+
+- **libui** (`ui`, namespace `scoof::ui`, with `SCOOF_BUILD_UI`): the viewer's primitives over
+  Dear ImGui and ImPlot, both linked privately, with GLFW and OpenGL: its headers are of its own
+  types (`geometry/` `Size`, `Rect`; `style/Colour`; `input/Key`; `layout/` `DockId`, `Side`),
+  so that a program draws with libui alone, and cannot reach ImGui. It knows nothing of the
+  model, its charts taking plain columns of numbers, a program turning its data into them.
+  - `app/`: `UiContext` (ImGui's and ImPlot's contexts, current while it lives, one at a time;
+    `ContextOptions`: the settings file, none by default, and docking), and `Window`, GLFW's
+    with an OpenGL 3.3 context, one open at a time, whose `run()` calls a frame function
+    between `NewFrame()` and `Render()` until it is closed, only after something changes, as
+    `FramePacer` says (input or a resize, seen by callbacks set before ImGui's backend, which
+    chains to them; a few frames to settle after each; one after
+    `WindowOptions::idle_frame_after` without), a frame showing what moves by itself asking
+    for the next with `request_frame()`, another thread waking it with `wake()` (`Wake.h`:
+    `glfwPostEmptyEvent()`, under a lock the window takes as it closes, so that a wake after is
+    nothing); it rescales its style to the display's content scale as it moves to another.
+    GLFW and GL stay in its source and `details/`, the few GL functions it calls looked up
+    through GLFW (`GlFunctions`).
+  - `layout/`: `dockspace()` over the main viewport, `dock_side_by_side()` (`SideDock.h`: two
+    windows docked side by side, only while nothing has been laid out, so that a saved layout
+    is kept), and `status_bar()` (`begin_status_bar()` / `end_status_bar()`) along its bottom,
+    drawn before it.
+  - `widget/`: what a program draws in a frame, `Panel` (a window while it lives, "###" giving
+    it an id of its own), `text()` and its kin, `small_button()`, `selectable()`, `tooltip()`,
+    `IdScope`, `TextFilter` (`set()` as if typed), `Table` (`TableColumn`).
+  - `plot/time/`: what every chart over time shares, `TimeAxis` (the range shown, which ImPlot
+    pans and zooms through a link, and `seconds_per_pixel()` of the plot's width in the frame
+    before) and `time_ticks()` (`TimeTicks.h`: steps of minutes to years, "21:30", "Nov 8",
+    "Nov", "2027", as ImPlot's own time ticks cannot be told a format). Charts of trades and
+    of books will be beside the candles', on the same axis.
+  - `plot/candle/`: `Candle`s, in seconds since the epoch, UTC, as ImPlot's time axis takes
+    them, kept as `CandleColumns` of one span (only candles that could be: in order, not
+    overlapping, their high and low bounding them; `extremes()` of a range); `CandleLevels`,
+    the same merged into each of `level_spans()` (the `SPANS` of minutes to four weeks that
+    are whole multiples of theirs), at multiples of their span since the epoch, of weeks from
+    a Monday, made once, so that a chart picks the level of its scale each frame and draws no
+    more candles than it has room for; and `CandleChart` (`CandleChartStyle`): candles on a
+    `TimeAxis`, the volumes on a second y axis of the same plot, prices following what is
+    shown (`details/CandleLimits.h`), fitted to all by a double click or its style's
+    `fit_key` (F) while its window is hovered or focused, the candle under the mouse in a
+    tooltip.
+  - `ui_test_support` gives tests of it and of the programs on it `support/HeadlessUi.h`:
+    frames drawn by ImGui's null backends, for a display of any size, with no window, input
+    given and windows looked at in libui's types, ImGui in its source alone. libui's own
+    tests, which test it against ImGui and ImPlot, link them themselves.
 
 Conventions visible across the code:
 

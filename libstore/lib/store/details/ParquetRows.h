@@ -6,6 +6,7 @@
 #include <expected>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -35,6 +36,13 @@ namespace scoof::store::details {
         // Moves to the next row: true if there is one, false at the end of the file.
         [[nodiscard]]
         std::expected<bool, StoreError> advance();
+
+        // The scale of `column`, if the file holds it as decimals: the digits after the point
+        // of every value of it, as ParquetWriter writes DECIMAL columns at one scale each.
+        [[nodiscard]]
+        std::optional<std::int32_t> decimal_scale(const std::size_t column) const noexcept {
+            return _scales[column];
+        }
 
         // The current row's position in the file, from 0.
         [[nodiscard]]
@@ -70,12 +78,14 @@ namespace scoof::store::details {
         StoreError error_at(std::size_t column, StoreErrc errc, std::string_view what) const;
 
     private:
-        ParquetRows(std::vector<std::string> columns, std::vector<int> slots, std::vector<int> leaves, std::unique_ptr<parquet::arrow::FileReader> file);
+        ParquetRows(std::vector<std::string> columns, std::vector<std::optional<std::int32_t>> scales, std::vector<int> slots, std::vector<int> leaves,
+                    std::unique_ptr<parquet::arrow::FileReader> file);
 
         [[nodiscard]]
         std::expected<Value, StoreError> value_of(std::size_t column) const;
 
         std::vector<std::string> _columns;
+        std::vector<std::optional<std::int32_t>> _scales; // each column's, of those of decimals
         std::vector<int> _slots; // each column's position in a batch, which has each but once
         std::unique_ptr<parquet::arrow::FileReader> _file; // before _batches, so destroyed after it: _batches reads from it
         std::vector<int> _leaves; // the Parquet columns read

@@ -2,9 +2,6 @@
 
 #include <concepts>
 
-#include "tools/decimal/Fixed.h"
-#include "tools/decimal/details/MathUtils.h"
-
 namespace scoof::indicator {
     // A calculation over a sequence of inputs, updated one input at a time, with one current
     // value: an average, a band, a signal. Each declares what it takes, `Input`, and what it
@@ -26,11 +23,4 @@ namespace scoof::indicator {
         { view.ready() } -> std::same_as<bool>;
         { view.value() } -> std::convertible_to<const typename I::Output&>;
     };
-
-    // `value` as a double, for indicators that average or divide, and so are not exact anyway.
-    template<std::uint8_t P, typename Raw, typename Tag>
-    [[nodiscard]]
-    constexpr double to_double(const Fixed<P, Raw, Tag> value) noexcept {
-        return static_cast<double>(value.raw()) / scoof::details::pow10(value.precision());
-    }
 }

@@ -36,6 +36,11 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             build-essential cmake ninja-build git ca-certificates
+          # What GLFW, libui's windows, builds against: X11's headers, and Wayland's, with its
+          # wayland-scanner, found through pkg-config. The tests open no window.
+          apt-get install -y --no-install-recommends \
+            pkg-config libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libwayland-dev libwayland-bin libxkbcommon-dev
 
       # What the job has to work with, for when a build is slow or runs out of memory or disk.
       # The container's cgroup limits, if any, can be below what the host reports.
