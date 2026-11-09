@@ -1,9 +1,9 @@
 // The viewer: a window of the bars the downloader fetched, as candles, of the instrument chosen
-// in it among those under --data, or of --instrument. See visualizer/VisualizerOptions.h for the
-// options, and visualizer/Viewer.h for what it shows.
+// in it among those under --data, or of --instrument. See visualizer/options/VisualizerOptions.h
+// for the options, and visualizer/view/Viewer.h for what it shows.
 //
 // It reads the downloader's files only, knowing no venue: an instrument is its id. The layout
-// of its windows is kept between runs (visualizer/LayoutFile.h). Exits 0 once its window is
+// of its windows is kept between runs (visualizer/options/LayoutFile.h). Exits 0 once its window is
 // closed, 1 if none could be opened, 2 for options it cannot take.
 
 #include <cstdio>
@@ -16,9 +16,9 @@
 
 #include "ui/app/Window.h"
 #include "ui/app/WindowOptions.h"
-#include "visualizer/LayoutFile.h"
-#include "visualizer/Viewer.h"
-#include "visualizer/VisualizerOptions.h"
+#include "visualizer/options/LayoutFile.h"
+#include "visualizer/view/Viewer.h"
+#include "visualizer/options/VisualizerOptions.h"
 
 int main(const int argc, char** argv) {
     namespace visualizer = scoof::visualizer;

@@ -11,6 +11,10 @@ namespace scoof::ui {
         ImGui::PushID(id.data(), id.data() + id.size());
     }
 
+    IdScope::IdScope(const int id) {
+        ImGui::PushID(id);
+    }
+
     IdScope::~IdScope() {
         ImGui::PopID();
     }

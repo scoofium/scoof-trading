@@ -1,9 +1,10 @@
 #include "ui/app/Window.h"
 
 #include <atomic>
-#include <mutex>
+#include <cassert>
 #include <chrono>
 #include <format>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <utility>
@@ -107,6 +108,7 @@ namespace scoof::ui {
             bool renderer_backend = false;
             bool wait_for_events = true;
             double idle_frame_after = 1.0; // seconds, as GLFW takes them
+            float scale = 1.0f;            // the display's content scale the style is of
         };
     }
 
@@ -144,7 +146,8 @@ namespace scoof::ui {
         }
 
         state->context.emplace(options.context);
-        state->context->set_scale(ImGui_ImplGlfw_GetContentScaleForWindow(state->window));
+        state->scale = ImGui_ImplGlfw_GetContentScaleForWindow(state->window);
+        state->context->set_scale(state->scale);
         state->wait_for_events = options.wait_for_events;
         state->idle_frame_after = std::chrono::duration<double>(options.idle_frame_after).count();
         watch_for_changes(state->window);
@@ -157,6 +160,9 @@ namespace scoof::ui {
         if (!state->renderer_backend) {
             return std::unexpected(failure(UiErrc::renderer_failed, "ImGui's OpenGL 3 backend failed"));
         }
+        // What a window before left is not this one's to act on.
+        window_changed.store(false, std::memory_order_relaxed);
+        static_cast<void>(details::take_frame_request()); // forgotten, asked for or not
         {
             const std::scoped_lock lock(wake_mutex);
             can_wake = true;
@@ -182,6 +188,7 @@ namespace scoof::ui {
     Window::~Window() = default;
 
     void Window::run(const std::function<void()>& frame) {
+        assert(_state && "run() of a window moved from");
         details::WindowState& state = *_state;
         FramePacer pacer;
         while (glfwWindowShouldClose(state.window) == GLFW_FALSE) {
@@ -202,6 +209,12 @@ namespace scoof::ui {
             if (glfwGetWindowAttrib(state.window, GLFW_ICONIFIED) != 0) {
                 glfwWaitEvents();
                 continue;
+            }
+            // Moved to a display of another scale, as from a laptop's to a monitor, the style
+            // and the fonts are of the new one, as they were of the first.
+            if (const float scale = ImGui_ImplGlfw_GetContentScaleForWindow(state.window); scale != state.scale) {
+                state.scale = scale;
+                state.context->set_scale(scale);
             }
             ImGui_ImplOpenGL3_NewFrame();
             ImGui_ImplGlfw_NewFrame();

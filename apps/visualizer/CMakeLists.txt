@@ -1,15 +1,14 @@
 # The viewer: the bars the downloader fetched, of an instrument chosen among them, as candles in a
 # window. The library is what it shows, knowing no venue, as it reads files only; the program opens
 # the window.
-file(GLOB VISUALIZER_HEADERS CONFIGURE_DEPENDS lib/visualizer/*.h)
+file(GLOB_RECURSE VISUALIZER_HEADERS CONFIGURE_DEPENDS lib/visualizer/*.h)
 
 add_library(visualizer STATIC
-        lib/visualizer/BarCandles.cpp
-        lib/visualizer/BarSource.cpp
-        lib/visualizer/ChartSession.cpp
-        lib/visualizer/LayoutFile.cpp
-        lib/visualizer/Viewer.cpp
-        lib/visualizer/VisualizerOptions.cpp
+        lib/visualizer/bars/BarCandles.cpp
+        lib/visualizer/options/LayoutFile.cpp
+        lib/visualizer/options/VisualizerOptions.cpp
+        lib/visualizer/view/ChartSession.cpp
+        lib/visualizer/view/Viewer.cpp
 )
 target_sources(visualizer PUBLIC
         FILE_SET HEADERS

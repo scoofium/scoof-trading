@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <string>
 #include <string_view>
 
 struct ImGuiTextFilter;
@@ -22,6 +23,12 @@ namespace scoof::ui {
 
         [[nodiscard]]
         bool passes(std::string_view text) const;
+
+        // What is typed in it, as if it were typed, cut at what its box holds, 255 bytes.
+        void set(std::string_view typed);
+
+        [[nodiscard]]
+        std::string typed() const;
 
     private:
         std::unique_ptr<ImGuiTextFilter> _filter;

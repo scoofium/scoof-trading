@@ -13,10 +13,11 @@ add_library(ui STATIC
         lib/ui/layout/Dockspace.cpp
         lib/ui/layout/SideDock.cpp
         lib/ui/layout/StatusBar.cpp
-        lib/ui/plot/CandleChart.cpp
-        lib/ui/plot/CandleColumns.cpp
-        lib/ui/plot/CandleLevels.cpp
-        lib/ui/plot/TimeTicks.cpp
+        lib/ui/plot/candle/CandleChart.cpp
+        lib/ui/plot/candle/CandleColumns.cpp
+        lib/ui/plot/candle/CandleLevels.cpp
+        lib/ui/plot/time/TimeAxis.cpp
+        lib/ui/plot/time/TimeTicks.cpp
         lib/ui/widget/Controls.cpp
         lib/ui/widget/IdScope.cpp
         lib/ui/widget/Panel.cpp

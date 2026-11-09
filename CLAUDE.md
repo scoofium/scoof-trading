@@ -307,23 +307,29 @@ a folder named for the library with its sources and headers), `tests/`, and opti
 - **visualizer** (in `apps/visualizer/`: `visualizer`, program `scoof_visualizer`, namespace
   `scoof::visualizer`, with `SCOOF_BUILD_UI`): the downloader's bars as candles in a window of
   libui's, `scoof_visualizer --data DIR` listing every instrument's under it to choose from.
-  It reads files only, so knows no venue: an instrument is its id. `VisualizerOptions.h`
-  parses the command line: `ViewerSettings` (`--data`, `--from`/`--to`), and `--instrument`
-  with `--bars` to show one at once; the layout of its windows is kept between runs in
-  `default_layout_file()` (`LayoutFile.h`: `scoof/visualizer.ini` of the user's configuration
-  directory) unless `--layout` names another, its directory made by the program.
-  `load_candles()` (`BarCandles.h`) reads a `BarRequest`'s days through `find_bar_history()`
-  and a chained `BarReader` into `LoadedCandles`, each bar a candle opening its interval before
-  its ts_venue (`candle_of()`, prices as doubles, for the chart only), counting the bars that
-  are no candle after those before; `BarSource` runs it on a thread of its own, stopped and
-  joined when destroyed, so that the window keeps drawing, telling `notify` every
-  `PROGRESS_EVERY` bars and once done, which the viewer gives `ui::wake`. `ChartSession` is one request's
-  chart, or why there is none; `Viewer` is a frame: the status bar, the dockspace, the
-  "Instruments" panel (libstore's `find_available_bars()`, filtered, rescanned on asking)
-  docked along the left the first time (libui's `dock_side_by_side()`), and the chart of the
-  bars chosen in it, which replace those before, a window of one id whatever it shows
-  (`Viewer::CHART_ID`). Its tests draw the viewer headless, through `ui_test_support`, over
-  days written as the downloader writes them, a row clicked as a user would.
+  It reads files only, so knows no venue: an instrument is its id. By folder:
+  - `options/`: `VisualizerOptions.h` parses the command line, into `ViewerSettings`
+    (`--data`, `--from`/`--to`) and `--instrument` with `--bars` to show one at once (`--bars`
+    alone is a conflict); `LayoutFile.h`'s `default_layout_file()`, where the layout of the
+    windows is kept between runs (`scoof/visualizer.ini` of the user's configuration
+    directory) unless `--layout` names another, its directory made by the program.
+  - `load/`: `BackgroundLoad<T>`, any load on a thread of its own, stopped and joined when
+    destroyed, what it came to given once by `take()`, its `LoadProgress` counted as it goes
+    and `notify` called every `LoadProgress::EVERY` and once done, which the viewer gives
+    `ui::wake`: of bars now, of ticks and books as they are shown.
+  - `bars/`: `load_candles()` (`BarCandles.h`) reads a `BarRequest`'s days through
+    `find_bar_history()` and a chained `BarReader` into `LoadedCandles`, each bar a candle
+    opening its interval before its ts_venue (`candle_of()`, prices as doubles, for the chart
+    only), counting the bars that are no candle after those before.
+  - `view/`: `ChartSession`, one request's chart, or why there is none, its load taken by
+    `update()` each frame, whether it is drawn or not; `Viewer`, a frame: the status bar, the
+    dockspace, the "Instruments" panel (libstore's `find_available_bars()`, `listed()` as the
+    filter passes the row of instrument and bars, rescanned on asking) docked along the left
+    the first time (libui's `dock_side_by_side()`), and the chart of the bars chosen in it,
+    which replace those before, a window of one id whatever it shows (`Viewer::CHART_ID`).
+
+  Its tests draw the viewer headless, through `ui_test_support`, over days written as the
+  downloader writes them, a row clicked as a user would.
 - **libstore** (`store`, optional): `reader/`'s `TradeReader`, `QuoteReader`, `BookReader`,
   `FundingReader`, `LiquidationReader` and `BarReader` read Parquet files into model ticks,
   order book updates, funding rates, liquidations and bars, with the columns described by
@@ -369,38 +375,45 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   types (`geometry/` `Size`, `Rect`; `style/Colour`; `input/Key`; `layout/` `DockId`, `Side`),
   so that a program draws with libui alone, and cannot reach ImGui. It knows nothing of the
   model, its charts taking plain columns of numbers, a program turning its data into them.
-  `widget/`: what a program draws in a frame, `Panel` (a window while it lives, "###" giving
-  it an id of its own), `text()` and its kin, `small_button()`, `selectable()`, `tooltip()`,
-  `IdScope`, `TextFilter`, `Table` (`TableColumn`).
-  `app/`: `UiContext` (ImGui's and ImPlot's contexts, current while it lives, one at a time;
-  `ContextOptions`: the settings file, none by default, and docking), and `Window`, GLFW's with
-  an OpenGL 3.3 context, one open at a time, whose `run()` calls a frame function between
-  `NewFrame()` and `Render()` until it is closed, only after something changes, as `FramePacer`
-  says (input or a resize, seen by callbacks set before ImGui's backend, which chains to them;
-  a few frames to settle after each; one after `WindowOptions::idle_frame_after` without), a
-  frame showing what moves by itself asking for the next with `request_frame()`, another
-  thread waking it with `wake()` (`Wake.h`: `glfwPostEmptyEvent()`, under a lock the window
-  takes as it closes, so that a wake after is nothing); GLFW and GL stay in its source and
-  `details/`, the few GL functions it calls looked up through GLFW (`GlFunctions`). `layout/`:
-  `dockspace()` over the main viewport, `dock_side_by_side()` (`SideDock.h`: two windows docked
-  side by side, only while nothing has been laid out, so that a saved layout is kept), and
-  `status_bar()` (`begin_status_bar()` /
-  `end_status_bar()`) along its bottom, drawn before it. `plot/`: `Candle`s, in seconds since
-  the epoch, UTC, as ImPlot's time axis takes them, kept as `CandleColumns` of one span (only
-  candles that could be: in order, not overlapping, their high and low bounding them);
-  `CandleLevels`, the same merged by each of its `FACTORS`, at multiples of their span since
-  the epoch, made once, so that a chart picks the level of its scale each frame and draws no
-  more candles than it has room for; and `CandleChart` (`CandleChartStyle`): candles over a
-  time axis, the volumes on a second y axis of the same plot, prices following what is shown,
-  panned and zoomed in time, its time axis labelled by `time_ticks()`
-  (`TimeTicks.h`: steps of minutes to years, "21:30", "Nov 8", "Nov", "2027", as ImPlot's own
-  time ticks cannot be told a format), fitted to all by a double click or
-  its style's `fit_key` (F) while its window is hovered or focused, the candle under the mouse
-  in a tooltip. `ui_test_support` gives tests of it
-  and of the programs on it `support/HeadlessUi.h`: frames drawn by ImGui's null backends, for
-  a display of any size, with no window, input given and windows looked at in libui's types,
-  ImGui in its source alone. libui's own tests, which test it against ImGui and ImPlot, link
-  them themselves.
+  - `app/`: `UiContext` (ImGui's and ImPlot's contexts, current while it lives, one at a time;
+    `ContextOptions`: the settings file, none by default, and docking), and `Window`, GLFW's
+    with an OpenGL 3.3 context, one open at a time, whose `run()` calls a frame function
+    between `NewFrame()` and `Render()` until it is closed, only after something changes, as
+    `FramePacer` says (input or a resize, seen by callbacks set before ImGui's backend, which
+    chains to them; a few frames to settle after each; one after
+    `WindowOptions::idle_frame_after` without), a frame showing what moves by itself asking
+    for the next with `request_frame()`, another thread waking it with `wake()` (`Wake.h`:
+    `glfwPostEmptyEvent()`, under a lock the window takes as it closes, so that a wake after is
+    nothing); it rescales its style to the display's content scale as it moves to another.
+    GLFW and GL stay in its source and `details/`, the few GL functions it calls looked up
+    through GLFW (`GlFunctions`).
+  - `layout/`: `dockspace()` over the main viewport, `dock_side_by_side()` (`SideDock.h`: two
+    windows docked side by side, only while nothing has been laid out, so that a saved layout
+    is kept), and `status_bar()` (`begin_status_bar()` / `end_status_bar()`) along its bottom,
+    drawn before it.
+  - `widget/`: what a program draws in a frame, `Panel` (a window while it lives, "###" giving
+    it an id of its own), `text()` and its kin, `small_button()`, `selectable()`, `tooltip()`,
+    `IdScope`, `TextFilter` (`set()` as if typed), `Table` (`TableColumn`).
+  - `plot/time/`: what every chart over time shares, `TimeAxis` (the range shown, which ImPlot
+    pans and zooms through a link, and `seconds_per_pixel()` of the plot's width in the frame
+    before) and `time_ticks()` (`TimeTicks.h`: steps of minutes to years, "21:30", "Nov 8",
+    "Nov", "2027", as ImPlot's own time ticks cannot be told a format). Charts of trades and
+    of books will be beside the candles', on the same axis.
+  - `plot/candle/`: `Candle`s, in seconds since the epoch, UTC, as ImPlot's time axis takes
+    them, kept as `CandleColumns` of one span (only candles that could be: in order, not
+    overlapping, their high and low bounding them; `extremes()` of a range); `CandleLevels`,
+    the same merged into each of `level_spans()` (the `SPANS` of minutes to four weeks that
+    are whole multiples of theirs), at multiples of their span since the epoch, of weeks from
+    a Monday, made once, so that a chart picks the level of its scale each frame and draws no
+    more candles than it has room for; and `CandleChart` (`CandleChartStyle`): candles on a
+    `TimeAxis`, the volumes on a second y axis of the same plot, prices following what is
+    shown (`details/CandleLimits.h`), fitted to all by a double click or its style's
+    `fit_key` (F) while its window is hovered or focused, the candle under the mouse in a
+    tooltip.
+  - `ui_test_support` gives tests of it and of the programs on it `support/HeadlessUi.h`:
+    frames drawn by ImGui's null backends, for a display of any size, with no window, input
+    given and windows looked at in libui's types, ImGui in its source alone. libui's own
+    tests, which test it against ImGui and ImPlot, link them themselves.
 
 Conventions visible across the code:
 

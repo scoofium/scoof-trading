@@ -9,6 +9,7 @@ namespace scoof::ui {
     public:
         explicit IdScope(const void* id);
         explicit IdScope(std::string_view id);
+        explicit IdScope(int id); // as a row's index
 
         IdScope(const IdScope&) = delete;
         IdScope& operator=(const IdScope&) = delete;
