@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <string>
+#include <vector>
 
 #include <imgui.h>
 #include <implot.h>
@@ -227,4 +229,35 @@ TEST(CandleChartTest, TheFitKeyIsNotTheChartsWhileAnotherWindowHasTheMouseAndThe
     both();
 
     EXPECT_EQ(chart.shown().from, START + 700 * MINUTE);
+}
+
+TEST(CandleChartTest, TheTimeAxisIsLabelledAsTimeTicksSays) {
+    HeadlessUi ui(DISPLAY);
+    CandleChart chart("chart", minutes(1000), narrow());
+    std::vector<std::string> labels;
+    // Candles 700 to 999 shown: 11:40 to 16:40 of November 1st.
+    for (int frame = 0; frame < 3; ++frame) {
+        static_cast<void>(ui.frame([&] {
+            ImGui::SetNextWindowPos({0, 0});
+            ImGui::SetNextWindowSize(DISPLAY);
+            if (ImGui::Begin("window", nullptr, ImGuiWindowFlags_NoDecoration)) {
+                chart.draw();
+                if (ImPlotPlot* plot = ImPlot::GetPlot("chart")) {
+                    labels.clear();
+                    ImPlotTicker& ticker = plot->Axes[ImAxis_X1].Ticker;
+                    for (int i = 0; i < ticker.TickCount(); ++i) {
+                        labels.emplace_back(ticker.GetText(i));
+                    }
+                }
+            }
+            ImGui::End();
+        }));
+    }
+
+    ASSERT_FALSE(labels.empty());
+    EXPECT_NE(std::ranges::find(labels, "12:00"), labels.end());
+    for (const std::string& label: labels) {
+        EXPECT_FALSE(label.starts_with("--")) << label; // as ImPlot's ISO 8601 days are
+        EXPECT_EQ(label.size(), 5u) << label;           // times of a day, none a date
+    }
 }

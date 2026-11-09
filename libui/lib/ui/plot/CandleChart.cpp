@@ -6,9 +6,13 @@
 #include <format>
 #include <limits>
 #include <utility>
+#include <vector>
 
 #include <implot.h>
 #include <implot_internal.h>
+
+#include "ui/plot/TimeTick.h"
+#include "ui/plot/TimeTicks.h"
 
 namespace scoof::ui {
     namespace {
@@ -118,8 +122,10 @@ namespace scoof::ui {
             return;
         }
         ImPlot::SetupAxis(ImAxis_X1, nullptr, ImPlotAxisFlags_None);
+        // Of time still, for how ImPlot shows the mouse's place, but the ticks are ours.
         ImPlot::SetupAxisScale(ImAxis_X1, ImPlotScale_Time);
         ImPlot::SetupAxisLinks(ImAxis_X1, &_from, &_to);
+        setup_time_ticks();
         // The prices follow the time shown, so are locked against the mouse, which zooms in time.
         ImPlot::SetupAxis(ImAxis_Y1, nullptr, ImPlotAxisFlags_Opposite | ImPlotAxisFlags_Lock);
         ImPlot::SetupAxisLimits(ImAxis_Y1, price_low, price_high, ImPlotCond_Always);
@@ -138,6 +144,24 @@ namespace scoof::ui {
             }
         }
         ImPlot::EndPlot();
+    }
+
+    void CandleChart::setup_time_ticks() const {
+        // Labels as wide as the widest, a date, with as much again between them, at the width
+        // of the plot in the frame before: of the range shown, which ImPlot has read already.
+        const double label = ImGui::CalcTextSize("Sep 28").x * 2.0;
+        const double seconds_per_pixel = (_to - _from) / std::max(1.0, static_cast<double>(_width));
+        const std::vector<TimeTick> ticks = time_ticks(_from, _to, label * seconds_per_pixel);
+        std::vector<double> times;
+        std::vector<const char*> labels;
+        times.reserve(ticks.size());
+        labels.reserve(ticks.size());
+        for (const TimeTick& tick: ticks) {
+            times.push_back(tick.time);
+            labels.push_back(tick.label.c_str());
+        }
+        // ImPlot copies the labels; none at all is no ticks rather than its own.
+        ImPlot::SetupAxisTicks(ImAxis_X1, times.data(), static_cast<int>(times.size()), labels.data());
     }
 
     void CandleChart::draw_candles(const CandleColumns& level, const CandleColumns::Range range) const {

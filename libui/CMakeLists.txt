@@ -14,6 +14,7 @@ add_library(ui STATIC
         lib/ui/plot/CandleChart.cpp
         lib/ui/plot/CandleColumns.cpp
         lib/ui/plot/CandleLevels.cpp
+        lib/ui/plot/TimeTicks.cpp
 )
 target_sources(ui PUBLIC
         FILE_SET HEADERS

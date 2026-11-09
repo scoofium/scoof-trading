@@ -10,3 +10,4 @@ add_test_executable(ui_window_test app/window_test.cpp LIBS ui LABEL display TIM
 add_test_executable(ui_candle_columns_test plot/candle_columns_test.cpp LIBS ui_test_support)
 add_test_executable(ui_candle_levels_test  plot/candle_levels_test.cpp  LIBS ui_test_support)
 add_test_executable(ui_candle_chart_test   plot/candle_chart_test.cpp   LIBS ui_test_support)
+add_test_executable(ui_time_ticks_test     plot/time_ticks_test.cpp     LIBS ui)

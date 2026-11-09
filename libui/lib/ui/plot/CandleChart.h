@@ -72,6 +72,8 @@ namespace scoof::ui {
         [[nodiscard]]
         bool fit_key_pressed() const;
 
+        // The time axis's ticks, of time_ticks(), between BeginPlot() and the plot's first item.
+        void setup_time_ticks() const;
         void draw_candles(const CandleColumns& level, CandleColumns::Range range) const;
         void draw_tooltip(const Candle& candle) const;
 

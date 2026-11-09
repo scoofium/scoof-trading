@@ -375,7 +375,9 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   the epoch, made once, so that a chart picks the level of its scale each frame and draws no
   more candles than it has room for; and `CandleChart` (`CandleChartStyle`): candles over a
   time axis, the volumes on a second y axis of the same plot, prices following what is shown,
-  panned and zoomed in time, fitted to all by a double click or
+  panned and zoomed in time, its time axis labelled by `time_ticks()`
+  (`TimeTicks.h`: steps of minutes to years, "21:30", "Nov 8", "Nov", "2027", as ImPlot's own
+  time ticks cannot be told a format), fitted to all by a double click or
   its style's `fit_key` (F) while its window is hovered or focused, the candle under the mouse
   in a tooltip. `ui_test_support` gives tests of it
   and of the programs on it `support/HeadlessUi.h`: frames drawn by ImGui's null backends, for
