@@ -308,7 +308,9 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   `scoof::visualizer`, with `SCOOF_BUILD_UI`): the downloader's bars of one instrument, as
   candles in a window of libui's. It reads files only, so knows no venue: an instrument is its
   id. `VisualizerOptions.h` parses the command line into a `BarRequest` (`--instrument`, `--data`,
-  `--bars`, `--from`/`--to`). `load_candles()` (`BarCandles.h`) reads the days through
+  `--bars`, `--from`/`--to`, `--layout`), the layout of its windows kept between runs
+  in `default_layout_file()` (`LayoutFile.h`: `scoof/visualizer.ini` of the user's
+  configuration directory) unless `--layout` names another, its directory made by the program. `load_candles()` (`BarCandles.h`) reads the days through
   `find_bar_history()` and a chained `BarReader` into `LoadedCandles`, each bar a candle opening
   its interval before its ts_venue (`candle_of()`, prices as doubles, for the chart only),
   counting the bars that are no candle after those before; `BarSource` runs it on a thread of

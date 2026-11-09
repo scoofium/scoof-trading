@@ -54,6 +54,11 @@ namespace scoof::visualizer {
                     return std::unexpected(invalid(arg, value, "not of a span of time, as the downloader's are"));
                 }
                 bars = *spec;
+            } else if (arg == "--layout") {
+                if (value.empty()) {
+                    return std::unexpected(VisualizerError{VisualizerErrc::invalid_value, "--layout: a file, not nothing"});
+                }
+                options.layout = std::filesystem::path(value);
             } else if (arg == "--from" || arg == "--to") {
                 const auto day = parse_day(value);
                 if (!day) {

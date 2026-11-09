@@ -2,13 +2,20 @@
 
 #include <cstring>
 #include <filesystem>
+#include <format>
+#include <fstream>
+#include <random>
+#include <sstream>
+#include <string>
 
 #include <imgui.h>
 #include <implot.h>
+#include <imgui_internal.h>
 
 #include "support/HeadlessUi.h"
 #include "ui/app/ContextOptions.h"
 #include "ui/app/UiContext.h"
+#include "ui/layout/Dockspace.h"
 
 namespace {
     using scoof::ui::ContextOptions;
@@ -84,4 +91,54 @@ TEST(UiContextTest, APlotIsDrawnWithNoDisplay) {
     EXPECT_TRUE(drawn.Valid);
     EXPECT_GT(drawn.TotalVtxCount, 0);
     EXPECT_FLOAT_EQ(drawn.DisplaySize.x, 1280.0f);
+}
+
+TEST(UiContextTest, TheLayoutIsKeptInTheSettingsFileForTheNextRun) {
+    const auto file = std::filesystem::temp_directory_path() / std::format("ui_layout_{:08x}.ini", std::random_device{}());
+    const ContextOptions options{.settings_file = file};
+    constexpr ImVec2 SIDE_AT{900, 100};
+    {
+        HeadlessUi ui({1280, 720}, options);
+        // A window docked, and another left floating where it was put.
+        for (int frame = 0; frame < 3; ++frame) {
+            static_cast<void>(ui.frame([&] {
+                const ImGuiID dock = scoof::ui::dockspace();
+                ImGui::SetNextWindowDockID(dock, ImGuiCond_FirstUseEver);
+                ImGui::Begin("panel");
+                ImGui::End();
+                ImGui::SetNextWindowPos(SIDE_AT, ImGuiCond_FirstUseEver);
+                ImGui::SetNextWindowSize({200, 150}, ImGuiCond_FirstUseEver);
+                ImGui::Begin("side");
+                ImGui::End();
+            }));
+        }
+    } // written as the context goes
+    std::stringstream written;
+    written << std::ifstream(file).rdbuf();
+    EXPECT_NE(written.str().find("[Window][panel]"), std::string::npos) << written.str();
+    EXPECT_NE(written.str().find("[Docking]"), std::string::npos) << written.str();
+
+    {
+        HeadlessUi ui({1280, 720}, options);
+        bool docked = false;
+        ImVec2 side{};
+        // Asked for nothing of where they go: the file says it.
+        for (int frame = 0; frame < 3; ++frame) {
+            static_cast<void>(ui.frame([&] {
+                static_cast<void>(scoof::ui::dockspace());
+                if (ImGui::Begin("panel")) {
+                    docked = ImGui::IsWindowDocked();
+                }
+                ImGui::End();
+                if (ImGui::Begin("side")) {
+                    side = ImGui::GetWindowPos();
+                }
+                ImGui::End();
+            }));
+        }
+        EXPECT_TRUE(docked);
+        EXPECT_FLOAT_EQ(side.x, SIDE_AT.x);
+        EXPECT_FLOAT_EQ(side.y, SIDE_AT.y);
+    }
+    std::filesystem::remove(file);
 }

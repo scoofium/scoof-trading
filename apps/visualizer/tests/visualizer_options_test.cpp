@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <filesystem>
 #include <string_view>
 #include <vector>
 
@@ -24,6 +25,7 @@ TEST(VisualizerOptionsTest, OnlyTheInstrumentMustBeGiven) {
     EXPECT_FALSE(options->request->from);
     EXPECT_FALSE(options->request->to);
     EXPECT_FALSE(options->help);
+    EXPECT_FALSE(options->layout);
 }
 
 TEST(VisualizerOptionsTest, EachOptionIsTaken) {
@@ -34,6 +36,10 @@ TEST(VisualizerOptionsTest, EachOptionIsTaken) {
     EXPECT_EQ(options->request->from, std::chrono::sys_days(std::chrono::year(2026) / 11 / 1));
     EXPECT_EQ(options->request->to, std::chrono::sys_days(std::chrono::year(2026) / 11 / 3));
     EXPECT_EQ(options->request->instrument.value(), "BTC-USDT-SWAP.OKX");
+
+    const auto layout = parse({"--instrument", "BTCUSDT-LINEAR.BYBIT", "--layout", "viewer/layout.ini"});
+    ASSERT_TRUE(layout) << layout.error().detail;
+    EXPECT_EQ(layout->layout, std::filesystem::path("viewer/layout.ini"));
 }
 
 TEST(VisualizerOptionsTest, HelpNeedsNothingElse) {
@@ -54,5 +60,6 @@ TEST(VisualizerOptionsTest, WhatIsNotAnOptionsValueIsRefused) {
     EXPECT_EQ(errc({"--instrument", "BTCUSDT-LINEAR.BYBIT", "--from", "2026-02-30"}), VisualizerErrc::invalid_value);
     EXPECT_EQ(errc({"--instrument", "BTCUSDT-LINEAR.BYBIT", "--from", "2026-11-03", "--to", "2026-11-01"}), VisualizerErrc::invalid_value);
     EXPECT_EQ(errc({"--instrument", "BTCUSDT-LINEAR.BYBIT", "--data", ""}), VisualizerErrc::invalid_value);
+    EXPECT_EQ(errc({"--instrument", "BTCUSDT-LINEAR.BYBIT", "--layout", ""}), VisualizerErrc::invalid_value);
     EXPECT_EQ(errc({"--instrument", "BTCUSDT-LINEAR.BYBIT", "--venue", "bybit"}), VisualizerErrc::unknown_option);
 }

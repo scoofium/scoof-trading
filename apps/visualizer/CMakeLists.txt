@@ -5,6 +5,7 @@ file(GLOB VISUALIZER_HEADERS CONFIGURE_DEPENDS lib/visualizer/*.h)
 add_library(visualizer STATIC
         lib/visualizer/BarCandles.cpp
         lib/visualizer/BarSource.cpp
+        lib/visualizer/LayoutFile.cpp
         lib/visualizer/Viewer.cpp
         lib/visualizer/VisualizerOptions.cpp
 )
