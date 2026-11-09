@@ -1,6 +1,7 @@
 #include "ui/app/Window.h"
 
 #include <atomic>
+#include <mutex>
 #include <chrono>
 #include <format>
 #include <optional>
@@ -13,6 +14,7 @@
 
 #include "ui/app/FramePacer.h"
 #include "ui/app/UiContext.h"
+#include "ui/app/Wake.h"
 #include "ui/details/FrameRequests.h"
 #include "ui/details/GlFunctions.h"
 
@@ -33,6 +35,13 @@ namespace scoof::ui {
         // Whether the window's input or its size changed since the loop last looked, which its
         // callbacks say: set on the thread that draws, by glfwPollEvents() and its kin.
         std::atomic<bool> window_changed{false};
+
+        // Whether wake() may post GLFW an event: from once the window is open until it begins
+        // to close, as glfwPostEmptyEvent() is safe from any thread only while GLFW is
+        // initialised. Under wake_mutex, which a wake holds while it posts, so that the window
+        // closing waits for it before it terminates GLFW, and those after it post nothing.
+        std::mutex wake_mutex;
+        bool can_wake = false;
 
         void mark_changed() noexcept {
             window_changed.store(true, std::memory_order_relaxed);
@@ -70,6 +79,10 @@ namespace scoof::ui {
             WindowState& operator=(const WindowState&) = delete;
 
             ~WindowState() {
+                {
+                    const std::scoped_lock lock(wake_mutex);
+                    can_wake = false;
+                }
                 if (renderer_backend) {
                     ImGui_ImplOpenGL3_Shutdown();
                 }
@@ -144,7 +157,21 @@ namespace scoof::ui {
         if (!state->renderer_backend) {
             return std::unexpected(failure(UiErrc::renderer_failed, "ImGui's OpenGL 3 backend failed"));
         }
+        {
+            const std::scoped_lock lock(wake_mutex);
+            can_wake = true;
+        }
         return Window(std::move(state));
+    }
+
+    void wake() noexcept {
+        const std::scoped_lock lock(wake_mutex);
+        if (!can_wake) {
+            return;
+        }
+        // A change, as input is, so that its frames settle it; then the wait it ends.
+        mark_changed();
+        glfwPostEmptyEvent();
     }
 
     Window::Window(std::unique_ptr<details::WindowState> state) noexcept:

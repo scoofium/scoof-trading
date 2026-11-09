@@ -5,6 +5,7 @@
 #include <format>
 #include <utility>
 
+#include "ui/app/Wake.h"
 #include "ui/layout/DockId.h"
 #include "ui/layout/Dockspace.h"
 #include "ui/layout/Side.h"
@@ -45,7 +46,8 @@ namespace scoof::visualizer {
     void Viewer::open(const InstrumentId& instrument, const BarSpecification& bars) {
         // The one shown goes first, its load stopped, before another begins.
         _session.reset();
-        _session.emplace(BarRequest{.data = _settings.data, .instrument = instrument, .bars = bars, .from = _settings.from, .to = _settings.to});
+        // Its load wakes the window as it goes, and once it is done, from its own thread.
+        _session.emplace(BarRequest{.data = _settings.data, .instrument = instrument, .bars = bars, .from = _settings.from, .to = _settings.to}, ui::wake);
     }
 
     bool Viewer::is_shown(const store::AvailableBars& bars) const noexcept {

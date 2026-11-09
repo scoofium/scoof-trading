@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <chrono>
 #include <filesystem>
 #include <format>
@@ -9,6 +10,7 @@
 #include "HeadlessUi.h"
 #include "support/bar_files.h"
 #include "ui/widget/Panel.h"
+#include "visualizer/BarCandles.h"
 #include "visualizer/BarRequest.h"
 #include "visualizer/BarSource.h"
 #include "visualizer/ChartSession.h"
@@ -87,6 +89,30 @@ TEST(BarSourceTest, TheCandlesAreGivenOnceTheyAreLoaded) {
     EXPECT_EQ((*result)->candles.size(), 100u);
     EXPECT_EQ(source.bars_read(), 100u);
     EXPECT_FALSE(source.take()); // given once
+}
+
+TEST(BarSourceTest, WhoeverWaitsIsToldAsTheBarsComeAndOnceTheyAreIn) {
+    const TempData data;
+    // More than PROGRESS_EVERY of them.
+    const int days = static_cast<int>(PROGRESS_EVERY / 1440) + 1;
+    for (int day = 0; day < days; ++day) {
+        test::write_day(data.root(), day, 1440);
+    }
+    std::atomic<int> told{0};
+    BarSource source(request_of(data.root()), [&told] { ++told; });
+
+    const auto give_up = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    std::optional<BarSource::Result> result;
+    while (!result && std::chrono::steady_clock::now() < give_up) {
+        result = source.take();
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+
+    ASSERT_TRUE(result);
+    ASSERT_TRUE(*result) << (*result).error().detail;
+    // Once as they came, PROGRESS_EVERY of them in, and once they were all in, which take()
+    // gave only after.
+    EXPECT_EQ(told.load(), 2);
 }
 
 TEST(BarSourceTest, ItCanBeDestroyedWhileItLoads) {

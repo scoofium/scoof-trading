@@ -316,7 +316,8 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   and a chained `BarReader` into `LoadedCandles`, each bar a candle opening its interval before
   its ts_venue (`candle_of()`, prices as doubles, for the chart only), counting the bars that
   are no candle after those before; `BarSource` runs it on a thread of its own, stopped and
-  joined when destroyed, so that the window keeps drawing. `ChartSession` is one request's
+  joined when destroyed, so that the window keeps drawing, telling `notify` every
+  `PROGRESS_EVERY` bars and once done, which the viewer gives `ui::wake`. `ChartSession` is one request's
   chart, or why there is none; `Viewer` is a frame: the status bar, the dockspace, the
   "Instruments" panel (libstore's `find_available_bars()`, filtered, rescanned on asking)
   docked along the left the first time (libui's `dock_side_by_side()`), and the chart of the
@@ -377,7 +378,9 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   `NewFrame()` and `Render()` until it is closed, only after something changes, as `FramePacer`
   says (input or a resize, seen by callbacks set before ImGui's backend, which chains to them;
   a few frames to settle after each; one after `WindowOptions::idle_frame_after` without), a
-  frame showing what moves by itself asking for the next with `request_frame()`; GLFW and GL stay in its source and
+  frame showing what moves by itself asking for the next with `request_frame()`, another
+  thread waking it with `wake()` (`Wake.h`: `glfwPostEmptyEvent()`, under a lock the window
+  takes as it closes, so that a wake after is nothing); GLFW and GL stay in its source and
   `details/`, the few GL functions it calls looked up through GLFW (`GlFunctions`). `layout/`:
   `dockspace()` over the main viewport, `dock_side_by_side()` (`SideDock.h`: two windows docked
   side by side, only while nothing has been laid out, so that a saved layout is kept), and

@@ -30,7 +30,7 @@ namespace scoof::ui {
         // is the frame. Frames come only after something changes, as FramePacer says, unless
         // WindowOptions::wait_for_events is off; at most at the display's rate with vsync;
         // none while minimized. A frame that shows what moves by itself asks for the next
-        // with request_frame().
+        // with request_frame(); another thread, whose data the window shows, with wake().
         void run(const std::function<void()>& frame);
 
         // Ends run() once the frame being drawn is done; from a frame, as of a menu's "Quit".

@@ -3,6 +3,7 @@
 #include <atomic>
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <mutex>
 #include <optional>
 #include <thread>
@@ -13,13 +14,15 @@
 
 namespace scoof::visualizer {
     // The candles of a BarRequest, loaded on a thread of their own, so that the window keeps
-    // drawing while years of bars are read: a frame asks take() whether they are in.
-    // Destroyed before they are, it stops the load, and waits for its thread.
+    // drawing while years of bars are read: a frame asks take() whether they are in. `notify`,
+    // if given, is called on that thread as the bars come in, and once they are in, so that
+    // the window can be woken to show them (ui::wake). Destroyed before they are, it stops
+    // the load, and waits for its thread.
     class BarSource final {
     public:
         using Result = std::expected<LoadedCandles, VisualizerError>;
 
-        explicit BarSource(BarRequest request);
+        explicit BarSource(BarRequest request, std::function<void()> notify = {});
 
         BarSource(const BarSource&) = delete;
         BarSource& operator=(const BarSource&) = delete;
@@ -42,6 +45,7 @@ namespace scoof::visualizer {
 
     private:
         BarRequest _request;
+        std::function<void()> _notify;
         std::atomic<std::uint64_t> _bars_read{0};
         std::mutex _mutex;
         std::optional<Result> _result; // under _mutex

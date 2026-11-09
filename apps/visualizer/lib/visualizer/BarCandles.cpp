@@ -39,7 +39,8 @@ namespace scoof::visualizer {
         };
     }
 
-    std::expected<LoadedCandles, VisualizerError> load_candles(const BarRequest& request, const std::stop_token stop, std::atomic<std::uint64_t>& bars_read) {
+    std::expected<LoadedCandles, VisualizerError> load_candles(const BarRequest& request, const std::stop_token stop, std::atomic<std::uint64_t>& bars_read,
+                                                               const std::function<void()>& progressed) {
         const auto directory = store::recording_directory(request.data, request.instrument);
         store::RecordingRange range;
         if (request.from) {
@@ -75,7 +76,10 @@ namespace scoof::visualizer {
             if (!loaded.candles.add(candle_of(*bar))) {
                 ++loaded.refused;
             }
-            bars_read.fetch_add(1, std::memory_order_relaxed);
+            const std::uint64_t read = bars_read.fetch_add(1, std::memory_order_relaxed) + 1;
+            if (progressed && read % PROGRESS_EVERY == 0) {
+                progressed();
+            }
         }
         if (reader->error()) {
             return std::unexpected(VisualizerError{VisualizerErrc::read_failed, reader->error()->detail});

@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 
@@ -12,10 +13,11 @@
 
 namespace scoof::visualizer {
     // The bars of one BarRequest in the viewer: loaded behind it, then charted; until then, how
-    // many have been read; or why none can be shown.
+    // many have been read; or why none can be shown. `notify` is BarSource's: of the load
+    // going on, and done, on its thread.
     class ChartSession final {
     public:
-        explicit ChartSession(BarRequest request);
+        explicit ChartSession(BarRequest request, std::function<void()> notify = {});
 
         // Draws the chart, or what stands for it, in the window begun for it, in a frame.
         void draw();

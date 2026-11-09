@@ -1,10 +1,13 @@
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <chrono>
+#include <thread>
 #include <utility>
 
 #include "ui/UiErrc.h"
 #include "ui/app/RequestFrame.h"
+#include "ui/app/Wake.h"
 #include "ui/app/Window.h"
 #include "ui/app/WindowOptions.h"
 #include "ui/widget/Text.h"
@@ -111,4 +114,50 @@ TEST(WindowTest, FramesComeOneAfterAnotherIfToldNotToWait) {
     });
 
     EXPECT_EQ(frames, 50);
+}
+
+TEST(WindowTest, AWakeFromAnotherThreadEndsTheWait) {
+    WindowOptions options = hidden();
+    options.idle_frame_after = std::chrono::seconds(30);
+    auto window = Window::open(options);
+    ASSERT_TRUE(window) << window.error().detail;
+
+    // Woken 0.2 s on, while it waits its 30 s, as data loaded on a thread would.
+    const auto start = std::chrono::steady_clock::now();
+    std::atomic<bool> woken{false};
+    std::jthread waker([&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        woken = true;
+        scoof::ui::wake();
+    });
+    int frames_after = 0;
+    window->run([&] {
+        if (woken && ++frames_after == 1) {
+            window->close();
+        }
+    });
+
+    EXPECT_EQ(frames_after, 1);
+    EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(10));
+}
+
+TEST(WindowTest, WakesComeSafelyWhileWindowsOpenAndClose) {
+    std::atomic<bool> done{false};
+    std::jthread waker([&] {
+        while (!done) {
+            scoof::ui::wake();
+        }
+    });
+    for (int round = 0; round < 5; ++round) {
+        auto window = Window::open(hidden());
+        ASSERT_TRUE(window) << window.error().detail;
+        int frames = 0;
+        window->run([&] {
+            if (++frames == 5) {
+                window->close();
+            }
+        });
+        EXPECT_EQ(frames, 5);
+    }
+    done = true;
 }

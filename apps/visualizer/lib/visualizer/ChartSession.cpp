@@ -4,7 +4,6 @@
 #include <string_view>
 #include <utility>
 
-#include "ui/app/RequestFrame.h"
 #include "ui/style/Colour.h"
 #include "ui/widget/Text.h"
 #include "visualizer/LoadedCandles.h"
@@ -32,9 +31,9 @@ namespace scoof::visualizer {
         constexpr ui::Colour ERROR_COLOUR{0.95f, 0.45f, 0.40f, 1.0f}; // as the viewer's own errors
     }
 
-    ChartSession::ChartSession(BarRequest request):
+    ChartSession::ChartSession(BarRequest request, std::function<void()> notify):
         _title(std::format("{} {}", request.instrument.value(), request.bars.to_string())),
-        _source(std::move(request)) {}
+        _source(std::move(request), std::move(notify)) {}
 
     void ChartSession::take_loaded() {
         if (_chart || _error) {
@@ -83,9 +82,8 @@ namespace scoof::visualizer {
             ui::text(ERROR_COLOUR, to_string(_error->errc));
             ui::text_wrapped(_error->detail);
         } else {
+            // Its count, of when it was last woken: by the load, as it goes and once it is done.
             ui::text(std::format("Loading {}: {} bars read", _title, _source.bars_read()));
-            // The count moves, and the bars come in, with nothing else changing.
-            ui::request_frame();
         }
     }
 }
