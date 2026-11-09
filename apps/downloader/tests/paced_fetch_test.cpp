@@ -73,7 +73,7 @@ TEST_F(PacedFetchTest, TheFirstGoesAtOnce) {
 TEST_F(PacedFetchTest, AnAskFromTheAnswerToTheLastWaitsItsTurnToo) {
     // As a venue's history asks for its next page.
     const auto fetch = paced_fetch(context, noting(2), 20ms);
-    fetch("/a", [this, &fetch](const scoof::https::HttpsResult&) {
+    fetch("/a", [&fetch](const scoof::https::HttpsResult&) {
         fetch("/b", [](const scoof::https::HttpsResult&) {});
     });
     EXPECT_EQ(sent.size(), 1u) << "the second waits";
