@@ -350,7 +350,14 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   `NewFrame()` and `Render()` until it is closed; GLFW and GL stay in its source and
   `details/`, the few GL functions it calls looked up through GLFW (`GlFunctions`). `layout/`:
   `dockspace()` over the main viewport, and `status_bar()` (`begin_status_bar()` /
-  `end_status_bar()`) along its bottom, drawn before it. `ui_test_support` gives tests of it
+  `end_status_bar()`) along its bottom, drawn before it. `plot/`: `Candle`s, in seconds since
+  the epoch, UTC, as ImPlot's time axis takes them, kept as `CandleColumns` of one span (only
+  candles that could be: in order, not overlapping, their high and low bounding them);
+  `CandleLevels`, the same merged by each of its `FACTORS`, at multiples of their span since
+  the epoch, made once, so that a chart picks the level of its scale each frame and draws no
+  more candles than it has room for; and `CandleChart` (`CandleChartStyle`): candles over a
+  time axis, the volumes on a second y axis of the same plot, prices following what is shown,
+  panned and zoomed in time, the candle under the mouse in a tooltip. `ui_test_support` gives tests of it
   and of the programs on it `support/HeadlessUi.h`: frames drawn by ImGui's null backends, for
   a display of any size, with no window.
 

@@ -10,6 +10,9 @@ add_library(ui STATIC
         lib/ui/app/Window.cpp
         lib/ui/layout/Dockspace.cpp
         lib/ui/layout/StatusBar.cpp
+        lib/ui/plot/CandleChart.cpp
+        lib/ui/plot/CandleColumns.cpp
+        lib/ui/plot/CandleLevels.cpp
 )
 target_sources(ui PUBLIC
         FILE_SET HEADERS

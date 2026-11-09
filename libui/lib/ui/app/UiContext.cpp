@@ -14,6 +14,11 @@ namespace scoof::ui {
             io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
         }
         ImGui::StyleColorsDark();
+        // Times as traders read them, of UTC, which ImPlot keeps unless told otherwise.
+        ImPlotStyle& plots = ImPlot::GetStyle();
+        plots.UseISO8601 = true;
+        plots.Use24HourClock = true;
+        plots.UseLocalTime = false;
     }
 
     UiContext::~UiContext() {
