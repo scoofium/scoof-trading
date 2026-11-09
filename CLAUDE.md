@@ -289,13 +289,15 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   stopping once `give_up_after` days in a row have failed, passing over what the venue does not
   have, and saying what `bars_in_a_day()` finds short; it comes to a `DownloadResult`.
   `paced_fetch()` keeps a `RestFetch`'s requests apart, as a feed pages by itself. `app/main.cpp`
-  is all that knows the venues. Nothing reads these files back yet: libstore has no reader of
-  bars, and a backtest refuses a strategy that asks for the venue's. A `network` test
+  is all that knows the venues. libstore's `BarReader` reads them back (`find_bar_history()`
+  finds their days), but a backtest still refuses a strategy that asks for the venue's bars. A `network` test
   sees that two days' bars meet at their end on each venue, which offline tests only assume.
 - **libstore** (`store`, optional): `reader/`'s `TradeReader`, `QuoteReader`, `BookReader`,
-  `FundingReader` and `LiquidationReader` read Parquet files into model ticks, order book
-  updates, funding rates and liquidations, with the columns described by `TradeColumns`,
-  `QuoteColumns`, `BookColumns`, `FundingColumns` and `LiquidationColumns`. A book file has a level a row; `BookReader` gives the rows
+  `FundingReader`, `LiquidationReader` and `BarReader` read Parquet files into model ticks,
+  order book updates, funding rates, liquidations and bars, with the columns described by
+  `TradeColumns`, `QuoteColumns`, `BookColumns`, `FundingColumns`, `LiquidationColumns` and
+  `BarColumns`. `BarReader` is given the `BarType` its bars refer to, the caller's, and takes
+  the precisions it is not given from the scales of the file's DECIMAL columns. A book file has a level a row; `BookReader` gives the rows
   of one update together as `OrderBookDeltas`. `writer/ParquetWriter<T>` writes any type with
   a model `Schema`, a column a field: text, TIMESTAMP in milliseconds (UTC), INT64 whole
   numbers, and `DECIMAL(18)` at one scale a column, the finest of the first row group's unless
@@ -320,7 +322,10 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   (`RecordingLayout.h`: `<root>/<instrument id>/<symbol>_<kind>_<period>.parquet` and
   `instruments_<saved>_<n>.json`; `PeriodName.h`, the period files' names, which `PeriodFiles`
   gives), and `find_recording()`, a directory's files of each `RecordedData` in period order,
-  within a `RecordingRange`, and the saved list the replay starts under. `reader/ChainedReader` reads a list of files as one, a file open at a time.
+  within a `RecordingRange`, and the saved list the replay starts under. `reader/ChainedReader` reads a list of files as one, a file open at a time, passing each
+  reader's `open()` what it takes besides its columns (a `BarReader`'s `BarType`, by
+  `std::reference_wrapper`). `recording/BarHistoryFiles.h`'s `find_bar_history()` finds the
+  downloader's files of one instrument's bars, a day each, in order, within a `RecordingRange`.
   `sim::ReaderSource` turns a reader into a backtest `DataSource`, and `sim::BookQuoteSource`
   a reader of books into one that also gives a `QuoteTick` each time the top of the book
   changes, so libsim doesn't depend on Arrow.

@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <format>
 #include <optional>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -17,28 +18,30 @@ namespace scoof::store {
     // A reader of `Reader`'s files one after the other, as one: the files of a recording, a
     // period each, read in the order given, which must be the order of their items. Only one
     // is open at a time, so that a month of files costs no more than one. `Reader` is one of
-    // libstore's, opened by its `open(path, columns)`.
+    // libstore's, opened by its `open(path, columns, context...)`: `Context` is what a reader
+    // needs besides its columns, the same for every file, kept by value, as BarReader's
+    // BarType, held by a std::reference_wrapper, as its bars refer to it.
     //
     // The first file is opened by open(), so that what is wrong with the files' layout is known
     // at once; each after it when the one before is read through. What stops it, a file that
     // cannot be opened or read, is error()'s to say, naming the file when there are several,
     // and path() is that file.
-    template<typename Reader, typename Columns>
+    template<typename Reader, typename Columns, typename... Context>
     class ChainedReader final {
     public:
         using Item = std::remove_cvref_t<decltype(*std::declval<Reader&>().next())>;
 
         // Fails as the first file fails to open, or when there is none.
         [[nodiscard]]
-        static std::expected<ChainedReader, StoreError> open(std::vector<std::filesystem::path> paths, Columns columns) {
+        static std::expected<ChainedReader, StoreError> open(std::vector<std::filesystem::path> paths, Columns columns, Context... context) {
             if (paths.empty()) {
                 return std::unexpected(StoreError{StoreErrc::open_failed, "no file to read"});
             }
-            auto first = Reader::open(paths.front(), columns);
+            auto first = Reader::open(paths.front(), columns, context...);
             if (!first) {
                 return std::unexpected(std::move(first.error()));
             }
-            return ChainedReader(std::move(paths), std::move(columns), std::move(*first));
+            return ChainedReader(std::move(paths), std::move(columns), std::tuple<Context...>(std::move(context)...), std::move(*first));
         }
 
         // The next item, of the file being read or of those after it; nothing once there is
@@ -63,7 +66,7 @@ namespace scoof::store {
                     return std::nullopt;
                 }
                 ++_file;
-                auto opened = Reader::open(_paths[_file], _columns);
+                auto opened = std::apply([this](const Context&... context) { return Reader::open(_paths[_file], _columns, context...); }, _context);
                 if (!opened) {
                     fail(opened.error());
                     return std::nullopt;
@@ -103,9 +106,10 @@ namespace scoof::store {
         }
 
     private:
-        ChainedReader(std::vector<std::filesystem::path> paths, Columns columns, Reader first):
+        ChainedReader(std::vector<std::filesystem::path> paths, Columns columns, std::tuple<Context...> context, Reader first):
             _paths(std::move(paths)),
             _columns(std::move(columns)),
+            _context(std::move(context)),
             _reader(std::move(first)) {}
 
         // Stops for `error`, of the file being read.
@@ -123,6 +127,7 @@ namespace scoof::store {
 
         std::vector<std::filesystem::path> _paths;
         Columns _columns;
+        std::tuple<Context...> _context;
         std::optional<Reader> _reader;
         std::size_t _file = 0;
         std::optional<StoreError> _error{};
