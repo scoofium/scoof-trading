@@ -25,6 +25,7 @@ ctest --preset release -R bybit_symbology            # tests whose name matches
 build/release/libadapter/tests/bybit/bybit_symbology_test --gtest_filter='BybitSymbologyTest.*'   # one gtest binary directly
 ctest --preset network                  # only the tests against the real exchanges (release build)
 ctest --preset display                  # only the tests that open a window (debug build)
+cmake --workflow --preset coverage      # Clang's coverage of the offline tests: build/coverage/coverage/
 ```
 
 - Test labels: `network` hits Bybit/OKX live servers and is excluded from every preset but
@@ -33,6 +34,15 @@ ctest --preset display                  # only the tests that open a window (deb
   unoptimized presets (debug, asan, usan, coverage).
 - `Asan` / `Usan` / `Coverage` are custom build types (`cmake/BuildType.cmake`): Debug flags plus
   the sanitizer. UBSan is `-fno-sanitize-recover`, so UB fails the test.
+- Coverage is Clang's source-based coverage alone (the `coverage` preset pins Clang; a
+  Coverage build of another compiler stops at configure). Each test process writes a raw
+  profile under `build/<preset>/profiles/`; `cmake/Coverage.cmake`'s `coverage-clean` removes
+  them, and `coverage-report` (`cmake/CoverageReport.cmake`) merges them with
+  `llvm-profdata` and writes, with `llvm-cov` of the compiler's version, `summary.txt` (each
+  file), `libraries.md` (each library), `html/` and `lcov.info` under `build/<preset>/coverage/`,
+  of the project's own code alone: not the tests, benchmarks, examples, or `_deps/`. It reads
+  every test's binary, which `add_test_executable()` records. The `coverage` workflow preset
+  does it all: build, clean, test, report.
 - Release/RelWithDebInfo use LTO (`SCOOF_LTO`). Warnings are errors for the project's own targets
   (`SCOOF_WARNINGS_AS_ERRORS`, via `strict_build_mode()`); fetched dependencies are `SYSTEM`.
 - Other options: `SCOOF_BUILD_BENCHMARKS`, `SCOOF_BUILD_EXAMPLES`, `SCOOF_EMBED_CA_BUNDLE`,
@@ -58,7 +68,8 @@ ctest --preset display                  # only the tests that open a window (deb
   tree at one directory to share them), and handed to its build through `ARROW_<NAME>_URL`. Its
   build output goes to logs under `_deps/arrow_build-prefix`, shown only on failure.
 - CI (`.github/workflows/ci.yml`) builds and tests `release`, `asan`, `usan` in an `ubuntu:26.04`
-  container, and `msvc-release`, `msvc-debug` on `windows-latest`.
+  container, and on a push to master the `coverage` workflow, its table of each library in the
+  run's summary and its HTML report an artifact, and `msvc-release`, `msvc-debug` on `windows-latest`.
 - Compiler-specific attributes go through macros in `libtools/lib/tools/Config.h` (`SCOOF_FLATTEN`,
   `SCOOF_NOINLINE`, `SCOOF_NO_UNIQUE_ADDRESS`): MSVC warns of unknown ones, and warnings are errors.
 

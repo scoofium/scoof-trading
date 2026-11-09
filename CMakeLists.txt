@@ -70,3 +70,8 @@ add_subdirectory(apps/downloader)
 if (SCOOF_BUILD_UI)
     add_subdirectory(apps/visualizer)
 endif ()
+
+# The coverage report reads every test's binary, so comes once they are all added.
+if (CMAKE_BUILD_TYPE STREQUAL "Coverage")
+    include(Coverage)
+endif ()

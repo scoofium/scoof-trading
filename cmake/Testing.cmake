@@ -36,6 +36,9 @@ function(add_test_executable target path)
 
     add_executable(${target} ${path})
     strict_build_mode(${target})
+    # Of every test, for the coverage report (cmake/Coverage.cmake), which reads each binary
+    # the tests ran.
+    set_property(GLOBAL APPEND PROPERTY SCOOF_TEST_EXECUTABLES ${target})
 
     target_link_libraries(${target} PRIVATE ${TEST_LIBS} GTest::gtest GTest::gtest_main)
     target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

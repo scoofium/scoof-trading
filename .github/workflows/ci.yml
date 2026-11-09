@@ -80,3 +80,56 @@ jobs:
 
       - name: Test
         run: ctest --preset ${{ matrix.preset }}
+
+  # Of the project's own code, which the tests cover: Clang's source-based coverage, of every
+  # test but those against the exchanges' servers and those that open a window, as the other
+  # jobs run. A full build more, so of what reaches master alone, not of every pull request.
+  # Its table of each library is the run's summary, its HTML report an artifact of the run.
+  coverage:
+    name: coverage
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubicloud-standard-8
+    container:
+      image: ubuntu:26.04
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+      # Of the runner's CPUs, which the build and the tests take, each one at a time otherwise.
+      CMAKE_BUILD_PARALLEL_LEVEL: 8
+      CTEST_PARALLEL_LEVEL: 8
+    steps:
+      - name: Install the toolchain
+        run: |
+          apt-get update
+          # Clang, and LLVM's llvm-profdata and llvm-cov, of its version, which make the report.
+          apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build git ca-certificates clang llvm
+          apt-get install -y --no-install-recommends \
+            pkg-config libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libwayland-dev libwayland-bin libxkbcommon-dev
+
+      - uses: actions/checkout@v4
+
+      - name: Build, test and report
+        run: cmake --workflow --preset coverage
+
+      - name: Summary
+        run: |
+          {
+            echo "## Coverage"
+            echo
+            cat build/coverage/coverage/libraries.md
+            echo
+            echo '```'
+            head -n 2 build/coverage/coverage/summary.txt
+            grep '^TOTAL' build/coverage/coverage/summary.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the report
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: build/coverage/coverage/html
+          retention-days: 14

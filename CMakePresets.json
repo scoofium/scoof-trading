@@ -46,7 +46,8 @@
     {
       "name": "coverage",
       "displayName": "Coverage",
-      "inherits": "base",
+      "description": "Clang's source-based coverage, its report by the coverage-report target; of Clang alone",
+      "inherits": ["base", "clang"],
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Coverage",
         "SCOOF_BUILD_BENCHMARKS": "OFF",
@@ -71,7 +72,6 @@
     { "name": "gcc-relwithdebinfo", "displayName": "GCC Release with debug info", "inherits": ["relwithdebinfo", "gcc"] },
     { "name": "gcc-asan", "displayName": "GCC AddressSanitizer", "inherits": ["asan", "gcc"] },
     { "name": "gcc-usan", "displayName": "GCC UndefinedBehaviorSanitizer", "inherits": ["usan", "gcc"] },
-    { "name": "gcc-coverage", "displayName": "GCC Coverage", "inherits": ["coverage", "gcc"] },
     { "name": "clang-debug", "displayName": "Clang Debug", "inherits": ["debug", "clang"] },
     { "name": "clang-release", "displayName": "Clang Release", "inherits": ["release", "clang"] },
     { "name": "clang-relwithdebinfo", "displayName": "Clang Release with debug info", "inherits": ["relwithdebinfo", "clang"] },
@@ -97,18 +97,21 @@
     { "name": "asan", "configurePreset": "asan" },
     { "name": "usan", "configurePreset": "usan" },
     { "name": "coverage", "configurePreset": "coverage" },
+    { "name": "coverage-clean", "configurePreset": "coverage", "targets": ["coverage-clean"] },
+    { "name": "coverage-report", "configurePreset": "coverage", "targets": ["coverage-report"] },
     { "name": "gcc-debug", "configurePreset": "gcc-debug", "condition": { "type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows" } },
     { "name": "gcc-release", "configurePreset": "gcc-release", "condition": { "type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows" } },
     { "name": "gcc-relwithdebinfo", "configurePreset": "gcc-relwithdebinfo", "condition": { "type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows" } },
     { "name": "gcc-asan", "configurePreset": "gcc-asan", "condition": { "type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows" } },
     { "name": "gcc-usan", "configurePreset": "gcc-usan", "condition": { "type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows" } },
-    { "name": "gcc-coverage", "configurePreset": "gcc-coverage", "condition": { "type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows" } },
     { "name": "clang-debug", "configurePreset": "clang-debug" },
     { "name": "clang-release", "configurePreset": "clang-release" },
     { "name": "clang-relwithdebinfo", "configurePreset": "clang-relwithdebinfo" },
     { "name": "clang-asan", "configurePreset": "clang-asan" },
     { "name": "clang-usan", "configurePreset": "clang-usan" },
     { "name": "clang-coverage", "configurePreset": "clang-coverage" },
+    { "name": "clang-coverage-clean", "configurePreset": "clang-coverage", "targets": ["coverage-clean"] },
+    { "name": "clang-coverage-report", "configurePreset": "clang-coverage", "targets": ["coverage-report"] },
     { "name": "msvc-debug", "configurePreset": "msvc-debug", "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" } },
     { "name": "msvc-release", "configurePreset": "msvc-release", "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" } },
     { "name": "msvc-relwithdebinfo", "configurePreset": "msvc-relwithdebinfo", "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" } }
@@ -160,7 +163,6 @@
     { "name": "gcc-relwithdebinfo", "inherits": "relwithdebinfo", "configurePreset": "gcc-relwithdebinfo", "condition": { "type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows" } },
     { "name": "gcc-asan", "inherits": "asan", "configurePreset": "gcc-asan", "condition": { "type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows" } },
     { "name": "gcc-usan", "inherits": "usan", "configurePreset": "gcc-usan", "condition": { "type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows" } },
-    { "name": "gcc-coverage", "inherits": "coverage", "configurePreset": "gcc-coverage", "condition": { "type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows" } },
     { "name": "clang-debug", "inherits": "debug", "configurePreset": "clang-debug" },
     { "name": "clang-release", "inherits": "release", "configurePreset": "clang-release" },
     { "name": "clang-relwithdebinfo", "inherits": "relwithdebinfo", "configurePreset": "clang-relwithdebinfo" },
@@ -172,6 +174,26 @@
     { "name": "msvc-relwithdebinfo", "inherits": "relwithdebinfo", "configurePreset": "msvc-relwithdebinfo", "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" } }
   ],
   "workflowPresets": [
+    {
+      "name": "coverage",
+      "steps": [
+        { "type": "configure", "name": "coverage" },
+        { "type": "build", "name": "coverage" },
+        { "type": "build", "name": "coverage-clean" },
+        { "type": "test", "name": "coverage" },
+        { "type": "build", "name": "coverage-report" }
+      ]
+    },
+    {
+      "name": "clang-coverage",
+      "steps": [
+        { "type": "configure", "name": "clang-coverage" },
+        { "type": "build", "name": "clang-coverage" },
+        { "type": "build", "name": "clang-coverage-clean" },
+        { "type": "test", "name": "clang-coverage" },
+        { "type": "build", "name": "clang-coverage-report" }
+      ]
+    },
     {
       "name": "debug",
       "steps": [

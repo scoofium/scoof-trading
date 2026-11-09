@@ -40,10 +40,13 @@ else ()
     register_build_type(Asan "-fsanitize=address -fno-omit-frame-pointer -DUSE_ASAN")
     # Undefined behaviour fails the test it happens in, rather than only printing a report.
     register_build_type(Usan "-fsanitize=undefined -fno-sanitize-recover=undefined -DUSE_USAN")
+    # Coverage is Clang's source-based coverage, which counts regions and branches within
+    # templates and headers, as much of the project is, and of which cmake/Coverage.cmake makes
+    # one report of every test: of Clang alone.
     if (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
         register_build_type(Coverage "-fprofile-instr-generate -fcoverage-mapping")
-    else ()
-        register_build_type(Coverage "--coverage")
+    elseif (CMAKE_BUILD_TYPE STREQUAL "Coverage")
+        message(FATAL_ERROR "The Coverage build is of Clang's source-based coverage: configure it with Clang, as the coverage preset does")
     endif ()
 endif ()
 
