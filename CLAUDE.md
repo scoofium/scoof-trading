@@ -24,10 +24,12 @@ ctest --preset asan                     # offline tests only
 ctest --preset release -R bybit_symbology            # tests whose name matches
 build/release/libadapter/tests/bybit/bybit_symbology_test --gtest_filter='BybitSymbologyTest.*'   # one gtest binary directly
 ctest --preset network                  # only the tests against the real exchanges (release build)
+ctest --preset display                  # only the tests that open a window (debug build)
 ```
 
 - Test labels: `network` hits Bybit/OKX live servers and is excluded from every preset but
-  `network`; `bench` is a one-iteration smoke run of each benchmark, excluded from the
+  `network`; `display` opens a real window, needing a display and OpenGL 3.3, which CI's
+  machines lack, and is excluded from every preset but `display`; `bench` is a one-iteration smoke run of each benchmark, excluded from the
   unoptimized presets (debug, asan, usan, coverage).
 - `Asan` / `Usan` / `Coverage` are custom build types (`cmake/BuildType.cmake`): Debug flags plus
   the sanitizer. UBSan is `-fno-sanitize-recover`, so UB fails the test.
@@ -338,6 +340,19 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   `sim::ReaderSource` turns a reader into a backtest `DataSource`, and `sim::BookQuoteSource`
   a reader of books into one that also gives a `QuoteTick` each time the top of the book
   changes, so libsim doesn't depend on Arrow.
+
+- **libui** (`ui`, namespace `scoof::ui`, with `SCOOF_BUILD_UI`): the viewer's primitives over
+  Dear ImGui and ImPlot, which are public, as a frame is drawn with them; it knows nothing of
+  the model, its charts taking plain columns of numbers, a program turning its data into them.
+  `app/`: `UiContext` (ImGui's and ImPlot's contexts, current while it lives, one at a time;
+  `ContextOptions`: the settings file, none by default, and docking), and `Window`, GLFW's with
+  an OpenGL 3.3 context, one open at a time, whose `run()` calls a frame function between
+  `NewFrame()` and `Render()` until it is closed; GLFW and GL stay in its source and
+  `details/`, the few GL functions it calls looked up through GLFW (`GlFunctions`). `layout/`:
+  `dockspace()` over the main viewport, and `status_bar()` (`begin_status_bar()` /
+  `end_status_bar()`) along its bottom, drawn before it. `ui_test_support` gives tests of it
+  and of the programs on it `support/HeadlessUi.h`: frames drawn by ImGui's null backends, for
+  a display of any size, with no window.
 
 Conventions visible across the code:
 
