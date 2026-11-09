@@ -301,8 +301,21 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   have, and saying what `bars_in_a_day()` finds short; it comes to a `DownloadResult`.
   `paced_fetch()` keeps a `RestFetch`'s requests apart, as a feed pages by itself. `app/main.cpp`
   is all that knows the venues. libstore's `BarReader` reads them back (`find_bar_history()`
-  finds their days), but a backtest still refuses a strategy that asks for the venue's bars. A `network` test
+  finds their days), and the visualizer shows them, but a backtest still refuses a strategy
+  that asks for the venue's bars. A `network` test
   sees that two days' bars meet at their end on each venue, which offline tests only assume.
+- **visualizer** (in `apps/visualizer/`: `visualizer`, program `scoof_visualizer`, namespace
+  `scoof::visualizer`, with `SCOOF_BUILD_UI`): the downloader's bars of one instrument, as
+  candles in a window of libui's. It reads files only, so knows no venue: an instrument is its
+  id. `VisualizerOptions.h` parses the command line into a `BarRequest` (`--instrument`, `--data`,
+  `--bars`, `--from`/`--to`). `load_candles()` (`BarCandles.h`) reads the days through
+  `find_bar_history()` and a chained `BarReader` into `LoadedCandles`, each bar a candle opening
+  its interval before its ts_venue (`candle_of()`, prices as doubles, for the chart only),
+  counting the bars that are no candle after those before; `BarSource` runs it on a thread of
+  its own, stopped and joined when destroyed, so that the window keeps drawing; `Viewer` is a
+  frame: the status bar, the dockspace, and the `CandleChart` once loaded, or why there is none.
+  Its tests draw the viewer headless, through `ui_test_support`, over days written as the
+  downloader writes them.
 - **libstore** (`store`, optional): `reader/`'s `TradeReader`, `QuoteReader`, `BookReader`,
   `FundingReader`, `LiquidationReader` and `BarReader` read Parquet files into model ticks,
   order book updates, funding rates, liquidations and bars, with the columns described by
