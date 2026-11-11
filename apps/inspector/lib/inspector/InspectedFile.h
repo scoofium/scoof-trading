@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <optional>
 
+#include "model/bar/BarType.h"
 #include "model/instrument/Instrument.h"
 #include "store/StoreError.h"
 #include "store/metadata/FileSummary.h"
@@ -20,6 +21,9 @@ namespace scoof::inspector {
         // their instrument; the reason of the refusal of one that is not as written, or of the
         // file's, if its footer could not be read.
         std::expected<std::optional<Instrument>, store::StoreError> instrument;
+        // Of a file of bars, as the downloader writes them, what bars they are: nothing of
+        // another file, or one written before; the reason it is no bar type, or the file's.
+        std::expected<std::optional<BarType>, store::StoreError> bar_type;
     };
 
     // The file at `path`, of its footer alone.

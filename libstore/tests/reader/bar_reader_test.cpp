@@ -20,6 +20,13 @@
 #include "store/reader/ChainedReader.h"
 #include "store/recording/BarHistoryFiles.h"
 #include "store/recording/BarHistoryLayout.h"
+#include "model/domain/Currency.h"
+#include "model/domain/InstrumentId.h"
+#include "model/instrument/CryptoPerpetual.h"
+#include "model/instrument/Instrument.h"
+#include "model/instrument/InstrumentSpec.h"
+#include "store/metadata/BarTypeMetadata.h"
+#include "store/writer/BarOptions.h"
 #include "store/writer/ParquetWriter.h"
 #include "support/parquet_files.h"
 #include "tools/str/CString.h"
@@ -224,6 +231,23 @@ TEST_F(BarReaderTest, BarsOfAnotherTypeStopTheReader) {
     EXPECT_EQ(reader->error()->errc, StoreErrc::invalid_value);
     EXPECT_NE(reader->error()->detail.find("bar_type"), std::string::npos) << reader->error()->detail;
     EXPECT_FALSE(reader->next()); // and stays stopped
+}
+
+TEST_F(BarReaderTest, AFileThatSaysItHoldsBarsOfAnotherTypeIsRefusedAtOnce) {
+    const auto spec = InstrumentSpec::from(BTC_MINUTES.instrument_id(), Price<>(1, 1), Quantity<>(1, 3), Quantity<>(1, 3));
+    const Instrument perpetual{*CryptoPerpetual::from(*spec, *Currency::from(8, "BTC"), *Currency::from(8, "USDT"), *Currency::from(8, "USDT"))};
+    // Of no rows, which the rows' column cannot say anything of.
+    write_bars(path, {}, store::bar_options(perpetual, BTC_MINUTES));
+    const auto written = store::read_bar_type(path);
+    ASSERT_TRUE(written) << written.error().detail;
+    EXPECT_EQ(*written, std::optional(BTC_MINUTES));
+
+    const auto mine = BarReader::open(path, {}, BTC_MINUTES);
+    ASSERT_TRUE(mine) << mine.error().detail;
+    const auto other = BarReader::open(path, {}, *BarType::from("BTCUSDT-LINEAR.BYBIT-1-HOUR-LAST-EXTERNAL"));
+    ASSERT_FALSE(other);
+    EXPECT_EQ(other.error().errc, StoreErrc::invalid_value);
+    EXPECT_NE(other.error().detail.find("scoof.bars.type"), std::string::npos) << other.error().detail;
 }
 
 TEST_F(BarReaderTest, AHighThatDoesNotBoundTheCloseStopsTheReader) {

@@ -13,6 +13,7 @@
 
 #include "model/domain/InstrumentId.h"
 #include "store/metadata/ColumnSummary.h"
+#include "store/metadata/BarTypeMetadata.h"
 #include "store/metadata/ColumnTimes.h"
 #include "store/metadata/InstrumentMetadata.h"
 
@@ -94,6 +95,15 @@ namespace scoof::inspector {
             }
         }
 
+        // Of a file of bars, what bars they are; nothing of another file.
+        void bars_section(std::string& out, const InspectedFile& file) {
+            if (!file.bar_type) {
+                std::format_to(std::back_inserter(out), "  bars refused: {}\n", file.bar_type.error().detail);
+            } else if (*file.bar_type) {
+                std::format_to(std::back_inserter(out), "  bars {}\n", (*file.bar_type)->to_string());
+            }
+        }
+
         void columns_section(std::string& out, const store::FileSummary& summary, const ReportDetail& detail) {
             out += "  columns:\n";
             std::size_t name_width = 0;
@@ -128,10 +138,15 @@ namespace scoof::inspector {
             }
         }
 
+        // Whether a key of the metadata is said before the rest of it, of the instrument or the bars.
+        bool is_said_above(const std::string_view key) {
+            return key.starts_with(store::INSTRUMENT_METADATA_PREFIX) || key == store::BAR_TYPE_METADATA_KEY;
+        }
+
         void metadata_section(std::string& out, const store::FileSummary& summary, const ReportDetail& detail) {
             std::size_t width = 0;
             for (const auto& [key, value]: summary.metadata) {
-                if (!key.starts_with(store::INSTRUMENT_METADATA_PREFIX)) {
+                if (!is_said_above(key)) {
                     width = std::max(width, key.size());
                 }
             }
@@ -140,7 +155,7 @@ namespace scoof::inspector {
             }
             out += "  metadata:\n";
             for (const auto& [key, value]: summary.metadata) {
-                if (key.starts_with(store::INSTRUMENT_METADATA_PREFIX)) {
+                if (is_said_above(key)) {
                     continue;
                 }
                 if (key == ARROW_SCHEMA && !detail.raw) {
@@ -168,6 +183,7 @@ namespace scoof::inspector {
         }
         out += '\n';
         instrument_section(out, file, summary);
+        bars_section(out, file);
         columns_section(out, summary, detail);
         metadata_section(out, summary, detail);
         return out;

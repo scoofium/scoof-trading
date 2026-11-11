@@ -307,7 +307,7 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   `DownloaderOptions.h` parses the command line. `plan_download()` makes the `DownloadPlan`, the
   `DayDownload`s left: only days already over, and not those with their file, so that running
   it again goes on from where it stopped. `write_bars_file()` writes a day through a `.part`,
-  renamed once complete, the instrument as the venue listed it in its metadata; its rows' ts_local is when they were fetched, so says nothing of their
+  renamed once complete, the instrument as the venue listed it and the bar type in its metadata (libstore's `bar_options()`), every bar of that type; its rows' ts_local is when they were fetched, so says nothing of their
   delay; no bars make a file of no rows, so that the day is not fetched again.
   `run_download()` (`Download.h`) fetches a plan from any `BarHistoryFeed`, a day at a time, as a
   feed gives its history only once it has all of it, trying again as `DownloadConfig` says,
@@ -348,13 +348,13 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   `scoof::inspector`): what Parquet files hold, from their footers alone (libstore's
   `read_file_summary()`), none of their rows read, knowing no venue. A file (`inspect_file()`,
   `file_report()`) in full: rows, size, what wrote it, the instrument of its metadata key by
-  key and whether the model takes it, its columns with their types and the times they span,
+  key and whether the model takes it, of bars their type, its columns with their types and the times they span,
   and its other metadata (`--columns` what each costs, `--raw` Arrow's schema too). A
   directory: each one under it holding Parquet files (`parquet_directories()`), its files a
   line each in the order of their periods (`inspect_directory()`, `directory_report()`), and
-  the `Finding`s of what does not hold together: a file unreadable, an instrument refused (the
-  two that exit 1), a `.part` left, files of no instrument, a file of another instrument than
-  its directory's, and each file whose instrument's keys differ from the one before, saying
+  the `Finding`s of what does not hold together: a file unreadable, an instrument or a bar type
+  refused (those exit 1), a `.part` left, files of no instrument, a file of another instrument
+  than its directory's, bars not of their file's instrument or not those its name says, and each file whose instrument's keys differ from the one before, saying
   which. `InspectorOptions.h` parses the command line.
 - **libstore** (`store`, optional): `reader/`'s `TradeReader`, `QuoteReader`, `BookReader`,
   `FundingReader`, `LiquidationReader` and `BarReader` read Parquet files into model ticks,
@@ -399,6 +399,9 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   Parquet shows them, decimals as their text at their precision; `instrument_metadata()`,
   and `instrument_from_metadata()` / `read_instrument()`, made back through the model's checks,
   nothing of a file written before), which the recorder's and the downloader's files hold;
+  of a file of bars, its `BarType` too (`BarTypeMetadata.h`: `scoof.bars.type`, written by
+  `writer/BarOptions.h`'s `bar_options()`, read by `read_bar_type()`; `BarReader::open()`
+  refuses a file whose bar type is not the caller's, one of no rows too);
   and `read_file_summary()` (`FileSummary.h`), of the footer too: its rows, row groups, and
   each column's type, scale, bytes, encodings, nulls and, of a TIMESTAMP column, the least and
   greatest of its row groups' statistics (`ColumnTimes`), with the key-value metadata.

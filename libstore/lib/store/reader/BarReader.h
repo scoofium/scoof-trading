@@ -28,8 +28,9 @@ namespace scoof::store {
     // std::reference_wrapper: ChainedReader<BarReader, BarColumns, std::reference_wrapper<const BarType>>.
     class BarReader final {
     public:
-        // Fails as ParquetRows fails to open the file, or when a precision is not given and
-        // a column of prices or of the volume is not of decimals, of a scale a Fixed can hold.
+        // Fails as ParquetRows fails to open the file, when its metadata says it is of bars of
+        // another type than `bar_type` (BarTypeMetadata.h), or when a precision is not given
+        // and a column of prices or of the volume is not of decimals, of a scale a Fixed can hold.
         [[nodiscard]]
         static std::expected<BarReader, StoreError> open(const std::filesystem::path& path, const BarColumns& columns, const BarType& bar_type);
 

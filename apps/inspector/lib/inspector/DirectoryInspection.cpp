@@ -13,8 +13,10 @@
 #include <tuple>
 #include <utility>
 
+#include "model/bar/BarType.h"
 #include "model/domain/InstrumentId.h"
 #include "store/metadata/InstrumentMetadata.h"
+#include "store/recording/BarHistoryLayout.h"
 #include "store/recording/PeriodName.h"
 #include "store/recording/RecordingLayout.h"
 
@@ -141,6 +143,18 @@ namespace scoof::inspector {
             } else if (const InstrumentId& id = spec_of(**file.instrument).id(); named && id != *named) {
                 inspection.findings.push_back(Finding{.kind = FindingKind::other_instrument, .file = name,
                                                       .detail = std::format("of {}, in the directory of {}", id.value(), named->value())});
+            }
+            if (!file.bar_type) {
+                inspection.findings.push_back(Finding{.kind = FindingKind::refused_bars, .file = name, .detail = file.bar_type.error().detail});
+            } else if (*file.bar_type) {
+                const BarType& bars = **file.bar_type;
+                if (file.instrument && *file.instrument && spec_of(**file.instrument).id() != bars.instrument_id()) {
+                    inspection.findings.push_back(Finding{.kind = FindingKind::other_bars, .file = name,
+                                                          .detail = std::format("of {}, bars of {}", spec_of(**file.instrument).id().value(), bars.to_string())});
+                } else if (const std::string named_for = store::bar_history_name(bars.instrument_id(), bars.spec()) + "_"; !name.starts_with(named_for)) {
+                    inspection.findings.push_back(Finding{.kind = FindingKind::other_bars, .file = name,
+                                                          .detail = std::format("of {} bars, named as if of others", bars.to_string())});
+                }
             }
             // Of every file with keys of an instrument, refused ones too: what changed may be
             // why it is refused.

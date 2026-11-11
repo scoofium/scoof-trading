@@ -13,6 +13,7 @@
 #include "inspector/InspectedFile.h"
 #include "inspector/Report.h"
 #include "inspector/ReportDetail.h"
+#include "model/bar/BarType.h"
 #include "store/writer/ParquetWriterOptions.h"
 #include "support/inspector_files.h"
 
@@ -21,6 +22,7 @@ namespace {
     using namespace scoof::inspector;
     using scoof::inspector::test::perpetual;
     using scoof::inspector::test::TempDirectory;
+    using scoof::inspector::test::write_bars;
     using scoof::inspector::test::write_text;
     using scoof::inspector::test::write_trades;
 
@@ -62,6 +64,21 @@ TEST(ReportTest, AFileSaysItsRowsInstrumentColumnsAndMetadata) {
     const std::string costs = file_report(inspect_file(path), ReportDetail{.columns = true, .raw = true});
     EXPECT_TRUE(has(costs, "zstd")) << costs;
     EXPECT_FALSE(has(costs, "--raw shows it")) << costs;
+}
+
+TEST(ReportTest, AFileOfBarsSaysWhatBarsTheyAre) {
+    const TempDirectory root("inspector_bars_report");
+    const auto path = root.path() / "BTC-USDT-SWAP_bars_1-MINUTE-LAST_20261101_00.parquet";
+    write_bars(path, perpetual(), *scoof::BarType::from("BTC-USDT-SWAP.OKX-1-MINUTE-LAST-EXTERNAL"), 60'000ms);
+
+    const std::string report = file_report(inspect_file(path), ReportDetail{});
+    EXPECT_TRUE(has(report, "\n  bars BTC-USDT-SWAP.OKX-1-MINUTE-LAST-EXTERNAL\n")) << report;
+    // Said once, not again among the rest of the metadata.
+    EXPECT_FALSE(has(report, "scoof.bars.type")) << report;
+    // A file of trades has no bars to say.
+    const auto trades = root.path() / "trades.parquet";
+    write_trades(trades, perpetual(), {0ms});
+    EXPECT_FALSE(has(file_report(inspect_file(trades), ReportDetail{}), "  bars ")) << file_report(inspect_file(trades), ReportDetail{});
 }
 
 TEST(ReportTest, AFileOfNoInstrumentOrNoneOfParquetsIsSaidSo) {

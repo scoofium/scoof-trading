@@ -2,11 +2,13 @@
 // See inspector/InspectorOptions.h for the options.
 //
 // A file is reported in full: its rows, the instrument its metadata holds and whether the model
-// takes it, its columns, the times they span, and its other metadata. A directory, as the
+// takes it, of a file of bars their type, its columns, the times they span, and its other
+// metadata. A directory, as the
 // recorder's or the downloader's, has each of its directories of Parquet files listed a file a
 // line, with what does not hold together. It knows no venue: a file says what it is of.
 // Exits 0 once everything is reported, 1 if a file cannot be read or holds an instrument the
-// model refuses, or a path is neither file nor directory, 2 for options it cannot take.
+// model refuses or a bar type that is none, or a path is neither file nor directory, 2 for
+// options it cannot take.
 
 #include <cstddef>
 #include <cstdio>
@@ -29,7 +31,7 @@ namespace {
     bool report_file(const std::filesystem::path& path, const inspector::ReportDetail& detail) {
         const inspector::InspectedFile file = inspector::inspect_file(path);
         std::print("{}", inspector::file_report(file, detail));
-        return file.summary && file.instrument;
+        return file.summary && file.instrument && file.bar_type;
     }
 
     // Reports each directory of Parquet files under `root`; whether none of their findings is

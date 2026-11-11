@@ -31,6 +31,7 @@
 #include "model/instrument/CryptoPerpetual.h"
 #include "model/instrument/Instrument.h"
 #include "model/instrument/InstrumentSpec.h"
+#include "store/metadata/BarTypeMetadata.h"
 #include "store/metadata/FileMetadata.h"
 #include "store/metadata/InstrumentMetadata.h"
 
@@ -110,7 +111,7 @@ namespace {
 
 TEST_F(BarsFileTest, EachBarIsARowUnderTheFilesOwnName) {
     const std::vector bars{bar(670000, 60'000ms), bar(670100, 120'000ms)};
-    const auto written = write_bars_file(file, bars, PERPETUAL);
+    const auto written = write_bars_file(file, MINUTES, bars, PERPETUAL);
     ASSERT_TRUE(written) << written.error().detail;
 
     EXPECT_TRUE(std::filesystem::exists(file));
@@ -131,7 +132,7 @@ TEST_F(BarsFileTest, EachBarIsARowUnderTheFilesOwnName) {
 
 TEST_F(BarsFileTest, ABarKeepsWhenItClosedAndWhenItWasFetched) {
     const std::vector bars{bar(670000, 60'000ms), bar(670100, 120'000ms)};
-    ASSERT_TRUE(write_bars_file(file, bars, PERPETUAL));
+    ASSERT_TRUE(write_bars_file(file, MINUTES, bars, PERPETUAL));
     const auto table = table_of(file);
     EXPECT_EQ(times_of(*table, "ts_venue"), (std::vector<std::int64_t>{60'000, 120'000}));
     EXPECT_EQ(times_of(*table, "ts_local"), (std::vector<std::int64_t>{FETCHED.count(), FETCHED.count()}));
@@ -141,7 +142,7 @@ TEST_F(BarsFileTest, ColumnsAreAtTheInstrumentsPrecisionsWhateverTheBarsHold) {
     // Whole numbers, which alone would make columns of no decimals, and a file unlike the next.
     const auto whole = *Bar::from(MINUTES, Price<>(67000, 0), Price<>(67000, 0), Price<>(67000, 0), Price<>(67000, 0), Quantity<>(12, 0), 60'000ms, FETCHED);
     const std::vector bars{whole};
-    ASSERT_TRUE(write_bars_file(file, bars, PERPETUAL));
+    ASSERT_TRUE(write_bars_file(file, MINUTES, bars, PERPETUAL));
 
     const auto table = table_of(file);
     EXPECT_EQ(scale_of(*table, "open"), 1);
@@ -151,7 +152,7 @@ TEST_F(BarsFileTest, ColumnsAreAtTheInstrumentsPrecisionsWhateverTheBarsHold) {
 }
 
 TEST_F(BarsFileTest, ADayOfNoBarsIsAFileOfNoRows) {
-    const auto written = write_bars_file(file, {}, PERPETUAL);
+    const auto written = write_bars_file(file, MINUTES, {}, PERPETUAL);
     ASSERT_TRUE(written) << written.error().detail;
 
     EXPECT_FALSE(std::filesystem::exists(part));
@@ -164,11 +165,15 @@ TEST_F(BarsFileTest, ADayOfNoBarsIsAFileOfNoRows) {
     const auto instrument = store::read_instrument(file);
     ASSERT_TRUE(instrument) << instrument.error().detail;
     EXPECT_EQ(*instrument, std::optional<Instrument>(PERPETUAL));
+    // And what bars it is of, which no row says.
+    const auto bar_type = store::read_bar_type(file);
+    ASSERT_TRUE(bar_type) << bar_type.error().detail;
+    EXPECT_EQ(*bar_type, std::optional(MINUTES));
 }
 
 TEST_F(BarsFileTest, TheFileSaysWhatInstrumentItIsOf) {
     const std::vector bars{bar(670000, 60'000ms)};
-    ASSERT_TRUE(write_bars_file(file, bars, PERPETUAL));
+    ASSERT_TRUE(write_bars_file(file, MINUTES, bars, PERPETUAL));
 
     // As any reader of Parquet's shows it, by its keys.
     const auto metadata = store::read_file_metadata(file);
@@ -177,10 +182,27 @@ TEST_F(BarsFileTest, TheFileSaysWhatInstrumentItIsOf) {
     EXPECT_EQ(store::metadata_value(*metadata, "scoof.instrument.kind"), "perpetual");
     EXPECT_EQ(store::metadata_value(*metadata, "scoof.instrument.price_increment"), "0.1");
     EXPECT_EQ(store::metadata_value(*metadata, "scoof.instrument.size_increment"), "0.001");
+    EXPECT_EQ(store::metadata_value(*metadata, "scoof.bars.type"), "BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL");
     // And read back as the instrument it was.
     const auto instrument = store::read_instrument(file);
     ASSERT_TRUE(instrument) << instrument.error().detail;
     EXPECT_EQ(*instrument, std::optional<Instrument>(PERPETUAL));
+}
+
+TEST_F(BarsFileTest, BarsOfAnotherTypeOrInstrumentAreRefused) {
+    // A bar of hours among minutes, so that the metadata would not be true of every row.
+    const BarType hours(BTC, *BarSpecification::from("1-HOUR-LAST"));
+    const std::vector bars{bar(670000, 60'000ms)};
+    const auto mixed = write_bars_file(file, hours, bars, PERPETUAL);
+    ASSERT_FALSE(mixed);
+    EXPECT_EQ(mixed.error().errc, DownloaderErrc::invalid_value);
+    // Bars of another instrument than the one in the metadata.
+    const BarType eth(*InstrumentId::from("ETHUSDT-LINEAR.BYBIT"), *BarSpecification::from("1-MINUTE-LAST"));
+    const auto other = write_bars_file(file, eth, {}, PERPETUAL);
+    ASSERT_FALSE(other);
+    EXPECT_EQ(other.error().errc, DownloaderErrc::invalid_value);
+    EXPECT_FALSE(std::filesystem::exists(file));
+    EXPECT_FALSE(std::filesystem::exists(part));
 }
 
 TEST_F(BarsFileTest, WhatARunStoppedMidwayLeftIsReplaced) {
@@ -188,7 +210,7 @@ TEST_F(BarsFileTest, WhatARunStoppedMidwayLeftIsReplaced) {
     std::ofstream(part) << "half of a file";
 
     const std::vector bars{bar(670000, 60'000ms)};
-    const auto written = write_bars_file(file, bars, PERPETUAL);
+    const auto written = write_bars_file(file, MINUTES, bars, PERPETUAL);
     ASSERT_TRUE(written) << written.error().detail;
 
     EXPECT_FALSE(std::filesystem::exists(part));
@@ -200,7 +222,7 @@ TEST_F(BarsFileTest, ABarThatDoesNotFitLeavesNoFile) {
     const auto finer = *Bar::from(MINUTES, Price<>(6700005, 2), Price<>(6700005, 2), Price<>(6700005, 2), Price<>(6700005, 2), Quantity<>(1, 3), 60'000ms, FETCHED);
     const std::vector bars{finer};
 
-    const auto written = write_bars_file(file, bars, PERPETUAL);
+    const auto written = write_bars_file(file, MINUTES, bars, PERPETUAL);
     ASSERT_FALSE(written);
     EXPECT_EQ(written.error().errc, DownloaderErrc::write_failed);
     EXPECT_TRUE(written.error().detail.contains(part.string())) << written.error().detail;
@@ -214,7 +236,7 @@ TEST_F(BarsFileTest, ADirectoryThatCannotBeMadeIsSaid) {
     std::ofstream(file.parent_path()) << "in the way";
 
     const std::vector bars{bar(670000, 60'000ms)};
-    const auto written = write_bars_file(file, bars, PERPETUAL);
+    const auto written = write_bars_file(file, MINUTES, bars, PERPETUAL);
     ASSERT_FALSE(written);
     EXPECT_EQ(written.error().errc, DownloaderErrc::write_failed);
     EXPECT_TRUE(written.error().detail.contains(file.parent_path().string())) << written.error().detail;
@@ -226,7 +248,7 @@ TEST_F(BarsFileTest, AFileThatCannotBeNamedLeavesNoPart) {
     std::ofstream(file / "in the way") << "kept";
 
     const std::vector bars{bar(670000, 60'000ms)};
-    const auto written = write_bars_file(file, bars, PERPETUAL);
+    const auto written = write_bars_file(file, MINUTES, bars, PERPETUAL);
     ASSERT_FALSE(written);
     EXPECT_EQ(written.error().errc, DownloaderErrc::write_failed);
     EXPECT_FALSE(std::filesystem::exists(part));

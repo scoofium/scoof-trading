@@ -9,12 +9,14 @@
 
 #include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
+#include "store/StoreErrc.h"
 #include "store/columns/InstrumentSource.h"
 #include "store/details/ColumnList.h"
 #include "store/details/CommonColumns.h"
 #include "store/details/Fields.h"
 #include "store/details/ParquetRows.h"
 #include "store/details/RowHead.h"
+#include "store/metadata/BarTypeMetadata.h"
 
 namespace scoof::store {
     namespace {
@@ -82,6 +84,16 @@ namespace scoof::store {
         auto rows = details::ParquetRows::open(path, std::move(layout.list.names), layout.list.kinds);
         if (!rows) {
             return std::unexpected(std::move(rows.error()));
+        }
+        // A file that says what bars it holds, as the downloader's do, is refused at once if
+        // they are not the caller's, rather than at its first row; one of no rows too.
+        const auto written = read_bar_type(path);
+        if (!written) {
+            return std::unexpected(written.error());
+        }
+        if (*written && **written != bar_type) {
+            return std::unexpected(StoreError{StoreErrc::invalid_value,
+                                              std::format("{}: of {} bars by its {}, not {}", path.string(), (*written)->to_string(), BAR_TYPE_METADATA_KEY, bar_type.to_string())});
         }
         const auto prices = precision_of(**rows, columns.price_precision,
                                          {{layout.open, columns.open}, {layout.high, columns.high}, {layout.low, columns.low}, {layout.close, columns.close}});

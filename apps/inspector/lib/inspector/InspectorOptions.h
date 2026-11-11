@@ -22,10 +22,11 @@ namespace scoof::inspector {
     // The options, for a program's usage after its own name.
     inline constexpr std::string_view INSPECTOR_USAGE =
         "  [--columns] [--raw] PATH...\n"
-        "  PATH: a Parquet file, reported in full: its rows, the instrument its metadata holds, its columns, their times\n"
-        "        and its other metadata; or a directory, every directory under it of Parquet files listed a file a line,\n"
-        "        with what does not hold together: unfinished .part files, files of no instrument or of another than the\n"
-        "        directory's, and where the instrument they say changes\n"
+        "  PATH: a Parquet file, reported in full: its rows, the instrument its metadata holds, of bars their type, its\n"
+        "        columns, their times and its other metadata; or a directory, every directory under it of Parquet files\n"
+        "        listed a file a line, with what does not hold together: unfinished .part files, files of no instrument or\n"
+        "        of another than the directory's, bars not of their file's instrument or name, and where the instrument\n"
+        "        they say changes\n"
         "  --columns: of a file, what each column costs, its bytes before and after compression and its encodings\n"
         "  --raw: of a file, every value of its metadata as it is, Arrow's schema too";
 

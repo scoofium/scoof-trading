@@ -11,6 +11,8 @@
 #include "inspector/DirectoryInspection.h"
 #include "inspector/Finding.h"
 #include "inspector/FindingKind.h"
+#include "model/bar/BarType.h"
+#include "store/writer/BarOptions.h"
 #include "store/writer/ParquetWriterOptions.h"
 #include "support/inspector_files.h"
 
@@ -19,6 +21,7 @@ namespace {
     using namespace scoof::inspector;
     using scoof::inspector::test::perpetual;
     using scoof::inspector::test::TempDirectory;
+    using scoof::inspector::test::write_bars;
     using scoof::inspector::test::write_text;
     using scoof::inspector::test::write_trades;
 
@@ -121,4 +124,41 @@ TEST(DirectoryInspectionTest, FindsEveryDirectoryOfParquetFiles) {
     // A directory given that holds files itself is among them.
     EXPECT_EQ(parquet_directories(root.path() / "BTC-USDT-SWAP.OKX"), std::vector{root.path() / "BTC-USDT-SWAP.OKX"});
     EXPECT_TRUE(parquet_directories(root.path() / "empty").empty());
+}
+
+TEST(DirectoryInspectionTest, BarsMustBeOfTheirFilesInstrumentAndName) {
+    const TempDirectory root("inspector_bars");
+    const auto directory = root.path() / "BTC-USDT-SWAP.OKX";
+    std::filesystem::create_directories(directory);
+    const auto minutes = *scoof::BarType::from("BTC-USDT-SWAP.OKX-1-MINUTE-LAST-EXTERNAL");
+    const auto hours = *scoof::BarType::from("BTC-USDT-SWAP.OKX-1-HOUR-LAST-EXTERNAL");
+    // As the downloader writes them.
+    write_bars(directory / "BTC-USDT-SWAP_bars_1-MINUTE-LAST_20261101_00.parquet", perpetual(), minutes, 60'000ms);
+    // Of hours, named for minutes.
+    write_bars(directory / "BTC-USDT-SWAP_bars_1-MINUTE-LAST_20261102_00.parquet", perpetual(), hours, 3'600'000ms);
+    // Of bars of another instrument than its own.
+    auto other = scoof::store::bar_options(perpetual(), minutes);
+    for (auto& [key, value]: other.metadata) {
+        if (key == "scoof.bars.type") {
+            value = "ETH-USDT-SWAP.OKX-1-MINUTE-LAST-EXTERNAL";
+        }
+    }
+    write_bars(directory / "BTC-USDT-SWAP_bars_1-MINUTE-LAST_20261103_00.parquet", perpetual(), minutes, 60'000ms, other);
+    // Of a bar type that is none.
+    auto none = scoof::store::bar_options(perpetual(), minutes);
+    for (auto& [key, value]: none.metadata) {
+        if (key == "scoof.bars.type") {
+            value = "minutes";
+        }
+    }
+    write_bars(directory / "BTC-USDT-SWAP_bars_1-MINUTE-LAST_20261104_00.parquet", perpetual(), minutes, 60'000ms, none);
+
+    const DirectoryInspection inspection = inspect_directory(directory);
+    ASSERT_EQ(kinds(inspection), (std::vector{FindingKind::other_bars, FindingKind::other_bars, FindingKind::refused_bars}));
+    EXPECT_EQ(inspection.findings[0].file, "BTC-USDT-SWAP_bars_1-MINUTE-LAST_20261102_00.parquet");
+    EXPECT_EQ(inspection.findings[0].detail, "of BTC-USDT-SWAP.OKX-1-HOUR-LAST-EXTERNAL bars, named as if of others");
+    EXPECT_EQ(inspection.findings[1].file, "BTC-USDT-SWAP_bars_1-MINUTE-LAST_20261103_00.parquet");
+    EXPECT_EQ(inspection.findings[1].detail, "of BTC-USDT-SWAP.OKX, bars of ETH-USDT-SWAP.OKX-1-MINUTE-LAST-EXTERNAL");
+    EXPECT_EQ(inspection.findings[2].file, "BTC-USDT-SWAP_bars_1-MINUTE-LAST_20261104_00.parquet");
+    EXPECT_TRUE(is_failure(inspection.findings[2].kind));
 }

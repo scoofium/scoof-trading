@@ -11,6 +11,7 @@ add_library(store STATIC
         lib/store/details/ParquetFooter.cpp
         lib/store/details/ParquetRows.cpp
         lib/store/details/ParquetSink.cpp
+        lib/store/metadata/BarTypeMetadata.cpp
         lib/store/metadata/FileMetadata.cpp
         lib/store/metadata/FileSummary.cpp
         lib/store/metadata/InstrumentMetadata.cpp
