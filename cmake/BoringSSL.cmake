@@ -2,8 +2,8 @@ include(FetchContent)
 
 FetchContent_Declare(
         boringssl
-        URL https://github.com/google/boringssl/releases/download/0.20260813.0/boringssl-0.20260813.0.tar.gz
-        URL_HASH SHA256=37e23cb9a5fa54f01b07cadd653cebc1d1b235945439a6c334fea58ea47b5b0a
+        URL https://github.com/google/boringssl/releases/download/0.20261105.0/boringssl-0.20261105.0.tar.gz
+        URL_HASH SHA256=2df2b287f3406a3d2f7f51dccb82cffbddf6cf981811e8edcfffe8fbf02c3ac4
         SYSTEM
         EXCLUDE_FROM_ALL
 )
