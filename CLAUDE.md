@@ -533,5 +533,26 @@ Conventions visible across the code:
 - Comments are full prose sentences explaining why; match that in CMake and C++ alike.
 - Files are UTF-8 with LF line endings (`.editorconfig`, `.gitattributes`).
 
-## Coding rule
-- Don't discard returing values from functions.
+## Coding rules
+
+- Every function whose result says whether it worked, or is all it does, is `[[nodiscard]]`:
+  whatever returns a `std::expected`, a `std::optional`, a `bool` of success, or a value it
+  computes without side effects. Its result is never discarded by accident: a result dropped
+  on purpose is dropped visibly, as `static_cast<void>(call()); // why it may be`, never
+  `(void)` nor a bare call. That holds of what other libraries return too, as
+  `std::filesystem::create_directories()`, whose `false` for a directory there already says
+  nothing that its `std::error_code` does not.
+- Library code calls the `std::filesystem` functions that take a `std::error_code`, never those
+  that throw: an error is a `std::expected` (see the conventions above), and an exception from
+  deep in a reader is a crash, not something to tell. Tests may use the throwing ones.
+- A file that something else finds by its name is written whole before it has the name: as
+  `<name>.part`, renamed once complete, removed if it fails, so that a crash or a full disk
+  midway never leaves a part of one under its name. The recorder's Parquet files, the
+  downloader's days and the saved lists of instruments are all written so.
+- Every fix of a bug comes with a test that fails without it.
+- Every class says which thread it is used on, in its comment: of one thread, the loop's, or of
+  any, and which of its methods are of which, as `MarketRecorder` and `AsyncRecorder` do. It is
+  what a reader cannot tell from the code, and what decides whether a callback may touch it.
+- The programs under `apps/` read their command line through `cli` (`ArgScanner`,
+  `OptionValues.h`), --help given whatever else is amiss, and exit 0 once done, 1 for what
+  failed as they ran, 2 for options they cannot take. A new program does as they do.
