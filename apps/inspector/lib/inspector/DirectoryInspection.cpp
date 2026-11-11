@@ -176,7 +176,9 @@ namespace scoof::inspector {
         return inspection;
     }
 
-    std::vector<std::filesystem::path> parquet_directories(const std::filesystem::path& root) {
+    std::vector<std::filesystem::path> parquet_directories(const std::filesystem::path& given) {
+        // As written plainly, so that the directories under it are named without its "..".
+        const std::filesystem::path root = given.lexically_normal();
         std::set<std::filesystem::path> directories;
         const auto look_in = [&directories](const std::filesystem::path& directory) {
             std::error_code error;

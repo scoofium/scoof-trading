@@ -124,6 +124,8 @@ TEST(DirectoryInspectionTest, FindsEveryDirectoryOfParquetFiles) {
     // A directory given that holds files itself is among them.
     EXPECT_EQ(parquet_directories(root.path() / "BTC-USDT-SWAP.OKX"), std::vector{root.path() / "BTC-USDT-SWAP.OKX"});
     EXPECT_TRUE(parquet_directories(root.path() / "empty").empty());
+    // Of a root given with "..", without it.
+    EXPECT_EQ(parquet_directories(root.path() / "empty" / ".." / "BTC-USDT-SWAP.OKX"), std::vector{(root.path() / "BTC-USDT-SWAP.OKX").lexically_normal()});
 }
 
 TEST(DirectoryInspectionTest, BarsMustBeOfTheirFilesInstrumentAndName) {

@@ -13,6 +13,7 @@ namespace scoof::store {
         invalid_value,           // a value outside its field's range or precision, or not one of it
         time_went_backwards,     // a ts_venue before the one of the row before
         write_failed,            // writing a file failed: the disk, or Arrow's writer
+        columns_differ,          // a file of other columns than the one before it, read as one with it
     };
 
     // In words, for error messages.
@@ -27,6 +28,7 @@ namespace scoof::store {
             case StoreErrc::invalid_value:           return "invalid value";
             case StoreErrc::time_went_backwards:     return "time went backwards";
             case StoreErrc::write_failed:            return "write failed";
+            case StoreErrc::columns_differ:          return "columns differ";
         }
         return "?";
     }

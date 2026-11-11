@@ -30,7 +30,7 @@ namespace scoof::inspector {
     DirectoryInspection inspect_directory(const std::filesystem::path& directory);
 
     // `root` and every directory under it that holds a Parquet file or a .part of one, in the
-    // order of their paths.
+    // order of their paths, each of `root` written plainly (lexically_normal()).
     [[nodiscard]]
     std::vector<std::filesystem::path> parquet_directories(const std::filesystem::path& root);
 }

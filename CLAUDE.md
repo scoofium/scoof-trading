@@ -356,6 +356,10 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   refused (those exit 1), a `.part` left, files of no instrument, a file of another instrument
   than its directory's, bars not of their file's instrument or not those its name says, and each file whose instrument's keys differ from the one before, saying
   which. `InspectorOptions.h` parses the command line.
+- **csv** (in `apps/csv/`: `csv`, program `scoof_csv`, namespace `scoof::csv`): the rows of
+  Parquet files as CSV on the standard output, as they are stored, through libstore's
+  `dump_csv()`, knowing no venue and no record. `CsvToolOptions.h` parses the command line
+  (`--head N`, `--columns LIST`, `--no-header`, `--epoch`, then the files, read as one).
 - **libstore** (`store`, optional): `reader/`'s `TradeReader`, `QuoteReader`, `BookReader`,
   `FundingReader`, `LiquidationReader` and `BarReader` read Parquet files into model ticks,
   order book updates, funding rates, liquidations and bars, with the columns described by
@@ -405,6 +409,11 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   and `read_file_summary()` (`FileSummary.h`), of the footer too: its rows, row groups, and
   each column's type, scale, bytes, encodings, nulls and, of a TIMESTAMP column, the least and
   greatest of its row groups' statistics (`ColumnTimes`), with the key-value metadata.
+  `csv/CsvDump.h`'s `dump_csv()` writes the rows of files, one after the other, to a stream
+  as CSV (`CsvDumpOptions`: the columns, a head, the header, `CsvTimes` as ISO or epoch
+  milliseconds), a row group at a time: text quoted only where it must be, decimals their
+  exact digits (`details/ArrowDecimal.h`'s `plain_decimal()`, which the readers share), every
+  file of the first's columns and types, else `StoreErrc::columns_differ`.
   `sim::ReaderSource` turns a reader into a backtest `DataSource`, and `sim::BookQuoteSource`
   a reader of books into one that also gives a `QuoteTick` each time the top of the book
   changes, so libsim doesn't depend on Arrow.

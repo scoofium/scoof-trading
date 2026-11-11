@@ -8,6 +8,8 @@ list(FILTER HEADERS EXCLUDE REGEX "/details/")
 list(APPEND HEADERS lib/store/details/ParquetSink.h)
 
 add_library(store STATIC
+        lib/store/csv/CsvDump.cpp
+        lib/store/details/ArrowDecimal.cpp
         lib/store/details/ParquetFooter.cpp
         lib/store/details/ParquetRows.cpp
         lib/store/details/ParquetSink.cpp
