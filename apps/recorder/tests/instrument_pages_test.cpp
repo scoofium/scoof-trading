@@ -113,3 +113,22 @@ TEST(InstrumentPagesTest, PagesAreSavedWhereABacktestFindsThem) {
     EXPECT_EQ(none.error().errc, recorder::RecorderErrc::not_recordable);
     std::filesystem::remove_all(root);
 }
+
+TEST(InstrumentPagesTest, AListThatCannotBeNamedLeavesNoPartBehind) {
+    const std::filesystem::path root = recorder::test::temp_directory("recorder_instruments_blocked");
+    const std::filesystem::path directory = root / "SOLUSDT-LINEAR.BYBIT";
+    const auto at = store::SavedAt(std::chrono::sys_days{std::chrono::year(2026) / 10 / 7}) + std::chrono::hours(9);
+    // A directory, not empty, under the name the first page is to have.
+    const std::filesystem::path blocked = directory / "instruments_20261007_0900_1.json";
+    std::filesystem::create_directories(blocked);
+    std::ofstream(blocked / "in the way") << "kept";
+
+    const std::vector<std::string_view> pages{"one", "two"};
+    const auto saved = recorder::save_instruments(directory, pages, at);
+    ASSERT_FALSE(saved);
+    EXPECT_EQ(saved.error().errc, recorder::RecorderErrc::write_failed);
+    // Neither page under its name, nor a .part of either: only what was in the way.
+    EXPECT_EQ(recorder::test::file_names(directory), std::vector<std::string>{"instruments_20261007_0900_1.json"});
+    EXPECT_TRUE(std::filesystem::exists(blocked / "in the way"));
+    std::filesystem::remove_all(root);
+}

@@ -6,7 +6,7 @@
 #include <string_view>
 #include <vector>
 
-#include "csv/CsvError.h"
+#include "cli/OptionError.h"
 #include "store/csv/CsvDumpOptions.h"
 
 namespace scoof::csv {
@@ -33,5 +33,5 @@ namespace scoof::csv {
     // does not know, a value missing or not what its option takes, a column named twice, or
     // no file.
     [[nodiscard]]
-    std::expected<CsvToolOptions, CsvError> parse_csv_options(std::span<const std::string_view> args);
+    std::expected<CsvToolOptions, cli::OptionError> parse_csv_options(std::span<const std::string_view> args);
 }

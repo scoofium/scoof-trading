@@ -6,12 +6,12 @@
 #include <string>
 
 #include "adapter/common/feed/MarketFeedStats.h"
+#include "cli/Log.h"
 #include "connect/redis/RedisClient.h"
 #include "connect/redis/message/RedisRequest.h"
 #include "io/IOContext.h"
 #include "io/Timer.h"
 #include "recorder/MarketRecorder.h"
-#include "recorder/RecorderLog.h"
 #include "recorder/redis/RecorderPublisherConfig.h"
 #include "recorder/redis/RecorderPublisherStats.h"
 
@@ -43,7 +43,7 @@ namespace scoof::recorder {
         // The time now, in milliseconds since the epoch; the system's clock unless a test's.
         using Now = std::function<std::chrono::milliseconds()>;
 
-        RecorderPublisher(const io::IOContext& context, const redis::RedisClient& client, const MarketRecorder& recorder, FeedStats feed, RecorderLog log,
+        RecorderPublisher(const io::IOContext& context, const redis::RedisClient& client, const MarketRecorder& recorder, FeedStats feed, cli::Log log,
                           RecorderPublisherConfig config = {}, Now now = {});
         ~RecorderPublisher();
 

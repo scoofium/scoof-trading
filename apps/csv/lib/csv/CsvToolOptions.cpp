@@ -3,76 +3,69 @@
 #include <algorithm>
 #include <cstdint>
 #include <format>
-#include <ranges>
+#include <limits>
 #include <string>
 #include <utility>
 
+#include "cli/ArgScanner.h"
+#include "cli/OptionValues.h"
 #include "store/csv/CsvTimes.h"
-#include "tools/str/WholeNumber.h"
 
 namespace scoof::csv {
     namespace {
         // The columns `list` names, comma separated, each once.
-        std::expected<std::vector<std::string>, CsvError> columns_list(const std::string_view list) {
-            std::vector<std::string> out;
-            for (const auto part: std::views::split(list, ',')) {
-                const std::string_view name(part.begin(), part.end());
-                if (name.empty()) {
-                    return std::unexpected(CsvError{CsvErrc::invalid_value, std::format("--columns {}: a column's name, not nothing", list)});
-                }
-                if (std::ranges::contains(out, name)) {
-                    return std::unexpected(CsvError{CsvErrc::conflict, std::format("--columns {}: {} named twice", list, name)});
-                }
-                out.emplace_back(name);
+        std::expected<std::vector<std::string>, cli::OptionError> columns_list(const std::string_view name, const std::string_view list) {
+            const auto parts = cli::list(name, list, "the names of columns");
+            if (!parts) {
+                return std::unexpected(parts.error());
             }
-            if (out.empty()) {
-                return std::unexpected(CsvError{CsvErrc::invalid_value, "--columns: the names of columns, not nothing"});
+            std::vector<std::string> out;
+            for (const std::string_view part: *parts) {
+                if (std::ranges::contains(out, part)) {
+                    return std::unexpected(cli::OptionError{cli::OptionErrc::conflict, std::format("{} {}: {} named twice", name, list, part)});
+                }
+                out.emplace_back(part);
             }
             return out;
         }
     }
 
-    std::expected<CsvToolOptions, CsvError> parse_csv_options(const std::span<const std::string_view> args) {
+    std::expected<CsvToolOptions, cli::OptionError> parse_csv_options(const std::span<const std::string_view> args) {
         CsvToolOptions options;
-        bool files_only = false;
-        for (std::size_t i = 0; i < args.size(); ++i) {
-            const std::string_view arg = args[i];
-            if (files_only || !arg.starts_with("-") || arg == "-") {
-                options.files.emplace_back(arg);
-                continue;
-            }
-            if (arg == "--") { // what follows is files, even those that start with "-"
-                files_only = true;
-            } else if (arg == "--help" || arg == "-h") {
+        cli::ArgScanner scanner(args);
+        while (const auto arg = scanner.next()) {
+            if (scanner.operand()) {
+                options.files.emplace_back(*arg);
+            } else if (*arg == "--help" || *arg == "-h") {
                 options.help = true;
-            } else if (arg == "--no-header") {
+            } else if (*arg == "--no-header") {
                 options.dump.header = false;
-            } else if (arg == "--epoch") {
+            } else if (*arg == "--epoch") {
                 options.dump.times = store::CsvTimes::epoch_ms;
-            } else if (arg == "--head" || arg == "--columns") {
-                if (i + 1 == args.size()) {
-                    return std::unexpected(CsvError{CsvErrc::missing_value, std::format("{} needs a value", arg)});
+            } else if (*arg == "--head" || *arg == "--columns") {
+                const auto value = scanner.value();
+                if (!value) {
+                    return std::unexpected(value.error());
                 }
-                const std::string_view value = args[++i];
-                if (arg == "--head") {
-                    const auto head = whole_number<std::uint64_t>(value);
+                if (*arg == "--head") {
+                    const auto head = cli::whole<std::uint64_t>(*arg, *value, "a number of rows", 0, std::numeric_limits<std::uint64_t>::max());
                     if (!head) {
-                        return std::unexpected(CsvError{CsvErrc::invalid_value, std::format("--head {}: a number of rows", value)});
+                        return std::unexpected(head.error());
                     }
                     options.dump.head = *head;
                 } else {
-                    auto columns = columns_list(value);
+                    auto columns = columns_list(*arg, *value);
                     if (!columns) {
                         return std::unexpected(std::move(columns.error()));
                     }
                     options.dump.columns = std::move(*columns);
                 }
             } else {
-                return std::unexpected(CsvError{CsvErrc::unknown_option, std::format("{}: no such option", arg)});
+                return std::unexpected(scanner.unknown());
             }
         }
         if (!options.help && options.files.empty()) {
-            return std::unexpected(CsvError{CsvErrc::missing_value, "a Parquet file to write must be given"});
+            return std::unexpected(cli::OptionError{cli::OptionErrc::missing_value, "a Parquet file to write must be given"});
         }
         return options;
     }

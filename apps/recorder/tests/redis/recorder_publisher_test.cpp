@@ -21,11 +21,11 @@
 #include "RedisTestServer.h"
 #include "adapter/common/feed/FeedData.h"
 #include "adapter/common/feed/MarketFeedStats.h"
+#include "cli/Log.h"
 #include "connect/redis/RedisClient.h"
 #include "io/IOContext.h"
 #include "model/tick/QuoteTick.h"
 #include "recorder/MarketRecorder.h"
-#include "recorder/RecorderLog.h"
 #include "recorder/redis/RecorderPublisher.h"
 #include "recorder/redis/RecorderPublisherConfig.h"
 #include "support/recorder_test_support.h"
@@ -132,7 +132,7 @@ namespace {
         std::chrono::milliseconds now = STARTED;
         std::vector<std::string> infos;
         std::vector<std::string> errors;
-        recorder::RecorderLog log{
+        cli::Log log{
             .info = [this](const std::string_view line) { infos.emplace_back(line); },
             .error = [this](const std::string_view line) { errors.emplace_back(line); },
         };

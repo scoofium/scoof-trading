@@ -6,7 +6,7 @@
 #include <string_view>
 #include <vector>
 
-#include "inspector/InspectorError.h"
+#include "cli/OptionError.h"
 #include "inspector/ReportDetail.h"
 
 namespace scoof::inspector {
@@ -33,5 +33,5 @@ namespace scoof::inspector {
     // The options `args` give, the program's name not among them. Why not, for an option it
     // does not know, or no path.
     [[nodiscard]]
-    std::expected<InspectorOptions, InspectorError> parse_inspector_options(std::span<const std::string_view> args);
+    std::expected<InspectorOptions, cli::OptionError> parse_inspector_options(std::span<const std::string_view> args);
 }

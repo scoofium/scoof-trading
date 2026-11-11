@@ -18,7 +18,7 @@ target_sources(visualizer PUBLIC
 target_compile_features(visualizer PUBLIC cxx_std_23)
 target_include_directories(visualizer PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib)
 # store for reading the bars, ui for showing them.
-target_link_libraries(visualizer PUBLIC model store ui)
+target_link_libraries(visualizer PUBLIC cli model store ui)
 
 strict_build_mode(visualizer)
 

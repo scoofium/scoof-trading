@@ -11,16 +11,16 @@
 #include <string_view>
 #include <vector>
 
-#include "downloader/DownloaderErrc.h"
-#include "downloader/DownloaderOptions.h"
+#include "cli/OptionErrc.h"
 #include "downloader/DownloadPlan.h"
+#include "downloader/DownloaderOptions.h"
 #include "model/bar/BarSpecification.h"
 #include "model/bar/BarType.h"
 
 namespace {
     using namespace std::chrono;
     using scoof::BarSpecification;
-    using scoof::downloader::DownloaderErrc;
+    using scoof::cli::OptionErrc;
     using scoof::downloader::DownloaderOptions;
     using scoof::downloader::DownloadPlan;
     using scoof::downloader::plan_download;
@@ -134,7 +134,7 @@ TEST_F(DownloadPlanTest, RefusesWhenNoDayAskedForIsOverYet) {
     for (const sys_days from: {TODAY, sys_days(2026y / November / 6d)}) {
         const auto plan = plan_download(days(from, std::nullopt), BTC, TODAY);
         ASSERT_FALSE(plan);
-        EXPECT_EQ(plan.error().errc, DownloaderErrc::invalid_value);
+        EXPECT_EQ(plan.error().errc, OptionErrc::invalid_value);
     }
     EXPECT_EQ(plan_download(days(TODAY, std::nullopt), BTC, TODAY).error().detail, "--from 2026-11-05: that day is not over yet, and the last that is is 2026-11-04");
 }
@@ -166,6 +166,19 @@ TEST_F(DownloadPlanTest, EverythingThereLeavesNothingToFetch) {
     ASSERT_TRUE(plan) << plan.error().detail;
     EXPECT_TRUE(plan->days.empty());
     EXPECT_EQ(plan->already, 1u);
+    // Its instruments all the same, which the program checks are its venue's.
+    ASSERT_EQ(plan->instruments.size(), 1u);
+    EXPECT_EQ(plan->instruments[0].value(), BTC);
+}
+
+TEST_F(DownloadPlanTest, HoldsTheInstrumentsAskedForInTheirOrder) {
+    auto options = days(2026y / October / 1d, 2026y / October / 1d);
+    options.instruments = {std::string(ETH), std::string(BTC)};
+    const auto plan = plan_download(options, "UNUSED.BYBIT", TODAY);
+    ASSERT_TRUE(plan) << plan.error().detail;
+    ASSERT_EQ(plan->instruments.size(), 2u);
+    EXPECT_EQ(plan->instruments[0].value(), ETH);
+    EXPECT_EQ(plan->instruments[1].value(), BTC);
 }
 
 TEST_F(DownloadPlanTest, RefusesWhatIsNoInstrumentId) {
@@ -173,6 +186,6 @@ TEST_F(DownloadPlanTest, RefusesWhatIsNoInstrumentId) {
     options.instruments = {"BTCUSDT"};
     const auto plan = plan_download(options, BTC, TODAY);
     ASSERT_FALSE(plan);
-    EXPECT_EQ(plan.error().errc, DownloaderErrc::invalid_value);
+    EXPECT_EQ(plan.error().errc, OptionErrc::invalid_value);
     EXPECT_EQ(plan.error().detail, "--instrument BTCUSDT: no instrument id, as BTCUSDT-LINEAR.BYBIT");
 }

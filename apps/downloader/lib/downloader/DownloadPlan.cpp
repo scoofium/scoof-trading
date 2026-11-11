@@ -7,13 +7,14 @@
 #include <system_error>
 #include <utility>
 
+#include "cli/OptionValues.h"
 #include "model/domain/InstrumentId.h"
 #include "store/recording/BarHistoryLayout.h"
 
 namespace scoof::downloader {
     namespace {
         // The instruments `options` ask for, read, each as often as it is given.
-        std::expected<std::vector<InstrumentId>, DownloaderError> instruments_of(const DownloaderOptions& options, const std::string_view default_instrument) {
+        std::expected<std::vector<InstrumentId>, cli::OptionError> instruments_of(const DownloaderOptions& options, const std::string_view default_instrument) {
             std::vector<std::string_view> ids(options.instruments.begin(), options.instruments.end());
             if (ids.empty()) {
                 ids.push_back(default_instrument);
@@ -23,7 +24,7 @@ namespace scoof::downloader {
             for (const std::string_view id: ids) {
                 const auto instrument = InstrumentId::from(id);
                 if (!instrument) {
-                    return std::unexpected(DownloaderError{DownloaderErrc::invalid_value, std::format("--instrument {}: no instrument id, as BTCUSDT-LINEAR.BYBIT", id)});
+                    return std::unexpected(cli::invalid("--instrument", id, "no instrument id, as BTCUSDT-LINEAR.BYBIT"));
                 }
                 out.push_back(*instrument);
             }
@@ -39,18 +40,18 @@ namespace scoof::downloader {
         }
     }
 
-    std::expected<DownloadPlan, DownloaderError> plan_download(const DownloaderOptions& options, const std::string_view default_instrument, const std::chrono::sys_days today) {
+    std::expected<DownloadPlan, cli::OptionError> plan_download(const DownloaderOptions& options, const std::string_view default_instrument, const std::chrono::sys_days today) {
         const auto instruments = instruments_of(options, default_instrument);
         if (!instruments) {
             return std::unexpected(instruments.error());
         }
         const std::chrono::sys_days yesterday = today - std::chrono::days(1);
         if (options.from > yesterday) {
-            return std::unexpected(DownloaderError{DownloaderErrc::invalid_value,
-                                                   std::format("--from {:%F}: that day is not over yet, and the last that is is {:%F}", options.from, yesterday)});
+            return std::unexpected(cli::OptionError{cli::OptionErrc::invalid_value,
+                                                    std::format("--from {:%F}: that day is not over yet, and the last that is is {:%F}", options.from, yesterday)});
         }
 
-        DownloadPlan plan;
+        DownloadPlan plan{.instruments = *instruments};
         plan.last = options.to ? std::min(*options.to, yesterday) : yesterday;
         for (const InstrumentId& instrument: *instruments) {
             for (const BarSpecification& bars: options.bars) {

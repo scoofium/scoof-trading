@@ -1,33 +1,32 @@
 #include "downloader/DownloaderOptions.h"
 
 #include <algorithm>
-#include <cstddef>
 #include <cstdint>
 #include <format>
-#include <ranges>
+#include <limits>
+#include <string_view>
 #include <utility>
 
-#include "tools/time/DayText.h"
-#include "tools/str/WholeNumber.h"
+#include "cli/ArgScanner.h"
+#include "cli/OptionValues.h"
 
 namespace scoof::downloader {
     namespace {
         // The bars `list` names, comma separated, each once. Only bars of a span of time and of
         // the last price: venues have no others, and only those have a number to a day.
-        std::expected<std::vector<BarSpecification>, DownloaderError> bars_list(const std::string_view list) {
-            // Splitting nothing gives no parts, rather than an empty one, which would leave no bars.
-            if (list.empty()) {
-                return std::unexpected(DownloaderError{DownloaderErrc::invalid_value, "--bars: bars, as 1-MINUTE-LAST, not nothing"});
+        std::expected<std::vector<BarSpecification>, cli::OptionError> bars_list(const std::string_view name, const std::string_view list) {
+            const auto parts = cli::list(name, list, "bars, as 1-MINUTE-LAST");
+            if (!parts) {
+                return std::unexpected(parts.error());
             }
             std::vector<BarSpecification> out;
-            for (const auto part: std::views::split(list, ',')) {
-                const std::string_view name(part.begin(), part.end());
-                const auto spec = BarSpecification::from(name);
+            for (const std::string_view part: *parts) {
+                const auto spec = BarSpecification::from(part);
                 if (!spec) {
-                    return std::unexpected(DownloaderError{DownloaderErrc::invalid_value, std::format("--bars {}: {} is no bars, as 1-MINUTE-LAST", list, name)});
+                    return std::unexpected(cli::invalid(name, list, std::format("{} is no bars, as 1-MINUTE-LAST", part)));
                 }
                 if (!spec->is_time_aggregated() || spec->price_type() != PriceType::Last) {
-                    return std::unexpected(DownloaderError{DownloaderErrc::invalid_value, std::format("--bars {}: {} is not of a span of time and the last price", list, name)});
+                    return std::unexpected(cli::invalid(name, list, std::format("{} is not of a span of time and the last price", part)));
                 }
                 if (!std::ranges::contains(out, *spec)) {
                     out.push_back(*spec);
@@ -37,78 +36,65 @@ namespace scoof::downloader {
         }
     }
 
-    std::expected<DownloaderOptions, DownloaderError> parse_downloader_options(const std::span<const std::string_view> args) {
+    std::expected<DownloaderOptions, cli::OptionError> parse_downloader_options(const std::span<const std::string_view> args) {
         // The longest a timer can be set for: they count in nanoseconds, which overflow past
         // about 292 years.
         constexpr auto LONGEST = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::nanoseconds::max());
+        constexpr std::string_view VALUED[] = {"--venue", "--instrument", "--bars", "--from", "--to", "--out", "--pace", "--retries"};
         DownloaderOptions options;
         bool from_given = false;
-        for (std::size_t i = 0; i < args.size(); ++i) {
-            const std::string_view arg = args[i];
-            if (arg == "--help" || arg == "-h") {
+        cli::ArgScanner scanner(args);
+        while (const auto arg = scanner.next()) {
+            if (*arg == "--help" || *arg == "-h") {
                 options.help = true;
                 continue;
             }
-            if (i + 1 == args.size()) {
-                return std::unexpected(DownloaderError{DownloaderErrc::missing_value, std::format("{} needs a value, or is no option", arg)});
+            // Every other option takes a value.
+            if (scanner.operand() || !std::ranges::contains(VALUED, *arg)) {
+                return std::unexpected(scanner.unknown());
             }
-            const std::string_view value = args[++i];
-            if (arg == "--venue") {
-                options.venue = value;
-            } else if (arg == "--instrument") {
-                if (value.empty()) {
-                    return std::unexpected(DownloaderError{DownloaderErrc::invalid_value, "--instrument: an instrument id, not nothing"});
-                }
-                if (std::ranges::contains(options.instruments, value)) {
-                    return std::unexpected(DownloaderError{DownloaderErrc::conflict, std::format("--instrument {}: given already", value)});
-                }
-                options.instruments.emplace_back(value);
-            } else if (arg == "--bars") {
-                auto bars = bars_list(value);
-                if (!bars) {
-                    return std::unexpected(std::move(bars.error()));
-                }
-                options.bars = std::move(*bars);
-            } else if (arg == "--from" || arg == "--to") {
-                const auto day = parse_day(value);
-                if (!day) {
-                    return std::unexpected(DownloaderError{DownloaderErrc::invalid_value, std::format("{} {}: a day, as 2026-10-01", arg, value)});
-                }
-                if (arg == "--from") {
-                    options.from = *day;
+            const auto value = scanner.value();
+            if (!value) {
+                return std::unexpected(value.error());
+            }
+            // Each sets what it reads, or says why it cannot.
+            std::expected<void, cli::OptionError> read;
+            if (*arg == "--venue") {
+                read = cli::parse_venue(*arg, *value).transform([&](const cli::Venue venue) { options.venue = venue; });
+            } else if (*arg == "--instrument") {
+                read = cli::add_once(options.instruments, *arg, *value, "an instrument id");
+            } else if (*arg == "--bars") {
+                read = bars_list(*arg, *value).transform([&](std::vector<BarSpecification> bars) { options.bars = std::move(bars); });
+            } else if (*arg == "--from") {
+                read = cli::day(*arg, *value).transform([&](const std::chrono::sys_days day) {
+                    options.from = day;
                     from_given = true;
-                } else {
-                    options.to = *day;
-                }
-            } else if (arg == "--out") {
-                if (value.empty()) {
-                    return std::unexpected(DownloaderError{DownloaderErrc::invalid_value, "--out: a directory, not nothing"});
-                }
-                options.out = value;
-            } else if (arg == "--pace") {
-                const auto pace = whole_number<std::int64_t>(value);
-                if (!pace || *pace < 0 || *pace > LONGEST.count()) {
-                    return std::unexpected(DownloaderError{DownloaderErrc::invalid_value, std::format("--pace {}: a number of milliseconds", value)});
-                }
-                options.pace = std::chrono::milliseconds(*pace);
-            } else if (arg == "--retries") {
-                const auto retries = whole_number<unsigned>(value);
-                if (!retries) {
-                    return std::unexpected(DownloaderError{DownloaderErrc::invalid_value, std::format("--retries {}: a number of times", value)});
-                }
-                options.retries = *retries;
+                });
+            } else if (*arg == "--to") {
+                read = cli::day(*arg, *value).transform([&](const std::chrono::sys_days day) { options.to = day; });
+            } else if (*arg == "--out") {
+                read = cli::non_empty(*arg, *value, "a directory").transform([&](const std::string_view out) { options.out = out; });
+            } else if (*arg == "--pace") {
+                read = cli::whole<std::int64_t>(*arg, *value, "a number of milliseconds", 0, LONGEST.count()).transform([&](const std::int64_t pace) {
+                    options.pace = std::chrono::milliseconds(pace);
+                });
             } else {
-                return std::unexpected(DownloaderError{DownloaderErrc::unknown_option, std::format("{}: no such option", arg)});
+                read = cli::whole<unsigned>(*arg, *value, "a number of times", 0, std::numeric_limits<unsigned>::max()).transform([&](const unsigned retries) {
+                    options.retries = retries;
+                });
+            }
+            if (!read) {
+                return std::unexpected(std::move(read.error()));
             }
         }
         if (options.help) {
             return options;
         }
         if (!from_given) {
-            return std::unexpected(DownloaderError{DownloaderErrc::missing_value, "--from: the first day to fetch must be given, as 2026-10-01"});
+            return std::unexpected(cli::OptionError{cli::OptionErrc::missing_value, "--from: the first day to fetch must be given, as 2026-10-01"});
         }
         if (options.to && *options.to < options.from) {
-            return std::unexpected(DownloaderError{DownloaderErrc::invalid_value, std::format("--to {:%F} is before --from {:%F}", *options.to, options.from)});
+            return std::unexpected(cli::OptionError{cli::OptionErrc::invalid_value, std::format("--to {:%F} is before --from {:%F}", *options.to, options.from)});
         }
         return options;
     }

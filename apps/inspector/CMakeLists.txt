@@ -17,7 +17,7 @@ target_sources(inspector PUBLIC
 )
 target_compile_features(inspector PUBLIC cxx_std_23)
 target_include_directories(inspector PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib)
-target_link_libraries(inspector PUBLIC model store)
+target_link_libraries(inspector PUBLIC cli model store)
 
 strict_build_mode(inspector)
 

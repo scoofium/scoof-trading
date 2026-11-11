@@ -16,9 +16,9 @@ target_sources(downloader PUBLIC
 )
 target_compile_features(downloader PUBLIC cxx_std_23)
 target_include_directories(downloader PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib)
-# store for the files' layout and writing them, adapter_common for what a feed answers, and libio
-# for the loop a download runs on.
-target_link_libraries(downloader PUBLIC model store adapter_common io)
+# cli for the command line and the log, store for the files' layout and writing them,
+# adapter_common for what a feed answers, and libio for the loop a download runs on.
+target_link_libraries(downloader PUBLIC cli model store adapter_common io)
 
 strict_build_mode(downloader)
 

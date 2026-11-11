@@ -13,7 +13,7 @@ target_sources(csv PUBLIC
 )
 target_compile_features(csv PUBLIC cxx_std_23)
 target_include_directories(csv PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib)
-target_link_libraries(csv PUBLIC store tools)
+target_link_libraries(csv PUBLIC cli store)
 
 strict_build_mode(csv)
 

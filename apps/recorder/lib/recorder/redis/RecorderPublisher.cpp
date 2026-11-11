@@ -17,23 +17,19 @@ namespace scoof::recorder {
     // What the client's handlers share with the publisher. They may run after it is gone, until
     // the client is, so they hold this and do nothing once `alive` is false.
     struct RecorderPublisher::Shared final {
-        RecorderLog log;
+        cli::Log log;
         RecorderPublisherStats stats{};
         std::size_t pending = 0;
         bool failing = false;  // told the log of a failure, and not yet of a success since
         bool dropping = false; // told the log that requests are dropped, and not yet that one went
         bool alive = true;
 
-        void info(const std::string& line) const {
-            if (log.info) {
-                log.info(line);
-            }
+        void info(const std::string_view line) const {
+            log.info_line(line);
         }
 
-        void error(const std::string& line) const {
-            if (log.error) {
-                log.error(line);
-            }
+        void error(const std::string_view line) const {
+            log.error_line(line);
         }
 
         void answered(const redis::RedisResult& result) {
@@ -81,7 +77,7 @@ namespace scoof::recorder {
     }
 
     RecorderPublisher::RecorderPublisher(const io::IOContext& context, const redis::RedisClient& client, const MarketRecorder& recorder, FeedStats feed,
-                                         RecorderLog log, RecorderPublisherConfig config, Now now):
+                                         cli::Log log, RecorderPublisherConfig config, Now now):
         _context(context),
         _client(client),
         _recorder(recorder),

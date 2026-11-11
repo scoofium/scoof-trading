@@ -14,15 +14,17 @@
 #include <vector>
 
 #include "adapter/common/feed/FeedData.h"
+#include "adapter/common/feed/FeedOutage.h"
+#include "adapter/common/feed/FeedSubscription.h"
 #include "adapter/common/feed/MarketFeedCallbacks.h"
 #include "adapter/common/feed/MarketFeedStats.h"
+#include "cli/Log.h"
 #include "io/IOContext.h"
 #include "model/instrument/Instruments.h"
 #include "model/liquidation/Liquidation.h"
 #include "recorder/MarketRecorder.h"
 #include "recorder/RecorderErrc.h"
 #include "recorder/RecorderError.h"
-#include "recorder/RecorderLog.h"
 #include "recorder/Recording.h"
 #include "support/recorder_test_support.h"
 
@@ -133,7 +135,7 @@ namespace {
         Instruments instruments;
         std::vector<std::string> infos;
         std::vector<std::string> errors;
-        recorder::RecorderLog log{
+        cli::Log log{
             .info = [this](const std::string_view line) { infos.emplace_back(line); },
             .error = [this](const std::string_view line) { errors.emplace_back(line); },
         };
@@ -222,4 +224,22 @@ TEST_F(RecordingTest, SavesEachInstrumentsListBesideItsRecordingOnceLoaded) {
                                                                                  {"BTCUSDT-SPOT.BYBIT", market.directory_of(BTC_SPOT)}}));
     EXPECT_TRUE(said(errors, "BTCUSDT-SPOT.BYBIT: its instrument is not saved with the recording, so a backtest needs it given: not fetched"));
     EXPECT_EQ(market.stats().written, 2u);
+}
+
+TEST_F(RecordingTest, WhatTheFeedLosesIsSaid) {
+    MarketRecorder market({.directory = directory});
+    const auto callbacks = recorder::recording_callbacks<LoadError>(market, log);
+    const std::vector<adapter::FeedSubscription> lost(3);
+    callbacks.on_disconnected(adapter::FeedOutage{.stream = "linear", .since = 1'000ms, .until = std::nullopt, .subscriptions = lost});
+    callbacks.on_reconnected(adapter::FeedOutage{.stream = "linear", .since = 1'000ms, .until = 4'500ms, .subscriptions = lost});
+    callbacks.on_refused("orderbook.50.SOLUSDT");
+    callbacks.on_instrument_error(LoadError{"timed out"});
+
+    EXPECT_TRUE(said(errors, "stream linear lost at 1000 ms: its 3 subscriptions record nothing until it is back"));
+    EXPECT_TRUE(said(infos, "stream linear back at 4500 ms: 3500 ms missing from its recordings"));
+    EXPECT_TRUE(said(errors, "the venue has no orderbook.50.SOLUSDT: not recorded"));
+    EXPECT_TRUE(said(errors, "loading the instruments failed, trying again: timed out"));
+    // Of a log of nothing, nothing, rather than a failure.
+    const cli::Log silent;
+    recorder::recording_callbacks<LoadError>(market, silent).on_refused("anything");
 }

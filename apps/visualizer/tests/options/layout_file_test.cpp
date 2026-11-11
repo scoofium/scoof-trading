@@ -8,7 +8,7 @@
 
 namespace {
     using scoof::visualizer::default_layout_file;
-    using scoof::visualizer::EnvLookup;
+    using scoof::cli::EnvLookup;
 
     // An environment of `variables` alone.
     EnvLookup environment(const std::map<std::string, std::string>& variables) {

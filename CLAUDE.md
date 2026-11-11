@@ -276,6 +276,20 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   (`--redis-prefix`; the password from `SCOOF_REDIS_PASSWORD`); `app/backtest_main.cpp` links the adapters, reads
   saved instrument lists with the venues' `InstrumentLoader::read_saved()`, and knows the
   layout of the recordings in `data/`.
+- **cli** (in `apps/common/`: `cli`, namespace `scoof::cli`, on libtools alone): what the
+  programs under `apps/` share of being command line programs, so that they read their options
+  and write their logs alike. `ArgScanner` walks a command line: options, the value an option
+  takes from the argument after it (missing when that is another option, so that `--out
+  --help` is no directory "--help"), operands, and `--`, after which all are operands.
+  `OptionValues.h` reads the values (`non_empty()`, `whole()` within a range, `day()`,
+  `list()` of comma separated parts, `add_once()` for an option given again), each error an
+  `OptionError` (`OptionErrc`) naming the option: every program's parser fails with it, and its
+  own error type is of what it does once running. `Log` (`info`, `error`, null-safe
+  `info_line()` / `error_line()`) is where a run speaks, `console_log()` one of the standard
+  output and error, each line stamped (`stamped_line()`). `Venue` names the venues the
+  recorder and the downloader can be told, each with its `default_instrument()`;
+  `Environment.h` reads the environment through an `EnvLookup` a test can give. A program's
+  options take --help over anything else they find amiss once read.
 - **recorder** (in `apps/recorder/`: `recorder`, `recorder_redis`, program `scoof_recorder`, namespace `scoof::recorder`): records a
   venue's public market data, live, to Parquet files libstore reads back. `MarketRecorder`
   owns libstore's `AsyncRecorder` of trades, quotes, books, funding rates and liquidations: `add()` an
@@ -286,11 +300,12 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   record, and log outages; `run_recording()` runs any `RecordableFeed` (Bybit's and OKX's
   `MarketFeed`) into it: once the feed is ready, adds each instrument's data (funding of
   perpetuals only, liquidations of contracts only), starts the recorder, subscribes, says the counts every `--stats`, and on
-  SIGINT/SIGTERM or `--seconds` writes and closes every file. Its log is a `RecorderLog` of the
-  program's, not librobot's `Reporter`, as it links no robot. `InstrumentPages` keeps the venue's
+  SIGINT/SIGTERM or `--seconds` writes and closes every file. Its log is the program's `cli::Log`,
+  not librobot's `Reporter`, as it links no robot. `InstrumentPages` keeps the venue's
   instruments responses as the feed fetched them (through the `RestFetch` it wraps), and
   `run_recording()`'s `SaveInstruments` writes them beside each instrument's files as
-  `instruments_<YYYYMMDD_HHMM>_<n>.json`, each run's list kept, so that a backtest of the
+  `instruments_<YYYYMMDD_HHMM>_<n>.json` (`save_instruments()`, each page through a `.part`,
+  named once all are, so that a list under its name is whole), each run's list kept, so that a backtest of the
   recording reads the instrument as the venue listed it when its first period was recorded. `recorder/redis/` (`recorder_redis`, so that the recorder alone builds no
   Boost.Redis): `RecorderPublisher` writes how the recording goes to Redis for a dashboard
   (`--redis HOST[:PORT]`, `--redis-prefix`), every `RecorderPublisherConfig::every`: a
@@ -304,8 +319,8 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   `scoof::downloader`): a venue's bars of the past, fetched over its REST API through the feeds'
   `request_bars()` and written to Parquet, a file for each UTC day of each instrument's bars, as
   libstore's `recording/BarHistoryLayout.h` names them, beside a recording of the instrument.
-  `DownloaderOptions.h` parses the command line. `plan_download()` makes the `DownloadPlan`, the
-  `DayDownload`s left: only days already over, and not those with their file, so that running
+  `DownloaderOptions.h` parses the command line. `plan_download()` makes the `DownloadPlan`: the
+  instruments asked for, which the program checks are its venue's, and the `DayDownload`s left: only days already over, and not those with their file, so that running
   it again goes on from where it stopped. `write_bars_file()` writes a day through a `.part`,
   renamed once complete, the instrument as the venue listed it and the bar type in its metadata (libstore's `bar_options()`), every bar of that type; its rows' ts_local is when they were fetched, so says nothing of their
   delay; no bars make a file of no rows, so that the day is not fetched again.

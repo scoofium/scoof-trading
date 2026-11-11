@@ -24,13 +24,13 @@
 #include "adapter/common/history/HistoryError.h"
 #include "adapter/common/history/HistoryOutcome.h"
 #include "adapter/common/history/HistoryQuery.h"
+#include "cli/Log.h"
 #include "downloader/BarsInADay.h"
 #include "downloader/Download.h"
 #include "downloader/DownloadConfig.h"
-#include "downloader/DownloaderOptions.h"
-#include "downloader/DownloadLog.h"
 #include "downloader/DownloadPlan.h"
 #include "downloader/DownloadResult.h"
+#include "downloader/DownloaderOptions.h"
 #include "io/IOContext.h"
 #include "model/bar/Bar.h"
 #include "model/bar/BarSpecification.h"
@@ -203,7 +203,7 @@ namespace {
         DownloadConfig config{.retries = 2, .retry_wait = 1ms, .longest_wait = 4ms, .give_up_after = 3, .ready_poll = 1ms};
         std::vector<std::string> infos;
         std::vector<std::string> errors;
-        downloader::DownloadLog log{
+        cli::Log log{
             .info = [this](const std::string_view line) { infos.emplace_back(line); },
             .error = [this](const std::string_view line) { errors.emplace_back(line); },
         };
@@ -484,9 +484,16 @@ TEST(DownloadCallbacksTest, ALoadThatFailsIsSaid) {
         std::string detail;
     };
     std::vector<std::string> lines;
-    const downloader::DownloadLog log{.error = [&](const std::string_view line) { lines.emplace_back(line); }};
+    const cli::Log log{.error = [&](const std::string_view line) { lines.emplace_back(line); }};
 
     const auto callbacks = downloader::download_callbacks<LoadError>(log);
     callbacks.on_instrument_error(LoadError{"status 403"});
     EXPECT_EQ(lines, std::vector<std::string>{"loading the instruments failed, trying again: status 403"});
+}
+
+TEST(DayQueryTest, IsOfTheBarsThatOpenOnTheDay) {
+    // Its ends included: the first millisecond of the day, and the last.
+    const auto query = downloader::day_query(sys_days(2026y / October / 1d));
+    EXPECT_EQ(query.start, duration_cast<milliseconds>(sys_days(2026y / October / 1d).time_since_epoch()));
+    EXPECT_EQ(query.end, duration_cast<milliseconds>(sys_days(2026y / October / 2d).time_since_epoch()) - 1ms);
 }

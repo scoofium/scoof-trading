@@ -12,7 +12,6 @@
 #include <optional>
 #include <print>
 #include <set>
-#include <string>
 #include <string_view>
 #include <vector>
 
@@ -23,11 +22,13 @@
 #include "adapter/okx/feed/MarketFeed.h"
 #include "adapter/okx/instrument/InstrumentLoadError.h"
 #include "adapter/okx/instrument/Symbology.h"
+#include "cli/ConsoleLog.h"
+#include "cli/Log.h"
+#include "cli/Venue.h"
 #include "connect/https/HttpsClient.h"
 #include "downloader/Download.h"
 #include "downloader/DownloadConfig.h"
 #include "downloader/DownloaderOptions.h"
-#include "downloader/DownloadLog.h"
 #include "downloader/DownloadPlan.h"
 #include "downloader/DownloadResult.h"
 #include "downloader/PacedFetch.h"
@@ -40,27 +41,8 @@
 #include "protocol/okx/Endpoints.h"
 
 namespace {
+    namespace cli = scoof::cli;
     namespace downloader = scoof::downloader;
-
-    // The venues this program fetches from, with the instrument each fetches unless told another.
-    constexpr std::string_view BYBIT_DEFAULT = "BTCUSDT-LINEAR.BYBIT";
-    constexpr std::string_view OKX_DEFAULT = "BTC-USDT-SWAP.OKX";
-
-    // A line of the log, stamped with its UTC time to the second.
-    void write_line(std::FILE* to, const std::string_view line) {
-        const auto now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
-        std::println(to, "{:%F %T} {}", now, line);
-        std::fflush(to);
-    }
-
-    // The instruments the options ask for, by their ids.
-    std::vector<std::string_view> instruments_of(const downloader::DownloaderOptions& options, const std::string_view default_instrument) {
-        std::vector<std::string_view> ids(options.instruments.begin(), options.instruments.end());
-        if (ids.empty()) {
-            ids.push_back(default_instrument);
-        }
-        return ids;
-    }
 
     // What the run comes to, as the program's exit code.
     int exit_code(const downloader::DownloadResult& result) {
@@ -68,14 +50,13 @@ namespace {
     }
 
     int download_bybit(const scoof::io::IOContext& context, const downloader::DownloaderOptions& options, const downloader::DownloadPlan& plan, const downloader::DownloadConfig& config,
-                       const downloader::DownloadLog& log) {
+                       const cli::Log& log) {
         // The feed loads the lists of the categories asked for only: each is a request or more.
         std::set<scoof::bybit::Category> categories;
-        for (const std::string_view id: instruments_of(options, BYBIT_DEFAULT)) {
-            const auto instrument = scoof::InstrumentId::from(id);
-            const auto symbol = instrument ? scoof::adapter::bybit::bybit_symbol(*instrument) : std::nullopt;
+        for (const scoof::InstrumentId& instrument: plan.instruments) {
+            const auto symbol = scoof::adapter::bybit::bybit_symbol(instrument);
             if (!symbol) {
-                std::println(stderr, "error: {} is no Bybit instrument id, as {}", id, BYBIT_DEFAULT);
+                std::println(stderr, "error: {} is no Bybit instrument id, as {}", instrument.value(), cli::default_instrument(cli::Venue::bybit));
                 return 2;
             }
             categories.insert(symbol->category);
@@ -94,11 +75,10 @@ namespace {
     }
 
     int download_okx(const scoof::io::IOContext& context, const downloader::DownloaderOptions& options, const downloader::DownloadPlan& plan, const downloader::DownloadConfig& config,
-                     const downloader::DownloadLog& log) {
-        for (const std::string_view id: instruments_of(options, OKX_DEFAULT)) {
-            const auto instrument = scoof::InstrumentId::from(id);
-            if (!instrument || !scoof::adapter::okx::inst_id(*instrument)) {
-                std::println(stderr, "error: {} is no OKX instrument id, as {}", id, OKX_DEFAULT);
+                     const cli::Log& log) {
+        for (const scoof::InstrumentId& instrument: plan.instruments) {
+            if (!scoof::adapter::okx::inst_id(instrument)) {
+                std::println(stderr, "error: {} is no OKX instrument id, as {}", instrument.value(), cli::default_instrument(cli::Venue::okx));
                 return 2;
             }
         }
@@ -116,11 +96,7 @@ namespace {
 }
 
 int main(const int argc, char** argv) {
-    const auto usage = [] {
-        return std::format("usage: scoof_downloader\n{}\n  venues: bybit, okx, each with an instrument of its own fetched by default,\n"
-                           "          {} and {}",
-                           downloader::DOWNLOADER_USAGE, BYBIT_DEFAULT, OKX_DEFAULT);
-    };
+    const auto usage = [] { return std::format("usage: scoof_downloader\n{}\n{}", downloader::DOWNLOADER_USAGE, cli::VENUES_USAGE); };
     const std::vector<std::string_view> args(argv + 1, argv + argc);
     const auto options = downloader::parse_downloader_options(args);
     if (!options) {
@@ -131,25 +107,21 @@ int main(const int argc, char** argv) {
         std::println("{}", usage());
         return 0;
     }
-    const bool bybit = options->venue == "bybit";
-    if (!bybit && options->venue != "okx") {
-        std::println(stderr, "error: no venue {}: bybit or okx\n{}", options->venue, usage());
-        return 2;
-    }
 
     const auto today = std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now());
-    const auto plan = downloader::plan_download(*options, bybit ? BYBIT_DEFAULT : OKX_DEFAULT, today);
+    const auto plan = downloader::plan_download(*options, cli::default_instrument(options->venue), today);
     if (!plan) {
         std::println(stderr, "error: {}\n{}", plan.error().detail, usage());
         return 2;
     }
-    const downloader::DownloadLog log{
-        .info = [](const std::string_view line) { write_line(stdout, line); },
-        .error = [](const std::string_view line) { write_line(stderr, line); },
-    };
+    const cli::Log log = cli::console_log();
     const downloader::DownloadConfig config{.retries = options->retries};
 
     // The loop first, so that it outlives the feed, whose requests run on it.
     const scoof::io::IOContext context;
-    return bybit ? download_bybit(context, *options, *plan, config, log) : download_okx(context, *options, *plan, config, log);
+    switch (options->venue) {
+        case cli::Venue::bybit: return download_bybit(context, *options, *plan, config, log);
+        case cli::Venue::okx:   return download_okx(context, *options, *plan, config, log);
+    }
+    return 2;
 }

@@ -16,8 +16,9 @@ target_sources(recorder PUBLIC
 )
 target_compile_features(recorder PUBLIC cxx_std_23)
 target_include_directories(recorder PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib)
-# adapter_common for what a feed hands on, and libio for the loop the recording runs.
-target_link_libraries(recorder PUBLIC store adapter_common io)
+# cli for the command line and the log, adapter_common for what a feed hands on, and libio for
+# the loop the recording runs.
+target_link_libraries(recorder PUBLIC cli store adapter_common io)
 
 strict_build_mode(recorder)
 

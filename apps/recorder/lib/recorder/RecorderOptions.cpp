@@ -4,10 +4,12 @@
 #include <cstdint>
 #include <format>
 #include <optional>
-#include <ranges>
+#include <string_view>
+#include <utility>
 
+#include "cli/ArgScanner.h"
+#include "cli/OptionValues.h"
 #include "tools/net/HostPort.h"
-#include "tools/str/WholeNumber.h"
 
 namespace scoof::recorder {
     namespace {
@@ -26,13 +28,17 @@ namespace scoof::recorder {
             return std::nullopt;
         }
 
-        std::expected<std::vector<adapter::FeedData>, RecorderError> data_list(const std::string_view list) {
+        std::expected<std::vector<adapter::FeedData>, cli::OptionError> data_list(const std::string_view name, const std::string_view list) {
+            constexpr std::string_view KINDS = "trades, quotes, book, funding, liquidations";
+            const auto parts = cli::list(name, list, std::format("of {}", KINDS));
+            if (!parts) {
+                return std::unexpected(parts.error());
+            }
             std::vector<adapter::FeedData> out;
-            for (const auto part: std::views::split(list, ',')) {
-                const std::string_view name(part.begin(), part.end());
-                const auto data = data_of(name);
+            for (const std::string_view part: *parts) {
+                const auto data = data_of(part);
                 if (!data) {
-                    return std::unexpected(RecorderError{RecorderErrc::invalid_value, std::format("--data {}: {} is none of trades, quotes, book, funding, liquidations", list, name)});
+                    return std::unexpected(cli::invalid(name, list, std::format("{} is none of {}", part, KINDS)));
                 }
                 if (!std::ranges::contains(out, *data)) {
                     out.push_back(*data);
@@ -42,83 +48,77 @@ namespace scoof::recorder {
         }
     }
 
-    std::expected<RecorderOptions, RecorderError> parse_recorder_options(const std::span<const std::string_view> args) {
+    std::expected<RecorderOptions, cli::OptionError> parse_recorder_options(const std::span<const std::string_view> args) {
         // The longest run a deadline can be set for: timers count in nanoseconds, which overflow
         // past about 292 years.
         constexpr auto LONGEST = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::nanoseconds::max());
         constexpr auto DAY = std::chrono::minutes(std::chrono::days(1));
+        constexpr std::string_view VALUED[] = {"--venue", "--instrument", "--data", "--out", "--period", "--stats", "--seconds", "--redis", "--redis-prefix"};
         RecorderOptions options;
         bool prefixed = false; // --redis-prefix given
-        for (std::size_t i = 0; i < args.size(); ++i) {
-            const std::string_view arg = args[i];
-            if (arg == "--help" || arg == "-h") {
+        cli::ArgScanner scanner(args);
+        while (const auto arg = scanner.next()) {
+            if (*arg == "--help" || *arg == "-h") {
                 options.help = true;
                 continue;
             }
-            if (i + 1 == args.size()) {
-                return std::unexpected(RecorderError{RecorderErrc::missing_value, std::format("{} needs a value, or is no option", arg)});
+            // Every other option takes a value.
+            if (scanner.operand() || !std::ranges::contains(VALUED, *arg)) {
+                return std::unexpected(scanner.unknown());
             }
-            const std::string_view value = args[++i];
-            if (arg == "--venue") {
-                options.venue = value;
-            } else if (arg == "--instrument") {
-                if (value.empty()) {
-                    return std::unexpected(RecorderError{RecorderErrc::invalid_value, "--instrument: an instrument id, not nothing"});
-                }
-                if (std::ranges::contains(options.instruments, value)) {
-                    return std::unexpected(RecorderError{RecorderErrc::conflict, std::format("--instrument {}: given already", value)});
-                }
-                options.instruments.emplace_back(value);
-            } else if (arg == "--data") {
-                auto data = data_list(value);
-                if (!data) {
-                    return std::unexpected(std::move(data.error()));
-                }
-                options.data = std::move(*data);
-            } else if (arg == "--out") {
-                if (value.empty()) {
-                    return std::unexpected(RecorderError{RecorderErrc::invalid_value, "--out: a directory, not nothing"});
-                }
-                options.out = value;
-            } else if (arg == "--period") {
-                const auto minutes = whole_number<std::int64_t>(value);
-                if (!minutes || *minutes <= 0 || *minutes > DAY.count() || DAY.count() % *minutes != 0) {
-                    return std::unexpected(RecorderError{RecorderErrc::invalid_value, std::format("--period {}: a number of minutes that divides a day", value)});
-                }
-                options.period = std::chrono::minutes(*minutes);
-            } else if (arg == "--stats") {
-                const auto seconds = whole_number<std::int64_t>(value);
-                if (!seconds || *seconds < 0 || *seconds > LONGEST.count()) {
-                    return std::unexpected(RecorderError{RecorderErrc::invalid_value, std::format("--stats {}: a number of seconds", value)});
-                }
-                options.stats_every = std::chrono::seconds(*seconds);
-            } else if (arg == "--seconds") {
-                const auto seconds = whole_number<std::int64_t>(value);
-                if (!seconds || *seconds < 0 || *seconds > LONGEST.count()) {
-                    return std::unexpected(RecorderError{RecorderErrc::invalid_value, std::format("--seconds {}: a number of seconds", value)});
-                }
-                options.duration = std::chrono::seconds(*seconds);
-            } else if (arg == "--redis") {
-                const auto address = parse_host_port(value);
+            const auto value = scanner.value();
+            if (!value) {
+                return std::unexpected(value.error());
+            }
+            const auto seconds = [&](const std::string_view what) { return cli::whole<std::int64_t>(*arg, *value, what, 0, LONGEST.count()); };
+            // Each sets what it reads, or says why it cannot.
+            std::expected<void, cli::OptionError> read;
+            if (*arg == "--venue") {
+                read = cli::parse_venue(*arg, *value).transform([&](const cli::Venue venue) { options.venue = venue; });
+            } else if (*arg == "--instrument") {
+                read = cli::add_once(options.instruments, *arg, *value, "an instrument id");
+            } else if (*arg == "--data") {
+                read = data_list(*arg, *value).transform([&](std::vector<adapter::FeedData> data) { options.data = std::move(data); });
+            } else if (*arg == "--out") {
+                read = cli::non_empty(*arg, *value, "a directory").transform([&](const std::string_view out) { options.out = out; });
+            } else if (*arg == "--period") {
+                read = cli::whole<std::int64_t>(*arg, *value, "a number of minutes that divides a day", 1, DAY.count())
+                           .and_then([&](const std::int64_t minutes) -> std::expected<void, cli::OptionError> {
+                               if (DAY.count() % minutes != 0) {
+                                   return std::unexpected(cli::invalid(*arg, *value, "a number of minutes that divides a day"));
+                               }
+                               options.period = std::chrono::minutes(minutes);
+                               return {};
+                           });
+            } else if (*arg == "--stats") {
+                read = seconds("a number of seconds").transform([&](const std::int64_t every) { options.stats_every = std::chrono::seconds(every); });
+            } else if (*arg == "--seconds") {
+                read = seconds("a number of seconds").transform([&](const std::int64_t duration) { options.duration = std::chrono::seconds(duration); });
+            } else if (*arg == "--redis") {
+                const auto address = parse_host_port(*value);
                 if (!address) {
-                    return std::unexpected(RecorderError{RecorderErrc::invalid_value, std::format("--redis {}: a host, and perhaps :port", value)});
+                    read = std::unexpected(cli::invalid(*arg, *value, "a host, and perhaps :port"));
+                } else {
+                    options.redis_host = address->host;
+                    if (!address->port.empty()) {
+                        options.redis_port = address->port;
+                    }
                 }
-                options.redis_host = address->host;
-                if (!address->port.empty()) {
-                    options.redis_port = address->port;
-                }
-            } else if (arg == "--redis-prefix") {
-                if (value.empty()) {
-                    return std::unexpected(RecorderError{RecorderErrc::invalid_value, "--redis-prefix: a name, not nothing"});
-                }
-                options.redis_prefix = value;
-                prefixed = true;
             } else {
-                return std::unexpected(RecorderError{RecorderErrc::unknown_option, std::format("{}: no such option", arg)});
+                read = cli::non_empty(*arg, *value, "a name").transform([&](const std::string_view prefix) {
+                    options.redis_prefix = prefix;
+                    prefixed = true;
+                });
+            }
+            if (!read) {
+                return std::unexpected(std::move(read.error()));
             }
         }
+        if (options.help) {
+            return options;
+        }
         if (prefixed && options.redis_host.empty()) {
-            return std::unexpected(RecorderError{RecorderErrc::conflict, "--redis-prefix names Redis keys, but no --redis says where to write them"});
+            return std::unexpected(cli::OptionError{cli::OptionErrc::conflict, "--redis-prefix names Redis keys, but no --redis says where to write them"});
         }
         return options;
     }

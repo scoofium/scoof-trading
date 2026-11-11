@@ -5,6 +5,7 @@
 #include <format>
 #include <fstream>
 #include <system_error>
+#include <vector>
 
 #include "connect/https/message/HttpsResult.h"
 #include "recorder/RecorderErrc.h"
@@ -47,17 +48,38 @@ namespace scoof::recorder {
             return std::unexpected(RecorderError{RecorderErrc::not_recordable, std::format("{}: no instruments to save, as the venue's were not fetched", directory.string())});
         }
         std::error_code error;
-        std::filesystem::create_directories(directory, error);
+        static_cast<void>(std::filesystem::create_directories(directory, error)); // false for one there already: `error` says what matters
         if (error) {
             return std::unexpected(RecorderError{RecorderErrc::write_failed, std::format("{}: {}", directory.string(), error.message())});
         }
+        // Every page is written as its .part first, and named only once all of them are: a page
+        // under its name is always whole, so that a crash or a full disk midway leaves no list a
+        // backtest would read as the venue's, which the recording's Parquet files keep to too.
+        std::vector<std::filesystem::path> parts;
+        const auto remove_parts = [&parts] {
+            for (const auto& part: parts) {
+                std::error_code ignored;
+                static_cast<void>(std::filesystem::remove(part, ignored)); // what it failed for is told already
+            }
+        };
         for (std::size_t i = 0; i < pages.size(); ++i) {
-            const std::filesystem::path path = directory / store::instruments_file_name(saved, i + 1);
-            std::ofstream file(path, std::ios::binary | std::ios::trunc);
+            std::filesystem::path part = directory / store::instruments_file_name(saved, i + 1);
+            part += ".part";
+            parts.push_back(part);
+            std::ofstream file(part, std::ios::binary | std::ios::trunc);
             file.write(pages[i].data(), static_cast<std::streamsize>(pages[i].size()));
             file.close();
             if (!file) {
-                return std::unexpected(RecorderError{RecorderErrc::write_failed, std::format("{}: cannot be written", path.string())});
+                remove_parts();
+                return std::unexpected(RecorderError{RecorderErrc::write_failed, std::format("{}: cannot be written", part.string())});
+            }
+        }
+        for (std::size_t i = 0; i < parts.size(); ++i) {
+            const std::filesystem::path path = directory / store::instruments_file_name(saved, i + 1);
+            std::filesystem::rename(parts[i], path, error);
+            if (error) {
+                remove_parts();
+                return std::unexpected(RecorderError{RecorderErrc::write_failed, std::format("{}: renaming {} to it: {}", path.string(), parts[i].string(), error.message())});
             }
         }
         // Pages past the last, of a list that was longer when saved before that minute, are no

@@ -6,11 +6,11 @@
 #include <string_view>
 #include <vector>
 
-#include "inspector/InspectorErrc.h"
+#include "cli/OptionErrc.h"
 #include "inspector/InspectorOptions.h"
 
 namespace {
-    using scoof::inspector::InspectorErrc;
+    using scoof::cli::OptionErrc;
 
     auto parse(const std::vector<std::string_view>& args) {
         return scoof::inspector::parse_inspector_options(args);
@@ -47,8 +47,8 @@ TEST(InspectorOptionsTest, HelpNeedsNoPath) {
 TEST(InspectorOptionsTest, RefusesNoPathAndOptionsItDoesNotKnow) {
     const auto none = parse({"--columns"});
     ASSERT_FALSE(none);
-    EXPECT_EQ(none.error().errc, InspectorErrc::missing_value);
+    EXPECT_EQ(none.error().errc, OptionErrc::missing_value);
     const auto unknown = parse({"a.parquet", "--verbose"});
     ASSERT_FALSE(unknown);
-    EXPECT_EQ(unknown.error().errc, InspectorErrc::unknown_option);
+    EXPECT_EQ(unknown.error().errc, OptionErrc::unknown_option);
 }

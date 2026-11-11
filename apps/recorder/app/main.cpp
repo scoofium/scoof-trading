@@ -13,7 +13,6 @@
 
 #include <chrono>
 #include <cstdio>
-#include <cstdlib>
 #include <expected>
 #include <filesystem>
 #include <format>
@@ -33,6 +32,10 @@
 #include "adapter/okx/feed/MarketFeed.h"
 #include "adapter/okx/instrument/InstrumentLoadError.h"
 #include "adapter/common/feed/FeedData.h"
+#include "cli/ConsoleLog.h"
+#include "cli/Environment.h"
+#include "cli/Log.h"
+#include "cli/Venue.h"
 #include "connect/https/HttpsClient.h"
 #include "connect/redis/RedisClient.h"
 #include "connect/redis/RedisOptions.h"
@@ -47,7 +50,6 @@
 #include "recorder/MarketRecorder.h"
 #include "recorder/RecorderErrc.h"
 #include "recorder/RecorderError.h"
-#include "recorder/RecorderLog.h"
 #include "recorder/RecorderOptions.h"
 #include "recorder/Recording.h"
 #include "recorder/redis/RecorderPublisher.h"
@@ -55,25 +57,8 @@
 #include "store/recording/RecordingLayout.h"
 
 namespace {
+    namespace cli = scoof::cli;
     namespace recorder = scoof::recorder;
-
-    // The venues this program records, with the instrument each records unless told another.
-    constexpr std::string_view BYBIT_DEFAULT = "BTCUSDT-LINEAR.BYBIT";
-    constexpr std::string_view OKX_DEFAULT = "BTC-USDT-SWAP.OKX";
-
-    // A line of the log, stamped with its UTC time to the second.
-    void write_line(std::FILE* to, const std::string_view line) {
-        const auto now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
-        std::println(to, "{:%F %T} {}", now, line);
-        std::fflush(to);
-    }
-
-    // Bybit's feed loads the lists of the categories recorded only: each is a request or more.
-    // The value of the environment variable `name`, or `fallback` when it is not set.
-    std::string from_environment(const char* name, std::string fallback) {
-        const char* value = std::getenv(name);
-        return value != nullptr && *value != '\0' ? std::string(value) : std::move(fallback);
-    }
 
     // The Redis server --redis names, if it names one, and what is written to it.
     struct Monitoring final {
@@ -81,10 +66,10 @@ namespace {
         recorder::RecorderPublisherConfig config;
     };
 
-    // What writes how the recording of `market` goes to Redis, started, `feed` reading the
-    // feed's counters; none without --redis.
+    // What writes how the recording of `market` goes to Redis, started, with the feed's counters
+    // as `feed` reads them; none without --redis.
     std::unique_ptr<recorder::RecorderPublisher> publishing(const Monitoring& monitoring, const scoof::io::IOContext& context, const recorder::MarketRecorder& market,
-                                                            recorder::RecorderPublisher::FeedStats feed, const recorder::RecorderLog& log) {
+                                                            recorder::RecorderPublisher::FeedStats feed, const cli::Log& log) {
         if (!monitoring.client) {
             return nullptr;
         }
@@ -103,14 +88,15 @@ namespace {
     // OKX's.
     constexpr std::string_view OKX_INSTRUMENTS_PATH = "/api/v5/public/instruments";
 
-    int record_bybit(const scoof::io::IOContext& context, recorder::MarketRecorder& market, const recorder::RecordingPlan& plan, const recorder::RecorderLog& log,
+    int record_bybit(const scoof::io::IOContext& context, recorder::MarketRecorder& market, const recorder::RecordingPlan& plan, const cli::Log& log,
                      const Monitoring& monitoring) {
+        // The feed loads the lists of the categories recorded only: each is a request or more.
         std::set<scoof::bybit::Category> categories;
         for (const std::string& id: plan.instruments) {
             const auto instrument = scoof::InstrumentId::from(id);
             const auto symbol = instrument ? scoof::adapter::bybit::bybit_symbol(*instrument) : std::nullopt;
             if (!symbol) {
-                std::println(stderr, "error: {} is no Bybit instrument id, as {}", id, BYBIT_DEFAULT);
+                std::println(stderr, "error: {} is no Bybit instrument id, as {}", id, cli::default_instrument(cli::Venue::bybit));
                 return 2;
             }
             categories.insert(symbol->category);
@@ -138,7 +124,7 @@ namespace {
         return recorder::run_recording(context, feed, instruments, market, plan, log, save);
     }
 
-    int record_okx(const scoof::io::IOContext& context, recorder::MarketRecorder& market, const recorder::RecordingPlan& plan, const recorder::RecorderLog& log,
+    int record_okx(const scoof::io::IOContext& context, recorder::MarketRecorder& market, const recorder::RecordingPlan& plan, const cli::Log& log,
                    const Monitoring& monitoring) {
         auto http = scoof::https::HttpsClient::create(context, {.host = std::string(scoof::okx::REST_HOST)});
         if (!http) {
@@ -160,11 +146,7 @@ namespace {
 }
 
 int main(const int argc, char** argv) {
-    const auto usage = [] {
-        return std::format("usage: scoof_recorder [options]\n{}\n  venues: bybit, okx, each with an instrument of its own recorded by default,\n"
-                           "          {} and {}",
-                           recorder::RECORDER_USAGE, BYBIT_DEFAULT, OKX_DEFAULT);
-    };
+    const auto usage = [] { return std::format("usage: scoof_recorder [options]\n{}\n{}", recorder::RECORDER_USAGE, cli::VENUES_USAGE); };
     const std::vector<std::string_view> args(argv + 1, argv + argc);
     const auto options = recorder::parse_recorder_options(args);
     if (!options) {
@@ -175,12 +157,6 @@ int main(const int argc, char** argv) {
         std::println("{}", usage());
         return 0;
     }
-    const bool bybit = options->venue == "bybit";
-    if (!bybit && options->venue != "okx") {
-        std::println(stderr, "error: no venue {}: bybit or okx\n{}", options->venue, usage());
-        return 2;
-    }
-
     recorder::RecordingPlan plan{
         .instruments = options->instruments,
         .data = options->data,
@@ -188,12 +164,9 @@ int main(const int argc, char** argv) {
         .duration = options->duration,
     };
     if (plan.instruments.empty()) {
-        plan.instruments.emplace_back(bybit ? BYBIT_DEFAULT : OKX_DEFAULT);
+        plan.instruments.emplace_back(cli::default_instrument(options->venue));
     }
-    const recorder::RecorderLog log{
-        .info = [](const std::string_view line) { write_line(stdout, line); },
-        .error = [](const std::string_view line) { write_line(stderr, line); },
-    };
+    const cli::Log log = cli::console_log();
 
     // The loop first, so that it outlives the feed, whose streams run on it; the recorder
     // before the feed too, as the feed's callbacks record to it; the Redis client before
@@ -203,8 +176,9 @@ int main(const int argc, char** argv) {
     if (!options->redis_host.empty()) {
         scoof::redis::RedisOptions redis;
         redis.client_name = "scoof_recorder";
-        redis.username = from_environment("SCOOF_REDIS_USER", redis.username);
-        redis.password = from_environment("SCOOF_REDIS_PASSWORD", "");
+        const cli::EnvLookup env = cli::process_environment();
+        redis.username = cli::environment_value(env, "SCOOF_REDIS_USER").value_or(redis.username);
+        redis.password = cli::environment_value(env, "SCOOF_REDIS_PASSWORD").value_or("");
         // The client's own lines are not logged: it tries to connect again every second, which
         // would fill the log while Redis is down. The publisher says once that it fails.
         auto client = scoof::redis::RedisClient::create(context, {.host = options->redis_host, .port = options->redis_port}, std::move(redis));
@@ -223,7 +197,7 @@ int main(const int argc, char** argv) {
         }
         monitoring.config.prefix = options->redis_prefix;
         monitoring.config.meta = {
-            {"venue", options->venue},
+            {"venue", std::string(cli::to_string(options->venue))},
             {"instruments", std::move(instruments)},
             {"data", std::move(data)},
             {"out", options->out.string()},
@@ -232,5 +206,9 @@ int main(const int argc, char** argv) {
         log.info(std::format("writing how the recording goes to Redis at {}:{}, under {}:", options->redis_host, options->redis_port, options->redis_prefix));
     }
     recorder::MarketRecorder market({.directory = options->out, .period = options->period});
-    return bybit ? record_bybit(context, market, plan, log, monitoring) : record_okx(context, market, plan, log, monitoring);
+    switch (options->venue) {
+        case cli::Venue::bybit: return record_bybit(context, market, plan, log, monitoring);
+        case cli::Venue::okx:   return record_okx(context, market, plan, log, monitoring);
+    }
+    return 2;
 }

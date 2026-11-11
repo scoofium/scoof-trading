@@ -2,7 +2,10 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
+#include <string_view>
+#include <format>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -14,6 +17,7 @@
 #include "model/domain/Rate.h"
 #include "model/funding/FundingRate.h"
 #include "model/tick/QuoteTick.h"
+#include "recorder/DataSeen.h"
 #include "recorder/MarketRecorder.h"
 #include "recorder/RecorderErrc.h"
 #include "store/metadata/InstrumentMetadata.h"
@@ -21,6 +25,7 @@
 #include "store/reader/FundingReader.h"
 #include "store/reader/QuoteReader.h"
 #include "store/reader/TradeReader.h"
+#include "store/recording/RecordedData.h"
 #include "support/recorder_test_support.h"
 
 namespace {
@@ -177,5 +182,29 @@ TEST_F(MarketRecorderTest, RefusesAPeriodThatDoesNotDivideADay) {
     const auto added = recorder.add(SOL_PERPETUAL, FeedData::Trades);
     ASSERT_FALSE(added);
     EXPECT_EQ(added.error().errc, RecorderErrc::invalid_value);
+    ASSERT_TRUE(recorder.close());
+}
+
+TEST_F(MarketRecorderTest, EachSeenSaysWhatWasGivenOfEachKindAdded) {
+    MarketRecorder recorder({.directory = directory});
+    ASSERT_TRUE(recorder.add(SOL_PERPETUAL, FeedData::Trades));
+    ASSERT_TRUE(recorder.add(SOL_PERPETUAL, FeedData::Quotes));
+    recorder.start();
+    recorder.record(trade(SOL, 142500, "1", on_7th(10h + 1s)));
+    recorder.record(trade(SOL, 142510, "2", on_7th(10h + 3s)));
+    // Of a kind not added, and of an instrument not added: counted, not seen.
+    recorder.record(FundingRate(SOL, Rate<>(1, 4), on_7th(16h), Price<>(142500, 3), on_7th(10h + 2s), on_7th(10h + 2s)));
+    recorder.record(trade(BTC_SPOT, 142500, "3", on_7th(10h + 4s)));
+
+    std::vector<std::string> seen;
+    recorder.each_seen([&seen](const std::string_view instrument, const store::RecordedData data, const recorder::DataSeen& of) {
+        seen.push_back(std::format("{} {} {} {}", instrument, store::file_kind(data), of.items, of.last ? std::to_string(of.last->count()) : "none"));
+    });
+    std::ranges::sort(seen);
+    EXPECT_EQ(seen, (std::vector<std::string>{
+                        std::format("SOLUSDT-LINEAR.BYBIT quotes 0 none"),
+                        std::format("SOLUSDT-LINEAR.BYBIT trades 2 {}", on_7th(10h + 3s).count()),
+                    }));
+    EXPECT_EQ(recorder.stats().unrecorded, 2u);
     ASSERT_TRUE(recorder.close());
 }

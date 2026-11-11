@@ -11,7 +11,7 @@
 #include "model/bar/PriceType.h"
 #include "model/domain/InstrumentId.h"
 #include "visualizer/view/ViewerSettings.h"
-#include "visualizer/VisualizerError.h"
+#include "cli/OptionError.h"
 
 namespace scoof::visualizer {
     // What the viewer is asked to show, from its command line.
@@ -40,7 +40,8 @@ namespace scoof::visualizer {
         "  --layout: where the layout of the windows is kept between runs, made if it is not there";
 
     // The options `args` give, the program's name not among them. Why not, for an argument it
-    // does not know, or a value missing or not what its option takes.
+    // does not know, a value missing or not what its option takes, or --bars without
+    // --instrument; with --help, only for what cannot be read at all, as nothing is to be shown.
     [[nodiscard]]
-    std::expected<VisualizerOptions, VisualizerError> parse_visualizer_options(std::span<const std::string_view> args);
+    std::expected<VisualizerOptions, cli::OptionError> parse_visualizer_options(std::span<const std::string_view> args);
 }

@@ -18,6 +18,7 @@
 #include "adapter/common/feed/FeedOutage.h"
 #include "adapter/common/feed/MarketFeedCallbacks.h"
 #include "adapter/common/feed/MarketFeedStats.h"
+#include "cli/Log.h"
 #include "io/IOContext.h"
 #include "io/Timer.h"
 #include "model/domain/InstrumentId.h"
@@ -30,7 +31,6 @@
 #include "recorder/MarketRecorder.h"
 #include "recorder/RecorderErrc.h"
 #include "recorder/RecorderError.h"
-#include "recorder/RecorderLog.h"
 
 namespace scoof::recorder {
     // A venue's MarketFeed, as the recording uses it: Bybit's and OKX's alike.
@@ -69,12 +69,7 @@ namespace scoof::recorder {
     // outlive the feed.
     template<typename LoadError>
     [[nodiscard]]
-    adapter::MarketFeedCallbacks<LoadError> recording_callbacks(MarketRecorder& recorder, const RecorderLog& log) {
-        const auto say = [](const std::function<void(std::string_view)>& to, const std::string& line) {
-            if (to) {
-                to(line);
-            }
-        };
+    adapter::MarketFeedCallbacks<LoadError> recording_callbacks(MarketRecorder& recorder, const cli::Log& log) {
         return adapter::MarketFeedCallbacks<LoadError>{
             .on_quote = [&recorder](const QuoteTick& quote) { recorder.record(quote); },
             .on_trade = [&recorder](const TradeTick& trade) { recorder.record(trade); },
@@ -82,17 +77,17 @@ namespace scoof::recorder {
             .on_book = [&recorder](const OrderBookDeltas& book) { recorder.record(book); },
             .on_funding = [&recorder](const FundingRate& funding) { recorder.record(funding); },
             .on_liquidation = [&recorder](const Liquidation& liquidation) { recorder.record(liquidation); },
-            .on_refused = [&log, say](const std::string_view topic) { say(log.error, std::format("the venue has no {}: not recorded", topic)); },
-            .on_instrument_error = [&log, say](const LoadError& error) {
-                say(log.error, std::format("loading the instruments failed, trying again: {}", error.detail));
+            .on_refused = [&log](const std::string_view topic) { log.error_line(std::format("the venue has no {}: not recorded", topic)); },
+            .on_instrument_error = [&log](const LoadError& error) {
+                log.error_line(std::format("loading the instruments failed, trying again: {}", error.detail));
             },
-            .on_disconnected = [&log, say](const adapter::FeedOutage& outage) {
-                say(log.error, std::format("stream {} lost at {} ms: its {} subscriptions record nothing until it is back", outage.stream, outage.since.count(),
+            .on_disconnected = [&log](const adapter::FeedOutage& outage) {
+                log.error_line(std::format("stream {} lost at {} ms: its {} subscriptions record nothing until it is back", outage.stream, outage.since.count(),
                                            outage.subscriptions.size()));
             },
-            .on_reconnected = [&log, say](const adapter::FeedOutage& outage) {
+            .on_reconnected = [&log](const adapter::FeedOutage& outage) {
                 const auto until = outage.until.value_or(outage.since);
-                say(log.info, std::format("stream {} back at {} ms: {} ms missing from its recordings", outage.stream, until.count(), (until - outage.since).count()));
+                log.info_line(std::format("stream {} back at {} ms: {} ms missing from its recordings", outage.stream, until.count(), (until - outage.since).count()));
             },
         };
     }
@@ -110,17 +105,9 @@ namespace scoof::recorder {
     // failed to be written, or was dropped as the writer fell behind. Runs `context` on the calling thread.
     template<RecordableFeed Feed>
     int run_recording(const io::IOContext& context, Feed& feed, const Instruments& instruments, MarketRecorder& recorder, const RecordingPlan& plan,
-                      const RecorderLog& log, const SaveInstruments& save = {}) {
-        const auto info = [&](const std::string& line) {
-            if (log.info) {
-                log.info(line);
-            }
-        };
-        const auto error = [&](const std::string& line) {
-            if (log.error) {
-                log.error(line);
-            }
-        };
+                      const cli::Log& log, const SaveInstruments& save = {}) {
+        const auto info = [&log](const std::string_view line) { log.info_line(line); };
+        const auto error = [&log](const std::string_view line) { log.error_line(line); };
         bool failed = false;
         io::Timer waiting;
         io::Timer reporting;

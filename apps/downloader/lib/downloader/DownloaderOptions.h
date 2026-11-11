@@ -9,7 +9,8 @@
 #include <string_view>
 #include <vector>
 
-#include "downloader/DownloaderError.h"
+#include "cli/OptionError.h"
+#include "cli/Venue.h"
 #include "model/bar/BarAggregation.h"
 #include "model/bar/BarSpecification.h"
 #include "model/bar/PriceType.h"
@@ -17,7 +18,7 @@
 namespace scoof::downloader {
     // What the downloader is asked to fetch, from its command line.
     struct DownloaderOptions final {
-        std::string venue = "bybit";
+        cli::Venue venue = cli::Venue::bybit;
         // The instruments, by their ids; the venue's default if none is given.
         std::vector<std::string> instruments{};
         // The bars of each, in order, each once.
@@ -53,7 +54,8 @@ namespace scoof::downloader {
         "  --retries: how many times to try a day again when it fails, waiting longer each time, 0 for never";
 
     // The options `args` give, the program's name not among them. Why not, for an argument it
-    // does not know, a value missing or not what its option takes, or no --from.
+    // does not know, a value missing or not what its option takes, or no --from; with --help,
+    // only for what cannot be read at all, as nothing is to be downloaded.
     [[nodiscard]]
-    std::expected<DownloaderOptions, DownloaderError> parse_downloader_options(std::span<const std::string_view> args);
+    std::expected<DownloaderOptions, cli::OptionError> parse_downloader_options(std::span<const std::string_view> args);
 }

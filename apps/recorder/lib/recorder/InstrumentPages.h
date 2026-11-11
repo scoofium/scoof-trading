@@ -45,8 +45,9 @@ namespace scoof::recorder {
     // Writes `pages` into `directory`, a recording's, as the list saved at `saved`: its
     // instruments_<saved>_<n>.json from 1 on (store/recording/RecordingLayout.h), beside the
     // lists of earlier runs, which are kept. A list saved again the same minute replaces the
-    // one there, its pages past the last removed. Fails for no page, or a file that cannot be
-    // written.
+    // one there, its pages past the last removed. Each page is written as its .part, and named
+    // once every one is, so that a page under its name is whole. Fails for no page, or a file
+    // that cannot be written or named, leaving no .part behind.
     [[nodiscard]]
     std::expected<void, RecorderError> save_instruments(const std::filesystem::path& directory, std::span<const std::string_view> pages, store::SavedAt saved);
 }

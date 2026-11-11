@@ -1,19 +1,13 @@
 #include "visualizer/options/LayoutFile.h"
 
-#include <cstdlib>
-
 namespace scoof::visualizer {
     namespace {
-        std::optional<std::filesystem::path> path_of(const EnvLookup& env, const char* name) {
-            const char* value = env(name);
-            if (value == nullptr || *value == '\0') {
-                return std::nullopt;
-            }
-            return std::filesystem::path(value);
+        std::optional<std::filesystem::path> path_of(const cli::EnvLookup& env, const char* name) {
+            return cli::environment_value(env, name).transform([](const std::string& value) { return std::filesystem::path(value); });
         }
     }
 
-    std::optional<std::filesystem::path> default_layout_file(const EnvLookup& env) {
+    std::optional<std::filesystem::path> default_layout_file(const cli::EnvLookup& env) {
 #if defined(_WIN32)
         auto config = path_of(env, "APPDATA");
 #else
@@ -31,6 +25,6 @@ namespace scoof::visualizer {
     }
 
     std::optional<std::filesystem::path> default_layout_file() {
-        return default_layout_file([](const char* name) { return std::getenv(name); });
+        return default_layout_file(cli::process_environment());
     }
 }

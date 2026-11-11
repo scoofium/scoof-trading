@@ -9,12 +9,13 @@
 #include <vector>
 
 #include "adapter/common/feed/FeedData.h"
-#include "recorder/RecorderError.h"
+#include "cli/OptionError.h"
+#include "cli/Venue.h"
 
 namespace scoof::recorder {
     // What the recorder is asked to record, from its command line.
     struct RecorderOptions final {
-        std::string venue = "bybit";
+        cli::Venue venue = cli::Venue::bybit;
         // The instruments, by their ids; the venue's default if none is given.
         std::vector<std::string> instruments{};
         // What is recorded of each, in order, each once. Funding only of perpetuals,
@@ -53,7 +54,7 @@ namespace scoof::recorder {
 
     // The options `args` give, the program's name not among them. Why not, for an argument it
     // does not know, a value missing or not what its option takes, or --redis-prefix without
-    // --redis.
+    // --redis; with --help, only for what cannot be read at all, as nothing is to be recorded.
     [[nodiscard]]
-    std::expected<RecorderOptions, RecorderError> parse_recorder_options(std::span<const std::string_view> args);
+    std::expected<RecorderOptions, cli::OptionError> parse_recorder_options(std::span<const std::string_view> args);
 }

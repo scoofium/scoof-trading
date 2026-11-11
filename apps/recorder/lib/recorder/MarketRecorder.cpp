@@ -33,9 +33,9 @@ namespace scoof::recorder {
             return RecorderError{RecorderErrc::invalid_value, std::format("{} of {}: {}", data, instrument.id().value(), error.detail)};
         }
 
-        // A RotatingWriter of `T` for `rotation`, its decimal columns at `instrument`'s scales.
+        // A RotatingWriter of `T` for `rotation`: each file's decimal columns at `instrument`'s
+        // scales, and the instrument in its metadata, so that it says what it is of.
         template<typename T>
-        // Each file of the instrument's scales, and saying what it is of in its metadata.
         std::expected<store::RotatingWriter<T>, store::StoreError> rotating(store::RotationOptions rotation, const Instrument& instrument) {
             return store::RotatingWriter<T>::create(std::move(rotation), store::instrument_options<T>(instrument));
         }
