@@ -16,8 +16,3 @@ add_executable(scan_absorption scan_absorption.cpp)
 strict_build_mode(scan_absorption)
 target_link_libraries(scan_absorption PRIVATE store sim engine)
 target_compile_definitions(scan_absorption PRIVATE SCOOF_DATA_DIR="${SCOOF_DATA_DIR}")
-
-# Reads only a file's metadata, through Arrow's Parquet reader itself.
-add_executable(parquet_columns parquet_columns.cpp)
-strict_build_mode(parquet_columns)
-target_link_libraries(parquet_columns PRIVATE Parquet::parquet)

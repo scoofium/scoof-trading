@@ -344,6 +344,18 @@ a folder named for the library with its sources and headers), `tests/`, and opti
 
   Its tests draw the viewer headless, through `ui_test_support`, over days written as the
   downloader writes them, a row clicked as a user would.
+- **inspector** (in `apps/inspector/`: `inspector`, program `scoof_inspector`, namespace
+  `scoof::inspector`): what Parquet files hold, from their footers alone (libstore's
+  `read_file_summary()`), none of their rows read, knowing no venue. A file (`inspect_file()`,
+  `file_report()`) in full: rows, size, what wrote it, the instrument of its metadata key by
+  key and whether the model takes it, its columns with their types and the times they span,
+  and its other metadata (`--columns` what each costs, `--raw` Arrow's schema too). A
+  directory: each one under it holding Parquet files (`parquet_directories()`), its files a
+  line each in the order of their periods (`inspect_directory()`, `directory_report()`), and
+  the `Finding`s of what does not hold together: a file unreadable, an instrument refused (the
+  two that exit 1), a `.part` left, files of no instrument, a file of another instrument than
+  its directory's, and each file whose instrument's keys differ from the one before, saying
+  which. `InspectorOptions.h` parses the command line.
 - **libstore** (`store`, optional): `reader/`'s `TradeReader`, `QuoteReader`, `BookReader`,
   `FundingReader`, `LiquidationReader` and `BarReader` read Parquet files into model ticks,
   order book updates, funding rates, liquidations and bars, with the columns described by
@@ -359,7 +371,7 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   instrument's scales and its metadata both). Each is encoded as suits it (see
   `details/ParquetSink.h`): text by a dictionary, so that the instrument in every row costs
   next to nothing; times and whole numbers by their differences; decimals as INT64 split by
-  byte; zstd over all. `examples/parquet_columns` says what each column of a file costs. `RotatingWriter<T>` and
+  byte; zstd over all. `scoof_inspector --columns` says what each column of a file costs. `RotatingWriter<T>` and
   `RotatingBookWriter` write a recording to a file each period of ts_local (`PeriodFiles`,
   as `RotationOptions` says, named like `data/`'s), each a `.part` until its footer is written,
   each file of books begun with a snapshot of the book kept, so that it replays alone.
@@ -386,7 +398,10 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   file is of (`InstrumentMetadata.h`: a key each under `scoof.instrument.`, as any reader of
   Parquet shows them, decimals as their text at their precision; `instrument_metadata()`,
   and `instrument_from_metadata()` / `read_instrument()`, made back through the model's checks,
-  nothing of a file written before), which the recorder's and the downloader's files hold.
+  nothing of a file written before), which the recorder's and the downloader's files hold;
+  and `read_file_summary()` (`FileSummary.h`), of the footer too: its rows, row groups, and
+  each column's type, scale, bytes, encodings, nulls and, of a TIMESTAMP column, the least and
+  greatest of its row groups' statistics (`ColumnTimes`), with the key-value metadata.
   `sim::ReaderSource` turns a reader into a backtest `DataSource`, and `sim::BookQuoteSource`
   a reader of books into one that also gives a `QuoteTick` each time the top of the book
   changes, so libsim doesn't depend on Arrow.

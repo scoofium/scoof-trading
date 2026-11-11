@@ -8,9 +8,11 @@ list(FILTER HEADERS EXCLUDE REGEX "/details/")
 list(APPEND HEADERS lib/store/details/ParquetSink.h)
 
 add_library(store STATIC
+        lib/store/details/ParquetFooter.cpp
         lib/store/details/ParquetRows.cpp
         lib/store/details/ParquetSink.cpp
         lib/store/metadata/FileMetadata.cpp
+        lib/store/metadata/FileSummary.cpp
         lib/store/metadata/InstrumentMetadata.cpp
         lib/store/reader/BarReader.cpp
         lib/store/reader/BookReader.cpp

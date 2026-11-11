@@ -1,0 +1,3 @@
+add_test_executable(inspector_options_test inspector_options_test.cpp LIBS inspector)
+add_test_executable(inspector_directory_test directory_inspection_test.cpp LIBS inspector)
+add_test_executable(inspector_report_test report_test.cpp LIBS inspector)
