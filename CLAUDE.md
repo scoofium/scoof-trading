@@ -68,8 +68,8 @@ cmake --workflow --preset coverage      # Clang's coverage of the offline tests:
   tree at one directory to share them), and handed to its build through `ARROW_<NAME>_URL`. Its
   build output goes to logs under `_deps/arrow_build-prefix`, shown only on failure.
 - CI (`.github/workflows/ci.yml`) builds and tests `release`, `asan`, `usan` in an `ubuntu:26.04`
-  container, and on a push to master the `coverage` workflow, its table of each library in the
-  run's summary and its HTML report an artifact, and `msvc-release`, `msvc-debug` on `windows-latest`.
+  container, and `msvc-release`, `msvc-debug` on `windows-latest`. Coverage is run by hand
+  (`cmake --workflow --preset coverage`), not on CI.
 - Compiler-specific attributes go through macros in `libtools/lib/tools/Config.h` (`SCOOF_FLATTEN`,
   `SCOOF_NOINLINE`, `SCOOF_NO_UNIQUE_ADDRESS`): MSVC warns of unknown ones, and warnings are errors.
 
