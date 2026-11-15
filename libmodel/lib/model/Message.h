@@ -1,7 +1,5 @@
 #pragma once
 
-#include <chrono>
-
 #include "model/domain/Timestamp.h"
 
 namespace scoof {
@@ -23,7 +21,7 @@ namespace scoof {
         }
 
     private:
-        VenueTime _ts_venue;
-        LocalTime _ts_local;
+        VenueTime _ts_venue; // venue's time of the event
+        LocalTime _ts_local; // local time of the event, when the message was recieved or made
     };
 }
