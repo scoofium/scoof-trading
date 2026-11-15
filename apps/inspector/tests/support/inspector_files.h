@@ -1,6 +1,6 @@
 #pragma once
 
-// The files the inspector's tests look at, written as the recorder writes its own: trades of an
+// The files the inspector's tests look at, written as the collector writes its own: trades of an
 // instrument, its instrument in their metadata or not, and files that are no Parquet.
 
 #include <chrono>

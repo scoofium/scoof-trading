@@ -292,7 +292,7 @@ TEST_F(ParquetWriterTest, LiquidationsAreReadBackByTheLiquidationReader) {
 }
 
 TEST_F(ParquetWriterTest, LiquidationsPushedOutOfOrderAreReadInTheOrderOfTheirTimes) {
-    // As OKX pushes them now and then, and the recorder writes them: as they came.
+    // As OKX pushes them now and then, and the collector writes them: as they came.
     const auto at = [](const std::chrono::milliseconds venue, const std::int64_t price) {
         return *Liquidation::from(BTC, PositionSide::Long, Price<>(price, 1), Quantity<>(1, 3), venue, venue + 1s);
     };

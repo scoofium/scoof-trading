@@ -16,7 +16,7 @@ __pycache__/
 /out/
 # JetBrains IDEs' (CLion's) project settings
 /.idea/
-# What the recorder records locally
+# What the collector records locally
 /recordings/
 # Bars the downloader fetches by default (its --out), which the visualizer reads by default
 /history/

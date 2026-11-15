@@ -14,7 +14,7 @@
 #include "tools/str/WholeNumber.h"
 
 namespace scoof::store {
-    // How a recording is laid out on disk, the one place the recorder that writes it and the
+    // How a recording is laid out on disk, the one place the collector that writes it and the
     // backtest that reads it learn it from:
     //
     //   <root>/<instrument id>/<symbol>_<kind>_<period>.parquet  each kind of RecordedData
@@ -23,7 +23,7 @@ namespace scoof::store {
     // as "BTCUSDT-LINEAR.BYBIT/BTCUSDT-LINEAR_trades_20261101_10.parquet". The Parquet files
     // are PeriodFiles', of the types' schemas' columns; the JSON files are the bodies of the
     // venue's instruments request that listed the instrument, as it answered when a run of
-    // the recorder began, a page a file from 1 on, which a venue's loader reads with
+    // the collector began, a page a file from 1 on, which a venue's loader reads with
     // read_saved(). Each run's list is kept, named for the minute it was saved, UTC, as
     // "instruments_20261101_1507_1.json", so that a backtest of a day reads the instrument as
     // it was listed then, not as a later run found it: a tick size or a minimum size changes.

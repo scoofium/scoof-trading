@@ -18,7 +18,7 @@ namespace scoof::robot {
     // robot is asked too, the files of past trades to trade it over, and the venue simulated.
     struct BacktestOptions final {
         StrategyOptions strategy{};
-        // A recording's directory, as the recorder writes one of an instrument's data, named for
+        // A recording's directory, as the collector writes one of an instrument's data, named for
         // its id (store/recording/RecordingLayout.h): its files are found there, of each kind
         // read as one, period after period, its instrument is the one traded unless the
         // strategy names it, and the venue's own if saved with it. Instead of the files below.
@@ -36,7 +36,7 @@ namespace scoof::robot {
         // Parquet files of its funding rates, each in time order, which the simulated venue
         // charges its position at.
         std::vector<std::string> funding{};
-        // Parquet files of its liquidations, as the recorder writes them, which are given to
+        // Parquet files of its liquidations, as the collector writes them, which are given to
         // the strategies that subscribe to them.
         std::vector<std::string> liquidations{};
         // The venue's instruments request, as answered and saved: the instrument is then the
@@ -75,7 +75,7 @@ namespace scoof::robot {
         "  [--touch-fills never|queue|always] [--out DIR]\n"
         "  --config: the strategy and its parameters, a JSON file, the same the live robot takes; without it, the\n"
         "         first strategy at its fallbacks. There are no venue's bars, only those built from the trades\n"
-        "  --data: an instrument's recording, as scoof_recorder writes it, the directory named for its id, as\n"
+        "  --data: an instrument's recording, as scoof_collector writes it, the directory named for its id, as\n"
         "         recordings/BTCUSDT-LINEAR.BYBIT: its trades, order books, quotes (when there are no books),\n"
         "         funding rates and liquidations are replayed, every file of each, and its instrument is traded,\n"
         "         as the venue listed it when recorded; instead of --trades, --quotes, --books, --funding and\n"
@@ -90,7 +90,7 @@ namespace scoof::robot {
         "  at least one file of trades, quotes or books; they are merged by time\n"
         "  --funding: Parquet files of its funding rates, which the simulated venue charges its position at\n"
         "         each funding time; without any, a position pays no funding\n"
-        "  --liquidations: Parquet files of its liquidations, as scoof_recorder writes them, for the strategies\n"
+        "  --liquidations: Parquet files of its liquidations, as scoof_collector writes them, for the strategies\n"
         "         that subscribe to them; they move no market\n"
         "  --instruments: the venue's instruments request as saved, the instrument then being the venue's own;\n"
         "         one --instruments a page; without any, the instrument is that saved with --data's recording,\n"

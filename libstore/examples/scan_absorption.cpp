@@ -16,7 +16,7 @@
 //       data/SOLUSDT_trades_20261007_00.parquet data/SOLUSDT_orderbook_20261007_00.parquet
 //       SOLUSDT 3 10 60
 //   scan_absorption --recording DIR --price-precision N --size-precision N [terms]
-//       a recording of scoof_recorder, its directory named for its instrument, as
+//       a recording of scoof_collector, its directory named for its instrument, as
 //       recordings/BTCUSDT-LINEAR.BYBIT: its trades, its books (else its quotes) and its
 //       liquidations, every file of each, at the instrument's precisions
 //   scan_absorption --synthetic [--seed N] [--hours N] [terms]

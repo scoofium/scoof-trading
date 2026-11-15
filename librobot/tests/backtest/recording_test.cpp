@@ -83,7 +83,7 @@ namespace {
             std::filesystem::remove_all(root);
         }
 
-        // Writes `items` to the recording, an hour's to a file, as the recorder does.
+        // Writes `items` to the recording, an hour's to a file, as the collector does.
         template<typename T>
         void record(const store::RecordedData data, const std::vector<T>& items) const {
             auto writer = store::RotatingWriter<T>::create({.directory = directory, .name = store::recording_name(perp(), data), .period = 1h},
@@ -105,7 +105,7 @@ namespace {
             record(store::RecordedData::Trades, trades);
         }
 
-        // Saves `list` as a run of the recorder would have at `saved` past midnight of the 7th.
+        // Saves `list` as a run of the collector would have at `saved` past midnight of the 7th.
         void save_instruments(const std::string_view list, const std::chrono::minutes saved = 9h) const {
             std::filesystem::create_directories(directory);
             const auto at = std::chrono::floor<std::chrono::minutes>(std::chrono::sys_time<std::chrono::milliseconds>(on_7th(saved)));

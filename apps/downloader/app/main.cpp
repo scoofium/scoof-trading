@@ -2,7 +2,7 @@
 // Parquet files, a file for each day of each instrument's bars. See downloader/DownloaderOptions.h
 // for the options, and downloader/Download.h for what it does.
 //
-// It needs no API key: the data is public, and always mainnet's, as the recorder's is. What is
+// It needs no API key: the data is public, and always mainnet's, as the collector's is. What is
 // fetched is kept as it comes, so that running it again goes on from where it stopped. Exits 0
 // once every day asked for has its file, 1 if any has not, 2 for options it cannot take.
 

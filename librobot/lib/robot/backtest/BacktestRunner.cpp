@@ -92,7 +92,7 @@ namespace scoof::robot {
             return "items";
         }
 
-        // How the recorder writes liquidations: by their schema, at the instrument's precisions.
+        // How the collector writes liquidations: by their schema, at the instrument's precisions.
         store::LiquidationColumns recorded_liquidations(const InstrumentSpec& spec) {
             store::LiquidationColumns columns;
             columns.price_precision = spec.price_precision();
@@ -100,7 +100,7 @@ namespace scoof::robot {
             return columns;
         }
 
-        // How the recorder's files are laid out: as libstore writes the types, by their schemas,
+        // How the collector's files are laid out: as libstore writes the types, by their schemas,
         // at the instrument's precisions.
         BacktestInputs recorded_layout() {
             BacktestInputs layout;
@@ -432,9 +432,9 @@ namespace scoof::robot {
             add(store::RecordedData::Funding, options.funding);
             add(store::RecordedData::Liquidations, options.liquidations);
         }
-        // The files given are laid out as the program says; a recording's as the recorder wrote them.
-        const BacktestInputs recorder_files = recorded_layout();
-        const BacktestInputs& layout = options.data ? recorder_files : inputs;
+        // The files given are laid out as the program says; a recording's as the collector wrote them.
+        const BacktestInputs collector_files = recorded_layout();
+        const BacktestInputs& layout = options.data ? collector_files : inputs;
         const auto has = [&](const store::RecordedData data) {
             return std::ranges::any_of(replayed, [&](const Replayed& files) { return files.data == data; });
         };

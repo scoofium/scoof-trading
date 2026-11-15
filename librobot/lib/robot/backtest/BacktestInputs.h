@@ -16,7 +16,7 @@ namespace scoof::robot {
     // What a program gives a backtest that is the program's to know, not the robot's: what it
     // backtests by default, how its files of trades, quotes, order books, funding rates and liquidations are
     // laid out, and the venues whose saved instruments it can read. A recording's files, of
-    // --data, are the recorder's, laid out as libstore writes them, whatever these say.
+    // --data, are the collector's, laid out as libstore writes them, whatever these say.
     struct BacktestInputs final {
         // The instrument a strategy trades unless it is asked for another; empty for none.
         std::string_view default_instrument{};

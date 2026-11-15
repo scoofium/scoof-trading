@@ -80,7 +80,7 @@ a folder named for the library with its sources and headers), `tests/`, and opti
 `bench/` and `examples/`. Dependencies, bottom up:
 
 - **libtools** (`tools`, header-only): shared utilities, e.g. `tools/str/CString.h`,
-  `tools/net/HostPort.h` (a `HOST[:PORT]` option, which the robot and the recorder take),
+  `tools/net/HostPort.h` (a `HOST[:PORT]` option, which the robot and the collector take),
   `tools/time/DayText.h` (`parse_day()`, a day as 2026-10-01, for the programs' `--from` and
   `--to`, refusing one no month has, which `std::chrono::parse` into `sys_days` does not with
   MSVC), and `tools/decimal/` (`Fixed`, and `DecimalText.h`, which reads decimals from their text exactly:
@@ -250,7 +250,7 @@ a folder named for the library with its sources and headers), `tests/`, and opti
     Parquet files of one instrument's trades (`--trades`), order books (`--books`), funding
     rates (`--funding`) and liquidations (`--liquidations`, given to the strategies, moving no
     market), quotes (`--quotes`, without books), or, with `--data DIR` (and
-    `--from`/`--to` days), a recorder's directory: each kind's files read as one through
+    `--from`/`--to` days), a collector's directory: each kind's files read as one through
     `ChainedReader`, at libstore's own columns, the instrument the directory's, from its saved
     instruments if there are any. The program says what is its to know in
     `BacktestInputs`: its default instrument, how its files are laid out, and the venues whose
@@ -287,11 +287,11 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   own error type is of what it does once running. `Log` (`info`, `error`, null-safe
   `info_line()` / `error_line()`) is where a run speaks, `console_log()` one of the standard
   output and error, each line stamped (`stamped_line()`). `Venue` names the venues the
-  recorder and the downloader can be told, each with its `default_instrument()`;
+  collector and the downloader can be told, each with its `default_instrument()`;
   `Environment.h` reads the environment through an `EnvLookup` a test can give. A program's
   options take --help over anything else they find amiss once read.
-- **recorder** (in `apps/recorder/`: `recorder`, `recorder_redis`, program `scoof_recorder`, namespace `scoof::recorder`): records a
-  venue's public market data, live, to Parquet files libstore reads back. `MarketRecorder`
+- **collector** (in `apps/collector/`: `collector`, `collector_redis`, program `scoof_collector`, namespace `scoof::collector`): records a
+  venue's public market data, live, to Parquet files libstore reads back. `MarketCollector`
   owns libstore's `AsyncRecorder` of trades, quotes, books, funding rates and liquidations: `add()` an
   instrument's data before `start()`, each to files of its own under `<out>/<instrument id>/`,
   named `<symbol>_<trades|quotes|orderbook|funding|liquidations>_<period>.parquet`, at the instrument's
@@ -299,20 +299,20 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   `Recording.h`: `recording_callbacks<LoadError>()` makes a venue's `MarketFeedCallbacks` that
   record, and log outages; `run_recording()` runs any `RecordableFeed` (Bybit's and OKX's
   `MarketFeed`) into it: once the feed is ready, adds each instrument's data (funding of
-  perpetuals only, liquidations of contracts only), starts the recorder, subscribes, says the counts every `--stats`, and on
+  perpetuals only, liquidations of contracts only), starts the collector, subscribes, says the counts every `--stats`, and on
   SIGINT/SIGTERM or `--seconds` writes and closes every file. Its log is the program's `cli::Log`,
   not librobot's `Reporter`, as it links no robot. `InstrumentPages` keeps the venue's
   instruments responses as the feed fetched them (through the `RestFetch` it wraps), and
   `run_recording()`'s `SaveInstruments` writes them beside each instrument's files as
   `instruments_<YYYYMMDD_HHMM>_<n>.json` (`save_instruments()`, each page through a `.part`,
   named once all are, so that a list under its name is whole), each run's list kept, so that a backtest of the
-  recording reads the instrument as the venue listed it when its first period was recorded. `recorder/redis/` (`recorder_redis`, so that the recorder alone builds no
-  Boost.Redis): `RecorderPublisher` writes how the recording goes to Redis for a dashboard
-  (`--redis HOST[:PORT]`, `--redis-prefix`), every `RecorderPublisherConfig::every`: a
-  heartbeat hash that expires, with the counters (`RecorderCounters`, also a stream), and
-  each instrument's and kind's `DataFreshness`, from what `MarketRecorder::each_seen()` says
+  recording reads the instrument as the venue listed it when its first period was recorded. `collector/redis/` (`collector_redis`, so that the collector alone builds no
+  Boost.Redis): `CollectorPublisher` writes how the recording goes to Redis for a dashboard
+  (`--redis HOST[:PORT]`, `--redis-prefix`), every `CollectorPublisherConfig::every`: a
+  heartbeat hash that expires, with the counters (`CollectorCounters`, also a stream), and
+  each instrument's and kind's `DataFreshness`, from what `MarketCollector::each_seen()` says
   it was given (`DataSeen`); no market data, and it never waits, dropping past `max_pending`
-  as librobot's publisher does. `RecorderOptions.h` parses the
+  as librobot's publisher does. `CollectorOptions.h` parses the
   command line. `app/main.cpp` is all that knows the venues: Bybit's feed loads only the
   categories of the instruments asked for.
 - **downloader** (in `apps/downloader/`: `downloader`, program `scoof_downloader`, namespace
@@ -402,7 +402,7 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   only the precisions; files of other layouts, such as the recordings in `data/`, name their
   columns. Arrow is private to it (`details/ParquetRows`, and the `.cpp` of
   `details/ParquetSink`, which the writer's template hands its values to).
-  `recording/` is the recorder's layout, shared by what writes it and what reads it, and
+  `recording/` is the collector's layout, shared by what writes it and what reads it, and
   `BarHistoryLayout.h`, the downloader's, for what will read that
   (`RecordingLayout.h`: `<root>/<instrument id>/<symbol>_<kind>_<period>.parquet` and
   `instruments_<saved>_<n>.json`; `PeriodName.h`, the period files' names, which `PeriodFiles`
@@ -417,7 +417,7 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   file is of (`InstrumentMetadata.h`: a key each under `scoof.instrument.`, as any reader of
   Parquet shows them, decimals as their text at their precision; `instrument_metadata()`,
   and `instrument_from_metadata()` / `read_instrument()`, made back through the model's checks,
-  nothing of a file written before), which the recorder's and the downloader's files hold;
+  nothing of a file written before), which the collector's and the downloader's files hold;
   of a file of bars, its `BarType` too (`BarTypeMetadata.h`: `scoof.bars.type`, written by
   `writer/BarOptions.h`'s `bar_options()`, read by `read_bar_type()`; `BarReader::open()`
   refuses a file whose bar type is not the caller's, one of no rows too);
@@ -547,11 +547,11 @@ Conventions visible across the code:
   deep in a reader is a crash, not something to tell. Tests may use the throwing ones.
 - A file that something else finds by its name is written whole before it has the name: as
   `<name>.part`, renamed once complete, removed if it fails, so that a crash or a full disk
-  midway never leaves a part of one under its name. The recorder's Parquet files, the
+  midway never leaves a part of one under its name. The collector's Parquet files, the
   downloader's days and the saved lists of instruments are all written so.
 - Every fix of a bug comes with a test that fails without it.
 - Every class says which thread it is used on, in its comment: of one thread, the loop's, or of
-  any, and which of its methods are of which, as `MarketRecorder` and `AsyncRecorder` do. It is
+  any, and which of its methods are of which, as `MarketCollector` and `AsyncRecorder` do. It is
   what a reader cannot tell from the code, and what decides whether a callback may touch it.
 - The programs under `apps/` read their command line through `cli` (`ArgScanner`,
   `OptionValues.h`), --help given whatever else is amiss, and exit 0 once done, 1 for what

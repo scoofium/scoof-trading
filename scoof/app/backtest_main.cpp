@@ -99,7 +99,7 @@ namespace {
         return columns;
     }
 
-    // Liquidations as scoof_recorder writes them, data/ having none of its own: by their schema,
+    // Liquidations as scoof_collector writes them, data/ having none of its own: by their schema,
     // at the instrument's precisions.
     scoof::store::LiquidationColumns recorded_liquidations(const scoof::InstrumentSpec& spec) {
         scoof::store::LiquidationColumns columns;
@@ -138,7 +138,7 @@ int main(const int argc, char** argv) {
         return std::format("usage: scoof_backtest [options]\n{}\n  the files are laid out as data/ records them: trades (trade_time, received_time, price, quantity,\n"
                            "  is_buyer_maker, trade_id) and order books (event_time, received_time, event_type, final_update_id,\n"
                            "  side, price, quantity) and funding rates (funding_time, funding_rate, mark_price); liquidations as\n"
-                           "  scoof_recorder writes them; {} is traded\n"
+                           "  scoof_collector writes them; {} is traded\n"
                            "  unless another instrument is given\n"
                            "  saved instruments are read of Bybit and OKX, e.g.\n"
                            "         curl 'https://api.bybit.com/v5/market/instruments-info?category=linear&limit=1000' > linear.json\n"

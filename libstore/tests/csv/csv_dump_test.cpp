@@ -39,7 +39,7 @@ namespace {
         return *CryptoPerpetual::from(*spec, *Currency::from(8, "BTC"), *Currency::from(6, "USDT"), *Currency::from(6, "USDT"), Quantity<>(1, 2));
     }
 
-    // Trades written as the recorder writes them, each `size` hundredths at 67000.10, at `at`
+    // Trades written as the collector writes them, each `size` hundredths at 67000.10, at `at`
     // and 3 ms later by the clock here, in row groups of `row_group_rows`.
     void write_trades(const std::filesystem::path& path, const std::vector<std::chrono::milliseconds>& times, const std::size_t row_group_rows = 64 * 1024) {
         auto options = store::instrument_options<TradeTick>(perpetual());

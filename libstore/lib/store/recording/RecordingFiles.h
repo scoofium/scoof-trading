@@ -50,7 +50,7 @@ namespace scoof::store {
 
     // The files of the recording of `instrument` in `directory`, of the periods `range` asks
     // for; anything else in it is left alone. Of its saved lists of instruments, one a run of
-    // the recorder, the one the replay starts under: the newest saved before the first period
+    // the collector, the one the replay starts under: the newest saved before the first period
     // of the range ends (at the next period's start, or an hour after its own when it is the
     // only one), so that one a run saved as it began recording that period counts; or
     // the oldest, when every list is later; or the newest, when there is no Parquet file. Fails

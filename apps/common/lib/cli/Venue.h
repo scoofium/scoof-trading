@@ -8,7 +8,7 @@
 #include "cli/OptionError.h"
 
 namespace scoof::cli {
-    // The venues the programs that reach one, the recorder and the downloader, can be told
+    // The venues the programs that reach one, the collector and the downloader, can be told
     // (--venue), each with the instrument it is of unless told another. Only the names: each
     // program links the venues' adapters itself.
     enum class Venue: std::uint8_t {
