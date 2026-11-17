@@ -1,7 +1,5 @@
 #pragma once
 
-#include <optional>
-
 // Internal to the parser: reads one kind of message from its JSON object.
 //
 // Readers ask for fields in the order Bybit writes them, which makes each lookup find its field

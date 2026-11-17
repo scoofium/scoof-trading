@@ -1,3 +1,5 @@
+#include <optional>
+
 #include "protocol/bybit/details/Readers.h"
 
 namespace scoof::bybit::details {
