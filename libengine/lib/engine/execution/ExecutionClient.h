@@ -20,8 +20,8 @@ namespace scoof {
     // positions the venue reports, and with handle_balances() the account's balances, of which
     // the engine makes those of pairs. Subclass it; the engine owns it from register_client().
     //
-    // The handle_ functions are defined with the engine they call, in
-    // engine/execution/ExecutionEngine.h, which a client that reports through them includes.
+    // The handle_ functions are compiled in its source, which includes the engine they call,
+    // so that this header need not.
     class ExecutionClient {
     public:
         explicit ExecutionClient(const std::string_view id, const std::optional<std::string_view> venue = std::nullopt):

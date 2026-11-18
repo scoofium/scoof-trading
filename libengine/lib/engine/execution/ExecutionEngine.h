@@ -1,7 +1,6 @@
 #pragma once
 
-#include <algorithm>
-#include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <functional>
@@ -13,7 +12,6 @@
 #include <string_view>
 #include <unordered_map>
 #include <utility>
-#include <variant>
 #include <vector>
 
 #include "engine/data/ComponentState.h"
@@ -28,14 +26,15 @@
 #include "model/domain/Identifier.h"
 #include "model/domain/InstrumentId.h"
 #include "model/domain/Money.h"
+#include "model/domain/Timestamp.h"
 #include "model/funding/FundingPayment.h"
+#include "model/instrument/InstrumentSpec.h"
 #include "model/instrument/Instruments.h"
 #include "model/order/ModifyOrder.h"
 #include "model/order/Order.h"
 #include "model/order/event/OrderEvent.h"
 #include "model/position/Position.h"
 #include "model/position/PositionSnapshot.h"
-#include "tools/decimal/details/MathUtils.h"
 #include "tools/str/CString.h"
 #include "tools/str/CStringMap.h"
 
@@ -110,11 +109,9 @@ namespace scoof {
         ExecutionEngine(const ExecutionEngine&) = delete;
         ExecutionEngine& operator=(const ExecutionEngine&) = delete;
 
-        ~ExecutionEngine() {
-            for (auto& [id, client]: _clients) {
-                client->_engine = nullptr;
-            }
-        }
+        // Detaches the clients before they are destroyed, so that what one reports as it goes
+        // reaches no engine.
+        ~ExecutionEngine();
 
         // ---- Lifecycle ----------------------------------------------------------------------
 
@@ -125,99 +122,32 @@ namespace scoof {
 
         // Starts every client. Allowed from Ready and Stopped.
         [[nodiscard]]
-        std::expected<void, ExecutionEngineError> start() {
-            if (_state == ComponentState::Running) {
-                return std::unexpected(ExecutionEngineError::InvalidState);
-            }
-            _state = ComponentState::Running;
-            for (auto* client: clients_snapshot()) {
-                client->start();
-            }
-            return {};
-        }
+        std::expected<void, ExecutionEngineError> start();
 
         // Stops every client. Allowed from Running.
         [[nodiscard]]
-        std::expected<void, ExecutionEngineError> stop() {
-            if (_state != ComponentState::Running) {
-                return std::unexpected(ExecutionEngineError::InvalidState);
-            }
-            _state = ComponentState::Stopped;
-            for (auto* client: clients_snapshot()) {
-                client->stop();
-            }
-            return {};
-        }
+        std::expected<void, ExecutionEngineError> stop();
 
         // Forgets the orders, positions and counters, and resets every client; not while running.
         [[nodiscard]]
-        std::expected<void, ExecutionEngineError> reset() {
-            if (_state == ComponentState::Running) {
-                return std::unexpected(ExecutionEngineError::InvalidState);
-            }
-            _orders.clear();
-            _positions.clear();
-            for (auto& [venue, account]: _accounts) {
-                account.balances.clear(); // the reserves are the account's, not of the run
-            }
-            _stats = {};
-            _state = ComponentState::Ready;
-            for (auto* client: clients_snapshot()) {
-                client->reset();
-            }
-            return {};
-        }
+        std::expected<void, ExecutionEngineError> reset();
 
         // ---- Clients ------------------------------------------------------------------------
 
         // Takes `client`, routes its venue to it, and starts it if the engine runs.
         [[nodiscard]]
-        std::expected<void, ExecutionEngineError> register_client(std::unique_ptr<ExecutionClient> client) {
-            if (!client) {
-                return std::unexpected(ExecutionEngineError::NoClient);
-            }
-            if (_clients.contains(client->id())) {
-                return std::unexpected(ExecutionEngineError::DuplicateClient);
-            }
-            ExecutionClient& registered = *client;
-            registered._engine = this;
-            if (registered._venue) {
-                _venue_routing.insert_or_assign(*registered._venue, registered._id);
-            }
-            _clients.emplace(registered._id, std::move(client));
-            if (_state == ComponentState::Running) {
-                registered.start();
-            }
-            return {};
-        }
+        std::expected<void, ExecutionEngineError> register_client(std::unique_ptr<ExecutionClient> client);
 
         // Routes the orders of `venue` to the client `client_id`; replaces any earlier route.
         [[nodiscard]]
-        std::expected<void, ExecutionEngineError> register_venue_routing(const std::string_view client_id, const std::string_view venue) {
-            const auto it = _clients.find(client_id);
-            if (it == _clients.end()) {
-                return std::unexpected(ExecutionEngineError::NoClient);
-            }
-            _venue_routing.insert_or_assign(Name(venue), it->first);
-            return {};
-        }
+        std::expected<void, ExecutionEngineError> register_venue_routing(std::string_view client_id, std::string_view venue);
 
         // Routes the orders no other route takes to `client_id`.
         [[nodiscard]]
-        std::expected<void, ExecutionEngineError> set_default_client(const std::string_view client_id) {
-            const auto it = _clients.find(client_id);
-            if (it == _clients.end()) {
-                return std::unexpected(ExecutionEngineError::NoClient);
-            }
-            _default_client = it->first;
-            return {};
-        }
+        std::expected<void, ExecutionEngineError> set_default_client(std::string_view client_id);
 
         [[nodiscard]]
-        ExecutionClient* client(const std::string_view client_id) const {
-            const auto it = _clients.find(client_id);
-            return it == _clients.end() ? nullptr : it->second.get();
-        }
+        ExecutionClient* client(std::string_view client_id) const;
 
         // ---- Pre-trade check ----------------------------------------------------------------
 
@@ -244,107 +174,34 @@ namespace scoof {
         // named, else as routed. The order is known from now on, and submitted: OrderSubmitted
         // reaches the owner before the client has it.
         [[nodiscard]]
-        std::expected<void, ExecutionEngineError> submit(Order order, const std::string_view owner, const std::optional<std::string_view> client_id = std::nullopt) {
-            if (_state != ComponentState::Running) {
-                return std::unexpected(ExecutionEngineError::InvalidState);
-            }
-            const ClientOrderId id = order.client_order_id();
-            if (_orders.contains(id)) {
-                return std::unexpected(ExecutionEngineError::DuplicateOrder);
-            }
-            ExecutionClient* client = route(client_id, order.instrument_id().venue());
-            if (client == nullptr) {
-                return std::unexpected(ExecutionEngineError::NoClient);
-            }
-            if (_check != nullptr && !_check->allow_submit(order, owner)) {
-                return std::unexpected(ExecutionEngineError::RiskDenied);
-            }
-            Entry& entry = _orders.emplace(id, Entry{.order = std::move(order), .owner = std::string(owner), .client_id = client->_id}).first->second;
-            ++_stats.orders;
-            apply(entry, OrderSubmitted{.client_order_id = id, .ts_local = _clock.now()});
-            client->submit(entry.order); // may answer before returning
-            return {};
-        }
+        std::expected<void, ExecutionEngineError> submit(Order order, std::string_view owner, std::optional<std::string_view> client_id = std::nullopt);
 
         // Asks the client that has the order for `command`'s terms.
         [[nodiscard]]
-        std::expected<void, ExecutionEngineError> modify(const ModifyOrder& command) {
-            if (!command.quantity && !command.price && !command.trigger_price) {
-                return std::unexpected(ExecutionEngineError::NothingToModify);
-            }
-            return with_open_order(command.client_order_id, [&](ExecutionClient& client, const Order& order) -> std::expected<void, ExecutionEngineError> {
-                if (_check != nullptr && !_check->allow_modify(order, command)) {
-                    return std::unexpected(ExecutionEngineError::RiskDenied);
-                }
-                client.modify(order, command);
-                return {};
-            });
-        }
+        std::expected<void, ExecutionEngineError> modify(const ModifyOrder& command);
 
         // Asks the client that has the order to cancel it.
         [[nodiscard]]
-        std::expected<void, ExecutionEngineError> cancel(const ClientOrderId& id) {
-            return with_open_order(id, [](ExecutionClient& client, const Order& order) -> std::expected<void, ExecutionEngineError> {
-                client.cancel(order);
-                return {};
-            });
-        }
+        std::expected<void, ExecutionEngineError> cancel(const ClientOrderId& id);
 
         // ---- What clients report ------------------------------------------------------------
 
         // Applies `event` to its order, and a fill to its position too, telling their listeners.
         // False if no order has its client id, or the order refused it.
         [[nodiscard]]
-        bool process(const OrderEvent& event) {
-            const auto it = _orders.find(client_order_id_of(event));
-            if (it == _orders.end()) {
-                ++_stats.events;
-                ++_stats.unknown;
-                return false;
-            }
-            return apply(it->second, event);
-        }
+        bool process(const OrderEvent& event);
 
         // The venue's view of a position: seeds the engine's when it has none, and is checked
         // against it when it has. False for an instrument not loaded.
         [[nodiscard]]
-        bool process(const PositionSnapshot& snapshot) {
-            const auto kept = _positions.find(snapshot.instrument_id);
-            if (kept == _positions.end()) {
-                return reset_position(snapshot);
-            }
-            if (!kept->second.matches(snapshot)) {
-                ++_stats.position_mismatches;
-            }
-            return true;
-        }
+        bool process(const PositionSnapshot& snapshot);
 
         // Funding the venue charged or paid the position of `payment`'s instrument, which keeps
         // it apart from its profit; every listener is told of the position, as it is no one
         // order's. False, counting it untracked, when no position of the instrument is held
         // here, as when the engine started after the venue's last snapshot of it.
         [[nodiscard]]
-        bool process(const FundingPayment& payment) {
-            const auto kept = _positions.find(payment.instrument_id);
-            if (kept == _positions.end()) {
-                ++_stats.untracked;
-                return false;
-            }
-            // A reference, which outlives a rehash a listener's order may cause; an iterator would not.
-            Position& position = kept->second;
-            if (!position.apply(payment)) {
-                ++_stats.refused;
-                return false;
-            }
-            ++_stats.funding_payments;
-            for (const auto id: all_listeners()) {
-                if (const auto it = _listeners.find(id); it != _listeners.end() && it->second.listener.on_position) {
-                    const auto on_position = it->second.listener.on_position;
-                    on_position(position);
-                }
-            }
-            return true;
-        }
+        bool process(const FundingPayment& payment);
 
         // The balances of the account on `venue`, as its client reports them, each taking the
         // place of the one kept of its currency. Venues keep no positions of pairs, only
@@ -358,106 +215,37 @@ namespace scoof {
         // such balance tells nothing: of a currency two pairs have, below zero, which is
         // borrowed, or with no price to seed at.
         [[nodiscard]]
-        bool process(const std::string_view venue, const std::span<const AccountBalance> balances) {
-            Account& account = account_of(venue);
-            bool taken = true;
-            for (const AccountBalance& balance: balances) {
-                const std::string_view currency = balance.currency().symbol();
-                account.balances.insert_or_assign(Name(currency), Reported{.balance = balance, .at = _clock.now()});
-                bool shared = false;
-                const Instrument* pair = pair_holding(venue, currency, shared);
-                if (pair == nullptr && !shared) {
-                    continue; // a quote currency, or one no pair here has
-                }
-                const auto reserved = account.reserves.find(currency);
-                const auto snapshot = pair ? holding(spec_of(*pair), balance, reserved == account.reserves.end() ? std::nullopt : std::optional(reserved->second))
-                                           : std::nullopt;
-                if (!snapshot) {
-                    ++_stats.untracked;
-                    taken = false;
-                    continue;
-                }
-                const auto kept = _positions.find(snapshot->instrument_id);
-                if (kept == _positions.end()) {
-                    taken = seed(*snapshot) && taken;
-                } else if (!has_open_order(snapshot->instrument_id) && !kept->second.matches(*snapshot)) {
-                    ++_stats.position_mismatches;
-                }
-            }
-            return taken;
-        }
+        bool process(std::string_view venue, std::span<const AccountBalance> balances);
 
         // Sets the engine's position to the venue's, as after fills were missed; false for one
         // that does not fit its instrument, or of one not loaded.
         [[nodiscard]]
-        bool reset_position(const PositionSnapshot& snapshot) {
-            const Instrument* instrument = _instruments.find(snapshot.instrument_id);
-            auto position = instrument ? Position::from(*instrument, snapshot) : std::nullopt;
-            if (!position) {
-                ++_stats.untracked;
-                return false;
-            }
-            const Position& kept = _positions.insert_or_assign(snapshot.instrument_id, std::move(*position)).first->second;
-            notify_position(std::nullopt, kept);
-            return true;
-        }
+        bool reset_position(const PositionSnapshot& snapshot);
 
         // ---- Orders and positions -----------------------------------------------------------
 
         [[nodiscard]]
-        const Order* order(const ClientOrderId& id) const {
-            const auto it = _orders.find(id);
-            return it == _orders.end() ? nullptr : &it->second.order;
-        }
+        const Order* order(const ClientOrderId& id) const;
 
         // Who submitted the order; nothing for one not known.
         [[nodiscard]]
-        std::optional<std::string_view> owner(const ClientOrderId& id) const {
-            const auto it = _orders.find(id);
-            return it == _orders.end() ? std::nullopt : std::optional<std::string_view>(it->second.owner);
-        }
+        std::optional<std::string_view> owner(const ClientOrderId& id) const;
 
         // The open orders, of `owner` if given, by client id.
         [[nodiscard]]
-        std::vector<const Order*> open_orders(const std::optional<std::string_view> owner = std::nullopt) const {
-            std::vector<const Order*> out;
-            for (const auto& [id, entry]: _orders) {
-                if (entry.order.is_open() && (!owner || entry.owner == *owner)) {
-                    out.push_back(&entry.order);
-                }
-            }
-            std::ranges::sort(out, {}, [](const Order* order) { return order->client_order_id(); });
-            return out;
-        }
+        std::vector<const Order*> open_orders(std::optional<std::string_view> owner = std::nullopt) const;
 
         [[nodiscard]]
-        const Position* position(const InstrumentId& id) const {
-            const auto it = _positions.find(id);
-            return it == _positions.end() ? nullptr : &it->second;
-        }
+        const Position* position(const InstrumentId& id) const;
 
         // The balance of `currency` the client of `venue` last reported; null if none was.
         [[nodiscard]]
-        const AccountBalance* balance(const std::string_view venue, const std::string_view currency) const {
-            const auto account = _accounts.find(venue);
-            if (account == _accounts.end()) {
-                return nullptr;
-            }
-            const auto it = account->second.balances.find(currency);
-            return it == account->second.balances.end() ? nullptr : &it->second.balance;
-        }
+        const AccountBalance* balance(std::string_view venue, std::string_view currency) const;
 
         // When the balance of `currency` on `venue` was last reported, by the engine's clock;
         // nothing if it never was. An order submitted since is not in what it has locked.
         [[nodiscard]]
-        std::optional<LocalTime> balance_reported_at(const std::string_view venue, const std::string_view currency) const {
-            const auto account = _accounts.find(venue);
-            if (account == _accounts.end()) {
-                return std::nullopt;
-            }
-            const auto it = account->second.balances.find(currency);
-            return it == account->second.balances.end() ? std::nullopt : std::optional(it->second.at);
-        }
+        std::optional<LocalTime> balance_reported_at(std::string_view venue, std::string_view currency) const;
 
         // Keeps `amount` of `currency` on `venue` out of what the balances say the pairs hold:
         // coins of the account that are not the strategies', which would otherwise be taken
@@ -465,29 +253,14 @@ namespace scoof {
         // outlasts reset(); for the balances reported from then on. False, setting nothing,
         // below zero.
         [[nodiscard]]
-        bool set_reserve(const std::string_view venue, const std::string_view currency, const Money amount) {
-            if (amount.raw() < 0) {
-                return false;
-            }
-            account_of(venue).reserves.insert_or_assign(Name(currency), amount);
-            return true;
-        }
+        bool set_reserve(std::string_view venue, std::string_view currency, Money amount);
 
         // The reserve set of `currency` on `venue`; nothing if none was.
         [[nodiscard]]
-        std::optional<Money> reserve(const std::string_view venue, const std::string_view currency) const {
-            const auto account = _accounts.find(venue);
-            if (account == _accounts.end()) {
-                return std::nullopt;
-            }
-            const auto it = account->second.reserves.find(currency);
-            return it == account->second.reserves.end() ? std::nullopt : std::optional(it->second);
-        }
+        std::optional<Money> reserve(std::string_view venue, std::string_view currency) const;
 
         // Forgets the closed orders; how many.
-        std::size_t forget_closed() {
-            return std::erase_if(_orders, [](const auto& entry) { return entry.second.order.is_closed(); });
-        }
+        std::size_t forget_closed();
 
         [[nodiscard]]
         const ExecutionStats& stats() const noexcept {
@@ -538,205 +311,66 @@ namespace scoof {
             OrderListener listener;
         };
 
-        Listening add_listener(std::optional<std::string> owner, OrderListener listener) {
-            const std::uint64_t id = _next_listener++;
-            _listeners.emplace(id, Listener{.owner = std::move(owner), .listener = std::move(listener)});
-            return Listening(this, id);
-        }
+        [[nodiscard]]
+        Listening add_listener(std::optional<std::string> owner, OrderListener listener);
 
         [[nodiscard]]
-        ExecutionClient* route(const std::optional<std::string_view> client_id, const std::string_view venue) const {
-            if (client_id) {
-                return client(*client_id);
-            }
-            if (const auto it = _venue_routing.find(venue); it != _venue_routing.end()) {
-                return client(it->second.view());
-            }
-            return _default_client ? client(_default_client->view()) : nullptr;
-        }
+        ExecutionClient* route(std::optional<std::string_view> client_id, std::string_view venue) const;
 
+        // Calls `ask` with the open order `id` and the client that has it, unless the engine
+        // is not running or there is no such order or client. Defined in the source, as only
+        // modify() and cancel() call it.
         template<typename Ask>
-        std::expected<void, ExecutionEngineError> with_open_order(const ClientOrderId& id, Ask&& ask) {
-            if (_state != ComponentState::Running) {
-                return std::unexpected(ExecutionEngineError::InvalidState);
-            }
-            const auto it = _orders.find(id);
-            if (it == _orders.end()) {
-                return std::unexpected(ExecutionEngineError::UnknownOrder);
-            }
-            if (!it->second.order.is_open()) {
-                return std::unexpected(ExecutionEngineError::OrderClosed);
-            }
-            ExecutionClient* owner = client(it->second.client_id.view());
-            if (owner == nullptr) {
-                return std::unexpected(ExecutionEngineError::NoClient); // deregistered since
-            }
-            return ask(*owner, it->second.order);
-        }
+        [[nodiscard]]
+        std::expected<void, ExecutionEngineError> with_open_order(const ClientOrderId& id, Ask&& ask);
 
         // Applies `event` to the order of `entry`, and a fill to its position. A fill the order
         // refuses still moved the venue's position, unless it is one the order had already.
-        bool apply(Entry& entry, const OrderEvent& event) {
-            ++_stats.events;
-            const auto applied = entry.order.apply(event);
-            const OrderFilled* fill = std::get_if<OrderFilled>(&event);
-            if (!applied) {
-                ++_stats.refused;
-                if (fill == nullptr || applied.error() == OrderError::DuplicateFill) {
-                    return false;
-                }
-            } else {
-                notify_event(entry, event);
-            }
-            if (fill != nullptr) {
-                apply_fill(entry.owner, *fill);
-            }
-            return applied.has_value();
-        }
+        [[nodiscard]]
+        bool apply(Entry& entry, const OrderEvent& event);
 
-        void apply_fill(const std::string& owner, const OrderFilled& fill) {
-            const Instrument* instrument = _instruments.find(fill.instrument_id);
-            if (instrument == nullptr) {
-                ++_stats.untracked;
-                return;
-            }
-            auto kept = _positions.find(fill.instrument_id);
-            if (kept == _positions.end()) {
-                kept = _positions.emplace(fill.instrument_id, Position::of(*instrument)).first;
-            }
-            Position& position = kept->second;
-            if (!position.apply(fill)) {
-                ++_stats.refused;
-                return;
-            }
-            notify_position(owner, position);
-        }
+        void apply_fill(const std::string& owner, const OrderFilled& fill);
 
         // What is kept of the account on `venue`, made if new.
-        Account& account_of(const std::string_view venue) {
-            if (const auto it = _accounts.find(venue); it != _accounts.end()) {
-                return it->second;
-            }
-            return _accounts.emplace(std::string(venue), Account{}).first->second;
-        }
+        [[nodiscard]]
+        Account& account_of(std::string_view venue);
 
         // The one pair of `venue`, or of any if it is empty, loaded whose base currency is
         // `currency`; null if there is none, or `shared` is set, more than one.
         [[nodiscard]]
-        const Instrument* pair_holding(const std::string_view venue, const std::string_view currency, bool& shared) const {
-            const Instrument* found = nullptr;
-            for (const Instrument& instrument: _instruments.all()) {
-                const auto* pair = std::get_if<CurrencyPair>(&instrument);
-                if (pair == nullptr || pair->base_currency().symbol() != currency || (!venue.empty() && pair->spec().id().venue() != venue)) {
-                    continue;
-                }
-                if (found != nullptr) {
-                    shared = true;
-                    return nullptr;
-                }
-                found = &instrument;
-            }
-            return found;
-        }
+        const Instrument* pair_holding(std::string_view venue, std::string_view currency, bool& shared) const;
 
         // `balance` of the base currency of the pair of `spec`, less `reserve`, as a snapshot of
         // its position, with no entry price: flat if the reserve is all of it or more. Nothing
         // below zero, which is borrowed, or if it does not fit.
         [[nodiscard]]
-        std::optional<PositionSnapshot> holding(const InstrumentSpec& spec, const AccountBalance& balance, const std::optional<Money> reserve) const {
-            const Money total = balance.total();
-            if (total.raw() < 0) {
-                return std::nullopt;
-            }
-            const auto held = reserve ? checked_sub(total, *reserve) : std::optional(total);
-            if (!held) {
-                return std::nullopt;
-            }
-            auto raw = static_cast<FixedValue>(std::max<SignedFixedValue>(held->raw(), 0));
-            const FixedPrecision from = held->precision();
-            const FixedPrecision to = spec.size_precision();
-            if (from > to) {
-                // Toward zero: what is finer than the size is dust no order can sell.
-                const std::size_t drop = from - to;
-                raw = drop < std::size(details::POW10_U64) ? raw / details::POW10_U64[drop] : 0;
-            } else if (!details::scale_by_pow10(raw, to - from)) {
-                return std::nullopt;
-            }
-            return PositionSnapshot{.instrument_id = spec.id(), .side = raw == 0 ? PositionSide::Flat : PositionSide::Long,
-                                    .quantity = Quantity(raw, to), .ts_local = _clock.now()};
-        }
+        std::optional<PositionSnapshot> holding(const InstrumentSpec& spec, const AccountBalance& balance, std::optional<Money> reserve) const;
 
         // Seeds the position of `snapshot`, made of a balance, at the reference price if it
         // holds any; false, counting it untracked, if there is none.
-        bool seed(PositionSnapshot snapshot) {
-            if (snapshot.side != PositionSide::Flat) {
-                snapshot.entry_price = _prices ? _prices(snapshot.instrument_id) : std::nullopt;
-                if (!snapshot.entry_price) {
-                    ++_stats.untracked;
-                    return false;
-                }
-            }
-            return reset_position(snapshot);
-        }
+        [[nodiscard]]
+        bool seed(PositionSnapshot snapshot);
 
         [[nodiscard]]
-        bool has_open_order(const InstrumentId& instrument) const {
-            return std::ranges::any_of(_orders, [&](const auto& entry) { return entry.second.order.is_open() && entry.second.order.instrument_id() == instrument; });
-        }
+        bool has_open_order(const InstrumentId& instrument) const;
 
         // Listener ids matching `owner`: those of every order, and `owner`'s.
         [[nodiscard]]
-        std::vector<std::uint64_t> listeners_of(const std::optional<std::string_view> owner) const {
-            std::vector<std::uint64_t> out;
-            for (const auto& [id, listener]: _listeners) {
-                if (!listener.owner || (owner && *listener.owner == *owner)) {
-                    out.push_back(id);
-                }
-            }
-            return out;
-        }
+        std::vector<std::uint64_t> listeners_of(std::optional<std::string_view> owner) const;
 
         // Every listener's id, whoever it listens for.
         [[nodiscard]]
-        std::vector<std::uint64_t> all_listeners() const {
-            std::vector<std::uint64_t> out;
-            out.reserve(_listeners.size());
-            for (const auto& [id, listener]: _listeners) {
-                out.push_back(id);
-            }
-            return out;
-        }
+        std::vector<std::uint64_t> all_listeners() const;
 
         // Each listener is looked up as its turn comes, and called through a copy, so that one
         // may end itself or another, or submit, meanwhile.
-        void notify_event(const Entry& entry, const OrderEvent& event) {
-            for (const auto id: listeners_of(entry.owner)) {
-                if (const auto it = _listeners.find(id); it != _listeners.end() && it->second.listener.on_event) {
-                    const auto on_event = it->second.listener.on_event;
-                    on_event(entry.order, event);
-                }
-            }
-        }
+        void notify_event(const Entry& entry, const OrderEvent& event);
 
-        void notify_position(const std::optional<std::string_view> owner, const Position& position) {
-            for (const auto id: listeners_of(owner)) {
-                if (const auto it = _listeners.find(id); it != _listeners.end() && it->second.listener.on_position) {
-                    const auto on_position = it->second.listener.on_position;
-                    on_position(position);
-                }
-            }
-        }
+        void notify_position(std::optional<std::string_view> owner, const Position& position);
 
         // Lifecycle hooks may register clients, so they run over a copy.
         [[nodiscard]]
-        std::vector<ExecutionClient*> clients_snapshot() const {
-            std::vector<ExecutionClient*> out;
-            out.reserve(_clients.size());
-            for (const auto& [id, client]: _clients) {
-                out.push_back(client.get());
-            }
-            return out;
-        }
+        std::vector<ExecutionClient*> clients_snapshot() const;
 
         const Instruments& _instruments;
         Clock& _clock;
@@ -756,20 +390,4 @@ namespace scoof {
         std::map<std::uint64_t, Listener> _listeners;
         std::uint64_t _next_listener = 0;
     };
-
-    inline bool ExecutionClient::handle_event(const OrderEvent& event) {
-        return _engine != nullptr && _engine->process(event);
-    }
-
-    inline bool ExecutionClient::handle_snapshot(const PositionSnapshot& snapshot) {
-        return _engine != nullptr && _engine->process(snapshot);
-    }
-
-    inline bool ExecutionClient::handle_funding(const FundingPayment& payment) {
-        return _engine != nullptr && _engine->process(payment);
-    }
-
-    inline bool ExecutionClient::handle_balances(const std::span<const AccountBalance> balances) {
-        return _engine != nullptr && _engine->process(_venue ? _venue->view() : std::string_view{}, balances);
-    }
 }

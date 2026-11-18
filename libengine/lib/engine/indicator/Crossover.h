@@ -16,18 +16,7 @@ namespace scoof::indicator {
         using Input = Pair;
         using Output = std::optional<Cross>;
 
-        void update(const Pair& input) noexcept {
-            _value.reset();
-            _ready = true;
-            if (input.first == input.second) {
-                return;
-            }
-            const Side side = input.first > input.second ? Side::Above : Side::Below;
-            if (_side && *_side != side) {
-                _value = side == Side::Above ? Cross::Above : Cross::Below;
-            }
-            _side = side;
-        }
+        void update(const Pair& input) noexcept;
 
         void reset() noexcept {
             _side.reset();

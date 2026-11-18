@@ -1,6 +1,5 @@
 #pragma once
 
-#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -32,29 +31,11 @@ namespace scoof {
         }
 
         [[nodiscard]]
-        ClockTimer at(const LocalTime when, std::move_only_function<void()> callback) override {
-            // One past due fires at the next advance_to(), never from inside this call.
-            const Key key{std::max(when, _state->now), _state->next_id++};
-            _state->timers.emplace(key, std::move(callback));
-            return ClockTimer([state = std::weak_ptr<State>(_state), key] {
-                if (const auto alive = state.lock()) {
-                    alive->timers.erase(key);
-                }
-            });
-        }
+        ClockTimer at(LocalTime when, std::move_only_function<void()> callback) override;
 
         // Moves the time to `to`, firing every timer due by then, those its callbacks set among
         // them; never backwards.
-        void advance_to(const LocalTime to) {
-            State& state = *_state;
-            const auto target = std::max(to, state.now);
-            while (!state.timers.empty() && state.timers.begin()->first.when <= target) {
-                auto due = state.timers.extract(state.timers.begin());
-                state.now = std::max(state.now, due.key().when);
-                due.mapped()();
-            }
-            state.now = target;
-        }
+        void advance_to(LocalTime to);
 
         void advance_by(const std::chrono::milliseconds by) {
             advance_to(_state->now + by);

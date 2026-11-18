@@ -17,15 +17,7 @@ namespace scoof::indicator {
             _period(std::max<std::size_t>(period, 1)),
             _alpha(2.0 / (static_cast<double>(_period) + 1.0)) {}
 
-        void update(const double input) noexcept {
-            if (_count < _period) {
-                // The first period: their simple average.
-                ++_count;
-                _value += (input - _value) / static_cast<double>(_count);
-                return;
-            }
-            _value += _alpha * (input - _value);
-        }
+        void update(double input) noexcept;
 
         void reset() noexcept {
             _count = 0;

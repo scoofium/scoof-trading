@@ -20,17 +20,7 @@ namespace scoof {
             _threshold(threshold) {}
 
     protected:
-        void apply(const Price price, const Quantity size, const VenueTime ts_venue, const LocalTime ts_local) noexcept override {
-            FixedValue left = size.raw();
-            do {
-                const FixedValue taken = std::min(left, _threshold - _builder.volume().raw());
-                _builder.update(price, Quantity(taken, size.precision()));
-                left -= taken;
-                if (_builder.volume().raw() == _threshold) {
-                    close_bar(ts_venue, ts_local);
-                }
-            } while (left != 0);
-        }
+        void apply(Price price, Quantity size, VenueTime ts_venue, LocalTime ts_local) noexcept override;
 
     private:
         FixedValue _threshold;

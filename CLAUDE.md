@@ -115,7 +115,9 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   built of vectors (`ReadValue`). It writes nothing: each format (Redis now, Parquet next) walks the fields, so
   that the same type has the same fields everywhere. Mostly in headers; the larger methods of `Order`, `Position`,
   `OrderBook`, `OrderBookDeltas::from` and `Instruments::add` are compiled in their `.cpp`s.
-- **libengine** (`engine`, header-only, templated over the market-data types): message bus,
+- **libengine** (`engine`, mostly templated over the market-data types, in its headers; what
+  is not, the `ExecutionEngine`, `RiskEngine`, bar aggregators, `ManualClock` and indicators,
+  has its larger methods compiled in their `.cpp`s): message bus,
   `DataEngine` with its cache and `DataClient`s, bar aggregators, clocks (live and
   `ManualClock`), indicators bound to the bus (and order flow ones, such as `Absorption`, which a
   strategy feeds its trades and quotes as `FlowEvent`s, and `LiquidationFlow`, its liquidations by side within a window), `ExecutionEngine` (which also keeps each venue's

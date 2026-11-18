@@ -1,6 +1,5 @@
 #pragma once
 
-#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <vector>
@@ -10,7 +9,6 @@
 #include "model/domain/Timestamp.h"
 #include "model/liquidation/Liquidation.h"
 #include "model/position/PositionSide.h"
-#include "tools/decimal/FixedDouble.h"
 
 namespace scoof::indicator {
     // The liquidations of one instrument within the last `window`, by side: how much of the
@@ -29,33 +27,12 @@ namespace scoof::indicator {
         using Input = Liquidation;
         using Output = LiquidationFlowValue;
 
-        explicit LiquidationFlow(const std::chrono::milliseconds window, const std::size_t capacity = 256):
-            _window(window),
-            _capacity(std::max<std::size_t>(capacity, 1)) {
-            _kept.reserve(_capacity);
-        }
+        explicit LiquidationFlow(std::chrono::milliseconds window, std::size_t capacity = 256);
 
-        void update(const Liquidation& liquidation) noexcept {
-            if (_kept.size() == _capacity) {
-                take_out(0);
-            }
-            const Kept kept{.ts = liquidation.ts_venue(), .size = to_double(liquidation.size()), .side = liquidation.side()};
-            const auto at = std::ranges::upper_bound(_kept, kept.ts, {}, &Kept::ts);
-            static_cast<void>(_kept.insert(at, kept)); // within capacity, reserved: no allocation
-            add(kept, 1);
-            expire(_kept.back().ts);
-        }
+        void update(const Liquidation& liquidation) noexcept;
 
         // Forgets what is older than the window before `now`.
-        void expire(const VenueTime now) noexcept {
-            const auto since = now - _window;
-            std::size_t gone = 0;
-            while (gone < _kept.size() && _kept[gone].ts < since) {
-                add(_kept[gone], -1);
-                ++gone;
-            }
-            static_cast<void>(_kept.erase(_kept.begin(), _kept.begin() + static_cast<std::ptrdiff_t>(gone)));
-        }
+        void expire(VenueTime now) noexcept;
 
         void reset() noexcept {
             _kept.clear();
@@ -86,21 +63,9 @@ namespace scoof::indicator {
         };
 
         // Counts `kept` in, or out with -1. A sum taken out to below zero by rounding is zero.
-        void add(const Kept& kept, const int sign) noexcept {
-            const bool longs = kept.side == PositionSide::Long;
-            double& size = longs ? _value.longs : _value.shorts;
-            std::size_t& count = longs ? _value.long_count : _value.short_count;
-            size = std::max(0.0, size + sign * kept.size);
-            count = sign > 0 ? count + 1 : count - 1;
-            if (count == 0) {
-                size = 0.0; // exact again once empty
-            }
-        }
+        void add(const Kept& kept, int sign) noexcept;
 
-        void take_out(const std::size_t index) noexcept {
-            add(_kept[index], -1);
-            static_cast<void>(_kept.erase(_kept.begin() + static_cast<std::ptrdiff_t>(index)));
-        }
+        void take_out(std::size_t index) noexcept;
 
         std::chrono::milliseconds _window;
         std::size_t _capacity;

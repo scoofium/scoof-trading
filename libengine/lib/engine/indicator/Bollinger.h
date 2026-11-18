@@ -1,6 +1,5 @@
 #pragma once
 
-#include <cmath>
 #include <cstddef>
 
 #include "engine/indicator/BandsValue.h"
@@ -19,12 +18,7 @@ namespace scoof::indicator {
             _stats(period),
             _width(width) {}
 
-        void update(const double input) {
-            _stats.push(input);
-            const double middle = _stats.mean();
-            const double offset = _width * std::sqrt(_stats.variance());
-            _value = BandsValue{.upper = middle + offset, .middle = middle, .lower = middle - offset};
-        }
+        void update(double input);
 
         void reset() noexcept {
             _stats.clear();

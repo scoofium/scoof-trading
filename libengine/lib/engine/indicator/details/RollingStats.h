@@ -15,19 +15,7 @@ namespace scoof::indicator::details {
         explicit RollingStats(const std::size_t period):
             _window(period) {}
 
-        void push(const double value) {
-            const double mean = _mean;
-            if (const auto old = _window.push(value)) {
-                // One in, one out: the count stays.
-                _mean += (value - *old) / static_cast<double>(_window.size());
-                _m2 += (value - *old) * (value - _mean + *old - mean);
-            } else {
-                _mean += (value - mean) / static_cast<double>(_window.size());
-                _m2 += (value - mean) * (value - _mean);
-            }
-            // Rounding can leave a constant window's sum of squares just below zero.
-            _m2 = std::max(_m2, 0.0);
-        }
+        void push(double value);
 
         void clear() noexcept {
             _window.clear();
