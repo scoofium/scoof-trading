@@ -46,7 +46,7 @@ namespace scoof::test {
     // Instruments holding BTC_PERPETUAL.
     inline Instruments instruments() {
         Instruments out;
-        const auto spec = *InstrumentSpec::from(btc_perpetual(), Price<>(1, 1), Quantity<>(1, 3), Quantity<>(1, 3));
+        const auto spec = *InstrumentSpec::from(btc_perpetual(), Price(1, 1), Quantity(1, 3), Quantity(1, 3));
         out.add(Instrument(*CryptoPerpetual::from(spec, *Currency::from(8, "BTC"), usdt(), usdt())));
         return out;
     }
@@ -55,8 +55,8 @@ namespace scoof::test {
     inline Order limit_buy(const Instruments& registry, const std::string_view id, const std::uint64_t quantity, const std::int64_t price) {
         const InstrumentSpec& spec = spec_of(*registry.find(BTC_PERPETUAL));
         return *Order::from(spec,
-                            OrderParams{.client_order_id = *ClientOrderId::from(id), .side = OrderSide::Buy, .type = OrderType::Limit, .quantity = Quantity<>(quantity, 3),
-                                        .price = Price<>(price, 1)},
+                            OrderParams{.client_order_id = *ClientOrderId::from(id), .side = OrderSide::Buy, .type = OrderType::Limit, .quantity = Quantity(quantity, 3),
+                                        .price = Price(price, 1)},
                             0ms);
     }
 
@@ -67,7 +67,7 @@ namespace scoof::test {
         const InstrumentSpec& spec = spec_of(*registry.find(BTC_PERPETUAL));
         return *Order::from(spec,
                             OrderParams{.client_order_id = *ClientOrderId::from(id), .side = side, .type = price ? OrderType::Limit : OrderType::Market,
-                                        .quantity = Quantity<>(quantity, 3), .price = price ? std::optional(Price<>(*price, 1)) : std::nullopt,
+                                        .quantity = Quantity(quantity, 3), .price = price ? std::optional(Price(*price, 1)) : std::nullopt,
                                         .time_in_force = price ? TimeInForce::GoodTillCancel : TimeInForce::ImmediateOrCancel},
                             0ms);
     }
@@ -87,9 +87,9 @@ namespace scoof::test {
                            .instrument_id = btc_perpetual(),
                            .trade_id = *TradeId::from(trade),
                            .side = OrderSide::Buy,
-                           .last_quantity = Quantity<>(quantity, 3),
-                           .last_price = Price<>(price, 1),
-                           .commission = Money<>(0, 8),
+                           .last_quantity = Quantity(quantity, 3),
+                           .last_price = Price(price, 1),
+                           .commission = Money(0, 8),
                            .commission_currency = usdt(),
                            .ts_venue = 3ms,
                            .ts_local = 3ms};
@@ -100,7 +100,7 @@ namespace scoof::test {
                            const std::int64_t commission = 0) {
         auto event = std::get<OrderFilled>(filled(id, trade, quantity, price));
         event.side = side;
-        event.commission = Money<>(commission, 8);
+        event.commission = Money(commission, 8);
         return event;
     }
 

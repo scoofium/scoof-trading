@@ -156,24 +156,24 @@ TEST_F(OkxMarketFeedTest, TurnsOkxsPushesIntoTheModelsData) {
     // Contracts of 0.01 BTC, in BTC.
     const auto& quote = quotes.front();
     EXPECT_EQ(quote.instrument_id().value(), "BTC-USDT-SWAP.OKX");
-    EXPECT_EQ(quote.bid(), Price<>(650001, 1));
-    EXPECT_EQ(quote.ask(), Price<>(650005, 1));
-    EXPECT_EQ(quote.bid_size(), Quantity<>(120, 3));
-    EXPECT_EQ(quote.ask_size(), Quantity<>(30, 3));
+    EXPECT_EQ(quote.bid(), Price(650001, 1));
+    EXPECT_EQ(quote.ask(), Price(650005, 1));
+    EXPECT_EQ(quote.bid_size(), Quantity(120, 3));
+    EXPECT_EQ(quote.ask_size(), Quantity(30, 3));
     EXPECT_EQ(quote.ts_venue(), 1700000000000ms);
     EXPECT_EQ(quote.ts_local(), NOW);
 
     const auto& trade = trades.front();
-    EXPECT_EQ(trade.size(), Quantity<>(25, 3));
-    EXPECT_EQ(trade.price(), Price<>(650002, 1));
+    EXPECT_EQ(trade.size(), Quantity(25, 3));
+    EXPECT_EQ(trade.price(), Price(650002, 1));
     EXPECT_EQ(trade.aggressor(), scoof::AggressorSide::Seller);
     EXPECT_EQ(trade.trade_id(), "777");
 
     // Only the closed candle; its volume in BTC, timed when it closed.
     ASSERT_EQ(bars.size(), 1u);
     EXPECT_EQ(bars[0].bar_type().to_string(), "BTC-USDT-SWAP.OKX-1-MINUTE-LAST-EXTERNAL");
-    EXPECT_EQ(bars[0].close(), Price<>(650050, 1));
-    EXPECT_EQ(bars[0].volume(), Quantity<>(3000, 3));
+    EXPECT_EQ(bars[0].close(), Price(650050, 1));
+    EXPECT_EQ(bars[0].volume(), Quantity(3000, 3));
     EXPECT_EQ(bars[0].ts_venue(), 1700000100000ms);
 
     const auto& stats = market.stats();
@@ -274,11 +274,11 @@ TEST_F(OkxMarketFeedTest, KeepsOrderBooksFromASnapshotAndItsUpdates) {
     // Contracts of 0.01 BTC, in BTC.
     scoof::OrderBook book(*scoof::InstrumentId::from("BTC-USDT-SWAP.OKX"), 1, 3);
     ASSERT_TRUE(book.apply(books[0]));
-    EXPECT_EQ(book.best_bid()->size, Quantity<>(120, 3));
+    EXPECT_EQ(book.best_bid()->size, Quantity(120, 3));
     ASSERT_TRUE(book.apply(books[1]));
     EXPECT_EQ(book.levels(BookSide::Bid), 1u);
     EXPECT_EQ(book.levels(BookSide::Ask), 2u);
-    EXPECT_EQ(book.size_at(BookSide::Ask, Price<>(650010, 1)), Quantity<>(20, 3));
+    EXPECT_EQ(book.size_at(BookSide::Ask, Price(650010, 1)), Quantity(20, 3));
     EXPECT_EQ(market.stats().books, 2u);
     EXPECT_EQ(market.stats().book_resyncs, 0u);
 }
@@ -368,11 +368,11 @@ TEST_F(OkxMarketFeedTest, FundingRatesArePassedOnWhenTheyChange) {
 
     const auto& first = funding_rates[0];
     EXPECT_EQ(first.instrument_id().value(), "BTC-USDT-SWAP.OKX");
-    EXPECT_EQ(first.rate(), scoof::Rate<>(1875391284828, 16));
+    EXPECT_EQ(first.rate(), scoof::Rate(1875391284828, 16));
     EXPECT_EQ(first.funding_time(), 1700726400000ms);
     EXPECT_FALSE(first.mark_price());
     EXPECT_EQ(first.ts_venue(), 1700724675402ms);
-    EXPECT_EQ(funding_rates[1].rate(), scoof::Rate<>(19, 5));
+    EXPECT_EQ(funding_rates[1].rate(), scoof::Rate(19, 5));
     EXPECT_EQ(market.stats().funding_rates, 2u);
 }
 
@@ -399,8 +399,8 @@ TEST_F(OkxMarketFeedTest, LiquidationsOfTheInstrumentsSubscribedToArePassedOn) {
     const auto& first = liquidations[0];
     EXPECT_EQ(first.instrument_id().value(), "BTC-USDT-SWAP.OKX");
     EXPECT_EQ(first.side(), PositionSide::Long);
-    EXPECT_EQ(first.price(), Price<>(640001, 1));
-    EXPECT_EQ(first.size(), Quantity<>(25, 3)); // 2.5 contracts of 0.01 BTC
+    EXPECT_EQ(first.price(), Price(640001, 1));
+    EXPECT_EQ(first.size(), Quantity(25, 3)); // 2.5 contracts of 0.01 BTC
     EXPECT_EQ(first.ts_venue(), 1700000000200ms);
     EXPECT_EQ(first.ts_local(), NOW);
     EXPECT_EQ(liquidations[1].side(), PositionSide::Short); // one-way mode: closed by a buy

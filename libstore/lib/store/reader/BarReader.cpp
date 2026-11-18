@@ -163,23 +163,23 @@ namespace scoof::store {
                 return fail(_rows->error_at(_at.bar_type, StoreErrc::invalid_value, std::format("'{}' is not {}", *text, _bar_type_text)));
             }
         }
-        const auto open = details::fixed_at<Price<>>(*_rows, _at.open, _price_precision);
+        const auto open = details::fixed_at<Price>(*_rows, _at.open, _price_precision);
         if (!open) {
             return fail(open.error());
         }
-        const auto high = details::fixed_at<Price<>>(*_rows, _at.high, _price_precision);
+        const auto high = details::fixed_at<Price>(*_rows, _at.high, _price_precision);
         if (!high) {
             return fail(high.error());
         }
-        const auto low = details::fixed_at<Price<>>(*_rows, _at.low, _price_precision);
+        const auto low = details::fixed_at<Price>(*_rows, _at.low, _price_precision);
         if (!low) {
             return fail(low.error());
         }
-        const auto close = details::fixed_at<Price<>>(*_rows, _at.close, _price_precision);
+        const auto close = details::fixed_at<Price>(*_rows, _at.close, _price_precision);
         if (!close) {
             return fail(close.error());
         }
-        const auto volume = details::fixed_at<Quantity<>>(*_rows, _at.volume, _size_precision);
+        const auto volume = details::fixed_at<Quantity>(*_rows, _at.volume, _size_precision);
         if (!volume) {
             return fail(volume.error());
         }

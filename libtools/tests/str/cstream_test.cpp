@@ -145,14 +145,14 @@ namespace {
 
     TEST(CStream, WritesFixed) {
         CStream stream;
-        stream << scoof::Fixed<2>(12345) << ' ' << scoof::SignedFixed<2>(-5) << ' ' << scoof::Fixed<>(150, 2);
+        stream << scoof::Fixed<>(12345, 2) << ' ' << scoof::SignedFixed(-5, 2) << ' ' << scoof::Fixed<>(150, 2);
         EXPECT_EQ(stream.view(), "123.45 -0.05 1.50"sv);
     }
 
     TEST(CStream, Formats) {
         CStream stream;
         stream << "price=";
-        stream.format("{:>8}|{:04}|{:.2f}", scoof::Fixed<2>(995), 7, 0.125);
+        stream.format("{:>8}|{:04}|{:.2f}", scoof::Fixed<>(995, 2), 7, 0.125);
         EXPECT_EQ(stream.view(), "price=    9.95|0007|0.12"sv);
     }
 }

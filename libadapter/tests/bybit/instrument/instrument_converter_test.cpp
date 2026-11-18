@@ -62,15 +62,15 @@ TEST_F(InstrumentConverterTest, LinearPerpetual) {
     const auto* perpetual = std::get_if<CryptoPerpetual>(&*instrument);
     ASSERT_NE(perpetual, nullptr);
     EXPECT_EQ(perpetual->spec().id().value(), "BTCUSDT-LINEAR.BYBIT");
-    EXPECT_EQ(perpetual->spec().price_increment(), Price<>(10, 2));
-    EXPECT_EQ(perpetual->spec().size_increment(), Quantity<>(1, 3));
-    EXPECT_EQ(perpetual->spec().min_quantity(), Quantity<>(1, 3));
-    EXPECT_EQ(perpetual->spec().max_quantity(), Quantity<>(1190000, 3));
-    EXPECT_EQ(perpetual->spec().max_market_quantity(), Quantity<>(119000, 3));
-    EXPECT_EQ(perpetual->spec().min_notional(), Money<>(5, 0));
+    EXPECT_EQ(perpetual->spec().price_increment(), Price(10, 2));
+    EXPECT_EQ(perpetual->spec().size_increment(), Quantity(1, 3));
+    EXPECT_EQ(perpetual->spec().min_quantity(), Quantity(1, 3));
+    EXPECT_EQ(perpetual->spec().max_quantity(), Quantity(1190000, 3));
+    EXPECT_EQ(perpetual->spec().max_market_quantity(), Quantity(119000, 3));
+    EXPECT_EQ(perpetual->spec().min_notional(), Money(5, 0));
     EXPECT_EQ(perpetual->base_currency().symbol(), "BTC");
     EXPECT_EQ(perpetual->settlement_currency().symbol(), "USDT");
-    EXPECT_EQ(perpetual->contract_size(), Quantity<>(1, 0)); // sized in the base coin, as the model sizes it
+    EXPECT_EQ(perpetual->contract_size(), Quantity(1, 0)); // sized in the base coin, as the model sizes it
 }
 
 TEST_F(InstrumentConverterTest, SpotPairKeepsAFinerMaximum) {
@@ -86,8 +86,8 @@ TEST_F(InstrumentConverterTest, SpotPairKeepsAFinerMaximum) {
     ASSERT_NE(pair, nullptr);
     EXPECT_EQ(pair->spec().id().value(), "BTCUSDT-SPOT.BYBIT");
     EXPECT_EQ(pair->spec().size_precision(), 6);
-    EXPECT_EQ(pair->spec().max_quantity(), Quantity<>(7173956243, 8));
-    EXPECT_EQ(pair->spec().max_market_quantity(), Quantity<>(120, 0));
+    EXPECT_EQ(pair->spec().max_quantity(), Quantity(7173956243, 8));
+    EXPECT_EQ(pair->spec().max_market_quantity(), Quantity(120, 0));
     EXPECT_EQ(pair->quote_currency().symbol(), "USDT");
 }
 

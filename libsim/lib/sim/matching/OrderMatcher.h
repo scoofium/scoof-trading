@@ -79,17 +79,17 @@ namespace scoof::sim {
         void on_book(const OrderBookDeltas& deltas);
 
         [[nodiscard]]
-        std::optional<Price<>> bid() const noexcept {
+        std::optional<Price> bid() const noexcept {
             return _bid;
         }
 
         [[nodiscard]]
-        std::optional<Price<>> ask() const noexcept {
+        std::optional<Price> ask() const noexcept {
             return _ask;
         }
 
         [[nodiscard]]
-        std::optional<Price<>> last() const noexcept {
+        std::optional<Price> last() const noexcept {
             return _last;
         }
 
@@ -102,8 +102,8 @@ namespace scoof::sim {
         // New terms for a working order: what is left to fill, its price, its trigger price, those
         // given. One the market then reaches trades at once, as when added; a post-only one, or a
         // stop whose trigger it reaches, is refused instead, and keeps its terms.
-        std::expected<void, MatchRefusal> modify(const ClientOrderId& id, std::optional<Quantity<>> leaves, std::optional<Price<>> price,
-                                                std::optional<Price<>> trigger_price, std::vector<MatchEvent>& out);
+        std::expected<void, MatchRefusal> modify(const ClientOrderId& id, std::optional<Quantity> leaves, std::optional<Price> price,
+                                                std::optional<Price> trigger_price, std::vector<MatchEvent>& out);
 
         // Takes a working order off; false if there is none of that id.
         bool cancel(const ClientOrderId& id);
@@ -125,8 +125,8 @@ namespace scoof::sim {
     private:
         // What the market did: a new top of book, or a trade.
         struct Tick final {
-            std::optional<Price<>> trade{};
-            std::optional<Quantity<>> trade_size{};
+            std::optional<Price> trade{};
+            std::optional<Quantity> trade_size{};
             AggressorSide aggressor = AggressorSide::NoAggressor;
         };
 
@@ -141,14 +141,14 @@ namespace scoof::sim {
         // price moves it up its queue. `given` is what of a trade at the price went to the
         // orders before it, which it adds its own to.
         [[nodiscard]]
-        std::optional<Quantity<>> resting_fill(WorkingOrder& order, const Tick& tick, FixedValue& given) const;
+        std::optional<Quantity> resting_fill(WorkingOrder& order, const Tick& tick, FixedValue& given) const;
 
         // What `price` shows on the side an order of `side` rests on: its level in the book, if
         // there is one, and nothing where the book has none within its levels; without a book,
         // the best's size if it is the best, and nothing if it betters it. Unknown for a price
         // past the book's last level, or behind the best without a book.
         [[nodiscard]]
-        std::optional<Quantity<>> shown_at(OrderSide side, Price<> price) const;
+        std::optional<Quantity> shown_at(OrderSide side, Price price) const;
 
         // Puts `order`, come to rest, at the back of its price's queue.
         void seat(WorkingOrder& order) const;
@@ -163,15 +163,15 @@ namespace scoof::sim {
         // The price a taker on `side` trades at on `tick`, the slippage aside: the other side's
         // best, else the last trade's; on a trade, no better than it, which a stale quote may be.
         [[nodiscard]]
-        std::optional<Price<>> touch(OrderSide side, const Tick& tick) const;
+        std::optional<Price> touch(OrderSide side, const Tick& tick) const;
 
         // touch() with the slippage, up to `limit` if given.
         [[nodiscard]]
-        std::optional<Price<>> taker_price(OrderSide side, const Tick& tick, std::optional<Price<>> limit) const;
+        std::optional<Price> taker_price(OrderSide side, const Tick& tick, std::optional<Price> limit) const;
 
         // Whether a limit order on `side` at `price` can trade on `tick`.
         [[nodiscard]]
-        bool marketable(OrderSide side, Price<> price, const Tick& tick) const;
+        bool marketable(OrderSide side, Price price, const Tick& tick) const;
 
         [[nodiscard]]
         bool active(const WorkingOrder& order) const noexcept {
@@ -180,15 +180,15 @@ namespace scoof::sim {
 
         // `price` at the instrument's precision, rounded if finer.
         [[nodiscard]]
-        std::optional<Price<>> at_precision(Price<> price) const noexcept;
+        std::optional<Price> at_precision(Price price) const noexcept;
 
         InstrumentSpec _spec;
         MatchingOptions _options;
-        std::optional<Price<>> _bid;
-        std::optional<Price<>> _ask;
-        std::optional<Price<>> _last;
-        std::optional<Quantity<>> _bid_size; // displayed at the best, as the last quote told
-        std::optional<Quantity<>> _ask_size;
+        std::optional<Price> _bid;
+        std::optional<Price> _ask;
+        std::optional<Price> _last;
+        std::optional<Quantity> _bid_size; // displayed at the best, as the last quote told
+        std::optional<Quantity> _ask_size;
         std::optional<OrderBook> _book;      // if given its updates: what every price shows
         std::vector<WorkingOrder> _orders;   // in the order they came
         std::vector<WorkingOrder> _worked;   // on_market()'s, between its calls only what it left

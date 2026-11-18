@@ -36,7 +36,7 @@ namespace {
 
     scoof::Instruments instruments() {
         scoof::Instruments out;
-        const auto spec = *scoof::InstrumentSpec::from(PAIR, Price<>(1, 1), Quantity<>(5, 6), Quantity<>(5, 6));
+        const auto spec = *scoof::InstrumentSpec::from(PAIR, Price(1, 1), Quantity(5, 6), Quantity(5, 6));
         out.add(*scoof::CurrencyPair::from(spec, BTC, USDT));
         return out;
     }
@@ -65,8 +65,8 @@ namespace {
                                                         .trade_id = *scoof::TradeId::from("t-" + id),
                                                         .side = order.side(),
                                                         .last_quantity = order.quantity(),
-                                                        .last_price = Price<>(650000, 1),
-                                                        .commission = Money<>(fee, 8),
+                                                        .last_price = Price(650000, 1),
+                                                        .commission = Money(fee, 8),
                                                         .commission_currency = currency,
                                                         .ts_venue = 1ms,
                                                         .ts_local = 1ms}));
@@ -83,7 +83,7 @@ namespace {
         using Hold = PositionHolder::Hold;
 
         Holder(const scoof::robot::RobotContext context, RecordingReporter& reporter):
-            PositionHolder("holder", context, reporter, PAIR, Quantity<>(1000, 6)) {}
+            PositionHolder("holder", context, reporter, PAIR, Quantity(1000, 6)) {}
 
         void on_start() override {
             ASSERT_TRUE(size_up());
@@ -132,7 +132,7 @@ TEST_F(PositionHolderTest, APairIsHeldFlatWhereAShortIsAsked) {
     ASSERT_EQ(holder->go(-1), Holder::Hold::done);
     ASSERT_EQ(venue->sent.size(), 2u);
     EXPECT_EQ(venue->sent[1].side(), OrderSide::Sell);
-    EXPECT_EQ(venue->sent[1].quantity(), Quantity<>(1000, 6));
+    EXPECT_EQ(venue->sent[1].quantity(), Quantity(1000, 6));
     EXPECT_FALSE(venue->sent[1].reduce_only());
 }
 
@@ -140,33 +140,33 @@ TEST_F(PositionHolderTest, ALongShortOfTheSizeByItsFeesIsNotBoughtAgain) {
     ASSERT_EQ(holder->go(1), Holder::Hold::done);
     // 0.000002 BTC of the 0.001 bought is the fee: 0.000998, which the step makes 0.000995.
     venue->fill_last(200, BTC);
-    EXPECT_EQ(position()->quantity(), Quantity<>(998, 6));
+    EXPECT_EQ(position()->quantity(), Quantity(998, 6));
     EXPECT_EQ(holder->go(1), Holder::Hold::done);
     EXPECT_EQ(venue->sent.size(), 1u);
 
     // Flat, it sells what the step lets it, and a long after starts again from the size.
     ASSERT_EQ(holder->go(0), Holder::Hold::done);
     ASSERT_EQ(venue->sent.size(), 2u);
-    EXPECT_EQ(venue->sent[1].quantity(), Quantity<>(995, 6));
+    EXPECT_EQ(venue->sent[1].quantity(), Quantity(995, 6));
     venue->fill_last(0, USDT);
     // 0.000003 is left, less than the step: held, but nothing an order can sell, so none again.
-    EXPECT_EQ(position()->quantity(), Quantity<>(3, 6));
+    EXPECT_EQ(position()->quantity(), Quantity(3, 6));
     EXPECT_EQ(holder->go(0), Holder::Hold::done);
     EXPECT_EQ(venue->sent.size(), 2u);
     EXPECT_EQ(holder->go(1), Holder::Hold::done);
     ASSERT_EQ(venue->sent.size(), 3u);
-    EXPECT_EQ(venue->sent[2].quantity(), Quantity<>(1000, 6));
+    EXPECT_EQ(venue->sent[2].quantity(), Quantity(1000, 6));
 }
 
 TEST_F(PositionHolderTest, AShortfallBeyondTheFeesIsBought) {
     ASSERT_EQ(holder->go(1), Holder::Hold::done);
     venue->fill_last(0, USDT);
     // Sold elsewhere, a part of it: that is no fee.
-    ASSERT_TRUE(node.execution().reset_position({.instrument_id = PAIR, .side = scoof::PositionSide::Long, .quantity = Quantity<>(500, 6),
-                                                 .entry_price = Price<>(650000, 1)}));
+    ASSERT_TRUE(node.execution().reset_position({.instrument_id = PAIR, .side = scoof::PositionSide::Long, .quantity = Quantity(500, 6),
+                                                 .entry_price = Price(650000, 1)}));
     EXPECT_EQ(holder->go(1), Holder::Hold::done);
     ASSERT_EQ(venue->sent.size(), 2u);
-    EXPECT_EQ(venue->sent[1].quantity(), Quantity<>(500, 6));
+    EXPECT_EQ(venue->sent[1].quantity(), Quantity(500, 6));
 }
 
 TEST_F(PositionHolderTest, StoppingClosesWhatAnOrderCanAndSaysWhatIsLeft) {
@@ -175,7 +175,7 @@ TEST_F(PositionHolderTest, StoppingClosesWhatAnOrderCanAndSaysWhatIsLeft) {
     holder->stop();
     ASSERT_EQ(venue->sent.size(), 2u);
     EXPECT_EQ(venue->sent[1].side(), OrderSide::Sell);
-    EXPECT_EQ(venue->sent[1].quantity(), Quantity<>(995, 6));
+    EXPECT_EQ(venue->sent[1].quantity(), Quantity(995, 6));
     EXPECT_FALSE(venue->sent[1].reduce_only());
     EXPECT_TRUE(said.said(ReportLevel::info, "stopping: 0 orders canceled, closing long 0.000995"));
 }

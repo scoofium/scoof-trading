@@ -60,7 +60,7 @@ namespace {
 
     // The spot pair `symbol` on Binance, quoted in USDT, at the precisions the trades are read at.
     scoof::Instruments instruments(const scoof::InstrumentId& id) {
-        const auto spec = scoof::InstrumentSpec::from(id, scoof::Price<>(1, 2), scoof::Quantity<>(1, 3), scoof::Quantity<>(1, 3));
+        const auto spec = scoof::InstrumentSpec::from(id, scoof::Price(1, 2), scoof::Quantity(1, 3), scoof::Quantity(1, 3));
         const auto base = scoof::Currency::from(8, id.value().substr(0, id.value().find("USDT")));
         const auto quote = scoof::Currency::from(8, "USDT");
         scoof::Instruments out;

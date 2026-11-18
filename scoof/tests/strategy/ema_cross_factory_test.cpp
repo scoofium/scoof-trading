@@ -67,7 +67,7 @@ namespace {
         std::vector<BacktestData::Data> trades;
         for (std::size_t i = 0; i < prices.size(); ++i) {
             const auto at = std::chrono::minutes(i) + 1s;
-            trades.emplace_back(*scoof::TradeTick::from(*scoof::InstrumentId::from(PERP), Price<>(prices[i], 2), Quantity<>(1000, 3), scoof::AggressorSide::Buyer,
+            trades.emplace_back(*scoof::TradeTick::from(*scoof::InstrumentId::from(PERP), Price(prices[i], 2), Quantity(1000, 3), scoof::AggressorSide::Buyer,
                                                         std::to_string(i), at, at));
         }
         std::vector<std::unique_ptr<BacktestData>> data;
@@ -101,7 +101,7 @@ TEST(EmaCrossFactoryTest, ItsParametersReachItFromAStrategyFile) {
     EXPECT_EQ(*plan->params.find("bars"), "5-MINUTE");
     EXPECT_TRUE(plan->venue_bars);
     // The size as it was written: a hundredth, at two decimals.
-    EXPECT_EQ(plan->risk.limits.max_position_quantity, Quantity<>(1, 2));
+    EXPECT_EQ(plan->risk.limits.max_position_quantity, Quantity(1, 2));
 }
 
 TEST(BuiltinStrategiesTest, TheStrategyFilesShippedAreOnesTheRobotRuns) {
@@ -128,8 +128,8 @@ TEST(EmaCrossFactoryTest, ItAsksForTheProgramsInstrumentAndLimitsOfItsSize) {
 
     const auto sized = plan_of({{"qty", "0.5"}});
     ASSERT_TRUE(sized) << sized.error().detail;
-    EXPECT_EQ(sized->risk.limits.max_position_quantity, Quantity<>(5, 1));
-    EXPECT_EQ(sized->risk.limits.max_order_quantity, Quantity<>(10, 1)); // enough to flip the position
+    EXPECT_EQ(sized->risk.limits.max_position_quantity, Quantity(5, 1));
+    EXPECT_EQ(sized->risk.limits.max_order_quantity, Quantity(10, 1)); // enough to flip the position
     EXPECT_EQ(sized->risk.limits.max_open_orders, 2u);
     ASSERT_TRUE(sized->risk.submit_rate);
     EXPECT_EQ(sized->risk.submit_rate->count, 10u);
@@ -159,7 +159,7 @@ TEST(EmaCrossFactoryTest, ABacktestOfItTradesTheCrossoversWithinItsLimits) {
     // Rising, so that the fast average is above the slow once both are warm; then falling, so
     // that it crosses below.
     RecordingReporter said;
-    const auto result = scoof::robot::run_plan(*plan, std::move(*instruments), {.deposits = {{.currency = *scoof::Currency::from(8, "USDT"), .amount = Money<>(1000, 0)}}},
+    const auto result = scoof::robot::run_plan(*plan, std::move(*instruments), {.deposits = {{.currency = *scoof::Currency::from(8, "USDT"), .amount = Money(1000, 0)}}},
                                                a_trade_a_minute({10000, 10100, 10200, 10300, 10200, 9900, 9600, 9300, 9000}), said);
     ASSERT_TRUE(result) << result.error().detail;
 
@@ -167,9 +167,9 @@ TEST(EmaCrossFactoryTest, ABacktestOfItTradesTheCrossoversWithinItsLimits) {
     // on stopping: all within the limits, so nothing denied.
     ASSERT_EQ(result->fills.size(), 3u);
     EXPECT_EQ(result->fills[0].side, scoof::OrderSide::Buy);
-    EXPECT_EQ(result->fills[0].last_quantity, Quantity<>(500, 3));
+    EXPECT_EQ(result->fills[0].last_quantity, Quantity(500, 3));
     EXPECT_EQ(result->fills[1].side, scoof::OrderSide::Sell);
-    EXPECT_EQ(result->fills[1].last_quantity, Quantity<>(1000, 3));
+    EXPECT_EQ(result->fills[1].last_quantity, Quantity(1000, 3));
     EXPECT_EQ(result->fills[2].side, scoof::OrderSide::Buy);
     ASSERT_TRUE(result->risk);
     EXPECT_EQ(result->risk->checked, 3u);

@@ -67,7 +67,7 @@ namespace scoof::redis::details {
         }
 
         const auto side = count >= 3 ? enum_of(parts[1], SIDES) : std::nullopt;
-        const auto price = count >= 3 ? decimal_of<Price<>>(parts[2]) : std::nullopt;
+        const auto price = count >= 3 ? decimal_of<Price>(parts[2]) : std::nullopt;
         if (!side || !price) {
             return std::nullopt;
         }
@@ -75,7 +75,7 @@ namespace scoof::redis::details {
             return count == 3 ? std::optional(OrderBookDelta::remove(*side, *price)) : std::nullopt;
         }
 
-        const auto size = count == 4 ? decimal_of<Quantity<>>(parts[3]) : std::nullopt;
+        const auto size = count == 4 ? decimal_of<Quantity>(parts[3]) : std::nullopt;
         if (!size) {
             return std::nullopt;
         }

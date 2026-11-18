@@ -8,7 +8,7 @@
 
 namespace scoof::sim {
     namespace {
-        double number(const Money<> value) noexcept {
+        double number(const Money value) noexcept {
             double out = static_cast<double>(value.raw());
             for (auto digits = value.precision(); digits > 0; --digits) {
                 out /= 10.0;

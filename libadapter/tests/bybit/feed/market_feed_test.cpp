@@ -166,17 +166,17 @@ TEST_F(MarketFeedTest, TurnsBybitsPushesIntoTheModelsData) {
 
     const auto& quote = quotes.front();
     EXPECT_EQ(quote.instrument_id().value(), "BTCUSDT-LINEAR.BYBIT");
-    EXPECT_EQ(quote.bid(), Price<>(1649350, 2));
-    EXPECT_EQ(quote.ask(), Price<>(1661100, 2));
-    EXPECT_EQ(quote.bid_size(), Quantity<>(6, 3));
+    EXPECT_EQ(quote.bid(), Price(1649350, 2));
+    EXPECT_EQ(quote.ask(), Price(1661100, 2));
+    EXPECT_EQ(quote.bid_size(), Quantity(6, 3));
     EXPECT_EQ(quote.ts_venue(), 1672304484976ms); // the matching engine's time
     EXPECT_EQ(quote.ts_local(), NOW);
 
     EXPECT_EQ(trades.front().aggressor(), scoof::AggressorSide::Seller);
-    EXPECT_EQ(trades.front().price(), Price<>(1657850, 2));
+    EXPECT_EQ(trades.front().price(), Price(1657850, 2));
 
     EXPECT_EQ(bars.front().bar_type().to_string(), "BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL");
-    EXPECT_EQ(bars.front().close(), Price<>(1667700, 2));
+    EXPECT_EQ(bars.front().close(), Price(1667700, 2));
 
     const auto& stats = market.stats();
     EXPECT_EQ(stats.quotes, 1u);
@@ -281,8 +281,8 @@ TEST_F(MarketFeedTest, TheBookOutlivesUnsubscribesThatDoNotEndItsQuotes) {
     ASSERT_TRUE(run_until(context, [&] { return server.received_on(0).size() == 2; }));
     server.send(std::string(BID_DELTA));
     ASSERT_TRUE(run_until(context, [&] { return quotes.size() == 2; }));
-    EXPECT_EQ(quotes.back().bid(), Price<>(1650000, 2));
-    EXPECT_EQ(quotes.back().ask(), Price<>(1661100, 2)); // from the snapshot
+    EXPECT_EQ(quotes.back().bid(), Price(1650000, 2));
+    EXPECT_EQ(quotes.back().ask(), Price(1661100, 2)); // from the snapshot
 }
 
 TEST_F(MarketFeedTest, UnsubscribingWhatWasNeverSubscribedConnectsNothing) {
@@ -340,9 +340,9 @@ TEST_F(MarketFeedTest, KeepsOrderBooksFromASnapshotAndItsDeltas) {
     ASSERT_TRUE(book.apply(books[0]));
     ASSERT_TRUE(book.apply(books[1]));
     EXPECT_EQ(book.levels(BookSide::Bid), 1u);
-    EXPECT_EQ(book.best_bid()->price, Price<>(1649350, 2));
+    EXPECT_EQ(book.best_bid()->price, Price(1649350, 2));
     EXPECT_EQ(book.levels(BookSide::Ask), 2u);
-    EXPECT_EQ(book.size_at(BookSide::Ask, Price<>(1661200, 2)), Quantity<>(500, 3));
+    EXPECT_EQ(book.size_at(BookSide::Ask, Price(1661200, 2)), Quantity(500, 3));
     EXPECT_EQ(market.stats().books, 2u);
 }
 
@@ -463,9 +463,9 @@ TEST_F(MarketFeedTest, FundingRatesComeFromTheTickerWhenTheyChange) {
     ASSERT_TRUE(run_until(context, [&] { return !funding_rates.empty(); }));
     const auto& first = funding_rates.front();
     EXPECT_EQ(first.instrument_id().value(), "BTCUSDT-LINEAR.BYBIT");
-    EXPECT_EQ(first.rate(), scoof::Rate<>(-212, 6));
+    EXPECT_EQ(first.rate(), scoof::Rate(-212, 6));
     EXPECT_EQ(first.funding_time(), 1673280000000ms);
-    EXPECT_EQ(first.mark_price(), Price<>(1721733, 2));
+    EXPECT_EQ(first.mark_price(), Price(1721733, 2));
     EXPECT_EQ(first.ts_venue(), 1673272861686ms);
     EXPECT_EQ(first.ts_local(), NOW);
     EXPECT_FALSE(first.is_settled()); // Bybit's forecast
@@ -475,12 +475,12 @@ TEST_F(MarketFeedTest, FundingRatesComeFromTheTickerWhenTheyChange) {
     server.send(std::string(RATE_DELTA));
     server.send(std::string(NEXT_PERIOD));
     ASSERT_TRUE(run_until(context, [&] { return funding_rates.size() == 3; }));
-    EXPECT_EQ(funding_rates[1].rate(), scoof::Rate<>(-2, 4));
+    EXPECT_EQ(funding_rates[1].rate(), scoof::Rate(-2, 4));
     EXPECT_EQ(funding_rates[1].funding_time(), 1673280000000ms);
-    EXPECT_EQ(funding_rates[1].mark_price(), Price<>(1721910, 2)); // the delta's, merged
-    EXPECT_EQ(funding_rates[2].rate(), scoof::Rate<>(1, 4));
+    EXPECT_EQ(funding_rates[1].mark_price(), Price(1721910, 2)); // the delta's, merged
+    EXPECT_EQ(funding_rates[2].rate(), scoof::Rate(1, 4));
     EXPECT_EQ(funding_rates[2].funding_time(), 1673308800000ms);
-    EXPECT_EQ(funding_rates[2].mark_price(), Price<>(1721910, 2)); // as last pushed
+    EXPECT_EQ(funding_rates[2].mark_price(), Price(1721910, 2)); // as last pushed
     EXPECT_EQ(market.stats().funding_rates, 3u);
     run_for(context, 50ms);
     EXPECT_EQ(funding_rates.size(), 3u);
@@ -521,8 +521,8 @@ TEST_F(MarketFeedTest, LiquidationsArePassedOnAsBybitPushesThem) {
     const auto& first = liquidations.front();
     EXPECT_EQ(first.instrument_id().value(), "BTCUSDT-LINEAR.BYBIT");
     EXPECT_EQ(first.side(), PositionSide::Long); // Bybit's Buy
-    EXPECT_EQ(first.price(), Price<>(10123450, 2));
-    EXPECT_EQ(first.size(), Quantity<>(25, 3));
+    EXPECT_EQ(first.price(), Price(10123450, 2));
+    EXPECT_EQ(first.size(), Quantity(25, 3));
     EXPECT_EQ(first.ts_venue(), 1794063706448ms);
     EXPECT_EQ(first.ts_local(), NOW);
     EXPECT_EQ(market.stats().liquidations, 1u);

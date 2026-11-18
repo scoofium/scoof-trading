@@ -18,11 +18,11 @@ namespace scoof::robot {
     struct EquitySample final {
         std::chrono::milliseconds ts{};
         std::string currency;
-        Money<> realized_pnl{0, 0};
-        Money<> unrealized_pnl{0, 0};
-        Money<> funding{0, 0};
-        Money<> commissions{0, 0};
-        Money<> pnl{0, 0}; // their sum, commissions taken off
+        Money realized_pnl{0, 0};
+        Money unrealized_pnl{0, 0};
+        Money funding{0, 0};
+        Money commissions{0, 0};
+        Money pnl{0, 0}; // their sum, commissions taken off
         std::uint64_t unmarked = 0;
     };
 }

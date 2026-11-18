@@ -10,13 +10,14 @@
 
 namespace {
     using scoof::Fixed;
-    using scoof::DYNAMIC_PRECISION;
+    using scoof::PRECISION_LIMIT;
 
     constexpr std::uint64_t MAX_RAW = std::numeric_limits<std::uint64_t>::max();
 
+    // A value at precision P, written as the precision and its raw value.
     template<std::uint8_t P>
-    constexpr Fixed<P> fixed(const std::uint64_t raw) {
-        return Fixed<P>(raw, P);
+    constexpr Fixed<> fixed(const std::uint64_t raw) {
+        return Fixed<>(raw, P);
     }
 
     constexpr Fixed<> dynamic(const std::uint64_t raw, const std::uint8_t precision) {
@@ -29,8 +30,8 @@ namespace {
     constexpr std::int64_t MIN_SIGNED = std::numeric_limits<std::int64_t>::min();
 
     template<std::uint8_t P>
-    constexpr SignedFixed<P> signed_fixed(const std::int64_t raw) {
-        return SignedFixed<P>(raw, P);
+    constexpr SignedFixed signed_fixed(const std::int64_t raw) {
+        return SignedFixed(raw, P);
     }
 
     struct OtherTag;
@@ -42,23 +43,20 @@ static_assert(fixed<2>(150) - fixed<2>(25) == fixed<2>(125));
 static_assert(fixed<2>(150) * fixed<4>(20000) == fixed<6>(3000000));
 static_assert(fixed<2>(103) / 2 == fixed<2>(52));
 static_assert(fixed<2>(100) < fixed<2>(101));
-static_assert(scoof::rescale<4>(fixed<2>(150))->raw() == 15000);
+static_assert(scoof::rescale(fixed<2>(150), 4)->raw() == 15000);
 static_assert(!scoof::checked_sub(fixed<2>(1), fixed<2>(2)).has_value());
 static_assert(dynamic(15, 1) == dynamic(150, 2));
 static_assert(scoof::checked_add(dynamic(1, 2), dynamic(2, 3))->raw() == 12);
 
-// At one static precision, values order strongly; carrying it, weakly, as 1.5 is not 1.50.
-static_assert(std::is_same_v<decltype(fixed<2>(1) <=> fixed<2>(1)), std::strong_ordering>);
+// Values order weakly, as 1.5 equals 1.50 but is not identical to it.
 static_assert(std::is_same_v<decltype(dynamic(1, 2) <=> dynamic(1, 2)), std::weak_ordering>);
-static_assert(fixed<2>(150).precision() == 2);
 static_assert(dynamic(150, 3).precision() == 3);
 
-// The product's precision is the sum of the factors' precisions, and dynamic stays dynamic.
-static_assert(std::is_same_v<decltype(fixed<2>(1) * fixed<8>(1)), Fixed<10>>);
+// The product's precision is the sum of the factors' precisions.
 static_assert(std::is_same_v<decltype(dynamic(1, 2) * dynamic(1, 8)), Fixed<>>);
-static_assert(std::is_same_v<decltype(fixed<2>(1) * 3u), Fixed<2>>);
+static_assert((dynamic(1, 2) * dynamic(1, 8)).precision() == 10);
+static_assert(std::is_same_v<decltype(dynamic(1, 2) * 3u), Fixed<>>);
 
-// Values of different static precisions, or static with dynamic, do not mix.
 template<typename A, typename B>
 concept Addable = requires(A a, B b) { a + b; };
 template<typename A, typename B>
@@ -68,33 +66,31 @@ concept Orderable = requires(A a, B b) { a < b; };
 template<typename A, typename B>
 concept Multipliable = requires(A a, B b) { a * b; };
 
-static_assert(Addable<Fixed<2>, Fixed<2>>);
-static_assert(!Addable<Fixed<2>, Fixed<4>>);
-static_assert(!Addable<Fixed<2>, Fixed<>>);
-static_assert(!Addable<Fixed<2>, std::uint64_t>);
-static_assert(!Subtractable<Fixed<2>, Fixed<4>>);
-static_assert(!Orderable<Fixed<2>, Fixed<4>>);
-static_assert(Multipliable<Fixed<2>, Fixed<4>>);
-static_assert(!Multipliable<Fixed<2>, Fixed<>>);
-// The product's precision must still be a static one.
-static_assert(!Multipliable<Fixed<200>, Fixed<100>>);
+static_assert(Addable<Fixed<>, Fixed<>>);
+static_assert(Subtractable<Fixed<>, Fixed<>>);
+static_assert(Orderable<Fixed<>, Fixed<>>);
+static_assert(Multipliable<Fixed<>, Fixed<>>);
+static_assert(!Addable<Fixed<>, std::uint64_t>);
 
-// Signed and unsigned values, and differently tagged ones, do not mix either.
-static_assert(Addable<SignedFixed<2>, SignedFixed<2>>);
-static_assert(!Addable<SignedFixed<2>, Fixed<2>>);
-static_assert(!Multipliable<SignedFixed<2>, Fixed<2>>);
-static_assert(Multipliable<SignedFixed<2>, SignedFixed<4>>);
-static_assert(!Addable<Fixed<2, std::uint64_t, OtherTag>, Fixed<2>>);
+// Signed and unsigned values, and differently tagged ones, do not mix.
+using Other = Fixed<std::uint64_t, OtherTag>;
+static_assert(Addable<SignedFixed, SignedFixed>);
+static_assert(!Addable<SignedFixed, Fixed<>>);
+static_assert(!Orderable<SignedFixed, Fixed<>>);
+static_assert(!Multipliable<SignedFixed, Fixed<>>);
+static_assert(Multipliable<SignedFixed, SignedFixed>);
+static_assert(!Addable<Other, Fixed<>>);
+static_assert(!Orderable<Other, Fixed<>>);
 // Tagged values only multiply where an operator* for their tags says so.
-static_assert(!Multipliable<Fixed<2, std::uint64_t, OtherTag>, Fixed<2, std::uint64_t, OtherTag>>);
-static_assert(Multipliable<Fixed<2, std::uint64_t, OtherTag>, std::uint64_t>);
+static_assert(!Multipliable<Other, Other>);
+static_assert(Multipliable<Other, std::uint64_t>);
 template<typename T>
 concept Negatable = requires(T t) { -t; };
-static_assert(Negatable<SignedFixed<2>> && !Negatable<Fixed<2>>);
-static_assert(sizeof(SignedFixed<2>) == 8);
+static_assert(Negatable<SignedFixed> && !Negatable<Fixed<>>);
+static_assert(sizeof(SignedFixed) == 16);
 static_assert(signed_fixed<2>(150) + signed_fixed<2>(-200) == signed_fixed<2>(-50));
-static_assert(SignedFixed<2>::from(-1.25)->raw() == -125);
-static_assert(SignedFixed<>::from("-1.25", 2)->raw() == -125);
+static_assert(SignedFixed::from(-1.25, 2)->raw() == -125);
+static_assert(SignedFixed::from("-1.25", 2)->raw() == -125);
 
 TEST(FixedArithmetic, AddsAndSubtractsAtTheSamePrecision) {
     EXPECT_EQ(fixed<2>(12345) + fixed<2>(55), fixed<2>(12400));
@@ -127,7 +123,7 @@ TEST(FixedArithmetic, OrdersByValue) {
     EXPECT_LT(fixed<2>(100), fixed<2>(101));
     EXPECT_GT(fixed<2>(MAX_RAW), fixed<2>(0));
     EXPECT_LE(fixed<2>(5), fixed<2>(5));
-    EXPECT_EQ(fixed<2>(5) <=> fixed<2>(5), std::strong_ordering::equal);
+    EXPECT_EQ(fixed<2>(5) <=> fixed<2>(5), std::weak_ordering::equivalent);
     EXPECT_NE(fixed<2>(5), fixed<2>(6));
 }
 
@@ -184,31 +180,31 @@ TEST(FixedArithmetic, CheckedMulReportsOverflow) {
 }
 
 TEST(FixedArithmetic, RescalesFinerExactly) {
-    EXPECT_EQ(scoof::rescale<4>(fixed<2>(12345)), fixed<4>(1234500));
-    EXPECT_EQ(scoof::rescale<2>(fixed<2>(12345)), fixed<2>(12345));
-    EXPECT_EQ(scoof::rescale<19>(fixed<0>(1)), fixed<19>(10000000000000000000u));
+    EXPECT_EQ(scoof::rescale(fixed<2>(12345), 4), fixed<4>(1234500));
+    EXPECT_EQ(scoof::rescale(fixed<2>(12345), 2), fixed<2>(12345));
+    EXPECT_EQ(scoof::rescale(fixed<0>(1), 19), fixed<19>(10000000000000000000u));
     // Zero fits at any precision.
-    EXPECT_EQ(scoof::rescale<100>(fixed<0>(0)), fixed<100>(0));
+    EXPECT_EQ(scoof::rescale(fixed<0>(0), 100), fixed<100>(0));
 }
 
 TEST(FixedArithmetic, RescaleFinerReportsOverflow) {
-    EXPECT_FALSE(scoof::rescale<1>(fixed<0>(MAX_RAW)).has_value());
-    EXPECT_FALSE(scoof::rescale<20>(fixed<0>(1)).has_value());
+    EXPECT_FALSE(scoof::rescale(fixed<0>(MAX_RAW), 1).has_value());
+    EXPECT_FALSE(scoof::rescale(fixed<0>(1), 20).has_value());
 }
 
 TEST(FixedArithmetic, RescalesCoarserRoundingHalfUp) {
-    EXPECT_EQ(scoof::rescale<2>(fixed<4>(1234500)), fixed<2>(12345));
-    EXPECT_EQ(scoof::rescale<2>(fixed<4>(1234549)), fixed<2>(12345));
-    EXPECT_EQ(scoof::rescale<2>(fixed<4>(1234550)), fixed<2>(12346));
-    EXPECT_EQ(scoof::rescale<0>(fixed<2>(99)), fixed<0>(1));
-    EXPECT_EQ(scoof::rescale<0>(fixed<19>(MAX_RAW)), fixed<0>(2)); // 1.8446... rounds to 2
+    EXPECT_EQ(scoof::rescale(fixed<4>(1234500), 2), fixed<2>(12345));
+    EXPECT_EQ(scoof::rescale(fixed<4>(1234549), 2), fixed<2>(12345));
+    EXPECT_EQ(scoof::rescale(fixed<4>(1234550), 2), fixed<2>(12346));
+    EXPECT_EQ(scoof::rescale(fixed<2>(99), 0), fixed<0>(1));
+    EXPECT_EQ(scoof::rescale(fixed<19>(MAX_RAW), 0), fixed<0>(2)); // 1.8446... rounds to 2
     // Anything is less than half of 10^20 raw units, so it rounds to zero.
-    EXPECT_EQ(scoof::rescale<0>(fixed<20>(MAX_RAW)), fixed<0>(0));
+    EXPECT_EQ(scoof::rescale(fixed<20>(MAX_RAW), 0), fixed<0>(0));
 }
 
 TEST(FixedArithmetic, NotionalBackToPricePrecision) {
     // 65000.00 * 0.00150000 = 97.50 at the price's precision.
-    const auto notional = scoof::rescale<2>(fixed<2>(6500000) * fixed<8>(150000));
+    const auto notional = scoof::rescale(fixed<2>(6500000) * fixed<8>(150000), 2);
     EXPECT_EQ(notional, fixed<2>(9750));
 }
 
@@ -248,14 +244,14 @@ TEST(FixedArithmeticDynamic, ComparesExactlyBeyondTheRawRange) {
 }
 
 TEST(SignedFixedDynamic, ComparesByValueAcrossSignsAndPrecisions) {
-    EXPECT_EQ(SignedFixed<>(-15, 1), SignedFixed<>(-150, 2));
-    EXPECT_LT(SignedFixed<>(-16, 1), SignedFixed<>(-159, 2));
-    EXPECT_GT(SignedFixed<>(-159, 2), SignedFixed<>(-16, 1));
-    EXPECT_LT(SignedFixed<>(-1, 19), SignedFixed<>(0, 0));
-    EXPECT_GT(SignedFixed<>(1, 19), SignedFixed<>(-1, 0));
-    EXPECT_LT(SignedFixed<>(MIN_SIGNED, 0), SignedFixed<>(MIN_SIGNED, 1));
-    EXPECT_LT(SignedFixed<>(MIN_SIGNED, 0), SignedFixed<>(MIN_SIGNED, 254));
-    EXPECT_GT(SignedFixed<>(MAX_SIGNED, 0), SignedFixed<>(MAX_SIGNED, 18));
+    EXPECT_EQ(SignedFixed(-15, 1), SignedFixed(-150, 2));
+    EXPECT_LT(SignedFixed(-16, 1), SignedFixed(-159, 2));
+    EXPECT_GT(SignedFixed(-159, 2), SignedFixed(-16, 1));
+    EXPECT_LT(SignedFixed(-1, 19), SignedFixed(0, 0));
+    EXPECT_GT(SignedFixed(1, 19), SignedFixed(-1, 0));
+    EXPECT_LT(SignedFixed(MIN_SIGNED, 0), SignedFixed(MIN_SIGNED, 1));
+    EXPECT_LT(SignedFixed(MIN_SIGNED, 0), SignedFixed(MIN_SIGNED, 254));
+    EXPECT_GT(SignedFixed(MAX_SIGNED, 0), SignedFixed(MAX_SIGNED, 18));
 }
 
 TEST(FixedArithmeticDynamic, MultipliesAddingPrecisions) {
@@ -281,7 +277,7 @@ TEST(FixedArithmeticDynamic, CheckedOperationsWorkAtTheFinerPrecision) {
 TEST(FixedArithmeticDynamic, CheckedMulRejectsAnOutOfRangePrecision) {
     EXPECT_EQ(scoof::checked_mul(dynamic(2, 100), dynamic(3, 100)), dynamic(6, 200));
     EXPECT_FALSE(scoof::checked_mul(dynamic(2, 200), dynamic(3, 100)).has_value());
-    // The sum may not be the DYNAMIC_PRECISION sentinel either.
+    // The sum may not be the PRECISION_LIMIT sentinel either.
     EXPECT_FALSE(scoof::checked_mul(dynamic(2, 200), dynamic(3, 55)).has_value());
 }
 
@@ -289,7 +285,7 @@ TEST(FixedArithmeticDynamic, Rescales) {
     EXPECT_EQ(scoof::rescale(dynamic(12345, 2), 4), dynamic(1234500, 4));
     EXPECT_EQ(scoof::rescale(dynamic(1234550, 4), 2), dynamic(12346, 2));
     EXPECT_FALSE(scoof::rescale(dynamic(MAX_RAW, 0), 1).has_value());
-    EXPECT_FALSE(scoof::rescale(dynamic(1, 2), DYNAMIC_PRECISION).has_value());
+    EXPECT_FALSE(scoof::rescale(dynamic(1, 2), PRECISION_LIMIT).has_value());
 }
 
 TEST(SignedFixed, AddsSubtractsAndNegatesBelowZero) {
@@ -306,7 +302,7 @@ TEST(SignedFixed, AddsSubtractsAndNegatesBelowZero) {
 TEST(SignedFixed, OrdersBySignedValue) {
     EXPECT_LT(signed_fixed<2>(-1), signed_fixed<2>(0));
     EXPECT_LT(signed_fixed<2>(MIN_SIGNED), signed_fixed<2>(MAX_SIGNED));
-    EXPECT_EQ(signed_fixed<2>(-5) <=> signed_fixed<2>(-5), std::strong_ordering::equal);
+    EXPECT_EQ(signed_fixed<2>(-5) <=> signed_fixed<2>(-5), std::weak_ordering::equivalent);
 }
 
 TEST(SignedFixed, ScalesByACount) {
@@ -326,36 +322,36 @@ TEST(SignedFixed, DividesRoundingHalfAwayFromZero) {
 }
 
 TEST(SignedFixed, FromFloatingPointKeepsTheSign) {
-    EXPECT_EQ(SignedFixed<2>::from(123.45)->raw(), 12345);
-    EXPECT_EQ(SignedFixed<2>::from(-123.45)->raw(), -12345);
-    EXPECT_EQ(SignedFixed<0>::from(-0.5)->raw(), -1); // half away from zero
-    EXPECT_EQ(SignedFixed<2>::from(-0.0)->raw(), 0);
-    EXPECT_FALSE(SignedFixed<2>::from(std::numeric_limits<double>::quiet_NaN()).has_value());
-    EXPECT_FALSE(SignedFixed<2>::from(-std::numeric_limits<double>::infinity()).has_value());
+    EXPECT_EQ(SignedFixed::from(123.45, 2)->raw(), 12345);
+    EXPECT_EQ(SignedFixed::from(-123.45, 2)->raw(), -12345);
+    EXPECT_EQ(SignedFixed::from(-0.5, 0)->raw(), -1); // half away from zero
+    EXPECT_EQ(SignedFixed::from(-0.0, 2)->raw(), 0);
+    EXPECT_FALSE(SignedFixed::from(std::numeric_limits<double>::quiet_NaN(), 2).has_value());
+    EXPECT_FALSE(SignedFixed::from(-std::numeric_limits<double>::infinity(), 2).has_value());
     // Fits a Fixed, but not the signed range.
-    EXPECT_FALSE(SignedFixed<0>::from(1e19).has_value());
-    EXPECT_FALSE(SignedFixed<0>::from(-1e19).has_value());
+    EXPECT_FALSE(SignedFixed::from(1e19, 0).has_value());
+    EXPECT_FALSE(SignedFixed::from(-1e19, 0).has_value());
 }
 
 TEST(SignedFixed, FromStringAcceptsALeadingMinus) {
-    EXPECT_EQ(SignedFixed<>::from("123.45", 2), SignedFixed<>(12345, 2));
-    EXPECT_EQ(SignedFixed<>::from("-123.45", 2), SignedFixed<>(-12345, 2));
-    EXPECT_EQ(SignedFixed<>::from("-0.005", 2), SignedFixed<>(-1, 2)); // half away from zero
-    EXPECT_EQ(SignedFixed<>::from("-0", 2), SignedFixed<>(0, 2));
-    EXPECT_EQ(SignedFixed<>::from("9223372036854775807", 0), SignedFixed<>(MAX_SIGNED, 0));
-    EXPECT_EQ(SignedFixed<>::from("-9223372036854775807", 0), SignedFixed<>(-MAX_SIGNED, 0));
+    EXPECT_EQ(SignedFixed::from("123.45", 2), SignedFixed(12345, 2));
+    EXPECT_EQ(SignedFixed::from("-123.45", 2), SignedFixed(-12345, 2));
+    EXPECT_EQ(SignedFixed::from("-0.005", 2), SignedFixed(-1, 2)); // half away from zero
+    EXPECT_EQ(SignedFixed::from("-0", 2), SignedFixed(0, 2));
+    EXPECT_EQ(SignedFixed::from("9223372036854775807", 0), SignedFixed(MAX_SIGNED, 0));
+    EXPECT_EQ(SignedFixed::from("-9223372036854775807", 0), SignedFixed(-MAX_SIGNED, 0));
 }
 
 TEST(SignedFixed, FromStringRejectsMalformedAndOutOfRange) {
-    EXPECT_FALSE(SignedFixed<>::from("-", 2).has_value());
-    EXPECT_FALSE(SignedFixed<>::from("--1", 2).has_value());
-    EXPECT_FALSE(SignedFixed<>::from("+1", 2).has_value());
-    EXPECT_FALSE(SignedFixed<>::from("1-", 2).has_value());
-    EXPECT_FALSE(SignedFixed<>::from("- 1", 2).has_value());
+    EXPECT_FALSE(SignedFixed::from("-", 2).has_value());
+    EXPECT_FALSE(SignedFixed::from("--1", 2).has_value());
+    EXPECT_FALSE(SignedFixed::from("+1", 2).has_value());
+    EXPECT_FALSE(SignedFixed::from("1-", 2).has_value());
+    EXPECT_FALSE(SignedFixed::from("- 1", 2).has_value());
     // The range is symmetric, so the minimum itself is out.
-    EXPECT_FALSE(SignedFixed<>::from("9223372036854775808", 0).has_value());
-    EXPECT_FALSE(SignedFixed<>::from("-9223372036854775808", 0).has_value());
-    EXPECT_FALSE(SignedFixed<>::from("1", DYNAMIC_PRECISION).has_value());
+    EXPECT_FALSE(SignedFixed::from("9223372036854775808", 0).has_value());
+    EXPECT_FALSE(SignedFixed::from("-9223372036854775808", 0).has_value());
+    EXPECT_FALSE(SignedFixed::from("1", PRECISION_LIMIT).has_value());
 }
 
 TEST(SignedFixed, CheckedOperationsReportOverflow) {
@@ -369,20 +365,20 @@ TEST(SignedFixed, CheckedOperationsReportOverflow) {
     EXPECT_FALSE(scoof::checked_mul(signed_fixed<0>(MAX_SIGNED), 2).has_value());
     EXPECT_FALSE(scoof::checked_mul(signed_fixed<0>(MIN_SIGNED), -1).has_value());
     // At the finer precision: 0.01 + 0.001 is 0.011, and -0.01 - 0.001 is -0.011.
-    EXPECT_TRUE(scoof::identical(*scoof::checked_add(SignedFixed<>(1, 2), SignedFixed<>(1, 3)), SignedFixed<>(11, 3)));
-    EXPECT_TRUE(scoof::identical(*scoof::checked_sub(SignedFixed<>(-1, 2), SignedFixed<>(1, 3)), SignedFixed<>(-11, 3)));
+    EXPECT_TRUE(scoof::identical(*scoof::checked_add(SignedFixed(1, 2), SignedFixed(1, 3)), SignedFixed(11, 3)));
+    EXPECT_TRUE(scoof::identical(*scoof::checked_sub(SignedFixed(-1, 2), SignedFixed(1, 3)), SignedFixed(-11, 3)));
     // MIN_SIGNED at precision 0 does not fit at precision 1.
-    EXPECT_FALSE(scoof::checked_sub(SignedFixed<>(MIN_SIGNED, 0), SignedFixed<>(0, 1)).has_value());
+    EXPECT_FALSE(scoof::checked_sub(SignedFixed(MIN_SIGNED, 0), SignedFixed(0, 1)).has_value());
 }
 
 TEST(SignedFixed, Rescales) {
-    EXPECT_EQ(scoof::rescale<4>(signed_fixed<2>(-12345)), signed_fixed<4>(-1234500));
-    EXPECT_EQ(scoof::rescale<2>(signed_fixed<4>(-1234550)), signed_fixed<2>(-12346)); // half away from zero
-    EXPECT_EQ(scoof::rescale<2>(signed_fixed<4>(-1234549)), signed_fixed<2>(-12345));
-    EXPECT_FALSE(scoof::rescale<1>(signed_fixed<0>(MAX_SIGNED)).has_value());
-    EXPECT_FALSE(scoof::rescale<1>(signed_fixed<0>(-MAX_SIGNED)).has_value());
-    EXPECT_EQ(scoof::rescale(SignedFixed<>(-15, 1), 3), SignedFixed<>(-1500, 3));
-    EXPECT_FALSE(scoof::rescale(SignedFixed<>(1, 1), DYNAMIC_PRECISION).has_value());
+    EXPECT_EQ(scoof::rescale(signed_fixed<2>(-12345), 4), signed_fixed<4>(-1234500));
+    EXPECT_EQ(scoof::rescale(signed_fixed<4>(-1234550), 2), signed_fixed<2>(-12346)); // half away from zero
+    EXPECT_EQ(scoof::rescale(signed_fixed<4>(-1234549), 2), signed_fixed<2>(-12345));
+    EXPECT_FALSE(scoof::rescale(signed_fixed<0>(MAX_SIGNED), 1).has_value());
+    EXPECT_FALSE(scoof::rescale(signed_fixed<0>(-MAX_SIGNED), 1).has_value());
+    EXPECT_EQ(scoof::rescale(SignedFixed(-15, 1), 3), SignedFixed(-1500, 3));
+    EXPECT_FALSE(scoof::rescale(SignedFixed(1, 1), PRECISION_LIMIT).has_value());
 }
 
 TEST(SignedFixed, MultipliesKeepingTheSign) {
@@ -396,9 +392,9 @@ TEST(SignedFixed, TheMinimumWorksWhereItFits) {
     // The minimum divided by one, or rescaled to where it fits, is exact.
     EXPECT_EQ(signed_fixed<0>(MIN_SIGNED) / 1, signed_fixed<0>(MIN_SIGNED));
     EXPECT_EQ(signed_fixed<0>(MIN_SIGNED) / 2, signed_fixed<0>(MIN_SIGNED / 2));
-    EXPECT_EQ(scoof::rescale<0>(signed_fixed<0>(MIN_SIGNED)), signed_fixed<0>(MIN_SIGNED));
-    EXPECT_EQ(scoof::rescale<0>(signed_fixed<2>(MIN_SIGNED)), signed_fixed<0>(-92233720368547758));
-    EXPECT_FALSE(scoof::rescale<1>(signed_fixed<0>(MIN_SIGNED)).has_value());
+    EXPECT_EQ(scoof::rescale(signed_fixed<0>(MIN_SIGNED), 0), signed_fixed<0>(MIN_SIGNED));
+    EXPECT_EQ(scoof::rescale(signed_fixed<2>(MIN_SIGNED), 0), signed_fixed<0>(-92233720368547758));
+    EXPECT_FALSE(scoof::rescale(signed_fixed<0>(MIN_SIGNED), 1).has_value());
     EXPECT_EQ(scoof::checked_sub(signed_fixed<0>(-MAX_SIGNED), signed_fixed<0>(1)), signed_fixed<0>(MIN_SIGNED));
 }
 
@@ -431,7 +427,7 @@ TEST(FixedArithmeticDeathTest, UncheckedOperatorsAssertTheirPreconditions) {
     EXPECT_DEATH((void)(-signed_fixed<0>(MIN_SIGNED)), "negation overflowed");
     EXPECT_DEATH((void)(signed_fixed<0>(MIN_SIGNED) / -1), "division overflowed");
     EXPECT_DEATH((void)(signed_fixed<0>(MAX_SIGNED) * signed_fixed<0>(2)), "overflowed");
-    EXPECT_DEATH((void)(SignedFixed<>(1, 2) + SignedFixed<>(1, 3)), "different precisions");
+    EXPECT_DEATH((void)(SignedFixed(1, 2) + SignedFixed(1, 3)), "different precisions");
     // A count the raw type cannot hold, which used to wrap silently.
     EXPECT_DEATH((void)(fixed<0>(1) * -1), "count out of the raw range");
     EXPECT_DEATH((void)(fixed<0>(100) / -1), "count out of the raw range");

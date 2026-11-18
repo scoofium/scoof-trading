@@ -140,9 +140,9 @@ TEST_F(MarketHistoryTest, BarsComeOldestFirstWithoutTheOpenKline) {
     ASSERT_TRUE(*outcome) << (*outcome).error().detail;
     const auto& bars = **outcome;
     ASSERT_EQ(bars.size(), 2u);
-    EXPECT_EQ(bars[0].close(), Price<>(10200, 2));
+    EXPECT_EQ(bars[0].close(), Price(10200, 2));
     EXPECT_EQ(bars[0].ts_venue(), newest - MINUTE); // the oldest, closed a minute after it started
-    EXPECT_EQ(bars[1].close(), Price<>(10100, 2));
+    EXPECT_EQ(bars[1].close(), Price(10100, 2));
     EXPECT_EQ(bars[1].ts_venue(), newest);
     EXPECT_EQ(bars[1].ts_local(), NOW);
     EXPECT_EQ(bars[1].bar_type().to_string(), BARS);
@@ -208,7 +208,7 @@ TEST_F(MarketHistoryTest, TradesComeOldestFirstWithinTheRange) {
     ASSERT_EQ((*all)->size(), 3u);
     EXPECT_EQ((**all)[0].trade_id(), "a");
     EXPECT_EQ((**all)[2].trade_id(), "c");
-    EXPECT_EQ((**all)[2].price(), Price<>(10030, 2));
+    EXPECT_EQ((**all)[2].price(), Price(10030, 2));
 
     std::optional<HistoryOutcome<TradeTick>> some;
     ASSERT_TRUE(market.request_trades(BTCUSDT, {.start = 1500ms, .limit = 1}, into(some)));

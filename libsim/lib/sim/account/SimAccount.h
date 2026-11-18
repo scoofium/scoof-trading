@@ -30,7 +30,7 @@ namespace scoof::sim {
     class SimAccount final {
     public:
         // Adds `amount` to the balance of `currency`, at its precision; false if it does not fit.
-        bool deposit(const Currency& currency, Money<> amount, std::chrono::milliseconds ts = {});
+        bool deposit(const Currency& currency, Money amount, std::chrono::milliseconds ts = {});
 
         // Applies `fill` to its position in `instrument`, made if new, and what it moved to the
         // balances, its commission among them, `settlement` being the currency the instrument
@@ -44,7 +44,7 @@ namespace scoof::sim {
 
         // Nothing for a currency never held.
         [[nodiscard]]
-        std::optional<Money<>> balance(std::string_view currency) const;
+        std::optional<Money> balance(std::string_view currency) const;
 
         // The currency of `symbol`, as held; null for one never held.
         [[nodiscard]]
@@ -52,14 +52,14 @@ namespace scoof::sim {
 
         // Every currency held, with its balance.
         [[nodiscard]]
-        const std::map<std::string, Money<>, std::less<>>& balances() const noexcept {
+        const std::map<std::string, Money, std::less<>>& balances() const noexcept {
             return _balances;
         }
 
         // The funding received, net, per currency: below zero when more was paid. A currency
         // is here once a payment in it is.
         [[nodiscard]]
-        const std::map<std::string, Money<>, std::less<>>& funding() const noexcept {
+        const std::map<std::string, Money, std::less<>>& funding() const noexcept {
             return _funding;
         }
 
@@ -75,7 +75,7 @@ namespace scoof::sim {
 
         // What a position is valued at, to tell what closing it would make; nothing if no price
         // is known for it.
-        using Marks = std::function<std::optional<Price<>>(const Position& position)>;
+        using Marks = std::function<std::optional<Price>(const Position& position)>;
 
         // The balance of `currency` and what the open positions settled in it would make closed
         // at `marks`: what the account is worth in it. A pair's position, paid for in cash, is
@@ -83,26 +83,26 @@ namespace scoof::sim {
         // currency's worth, which is what the balance holds besides. Nothing for a currency
         // never held, or if a position open has no mark.
         [[nodiscard]]
-        std::optional<Money<>> equity(std::string_view currency, const Marks& marks) const;
+        std::optional<Money> equity(std::string_view currency, const Marks& marks) const;
 
         // The largest fall of the balance of `currency` from a high it had before, the pairs'
         // positions in it at cost, as BalanceChange::at_cost has it: buying is no fall; nothing
         // for a currency never held.
         [[nodiscard]]
-        std::optional<Money<>> max_drawdown(std::string_view currency) const;
+        std::optional<Money> max_drawdown(std::string_view currency) const;
 
         // Forgets everything.
         void clear();
 
     private:
-        bool add(const Currency& currency, Money<> amount, std::chrono::milliseconds ts);
+        bool add(const Currency& currency, Money amount, std::chrono::milliseconds ts);
 
         // The balance `balance` of `currency`, the pairs' positions at cost: see BalanceChange.
         [[nodiscard]]
-        Money<> at_cost(const Currency& currency, Money<> balance) const;
+        Money at_cost(const Currency& currency, Money balance) const;
 
-        std::map<std::string, Money<>, std::less<>> _balances;
-        std::map<std::string, Money<>, std::less<>> _funding;
+        std::map<std::string, Money, std::less<>> _balances;
+        std::map<std::string, Money, std::less<>> _funding;
         std::unordered_map<InstrumentId, Position> _positions;
         std::unordered_map<InstrumentId, std::string> _settled_in; // the currency each position's profit goes to
         std::unordered_map<InstrumentId, std::string> _base_of;    // of each pair's position, its base currency

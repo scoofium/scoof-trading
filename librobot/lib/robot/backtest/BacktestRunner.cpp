@@ -239,8 +239,8 @@ namespace scoof::robot {
             return std::unexpected(InstrumentsError{InstrumentsErrc::invalid_precision,
                                                     std::format("precisions of {} and {} decimals: {} at most", options.price_precision, options.size_precision, CURRENCY_PRECISION)});
         }
-        const Quantity<> step(1, static_cast<FixedPrecision>(options.size_precision));
-        const auto spec = InstrumentSpec::from(instrument, Price<>(1, static_cast<FixedPrecision>(options.price_precision)), step, step);
+        const Quantity step(1, static_cast<FixedPrecision>(options.size_precision));
+        const auto spec = InstrumentSpec::from(instrument, Price(1, static_cast<FixedPrecision>(options.price_precision)), step, step);
         const auto perpetual = spec ? CryptoPerpetual::from(*spec, *base, *quote, *quote) : std::nullopt;
         if (!perpetual) {
             return std::unexpected(InstrumentsError{InstrumentsErrc::invalid_instrument,
@@ -504,7 +504,7 @@ namespace scoof::robot {
         sim::SimulatedExchangeConfig terms{.latency = options.latency,
                                            .matching = {.touch = options.touch, .slippage_ticks = options.slippage_ticks},
                                            .fees = {.maker_ppm = options.maker_fee_ppm, .taker_ppm = options.taker_fee_ppm},
-                                           .deposits = {{.currency = settlement, .amount = fixed_cast<Money<>>(*deposit)}}};
+                                           .deposits = {{.currency = settlement, .amount = fixed_cast<Money>(*deposit)}}};
         const auto result = run_plan(*plan, std::move(*instruments), std::move(terms), std::move(data), reporter);
         if (!result) {
             reporter.error("error: {}", result.error().detail);

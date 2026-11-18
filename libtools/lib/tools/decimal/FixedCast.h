@@ -4,8 +4,6 @@
 #include <optional>
 #include <utility>
 
-#include "tools/decimal/DynamicFixed.h"
-#include "tools/decimal/DynamicPrecision.h"
 #include "tools/decimal/Fixed.h"
 #include "tools/decimal/FixedValue.h"
 
@@ -15,18 +13,18 @@
 // static_cast of an unsigned raw to a signed one would wrap past the signed maximum.
 namespace scoof {
     // Of the same raw type, where it always holds.
-    template<DynamicFixed To, FixedRep Raw, typename Tag> requires std::same_as<typename DynamicFixedTraits<To>::Rep, Raw>
+    template<AnyFixed To, FixedRep Raw, typename Tag> requires std::same_as<typename FixedTraits<To>::Rep, Raw>
     [[nodiscard]]
-    constexpr To fixed_cast(const Fixed<DYNAMIC_PRECISION, Raw, Tag> value) noexcept {
+    constexpr To fixed_cast(const Fixed<Raw, Tag> value) noexcept {
         return To(value.raw(), value.precision());
     }
 
     // Of any raw type: nothing when To's cannot hold the value, below zero for an unsigned one,
     // or past the signed maximum for a signed one.
-    template<DynamicFixed To, FixedRep Raw, typename Tag>
+    template<AnyFixed To, FixedRep Raw, typename Tag>
     [[nodiscard]]
-    constexpr std::optional<To> checked_fixed_cast(const Fixed<DYNAMIC_PRECISION, Raw, Tag> value) noexcept {
-        using ToRaw = typename DynamicFixedTraits<To>::Rep;
+    constexpr std::optional<To> checked_fixed_cast(const Fixed<Raw, Tag> value) noexcept {
+        using ToRaw = typename FixedTraits<To>::Rep;
         if (!std::in_range<ToRaw>(value.raw())) {
             return std::nullopt;
         }

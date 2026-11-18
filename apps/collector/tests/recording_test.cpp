@@ -98,7 +98,7 @@ namespace {
             _context.post([this, instrument = *InstrumentId::from(id)] {
                 const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch());
                 ++_stats.liquidations;
-                _callbacks.on_liquidation(*Liquidation::from(instrument, PositionSide::Long, Price<>(142250, 3), Quantity<>(15, 1), now, now));
+                _callbacks.on_liquidation(*Liquidation::from(instrument, PositionSide::Long, Price(142250, 3), Quantity(15, 1), now, now));
             });
             return true;
         }

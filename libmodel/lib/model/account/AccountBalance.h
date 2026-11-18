@@ -18,7 +18,7 @@ namespace scoof {
     public:
         // From the total and the locked part, as most venues report a margin balance.
         [[nodiscard]]
-        static constexpr std::optional<AccountBalance> from_total_locked(const Currency& currency, const Money<> total, const Money<> locked) noexcept {
+        static constexpr std::optional<AccountBalance> from_total_locked(const Currency& currency, const Money total, const Money locked) noexcept {
             if (!valid(currency, total, locked) || !checked_sub(total, locked)) {
                 return std::nullopt;
             }
@@ -27,7 +27,7 @@ namespace scoof {
 
         // From the free and the locked part, as e.g. Binance reports a spot balance.
         [[nodiscard]]
-        static constexpr std::optional<AccountBalance> from_free_locked(const Currency& currency, const Money<> free, const Money<> locked) noexcept {
+        static constexpr std::optional<AccountBalance> from_free_locked(const Currency& currency, const Money free, const Money locked) noexcept {
             if (!valid(currency, free, locked)) {
                 return std::nullopt;
             }
@@ -44,17 +44,17 @@ namespace scoof {
         }
 
         [[nodiscard]]
-        constexpr Money<> total() const noexcept {
-            return Money<>(_total, _currency.precision());
+        constexpr Money total() const noexcept {
+            return Money(_total, _currency.precision());
         }
 
         [[nodiscard]]
-        constexpr Money<> locked() const noexcept {
-            return Money<>(_locked, _currency.precision());
+        constexpr Money locked() const noexcept {
+            return Money(_locked, _currency.precision());
         }
 
         [[nodiscard]]
-        constexpr Money<> free() const noexcept {
+        constexpr Money free() const noexcept {
             return total() - locked();
         }
 
@@ -67,13 +67,13 @@ namespace scoof {
             _locked(locked) {}
 
         // Both amounts at the currency's precision, and nothing locked below zero.
-        static constexpr bool valid(const Currency& currency, const Money<> amount, const Money<> locked) noexcept {
+        static constexpr bool valid(const Currency& currency, const Money amount, const Money locked) noexcept {
             return amount.precision() == currency.precision()
                 && locked.precision() == currency.precision()
                 && locked.raw() >= 0;
         }
 
-        // Raw values at the currency's precision rather than Money<>, which would repeat the
+        // Raw values at the currency's precision rather than Money, which would repeat the
         // precision in each: 40 bytes instead of 56.
         Currency _currency;
         SignedFixedValue _total;

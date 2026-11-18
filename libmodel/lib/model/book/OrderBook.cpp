@@ -48,33 +48,33 @@ namespace scoof {
         return out;
     }
 
-    Quantity<> OrderBook::size_at(const BookSide side, const Price<> price) const noexcept {
+    Quantity OrderBook::size_at(const BookSide side, const Price price) const noexcept {
         if (price.precision() == _price_precision) {
             const auto& levels = side_of(side);
             const auto it = find(levels, side, price.raw());
             if (it != levels.end() && it->price == price.raw()) {
-                return Quantity<>(it->size, _size_precision);
+                return Quantity(it->size, _size_precision);
             }
         }
-        return Quantity<>(0, _size_precision);
+        return Quantity(0, _size_precision);
     }
 
-    std::optional<Price<>> OrderBook::spread() const noexcept {
+    std::optional<Price> OrderBook::spread() const noexcept {
         SignedFixedValue spread = 0;
         if (_bids.empty() || _asks.empty() || !details::checked_sub(_asks.back().price, _bids.back().price, spread)) {
             return std::nullopt;
         }
-        return Price<>(spread, _price_precision);
+        return Price(spread, _price_precision);
     }
 
-    std::optional<Price<>> OrderBook::midpoint() const noexcept {
+    std::optional<Price> OrderBook::midpoint() const noexcept {
         SignedFixedValue sum = 0;
         SignedFixedValue mid = 0;
-        if (_bids.empty() || _asks.empty() || _price_precision + 1 >= DYNAMIC_PRECISION
+        if (_bids.empty() || _asks.empty() || _price_precision + 1 >= PRECISION_LIMIT
             || !details::checked_add(_bids.back().price, _asks.back().price, sum) || !details::checked_mul<SignedFixedValue>(sum, 5, mid)) {
             return std::nullopt;
         }
-        return Price<>(mid, static_cast<FixedPrecision>(_price_precision + 1));
+        return Price(mid, static_cast<FixedPrecision>(_price_precision + 1));
     }
 
     std::optional<QuoteTick> OrderBook::to_quote(const LocalTime ts_local) const noexcept {
@@ -83,8 +83,8 @@ namespace scoof {
         }
         const Level& bid = _bids.back();
         const Level& ask = _asks.back();
-        return QuoteTick::from(_instrument_id, Price<>(bid.price, _price_precision), Price<>(ask.price, _price_precision), Quantity<>(bid.size, _size_precision),
-                               Quantity<>(ask.size, _size_precision), _ts_venue, ts_local);
+        return QuoteTick::from(_instrument_id, Price(bid.price, _price_precision), Price(ask.price, _price_precision), Quantity(bid.size, _size_precision),
+                               Quantity(ask.size, _size_precision), _ts_venue, ts_local);
     }
 
     void OrderBook::set(const BookSide side, const SignedFixedValue price, const FixedValue size) {

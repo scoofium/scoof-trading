@@ -89,9 +89,9 @@ TEST_F(OkxInstrumentLoaderTest, SpotIsAPair) {
     const auto& pair = find<scoof::CurrencyPair>("BTC-USDT.OKX");
     EXPECT_EQ(pair.base_currency().symbol(), "BTC");
     EXPECT_EQ(pair.quote_currency().symbol(), "USDT");
-    EXPECT_EQ(pair.spec().price_increment(), Price<>(1, 1));
-    EXPECT_EQ(pair.spec().size_increment(), Quantity<>(1, 8));
-    EXPECT_EQ(pair.spec().min_quantity(), Quantity<>(1, 5));
+    EXPECT_EQ(pair.spec().price_increment(), Price(1, 1));
+    EXPECT_EQ(pair.spec().size_increment(), Quantity(1, 8));
+    EXPECT_EQ(pair.spec().min_quantity(), Quantity(1, 5));
     EXPECT_FALSE(pair.spec().max_market_quantity()) << "a pair's maxMktSz is in the quote currency";
     EXPECT_FALSE(scoof::contract_size_of(*instruments.find("BTC-USDT.OKX")));
 }
@@ -103,15 +103,15 @@ TEST_F(OkxInstrumentLoaderTest, LinearContractsAreSizedInTheBaseCurrency) {
     EXPECT_EQ(swap.quote_currency().symbol(), "USDT");
     EXPECT_EQ(swap.settlement_currency().symbol(), "USDT");
     // 0.1 contracts of 0.01 BTC.
-    EXPECT_EQ(swap.spec().size_increment(), Quantity<>(1, 3));
-    EXPECT_EQ(swap.spec().min_quantity(), Quantity<>(1, 3));
-    EXPECT_EQ(swap.spec().max_quantity(), Quantity<>(100000000, 2)); // 1e8 contracts, 1e6 BTC
-    EXPECT_EQ(swap.spec().max_market_quantity(), Quantity<>(12000, 2)); // 12000 contracts, 120 BTC
-    EXPECT_EQ(swap.contract_size(), Quantity<>(1, 2));
+    EXPECT_EQ(swap.spec().size_increment(), Quantity(1, 3));
+    EXPECT_EQ(swap.spec().min_quantity(), Quantity(1, 3));
+    EXPECT_EQ(swap.spec().max_quantity(), Quantity(100000000, 2)); // 1e8 contracts, 1e6 BTC
+    EXPECT_EQ(swap.spec().max_market_quantity(), Quantity(12000, 2)); // 12000 contracts, 120 BTC
+    EXPECT_EQ(swap.contract_size(), Quantity(1, 2));
     const scoof::Instrument& instrument = *instruments.find("BTC-USDT-SWAP.OKX");
-    EXPECT_EQ(quantity_of(instrument, scoof::protocol::Decimal(25, 1)), Quantity<>(25, 3)); // 2.5 contracts
+    EXPECT_EQ(quantity_of(instrument, scoof::protocol::Decimal(25, 1)), Quantity(25, 3)); // 2.5 contracts
     EXPECT_FALSE(quantity_of(instrument, scoof::protocol::Decimal(25, 2))) << "finer than a lot";
-    EXPECT_EQ(contracts_of(instrument, Quantity<>(15, 3)), scoof::protocol::Decimal(15, 1));
+    EXPECT_EQ(contracts_of(instrument, Quantity(15, 3)), scoof::protocol::Decimal(15, 1));
 }
 
 TEST_F(OkxInstrumentLoaderTest, InverseContractsAreSkipped) {
@@ -126,8 +126,8 @@ TEST_F(OkxInstrumentLoaderTest, FuturesExpire) {
     const auto& future = find<scoof::CryptoFuture>("BTC-USDT-250328.OKX");
     EXPECT_EQ(future.activation(), 1727424000000ms);
     EXPECT_EQ(future.expiration(), 1743148800000ms);
-    EXPECT_EQ(future.spec().size_increment(), Quantity<>(1, 3));
-    EXPECT_EQ(future.contract_size(), Quantity<>(1, 2));
+    EXPECT_EQ(future.spec().size_increment(), Quantity(1, 3));
+    EXPECT_EQ(future.contract_size(), Quantity(1, 2));
 }
 
 TEST_F(OkxInstrumentLoaderTest, FailuresSayWhereAndWhy) {
@@ -157,8 +157,8 @@ TEST_F(OkxInstrumentLoaderTest, ReadsSavedResponsesWithoutFetching) {
     EXPECT_TRUE(targets.empty());
     EXPECT_NE(instruments.find("BTC-USDT.OKX"), nullptr);
     // A linear swap is sized in its base currency, as when loaded from OKX: a tenth of a 0.01 BTC contract.
-    EXPECT_EQ(find<scoof::CryptoPerpetual>("BTC-USDT-SWAP.OKX").spec().size_increment(), Quantity<>(1, 3));
-    EXPECT_EQ(find<scoof::CryptoPerpetual>("BTC-USDT-SWAP.OKX").contract_size(), Quantity<>(1, 2));
+    EXPECT_EQ(find<scoof::CryptoPerpetual>("BTC-USDT-SWAP.OKX").spec().size_increment(), Quantity(1, 3));
+    EXPECT_EQ(find<scoof::CryptoPerpetual>("BTC-USDT-SWAP.OKX").contract_size(), Quantity(1, 2));
 
     const std::array<std::string_view, 1> rejected{R"({"code":"51000","msg":"Parameter instType error","data":[]})"};
     const auto refused = loader.read_saved(rejected);

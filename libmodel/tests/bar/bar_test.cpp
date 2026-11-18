@@ -28,7 +28,7 @@ namespace {
     constexpr auto BTCUSDT = *scoof::InstrumentId::from("BTCUSDT-LINEAR.BYBIT");
 
     Bar bar(const BarType& type, const std::int64_t close, const std::chrono::milliseconds ts) {
-        return *Bar::from(type, Price<>(100, 1), Price<>(200, 1), Price<>(50, 1), Price<>(close, 1), Quantity<>(1, 0), ts, ts);
+        return *Bar::from(type, Price(100, 1), Price(200, 1), Price(50, 1), Price(close, 1), Quantity(1, 0), ts, ts);
     }
 }
 
@@ -76,10 +76,10 @@ TEST(BarType, IsWrittenAndReadBackWithDashesInTheInstrument) {
 
 TEST(Bar, PricesMustBoundEachOther) {
     const BarType type(BTCUSDT, *BarSpecification::from("1-MINUTE-LAST"));
-    EXPECT_TRUE(Bar::from(type, Price<>(10, 1), Price<>(12, 1), Price<>(9, 1), Price<>(11, 1), Quantity<>(1, 0), 0ms, 0ms));
-    EXPECT_FALSE(Bar::from(type, Price<>(10, 1), Price<>(12, 1), Price<>(9, 1), Price<>(13, 1), Quantity<>(1, 0), 0ms, 0ms)) << "close above high";
-    EXPECT_FALSE(Bar::from(type, Price<>(8, 1), Price<>(12, 1), Price<>(9, 1), Price<>(11, 1), Quantity<>(1, 0), 0ms, 0ms)) << "open below low";
-    EXPECT_FALSE(Bar::from(type, Price<>(10, 1), Price<>(120, 2), Price<>(9, 1), Price<>(11, 1), Quantity<>(1, 0), 0ms, 0ms)) << "mixed precisions";
+    EXPECT_TRUE(Bar::from(type, Price(10, 1), Price(12, 1), Price(9, 1), Price(11, 1), Quantity(1, 0), 0ms, 0ms));
+    EXPECT_FALSE(Bar::from(type, Price(10, 1), Price(12, 1), Price(9, 1), Price(13, 1), Quantity(1, 0), 0ms, 0ms)) << "close above high";
+    EXPECT_FALSE(Bar::from(type, Price(8, 1), Price(12, 1), Price(9, 1), Price(11, 1), Quantity(1, 0), 0ms, 0ms)) << "open below low";
+    EXPECT_FALSE(Bar::from(type, Price(10, 1), Price(120, 2), Price(9, 1), Price(11, 1), Quantity(1, 0), 0ms, 0ms)) << "mixed precisions";
 }
 
 TEST(Bar, BarsSortAndKeepTheirType) {
@@ -87,7 +87,7 @@ TEST(Bar, BarsSortAndKeepTheirType) {
     const BarType hour(BTCUSDT, *BarSpecification::from("1-HOUR-LAST"));
     std::vector<Bar> bars{bar(hour, 150, 3ms), bar(minute, 110, 1ms), bar(minute, 120, 2ms)};
     std::ranges::sort(bars, {}, &Bar::ts_venue);
-    EXPECT_EQ(bars[0].close(), Price<>(110, 1));
+    EXPECT_EQ(bars[0].close(), Price(110, 1));
     EXPECT_EQ(&bars[2].bar_type(), &hour);
     bars[0] = bars[2];
     EXPECT_EQ(&bars[0].bar_type(), &hour);
@@ -95,7 +95,7 @@ TEST(Bar, BarsSortAndKeepTheirType) {
 
 TEST(TradeTick, TradeIdsMustFit) {
     const auto make = [](const std::string& id) {
-        return scoof::TradeTick::from(BTCUSDT, Price<>(1, 0), Quantity<>(1, 0), scoof::AggressorSide::Buyer, id, 0ms, 0ms);
+        return scoof::TradeTick::from(BTCUSDT, Price(1, 0), Quantity(1, 0), scoof::AggressorSide::Buyer, id, 0ms, 0ms);
     };
     EXPECT_EQ(make("7e2ae69c-4edf-5800-a352-893d52b446aa")->trade_id(), "7e2ae69c-4edf-5800-a352-893d52b446aa");
     EXPECT_FALSE(make(""));

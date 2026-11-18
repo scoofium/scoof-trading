@@ -52,7 +52,7 @@ namespace {
         void on_quote(const QuoteTick&) override {
             if (!_bought) {
                 _bought = true;
-                static_cast<void>(market(btc(), OrderSide::Buy, Quantity<>(100, 3)));
+                static_cast<void>(market(btc(), OrderSide::Buy, Quantity(100, 3)));
             }
         }
 
@@ -73,7 +73,7 @@ namespace {
 
 TEST(SimVenueTest, ABacktestsNodeTradesOnItAsOnAnyVenue) {
     Backtest backtest(scoof::sim::test::instruments());
-    SimVenue venue(backtest, "BYBIT", {.deposits = {{.currency = usdt(), .amount = Money<>(10000, 0)}}});
+    SimVenue venue(backtest, "BYBIT", {.deposits = {{.currency = usdt(), .amount = Money(10000, 0)}}});
     EXPECT_EQ(venue.exchange(), nullptr);
 
     ASSERT_TRUE(set_up(backtest.node(), venue, std::array{btc()}));
@@ -85,7 +85,7 @@ TEST(SimVenueTest, ABacktestsNodeTradesOnItAsOnAnyVenue) {
 
     // Bought at the first quote's ask: the venue was given the data to work the order against.
     ASSERT_EQ(result.fills.size(), 1u);
-    EXPECT_EQ(result.fills[0].last_price, Price<>(650005, 1));
+    EXPECT_EQ(result.fills[0].last_price, Price(650005, 1));
     EXPECT_EQ(result.fills[0].ts_venue, 1s);
     ASSERT_EQ(result.venues.size(), 1u);
     EXPECT_EQ(result.venues[0].venue, "BYBIT");

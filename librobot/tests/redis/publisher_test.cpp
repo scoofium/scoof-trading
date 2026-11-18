@@ -69,7 +69,7 @@ namespace {
 
     Instruments instruments() {
         Instruments out;
-        const auto spec = *InstrumentSpec::from(*InstrumentId::from(BTC), Price<>(1, 1), Quantity<>(1, 3), Quantity<>(1, 3));
+        const auto spec = *InstrumentSpec::from(*InstrumentId::from(BTC), Price(1, 1), Quantity(1, 3), Quantity(1, 3));
         out.add(Instrument(*CryptoPerpetual::from(spec, *Currency::from(8, "BTC"), usdt(), usdt())));
         return out;
     }
@@ -136,7 +136,7 @@ namespace {
         // An order of `owner` filled at once: a buy of `quantity` thousandths at `price` tenths.
         void buy(const std::string_view id, const std::uint64_t quantity, const std::int64_t price, const std::string_view owner = "ema") {
             const InstrumentSpec& spec = spec_of(*_node.instruments().find(BTC));
-            auto order = Order::from(spec, OrderParams{.client_order_id = *ClientOrderId::from(id), .side = OrderSide::Buy, .type = OrderType::Market, .quantity = Quantity<>(quantity, 3),
+            auto order = Order::from(spec, OrderParams{.client_order_id = *ClientOrderId::from(id), .side = OrderSide::Buy, .type = OrderType::Market, .quantity = Quantity(quantity, 3),
                                                       .time_in_force = TimeInForce::ImmediateOrCancel}, 0ms);
             ASSERT_TRUE(order);
             ASSERT_TRUE(_node.execution().submit(std::move(*order), owner));
@@ -147,9 +147,9 @@ namespace {
                                                               .instrument_id = *InstrumentId::from(BTC),
                                                               .trade_id = *TradeId::from(std::string("t-") + std::string(id)),
                                                               .side = OrderSide::Buy,
-                                                              .last_quantity = Quantity<>(quantity, 3),
-                                                              .last_price = Price<>(price, 1),
-                                                              .commission = Money<>(10, 8),
+                                                              .last_quantity = Quantity(quantity, 3),
+                                                              .last_price = Price(price, 1),
+                                                              .commission = Money(10, 8),
                                                               .commission_currency = usdt(),
                                                               .ts_venue = 2ms,
                                                               .ts_local = 3ms}));
@@ -158,8 +158,8 @@ namespace {
         // A long of 0.001 entered at 67000.0, as the venue reports it on syncing.
         [[nodiscard]]
         bool snapshot_long() {
-            return _node.execution().process(PositionSnapshot{.instrument_id = *InstrumentId::from(BTC), .side = PositionSide::Long, .quantity = Quantity<>(1, 3),
-                                                              .entry_price = Price<>(670000, 1), .ts_venue = 1ms, .ts_local = 1ms});
+            return _node.execution().process(PositionSnapshot{.instrument_id = *InstrumentId::from(BTC), .side = PositionSide::Long, .quantity = Quantity(1, 3),
+                                                              .entry_price = Price(670000, 1), .ts_venue = 1ms, .ts_local = 1ms});
         }
 
         // An addon of redis_addon() for the test's server and node, on the test's loop, of a run
@@ -177,7 +177,7 @@ namespace {
         // Flat, as the venue reports it on syncing.
         [[nodiscard]]
         bool snapshot_flat() {
-            return _node.execution().process(PositionSnapshot{.instrument_id = *InstrumentId::from(BTC), .side = PositionSide::Flat, .quantity = Quantity<>(0, 3), .ts_venue = 1ms,
+            return _node.execution().process(PositionSnapshot{.instrument_id = *InstrumentId::from(BTC), .side = PositionSide::Flat, .quantity = Quantity(0, 3), .ts_venue = 1ms,
                                                               .ts_local = 1ms});
         }
 
@@ -186,7 +186,7 @@ namespace {
         }
 
         void quote(const std::int64_t bid, const std::int64_t ask) {
-            ASSERT_TRUE(_node.data().process(QuoteTick::from(*InstrumentId::from(BTC), scoof::Price<>(bid, 1), scoof::Price<>(ask, 1), scoof::Quantity<>(1000, 3), scoof::Quantity<>(1000, 3), 5ms, 5ms).value()));
+            ASSERT_TRUE(_node.data().process(QuoteTick::from(*InstrumentId::from(BTC), scoof::Price(bid, 1), scoof::Price(ask, 1), scoof::Quantity(1000, 3), scoof::Quantity(1000, 3), 5ms, 5ms).value()));
         }
 
         // Moves the node's time on by `by`, firing what is due.
@@ -223,7 +223,7 @@ namespace {
         }
 
         void trade(const std::int64_t price, const std::uint64_t size, const std::chrono::milliseconds at) {
-            ASSERT_TRUE(_node.data().process(*TradeTick::from(*InstrumentId::from(BTC), Price<>(price, 1), Quantity<>(size, 3), scoof::AggressorSide::Buyer,
+            ASSERT_TRUE(_node.data().process(*TradeTick::from(*InstrumentId::from(BTC), Price(price, 1), Quantity(size, 3), scoof::AggressorSide::Buyer,
                                                                std::format("t{}", at.count()), at, at)));
         }
 

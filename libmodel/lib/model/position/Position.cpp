@@ -116,7 +116,7 @@ namespace scoof {
         }
 
         // A commission in the coin held was taken from what was bought: the position holds less.
-        Money<> dust = _dust;
+        Money dust = _dust;
         if (_held && fill.commission_currency.symbol() == _held->symbol() && fill.commission.raw() != 0) {
             const SignedFixedValue traded = quantity;
             if (!take_held(fill.commission, quantity, cost, dust)) {
@@ -161,7 +161,7 @@ namespace scoof {
         return {};
     }
 
-    bool Position::take_held(const Money<>& commission, SignedFixedValue& quantity, SignedFixedValue& cost, Money<>& dust) const noexcept {
+    bool Position::take_held(const Money& commission, SignedFixedValue& quantity, SignedFixedValue& cost, Money& dust) const noexcept {
         // What is held, quantity and dust together, in raw units of the finest precision of the
         // size, the dust and the commission; a factor past 10^18 would not fit the signed raw.
         const FixedPrecision precision = std::max({_size_precision, dust.precision(), commission.precision()});
@@ -197,11 +197,11 @@ namespace scoof {
         // Taken to flat, all of the cost goes; past it, or from flat, the other side cost nothing.
         quantity = left;
         cost = left_cost;
-        dust = Money<>(held - left * factor, precision);
+        dust = Money(held - left * factor, precision);
         return true;
     }
 
-    std::optional<Money<>> Position::unrealized_pnl(const Price<> price) const noexcept {
+    std::optional<Money> Position::unrealized_pnl(const Price price) const noexcept {
         if (price.precision() != _price_precision) {
             return std::nullopt;
         }
@@ -210,6 +210,6 @@ namespace scoof {
         if (!value || !(_quantity >= 0 ? details::checked_sub(*value, _cost, profit) : details::checked_sub(_cost, *value, profit))) {
             return std::nullopt;
         }
-        return Money<>(profit, money_precision());
+        return Money(profit, money_precision());
     }
 }

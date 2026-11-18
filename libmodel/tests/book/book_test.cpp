@@ -37,12 +37,12 @@ namespace {
     constexpr auto ETHUSDT = *scoof::InstrumentId::from("ETHUSDT-LINEAR.BYBIT");
 
     // Prices at 0.1, sizes at 0.001.
-    constexpr Price<> px(const std::int64_t raw) {
-        return Price<>(raw, 1);
+    constexpr Price px(const std::int64_t raw) {
+        return Price(raw, 1);
     }
 
-    constexpr Quantity<> qty(const std::uint64_t raw) {
-        return Quantity<>(raw, 3);
+    constexpr Quantity qty(const std::uint64_t raw) {
+        return Quantity(raw, 3);
     }
 
     constexpr OrderBookDelta bid(const std::int64_t price, const std::uint64_t size) {
@@ -90,9 +90,9 @@ TEST(OrderBookDeltas, KeepWhatTheyAreMadeOf) {
 
 TEST(OrderBookDeltas, PrecisionsMustBeTheBooks) {
     const auto make = [](const OrderBookDelta delta) { return OrderBookDeltas::from(BTCUSDT, 1, 3, {delta}, false, 0, 0ms, 0ms); };
-    EXPECT_FALSE(make(OrderBookDelta::add(BookSide::Bid, Price<>(10000, 2), qty(1))));                // price
-    EXPECT_FALSE(make(OrderBookDelta::update(BookSide::Ask, px(1000), Quantity<>(1, 4))));            // size
-    EXPECT_FALSE(make(OrderBookDelta::remove(BookSide::Bid, Price<>(10000, 2))));                     // a delete's price
+    EXPECT_FALSE(make(OrderBookDelta::add(BookSide::Bid, Price(10000, 2), qty(1))));                // price
+    EXPECT_FALSE(make(OrderBookDelta::update(BookSide::Ask, px(1000), Quantity(1, 4))));            // size
+    EXPECT_FALSE(make(OrderBookDelta::remove(BookSide::Bid, Price(10000, 2))));                     // a delete's price
     EXPECT_TRUE(make(OrderBookDelta::remove(BookSide::Bid, px(1000))));                               // a delete's size is not looked at
     EXPECT_TRUE(make(OrderBookDelta::clear()));                                                       // nor anything of a clear
     EXPECT_TRUE(OrderBookDeltas::from(BTCUSDT, 1, 3, {}, false, 0, 0ms, 0ms));                        // nothing at all
@@ -110,7 +110,7 @@ TEST(OrderBook, ASnapshotSortsEachSideBestFirst) {
     EXPECT_FALSE(made.level(BookSide::Bid, 3));
     EXPECT_EQ(made.size_at(BookSide::Ask, px(1004)), qty(4000));
     EXPECT_EQ(made.size_at(BookSide::Ask, px(1002)), qty(0));
-    EXPECT_EQ(made.size_at(BookSide::Ask, Price<>(10040, 2)), qty(0)); // another precision: not there
+    EXPECT_EQ(made.size_at(BookSide::Ask, Price(10040, 2)), qty(0)); // another precision: not there
     EXPECT_EQ(made.sequence(), 10u);
     EXPECT_EQ(made.ts_venue(), 1000ms);
     EXPECT_EQ(made.update_count(), 1u);
@@ -163,7 +163,7 @@ TEST(OrderBook, OtherInstrumentsAndPrecisionsAreRefused) {
     auto made = book();
     const auto other = *OrderBookDeltas::from(ETHUSDT, 1, 3, {bid(1, 1)}, false, 0, 0ms, 0ms);
     EXPECT_EQ(made.apply(other), std::unexpected(BookError::WrongInstrument));
-    const auto finer = *OrderBookDeltas::from(BTCUSDT, 2, 3, {OrderBookDelta::add(BookSide::Bid, Price<>(1, 2), qty(1))}, false, 0, 0ms, 0ms);
+    const auto finer = *OrderBookDeltas::from(BTCUSDT, 2, 3, {OrderBookDelta::add(BookSide::Bid, Price(1, 2), qty(1))}, false, 0, 0ms, 0ms);
     EXPECT_EQ(made.apply(finer), std::unexpected(BookError::WrongPrecision));
     EXPECT_EQ(made.update_count(), 1u);
     EXPECT_EQ(made.levels(BookSide::Bid), 3u);
@@ -172,7 +172,7 @@ TEST(OrderBook, OtherInstrumentsAndPrecisionsAreRefused) {
 TEST(OrderBook, TheTopOfTheBook) {
     auto made = book();
     EXPECT_EQ(made.spread(), px(1));
-    EXPECT_EQ(made.midpoint(), Price<>(10005, 2)); // 100.05: one more digit, exactly
+    EXPECT_EQ(made.midpoint(), Price(10005, 2)); // 100.05: one more digit, exactly
     EXPECT_FALSE(made.crossed());
 
     const auto quote = made.to_quote(2000ms);
@@ -272,7 +272,7 @@ TEST(OrderBook, ExtremePricesHaveNoSpreadOrMidpoint) {
     OrderBook made(BTCUSDT, 1, 3);
     ASSERT_TRUE(made.apply(deltas({OrderBookDelta::add(BookSide::Bid, px(-MAX), qty(1)), OrderBookDelta::add(BookSide::Ask, px(MAX), qty(1))})));
     EXPECT_FALSE(made.spread());
-    EXPECT_EQ(made.midpoint(), Price<>(0, 2)); // -MAX + MAX is 0
+    EXPECT_EQ(made.midpoint(), Price(0, 2)); // -MAX + MAX is 0
     ASSERT_TRUE(made.apply(deltas({OrderBookDelta::add(BookSide::Bid, px(MAX - 1), qty(1))})));
     EXPECT_FALSE(made.midpoint()); // the sum overflows
 }

@@ -49,8 +49,8 @@ namespace {
     }
 
     Bar bar_at(const std::chrono::milliseconds at, const std::int64_t close) {
-        const Price<> price(close, 1);
-        return *Bar::from(external_minute(), price, price, price, price, Quantity<>(1, 3), at, at);
+        const Price price(close, 1);
+        return *Bar::from(external_minute(), price, price, price, price, Quantity(1, 3), at, at);
     }
 
     // A venue's client: what it is asked, as "+quotes <key>"; requests answered when the test says.
@@ -193,13 +193,13 @@ namespace {
 
         bool quote(const std::chrono::milliseconds at, const std::int64_t bid) {
             const auto id = *scoof::InstrumentId::from(INSTRUMENT);
-            return engine.process(QuoteTick::from(id, scoof::Price<>(bid, 1), scoof::Price<>(bid + 1, 1), scoof::Quantity<>(1, 3), scoof::Quantity<>(1, 3), at, at).value());
+            return engine.process(QuoteTick::from(id, scoof::Price(bid, 1), scoof::Price(bid + 1, 1), scoof::Quantity(1, 3), scoof::Quantity(1, 3), at, at).value());
         }
 
         bool trade(const std::chrono::milliseconds at, const std::int64_t price) {
             clock.advance_to(at);
             const auto id = *scoof::InstrumentId::from(INSTRUMENT);
-            return engine.process(*TradeTick::from(id, Price<>(price, 1), Quantity<>(1, 3), scoof::AggressorSide::Buyer, std::format("t{}", at.count()), at, at));
+            return engine.process(*TradeTick::from(id, Price(price, 1), Quantity(1, 3), scoof::AggressorSide::Buyer, std::format("t{}", at.count()), at, at));
         }
 
         scoof::ManualClock clock;
@@ -340,7 +340,7 @@ TEST_F(StrategyTest, OrdersGoThroughTheExecutionEngineAndWhatBecomesOfThemComesB
     clock.advance_to(1700000000000ms);
     Watcher watcher(context);
     watcher.start();
-    const auto id = watcher.market(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity<>(5, 3));
+    const auto id = watcher.market(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity(5, 3));
     ASSERT_TRUE(id);
     EXPECT_EQ(id->value(), "watcher17000000000001"); // its id's letters, when it started, a count
     EXPECT_EQ(orders_log, (std::vector<std::string>{"submit watcher17000000000001"}));
@@ -355,19 +355,19 @@ TEST_F(StrategyTest, OrdersGoThroughTheExecutionEngineAndWhatBecomesOfThemComesB
 
 TEST_F(StrategyTest, OrdersTheInstrumentCannotTakeAreRefused) {
     Watcher watcher(context);
-    EXPECT_EQ(watcher.market(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity<>(5, 3)).error(), scoof::ExecutionEngineError::InvalidState);
+    EXPECT_EQ(watcher.market(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity(5, 3)).error(), scoof::ExecutionEngineError::InvalidState);
     watcher.start();
-    EXPECT_EQ(watcher.market(*scoof::InstrumentId::from("ETHUSDT-LINEAR.BYBIT"), scoof::OrderSide::Buy, Quantity<>(5, 3)).error(),
+    EXPECT_EQ(watcher.market(*scoof::InstrumentId::from("ETHUSDT-LINEAR.BYBIT"), scoof::OrderSide::Buy, Quantity(5, 3)).error(),
               scoof::ExecutionEngineError::UnknownInstrument);
     // A price finer than the 0.1 tick; a size finer than 0.001.
-    EXPECT_EQ(watcher.limit(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity<>(5, 3), Price<>(6500005, 2)).error(),
+    EXPECT_EQ(watcher.limit(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity(5, 3), Price(6500005, 2)).error(),
               scoof::ExecutionEngineError::InvalidOrder);
-    EXPECT_EQ(watcher.market(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity<>(5, 4)).error(), scoof::ExecutionEngineError::InvalidOrder);
+    EXPECT_EQ(watcher.market(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity(5, 4)).error(), scoof::ExecutionEngineError::InvalidOrder);
     // At a coarser precision, which fits: taken at the instrument's.
-    const auto coarse = watcher.limit(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity<>(1, 2), Price<>(65000, 0));
+    const auto coarse = watcher.limit(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity(1, 2), Price(65000, 0));
     ASSERT_TRUE(coarse);
-    EXPECT_EQ(watcher.order(*coarse)->price(), Price<>(650000, 1));
-    EXPECT_EQ(watcher.order(*coarse)->quantity(), Quantity<>(10, 3));
+    EXPECT_EQ(watcher.order(*coarse)->price(), Price(650000, 1));
+    EXPECT_EQ(watcher.order(*coarse)->quantity(), Quantity(10, 3));
 }
 
 TEST_F(StrategyTest, AStrategyTouchesOnlyItsOwnOrders) {
@@ -375,7 +375,7 @@ TEST_F(StrategyTest, AStrategyTouchesOnlyItsOwnOrders) {
     Watcher second(context, "second");
     first.start();
     second.start();
-    const auto mine = first.market(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity<>(5, 3));
+    const auto mine = first.market(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity(5, 3));
     ASSERT_TRUE(mine);
     EXPECT_EQ(second.cancel(*mine).error(), scoof::ExecutionEngineError::UnknownOrder);
     EXPECT_EQ(second.order(*mine), nullptr);
@@ -387,7 +387,7 @@ TEST_F(StrategyTest, OnStopItMayCancelItsOrdersThenHearsNoMore) {
     Watcher watcher(context);
     watcher.cancel_on_stop = true;
     watcher.start();
-    const auto id = watcher.limit(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity<>(5, 3), Price<>(600000, 1));
+    const auto id = watcher.limit(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity(5, 3), Price(600000, 1));
     ASSERT_TRUE(id);
     ASSERT_TRUE(orders->report(scoof::test::accepted(id->value())));
     watcher.stop();
@@ -412,12 +412,12 @@ TEST_F(StrategyTest, OrderIdsStayUniqueAcrossStarts) {
 }
 
 TEST_F(StrategyTest, OrdersTheRiskEngineDeniesNeverReachTheVenue) {
-    scoof::RiskEngine risk(execution, instruments, clock, {.limits = {.max_order_quantity = Quantity<>(1, 2)}});
+    scoof::RiskEngine risk(execution, instruments, clock, {.limits = {.max_order_quantity = Quantity(1, 2)}});
     Watcher watcher(context);
     watcher.start();
-    EXPECT_EQ(watcher.market(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity<>(11, 3)).error(), scoof::ExecutionEngineError::RiskDenied);
+    EXPECT_EQ(watcher.market(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity(11, 3)).error(), scoof::ExecutionEngineError::RiskDenied);
     EXPECT_EQ(risk.last_denial(), scoof::RiskDenial::OrderQuantityLimit);
-    ASSERT_TRUE(watcher.market(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity<>(10, 3)));
+    ASSERT_TRUE(watcher.market(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity(10, 3)));
     EXPECT_EQ(orders_log.size(), 1u);
     EXPECT_EQ(watcher.open_orders().size(), 1u);
 }
@@ -425,7 +425,7 @@ TEST_F(StrategyTest, OrdersTheRiskEngineDeniesNeverReachTheVenue) {
 TEST_F(StrategyTest, OrdersDoneComesOnlyAfterItAskedWhetherToWait) {
     Watcher watcher(context);
     watcher.start();
-    const auto id = watcher.market(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity<>(5, 3));
+    const auto id = watcher.market(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity(5, 3));
     ASSERT_TRUE(id);
     ASSERT_TRUE(orders->report(scoof::test::accepted(id->value())));
     ASSERT_TRUE(orders->report(scoof::test::filled(id->value(), "t1", 5, 650000)));
@@ -436,7 +436,7 @@ TEST_F(StrategyTest, OrdersDoneComesOnlyAfterItAskedWhetherToWait) {
 TEST_F(StrategyTest, AFillThatEndsTheWaitIsCalledBackWithItsPosition) {
     Watcher watcher(context);
     watcher.start();
-    const auto id = watcher.market(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity<>(5, 3));
+    const auto id = watcher.market(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity(5, 3));
     ASSERT_TRUE(id);
     EXPECT_TRUE(watcher.waiting_for_orders());
     ASSERT_TRUE(orders->report(scoof::test::accepted(id->value())));
@@ -449,8 +449,8 @@ TEST_F(StrategyTest, AFillThatEndsTheWaitIsCalledBackWithItsPosition) {
 TEST_F(StrategyTest, OrdersDoneWaitsForEveryOrderAndComesOnce) {
     Watcher watcher(context);
     watcher.start();
-    const auto first = watcher.limit(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity<>(5, 3), Price<>(600000, 1));
-    const auto second = watcher.limit(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity<>(5, 3), Price<>(590000, 1));
+    const auto first = watcher.limit(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity(5, 3), Price(600000, 1));
+    const auto second = watcher.limit(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity(5, 3), Price(590000, 1));
     ASSERT_TRUE(first && second);
     EXPECT_TRUE(watcher.waiting_for_orders());
     EXPECT_TRUE(watcher.waiting_for_orders()); // asked twice, called back once
@@ -465,7 +465,7 @@ TEST_F(StrategyTest, AnOrderDoneInsideOrdersDoneCallsNothingBackAgain) {
     Watcher watcher(context);
     watcher.start();
     // Its first order rests.
-    const auto resting = watcher.limit(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity<>(5, 3), Price<>(600000, 1));
+    const auto resting = watcher.limit(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity(5, 3), Price(600000, 1));
     ASSERT_TRUE(resting);
     EXPECT_TRUE(watcher.waiting_for_orders());
     // From now on the venue fills what it is sent as it is sent, as a simulated one may.
@@ -476,7 +476,7 @@ TEST_F(StrategyTest, AnOrderDoneInsideOrdersDoneCallsNothingBackAgain) {
     // Once it is done, the strategy trades again, and that order fills before market() returns.
     watcher.when_orders_done = [&watcher] {
         watcher.when_orders_done = {};
-        ASSERT_TRUE(watcher.market(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity<>(5, 3)));
+        ASSERT_TRUE(watcher.market(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity(5, 3)));
     };
     ASSERT_TRUE(orders->report(scoof::test::canceled(resting->value())));
     EXPECT_EQ(std::ranges::count(watcher.seen, std::string("orders done")), 1);
@@ -486,7 +486,7 @@ TEST_F(StrategyTest, AnOrderDoneInsideOrdersDoneCallsNothingBackAgain) {
 TEST_F(StrategyTest, NothingIsCalledBackWhileItStops) {
     Watcher watcher(context);
     watcher.start();
-    const auto id = watcher.limit(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity<>(5, 3), Price<>(600000, 1));
+    const auto id = watcher.limit(scoof::test::btc_perpetual(), scoof::OrderSide::Buy, Quantity(5, 3), Price(600000, 1));
     ASSERT_TRUE(id);
     EXPECT_TRUE(watcher.waiting_for_orders());
     // The venue cancels the order as on_stop() asks it to, before stop() returns: the strategy

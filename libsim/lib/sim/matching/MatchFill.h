@@ -9,8 +9,8 @@ namespace scoof::sim {
     // Part or all of an order traded.
     struct MatchFill final {
         ClientOrderId id;
-        Quantity<> quantity;
-        Price<> price;
+        Quantity quantity;
+        Price price;
         LiquiditySide liquidity = LiquiditySide::Taker;
     };
 }

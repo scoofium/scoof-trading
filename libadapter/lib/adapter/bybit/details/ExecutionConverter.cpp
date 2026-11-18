@@ -153,7 +153,7 @@ namespace scoof::adapter::bybit::details {
             .last_quantity = *size,
             .last_price = *at,
             .liquidity_side = execution.is_maker ? LiquiditySide::Maker : LiquiditySide::Taker,
-            .commission = money(execution.exec_fee).value_or(Money<>(0, currency.precision())),
+            .commission = money(execution.exec_fee).value_or(Money(0, currency.precision())),
             .commission_currency = currency,
             .ts_venue = execution.exec_time,
             .ts_local = ts_local,

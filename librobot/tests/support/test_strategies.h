@@ -38,7 +38,7 @@ namespace scoof::robot::test {
     // Instruments holding PERP alone, settled in USDT.
     inline Instruments perp_alone() {
         const auto usdt = *Currency::from(8, "USDT");
-        const auto spec = *InstrumentSpec::from(*InstrumentId::from(PERP), Price<>(1, 2), Quantity<>(1, 3), Quantity<>(1, 3));
+        const auto spec = *InstrumentSpec::from(*InstrumentId::from(PERP), Price(1, 2), Quantity(1, 3), Quantity(1, 3));
         Instruments out;
         out.add(Instrument(*CryptoPerpetual::from(spec, *Currency::from(8, "SOL"), usdt, usdt)));
         return out;
@@ -49,7 +49,7 @@ namespace scoof::robot::test {
         std::vector<RobotData> out;
         for (int i = 0; i < count; ++i) {
             const auto at = std::chrono::seconds(i + 1);
-            out.emplace_back(*TradeTick::from(instrument, Price<>(10000 + i, 2), Quantity<>(1000, 3), AggressorSide::Buyer, std::to_string(i), at, at));
+            out.emplace_back(*TradeTick::from(instrument, Price(10000 + i, 2), Quantity(1000, 3), AggressorSide::Buyer, std::to_string(i), at, at));
         }
         return out;
     }
@@ -58,7 +58,7 @@ namespace scoof::robot::test {
     // says each liquidation of its instrument it is given.
     class BuyAndHold final: public RobotStrategy {
     public:
-        BuyAndHold(const RobotContext context, const InstrumentId instrument, const Quantity<> qty, std::string label, Reporter& reporter):
+        BuyAndHold(const RobotContext context, const InstrumentId instrument, const Quantity qty, std::string label, Reporter& reporter):
             RobotStrategy("buyandhold", context),
             _instrument(instrument),
             _qty(qty),
@@ -89,7 +89,7 @@ namespace scoof::robot::test {
 
     private:
         InstrumentId _instrument;
-        Quantity<> _qty;
+        Quantity _qty;
         std::string _label;
         Reporter& _reporter;
         bool _bought = false;
@@ -116,12 +116,12 @@ namespace scoof::robot::test {
                     return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("\"lots\": {} is not 1 to 5000", *values.find("lots"))});
                 }
                 return StrategyNeeds{.instruments = {*instrument},
-                                     .risk = {.limits = {.max_order_quantity = Quantity<>(*lots, 3), .max_position_quantity = Quantity<>(*lots, 3)}},
+                                     .risk = {.limits = {.max_order_quantity = Quantity(*lots, 3), .max_position_quantity = Quantity(*lots, 3)}},
                                      .venue_bars = *values.find("venue-bars") == "true"};
             },
             .make = [](const RobotContext context, const StrategyValues& values, Reporter& reporter) -> std::unique_ptr<RobotStrategy> {
                 return std::make_unique<BuyAndHold>(context, *InstrumentId::from(*values.find("instrument")),
-                                                    Quantity<>(*whole_number<std::uint64_t>(*values.find("lots")), 3), *values.find("label"), reporter);
+                                                    Quantity(*whole_number<std::uint64_t>(*values.find("lots")), 3), *values.find("label"), reporter);
             },
         };
     }

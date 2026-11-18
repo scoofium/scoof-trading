@@ -41,7 +41,7 @@ namespace {
             if (response == "garbage") {
                 return std::unexpected(InstrumentsError{InstrumentsErrc::invalid_response, "not an instrument list"});
             }
-            const auto spec = *scoof::InstrumentSpec::from(id(response), Price<>(1, 1), Quantity<>(1, 3), Quantity<>(1, 3));
+            const auto spec = *scoof::InstrumentSpec::from(id(response), Price(1, 1), Quantity(1, 3), Quantity(1, 3));
             instruments.add(scoof::Instrument(*scoof::CryptoPerpetual::from(spec, *scoof::Currency::from(8, "BTC"), usdt, usdt)));
         }
         return {};

@@ -50,7 +50,7 @@ namespace {
     // A minute bar of BTC closing at `minute`, prices at 0.1, volume at 0.001, as Bybit's.
     Bar minute_bar(const std::int64_t open, const std::int64_t high, const std::int64_t low, const std::int64_t close, const std::uint64_t volume, const int minute) {
         const auto closed = std::chrono::milliseconds(std::chrono::minutes(minute));
-        return *Bar::from(BTC_MINUTES, Price<>(open, 1), Price<>(high, 1), Price<>(low, 1), Price<>(close, 1), Quantity<>(volume, 3), closed, closed + 250ms);
+        return *Bar::from(BTC_MINUTES, Price(open, 1), Price(high, 1), Price(low, 1), Price(close, 1), Quantity(volume, 3), closed, closed + 250ms);
     }
 
     // The scales the downloader writes a bar's columns at, of an instrument of prices at 0.1
@@ -152,11 +152,11 @@ TEST_F(BarReaderTest, PricesAtScalesOfTheirOwnAreReadAtTheFinest) {
 
     EXPECT_FALSE(error) << error->detail;
     ASSERT_EQ(bars.size(), 1u);
-    EXPECT_EQ(bars[0].open(), Price<>(6700000, 2));
+    EXPECT_EQ(bars[0].open(), Price(6700000, 2));
     EXPECT_EQ(bars[0].open().precision(), 2);
-    EXPECT_EQ(bars[0].high(), Price<>(6700050, 2));
-    EXPECT_EQ(bars[0].low(), Price<>(6699925, 2));
-    EXPECT_EQ(bars[0].volume(), Quantity<>(2, 0));
+    EXPECT_EQ(bars[0].high(), Price(6700050, 2));
+    EXPECT_EQ(bars[0].low(), Price(6699925, 2));
+    EXPECT_EQ(bars[0].volume(), Quantity(2, 0));
     EXPECT_EQ(bars[0].ts_local(), 60'250ms);
 }
 
@@ -186,9 +186,9 @@ TEST_F(BarReaderTest, AFileOfAnotherLayoutNamesItsColumnsAndPrecisions) {
 
     EXPECT_FALSE(error) << error->detail;
     ASSERT_EQ(bars.size(), 2u);
-    EXPECT_EQ(bars[0].high(), Price<>(670505, 1));
-    EXPECT_EQ(bars[0].volume(), Quantity<>(12345, 3));
-    EXPECT_EQ(bars[1].low(), Price<>(669001, 1));
+    EXPECT_EQ(bars[0].high(), Price(670505, 1));
+    EXPECT_EQ(bars[0].volume(), Quantity(12345, 3));
+    EXPECT_EQ(bars[1].low(), Price(669001, 1));
     // With no ts_local, it is ts_venue.
     EXPECT_EQ(bars[1].ts_venue(), 120'000ms);
     EXPECT_EQ(bars[1].ts_local(), 120'000ms);
@@ -217,7 +217,7 @@ TEST_F(BarReaderTest, APrecisionNotGivenIsRefusedOfAColumnOfNoScale) {
     const auto [bars, error] = read(columns);
     EXPECT_FALSE(error) << error->detail;
     ASSERT_EQ(bars.size(), 1u);
-    EXPECT_EQ(bars[0].open(), Price<>(670000, 1));
+    EXPECT_EQ(bars[0].open(), Price(670000, 1));
 }
 
 TEST_F(BarReaderTest, BarsOfAnotherTypeStopTheReader) {
@@ -234,7 +234,7 @@ TEST_F(BarReaderTest, BarsOfAnotherTypeStopTheReader) {
 }
 
 TEST_F(BarReaderTest, AFileThatSaysItHoldsBarsOfAnotherTypeIsRefusedAtOnce) {
-    const auto spec = InstrumentSpec::from(BTC_MINUTES.instrument_id(), Price<>(1, 1), Quantity<>(1, 3), Quantity<>(1, 3));
+    const auto spec = InstrumentSpec::from(BTC_MINUTES.instrument_id(), Price(1, 1), Quantity(1, 3), Quantity(1, 3));
     const Instrument perpetual{*CryptoPerpetual::from(*spec, *Currency::from(8, "BTC"), *Currency::from(8, "USDT"), *Currency::from(8, "USDT"))};
     // Of no rows, which the rows' column cannot say anything of.
     write_bars(path, {}, store::bar_options(perpetual, BTC_MINUTES));

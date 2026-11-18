@@ -21,9 +21,9 @@ namespace scoof {
     //
     // A function of its own, in a header of its own, rather than a member of Fixed, so that
     // what works in Fixed is not offered a double at every value: what wants one includes this.
-    template<std::uint8_t P, FixedRep Raw, typename Tag>
+    template<FixedRep Raw, typename Tag>
     [[nodiscard]]
-    constexpr double to_double(const Fixed<P, Raw, Tag> value) noexcept {
+    constexpr double to_double(const Fixed<Raw, Tag> value) noexcept {
         return static_cast<double>(value.raw()) / details::pow10(value.precision());
     }
 }

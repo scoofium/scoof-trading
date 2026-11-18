@@ -26,10 +26,10 @@ namespace scoof {
         InstrumentId instrument_id;
         TradeId trade_id;
         OrderSide side;
-        Quantity<> last_quantity;
-        Price<> last_price;
+        Quantity last_quantity;
+        Price last_price;
         LiquiditySide liquidity_side = LiquiditySide::Taker;
-        Money<> commission;          // what the venue charged, in commission_currency; below zero for a rebate
+        Money commission;          // what the venue charged, in commission_currency; below zero for a rebate
         Currency commission_currency;
         VenueTime ts_venue{};
         LocalTime ts_local{};

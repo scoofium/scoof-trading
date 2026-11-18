@@ -27,7 +27,7 @@ namespace scoof::bybit::details {
             }
             out.delivery_fee_rate = fields.optional_decimal(item, "deliveryFeeRate");
             if (const auto scale = fields.optional_integer(item, "priceScale")) {
-                if (*scale < 0 || *scale >= DYNAMIC_PRECISION) {
+                if (*scale < 0 || *scale >= PRECISION_LIMIT) {
                     fields.fail(ParseErrc::invalid_field, "priceScale");
                 } else {
                     out.price_scale = static_cast<FixedPrecision>(*scale);

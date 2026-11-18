@@ -10,7 +10,7 @@ namespace scoof::live {
     // closes it with that. See ExecutionEngine::set_reserve().
     struct Reserve final {
         std::string currency;
-        Money<> amount;
+        Money amount;
 
         friend bool operator==(const Reserve&, const Reserve&) = default;
     };

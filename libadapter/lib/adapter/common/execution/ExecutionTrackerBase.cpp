@@ -95,8 +95,8 @@ namespace scoof::adapter {
         }
     }
 
-    void ExecutionTrackerBase::amend(Tracked& tracked, const std::optional<Quantity<>>& size, const std::optional<Price<>>& price,
-                                     const std::optional<Price<>>& trigger, const VenueTime ts_venue, const LocalTime ts_local,
+    void ExecutionTrackerBase::amend(Tracked& tracked, const std::optional<Quantity>& size, const std::optional<Price>& price,
+                                     const std::optional<Price>& trigger, const VenueTime ts_venue, const LocalTime ts_local,
                                      std::vector<OrderEvent>& applied) {
         const Order& order = tracked.order;
         if (!order.is_open()) {
@@ -113,7 +113,7 @@ namespace scoof::adapter {
         }
     }
 
-    void ExecutionTrackerBase::close(Tracked& tracked, const OrderEvent& close, const std::optional<Quantity<>>& filled, std::vector<OrderEvent>& applied) {
+    void ExecutionTrackerBase::close(Tracked& tracked, const OrderEvent& close, const std::optional<Quantity>& filled, std::vector<OrderEvent>& applied) {
         if (!tracked.order.is_open()) {
             return;
         }

@@ -10,7 +10,7 @@
 #include "tools/decimal/FixedValue.h"
 
 namespace scoof::store::details {
-    // The current row's value in `column` as an F, a Fixed<> such as Price<> or Quantity<>, at
+    // The current row's value in `column` as an F, a Fixed<> such as Price or Quantity, at
     // `precision`.
     template<typename F>
     std::expected<F, StoreError> fixed_at(const ParquetRows& rows, const std::size_t column, const FixedPrecision precision) {

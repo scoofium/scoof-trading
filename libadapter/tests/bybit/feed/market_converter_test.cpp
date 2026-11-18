@@ -13,7 +13,7 @@ namespace {
     using namespace std::chrono_literals;
 
     // BTCUSDT-LINEAR: prices at 0.10, sizes at 0.001.
-    const scoof::InstrumentSpec SPEC = *scoof::InstrumentSpec::from(*scoof::InstrumentId::from("BTCUSDT-LINEAR.BYBIT"), Price<>(10, 2), Quantity<>(1, 3), Quantity<>(1, 3));
+    const scoof::InstrumentSpec SPEC = *scoof::InstrumentSpec::from(*scoof::InstrumentId::from("BTCUSDT-LINEAR.BYBIT"), Price(10, 2), Quantity(1, 3), Quantity(1, 3));
 }
 
 TEST(MarketConverterTest, QuoteIsAtTheInstrumentsPrecisions) {
@@ -21,10 +21,10 @@ TEST(MarketConverterTest, QuoteIsAtTheInstrumentsPrecisions) {
     const auto quote = to_quote(SPEC, {Decimal(164935, 1), Decimal(6, 3)}, {Decimal(16611, 0), Decimal(29, 3)}, 100ms, 105ms);
     ASSERT_TRUE(quote);
     EXPECT_EQ(quote->instrument_id().value(), "BTCUSDT-LINEAR.BYBIT");
-    EXPECT_EQ(quote->bid(), Price<>(1649350, 2));
-    EXPECT_EQ(quote->ask(), Price<>(1661100, 2));
-    EXPECT_EQ(quote->bid_size(), Quantity<>(6, 3));
-    EXPECT_EQ(quote->ask_size(), Quantity<>(29, 3));
+    EXPECT_EQ(quote->bid(), Price(1649350, 2));
+    EXPECT_EQ(quote->ask(), Price(1661100, 2));
+    EXPECT_EQ(quote->bid_size(), Quantity(6, 3));
+    EXPECT_EQ(quote->ask_size(), Quantity(29, 3));
     EXPECT_EQ(quote->ts_venue(), 100ms);
     EXPECT_EQ(quote->ts_local(), 105ms);
 }
@@ -45,8 +45,8 @@ TEST(MarketConverterTest, TradeAggressorIsTheTaker) {
     const auto tick = to_trade(SPEC, trade, 2ms);
     ASSERT_TRUE(tick);
     EXPECT_EQ(tick->aggressor(), scoof::AggressorSide::Seller);
-    EXPECT_EQ(tick->price(), Price<>(1657850, 2));
-    EXPECT_EQ(tick->size(), Quantity<>(1, 3));
+    EXPECT_EQ(tick->price(), Price(1657850, 2));
+    EXPECT_EQ(tick->size(), Quantity(1, 3));
     EXPECT_EQ(tick->trade_id(), "20f43950-d8dd-5b31-9112-a178eb6023af");
     EXPECT_EQ(tick->ts_venue(), 1672304486865ms);
 
@@ -71,8 +71,8 @@ TEST(MarketConverterTest, OnlyClosedKlinesAreBars) {
     const auto bar = to_bar(SPEC, type, kline, 3ms);
     ASSERT_TRUE(bar);
     EXPECT_EQ(&bar->bar_type(), &type);
-    EXPECT_EQ(bar->open(), Price<>(1664950, 2));
-    EXPECT_EQ(bar->high(), Price<>(1667700, 2));
-    EXPECT_EQ(bar->volume(), Quantity<>(2081, 3));
+    EXPECT_EQ(bar->open(), Price(1664950, 2));
+    EXPECT_EQ(bar->high(), Price(1667700, 2));
+    EXPECT_EQ(bar->volume(), Quantity(2081, 3));
     EXPECT_EQ(bar->ts_venue(), 1672324860000ms); // when it closed
 }

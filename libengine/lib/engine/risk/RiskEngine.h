@@ -132,7 +132,7 @@ namespace scoof {
 
         // The realized profit less commissions in `currency` so far; nothing if none was made.
         [[nodiscard]]
-        std::optional<Money<>> pnl(const std::string_view currency) const {
+        std::optional<Money> pnl(const std::string_view currency) const {
             const auto it = _pnl.find(currency);
             return it == _pnl.end() ? std::nullopt : std::optional(it->second);
         }
@@ -203,7 +203,7 @@ namespace scoof {
 
         // What a position held when last seen, to take what it made since from what it holds now.
         struct Seen final {
-            Money<> realized;
+            Money realized;
             std::vector<Commission> commissions;
             std::uint64_t fills = 0;
         };
@@ -245,7 +245,7 @@ namespace scoof {
                 return RiskDenial::UnknownInstrument;
             }
             // What may still fill once modified, and what it is worth.
-            Quantity<> leaves = order.leaves_quantity();
+            Quantity leaves = order.leaves_quantity();
             const auto price = command.price ? command.price : order.price();
             const auto trigger = command.trigger_price ? command.trigger_price : order.trigger_price();
             const auto value_at = valuation(order.instrument_id(), price, trigger);
@@ -255,9 +255,9 @@ namespace scoof {
                 if (!normalized) {
                     return RiskDenial::InvalidTerms;
                 }
-                const Quantity<> quantity = *normalized;
+                const Quantity quantity = *normalized;
                 // At or below what has filled, the venue refuses it, and nothing more may fill.
-                leaves = checked_sub(quantity, order.filled_quantity()).value_or(Quantity<>(0, quantity.precision()));
+                leaves = checked_sub(quantity, order.filled_quantity()).value_or(Quantity(0, quantity.precision()));
                 const bool grows = quantity > order.quantity();
                 if (_state == TradingState::Reducing && grows && !reduces(order, leaves)) {
                     return RiskDenial::NotReducing;
@@ -278,8 +278,8 @@ namespace scoof {
         }
 
         // The quantity of `order`, `leaves` of which may still fill, valued at `value_at`.
-        Denial check_size(const InstrumentSpec& spec, const RiskLimits& limits, const Order& order, const Quantity<> quantity, const Quantity<> leaves,
-                          const std::optional<Price<>> value_at) const {
+        Denial check_size(const InstrumentSpec& spec, const RiskLimits& limits, const Order& order, const Quantity quantity, const Quantity leaves,
+                          const std::optional<Price> value_at) const {
             if (spec.min_quantity() > quantity) {
                 return RiskDenial::BelowMinQuantity;
             }
@@ -332,7 +332,7 @@ namespace scoof {
         // venue's pairs in that currency submitted since it was reported are in the cost, as
         // what it has locked cannot count them yet. The venue would refuse what this denies;
         // denying it first keeps a strategy from sending it again and again.
-        Denial check_pair(const Instrument& instrument, const Order& order, const Quantity<> leaves, const std::optional<Price<>> value_at) const {
+        Denial check_pair(const Instrument& instrument, const Order& order, const Quantity leaves, const std::optional<Price> value_at) const {
             const auto* pair = std::get_if<CurrencyPair>(&instrument);
             if (pair == nullptr) {
                 return std::nullopt;
@@ -377,7 +377,7 @@ namespace scoof {
         }
 
         // The prices given, against the reference price.
-        Denial check_band(const InstrumentId& instrument, const std::optional<Price<>> price, const std::optional<Price<>> trigger_price) const {
+        Denial check_band(const InstrumentId& instrument, const std::optional<Price> price, const std::optional<Price> trigger_price) const {
             if (!_config.max_price_deviation_bps || (!price && !trigger_price)) {
                 return std::nullopt;
             }
@@ -446,12 +446,12 @@ namespace scoof {
         }
 
         [[nodiscard]]
-        std::optional<Price<>> reference_price(const InstrumentId& instrument) const {
+        std::optional<Price> reference_price(const InstrumentId& instrument) const {
             return _prices ? _prices(instrument) : std::nullopt;
         }
 
         [[nodiscard]]
-        std::optional<Price<>> valuation(const InstrumentId& instrument, const std::optional<Price<>> price, const std::optional<Price<>> trigger_price) const {
+        std::optional<Price> valuation(const InstrumentId& instrument, const std::optional<Price> price, const std::optional<Price> trigger_price) const {
             if (price) {
                 return price;
             }
@@ -461,8 +461,8 @@ namespace scoof {
         // What `leaves` of `order` and the other open orders of its instrument on its side could
         // fill; nothing if too much to hold.
         [[nodiscard]]
-        std::optional<Quantity<>> pending_on_side(const Order& order, const Quantity<> leaves) const {
-            Quantity<> pending = leaves;
+        std::optional<Quantity> pending_on_side(const Order& order, const Quantity leaves) const {
+            Quantity pending = leaves;
             for (const Order* open: _execution.open_orders()) {
                 if (open->instrument_id() == order.instrument_id() && open->side() == order.side() && open->client_order_id() != order.client_order_id()) {
                     const auto sum = checked_add(pending, open->leaves_quantity());
@@ -478,7 +478,7 @@ namespace scoof {
         // Whether `leaves` of `order`, with the other open orders on its side, can only close the
         // position, never open one the other way.
         [[nodiscard]]
-        bool reduces(const Order& order, const Quantity<> leaves) const {
+        bool reduces(const Order& order, const Quantity leaves) const {
             const Position* position = _execution.position(order.instrument_id());
             if (position == nullptr || !position->reduced_by(order.side())) {
                 return false;
@@ -490,10 +490,10 @@ namespace scoof {
         // What the position could come to on the side of `order` if all on that side filled,
         // `leaves` of it among them; nothing if too much to hold.
         [[nodiscard]]
-        std::optional<Quantity<>> exposure_after(const Order& order, const Quantity<> leaves) const {
-            const Quantity<> zero(0, leaves.precision());
-            Quantity<> same = zero;
-            Quantity<> opposite = zero;
+        std::optional<Quantity> exposure_after(const Order& order, const Quantity leaves) const {
+            const Quantity zero(0, leaves.precision());
+            Quantity same = zero;
+            Quantity opposite = zero;
             if (const Position* position = _execution.position(order.instrument_id()); position != nullptr && position->is_open()) {
                 (position->reduced_by(order.side()) ? opposite : same) = position->quantity();
             }
@@ -507,7 +507,7 @@ namespace scoof {
 
         // What `quantity` is worth at `price`, whichever its sign; nothing if too much to hold.
         [[nodiscard]]
-        static std::optional<Money<>> notional(const Price<> price, const Quantity<> quantity) noexcept {
+        static std::optional<Money> notional(const Price price, const Quantity quantity) noexcept {
             const auto value = checked_mul(price, quantity);
             return value ? std::optional(abs(*value)) : std::nullopt;
         }
@@ -521,11 +521,11 @@ namespace scoof {
             const auto kept = _seen.find(position.instrument_id());
             // A position with fewer fills than seen is a new one: the venue's, after fills were missed.
             const bool fresh = kept == _seen.end() || position.fill_count() < kept->second.fills;
-            const Money<> realized_before = fresh ? Money<>(0, position.realized_pnl().precision()) : kept->second.realized;
+            const Money realized_before = fresh ? Money(0, position.realized_pnl().precision()) : kept->second.realized;
 
             add_pnl(quote_currency_of(*instrument).symbol(), position.realized_pnl(), -realized_before);
             for (const Commission& commission: position.commissions()) {
-                Money<> before(0, commission.amount.precision());
+                Money before(0, commission.amount.precision());
                 if (!fresh) {
                     const auto& seen = kept->second.commissions;
                     const auto it = std::ranges::find(seen, commission.currency.symbol(), [](const Commission& c) { return c.currency.symbol(); });
@@ -549,7 +549,7 @@ namespace scoof {
 
         // Adds `gain` and `adjustment` to the profit in `currency`; an amount too large to hold
         // leaves it as it was.
-        void add_pnl(const std::string_view currency, const Money<> gain, const Money<> adjustment) {
+        void add_pnl(const std::string_view currency, const Money gain, const Money adjustment) {
             const auto delta = checked_add(gain, adjustment);
             if (!delta || delta->raw() == 0) {
                 return;
@@ -586,7 +586,7 @@ namespace scoof {
         RateWindow _submits;
         RateWindow _modifies;
 
-        std::map<std::string, Money<>, std::less<>> _pnl; // by currency
+        std::map<std::string, Money, std::less<>> _pnl; // by currency
         std::unordered_map<InstrumentId, Seen> _seen;
 
         RiskStats _stats;

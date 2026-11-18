@@ -91,8 +91,8 @@ namespace {
                                 scoof::OrderParams{.client_order_id = *ClientOrderId::from(id),
                                                    .side = side,
                                                    .type = price ? OrderType::Limit : OrderType::Market,
-                                                   .quantity = Quantity<>(quantity, 3),
-                                                   .price = price ? std::optional(Price<>(*price, 1)) : std::nullopt,
+                                                   .quantity = Quantity(quantity, 3),
+                                                   .price = price ? std::optional(Price(*price, 1)) : std::nullopt,
                                                    .time_in_force = price ? TimeInForce::GoodTillCancel : TimeInForce::ImmediateOrCancel,
                                                    .post_only = post_only,
                                                    .reduce_only = reduce_only},
@@ -125,44 +125,44 @@ TEST_F(SimulatedExchangeTest, AFeeIsRoundedOnceToItsCurrency) {
     // at the notional's digits first, it was 0.0050000000, and then a cent.
     const auto cents = *scoof::Currency::from(2, "USD");
     const auto id = *scoof::InstrumentId::from("XUSD-LINEAR.BYBIT");
-    const auto spec = *scoof::InstrumentSpec::from(id, Price<>(1, 2), Quantity<>(1, 8), Quantity<>(1, 8));
+    const auto spec = *scoof::InstrumentSpec::from(id, Price(1, 2), Quantity(1, 8), Quantity(1, 8));
     instruments.add(scoof::Instrument(*scoof::CryptoPerpetual::from(spec, *scoof::Currency::from(8, "X"), cents, cents)));
-    venue_with({.fees = {.maker_ppm = 0, .taker_ppm = 1}, .deposits = {{.currency = cents, .amount = Money<>(100000, 0)}}});
-    venue->process(scoof::QuoteTick::from(id, Price<>(99, 2), Price<>(100, 2), Quantity<>(1'000'000'000'000, 8), Quantity<>(1'000'000'000'000, 8), 0ms, 0ms).value());
+    venue_with({.fees = {.maker_ppm = 0, .taker_ppm = 1}, .deposits = {{.currency = cents, .amount = Money(100000, 0)}}});
+    venue->process(scoof::QuoteTick::from(id, Price(99, 2), Price(100, 2), Quantity(1'000'000'000'000, 8), Quantity(1'000'000'000'000, 8), 0ms, 0ms).value());
     submit(*Order::from(spec,
                         scoof::OrderParams{.client_order_id = *ClientOrderId::from("b1"),
                                            .side = OrderSide::Buy,
                                            .type = OrderType::Market,
-                                           .quantity = Quantity<>(499'999'999'960, 8),
+                                           .quantity = Quantity(499'999'999'960, 8),
                                            .time_in_force = TimeInForce::ImmediateOrCancel},
                         clock.now()));
     ASSERT_EQ(fills.size(), 1u);
-    EXPECT_TRUE(scoof::identical(fills[0].commission, Money<>(0, 2))) << std::format("{}", fills[0].commission);
+    EXPECT_TRUE(scoof::identical(fills[0].commission, Money(0, 2))) << std::format("{}", fills[0].commission);
 }
 
 TEST_F(SimulatedExchangeTest, FillsReachTheEngineChargedTheirFeesAndMoveTheAccount) {
-    venue_with({.fees = {.maker_ppm = 200, .taker_ppm = 500}, .deposits = {{.currency = usdt(), .amount = Money<>(10000, 0)}}});
+    venue_with({.fees = {.maker_ppm = 200, .taker_ppm = 500}, .deposits = {{.currency = usdt(), .amount = Money(10000, 0)}}});
     venue->process(quote(650000, 650005)); // 65000.0 / 65000.5
     submit(make("b1", OrderSide::Buy, 100));
     EXPECT_EQ(heard, (Heard{"b1 submitted", "b1 accepted", "b1 filled 100@650005"}));
     ASSERT_EQ(fills.size(), 1u);
-    EXPECT_EQ(fills[0].commission, Money<>(325002500, 8)); // 6500.05 at 0.05%: 3.250025
+    EXPECT_EQ(fills[0].commission, Money(325002500, 8)); // 6500.05 at 0.05%: 3.250025
     EXPECT_EQ(fills[0].commission_currency.symbol(), "USDT");
     EXPECT_EQ(fills[0].liquidity_side, scoof::LiquiditySide::Taker);
-    EXPECT_EQ(venue->account().balance("USDT"), Money<>(999674997500, 8));
+    EXPECT_EQ(venue->account().balance("USDT"), Money(999674997500, 8));
 
     submit(make("s1", OrderSide::Sell, 100, 651000));
     venue->process(trade(651001));
     EXPECT_EQ(heard.back(), "s1 filled 100@651000");
     EXPECT_EQ(fills.back().liquidity_side, scoof::LiquiditySide::Maker);
     // 9.95 made on 0.1 from 65000.5 to 65100.0, and 6510.0 at 0.02%, 1.302, paid
-    EXPECT_EQ(venue->account().balance("USDT"), Money<>(1000539797500, 8));
+    EXPECT_EQ(venue->account().balance("USDT"), Money(1000539797500, 8));
     EXPECT_FALSE(execution.position(scoof::sim::test::btc())->is_open());
     EXPECT_EQ(venue->stats().fills, 2u);
 }
 
 TEST_F(SimulatedExchangeTest, AFillTheAccountCannotHoldIsNoFillAndCancelsItsOrder) {
-    venue_with({.deposits = {{.currency = usdt(), .amount = Money<>(10000, 0)}}});
+    venue_with({.deposits = {{.currency = usdt(), .amount = Money(10000, 0)}}});
     venue->process(quote(650000, 650005));
     // Nine thousand billion coins at 65000.5: more than a position's worth can be counted in.
     submit(make("b1", OrderSide::Buy, 9'000'000'000'000'000'000ULL));
@@ -171,7 +171,7 @@ TEST_F(SimulatedExchangeTest, AFillTheAccountCannotHoldIsNoFillAndCancelsItsOrde
     EXPECT_EQ(venue->stats().fills, 0u);
     EXPECT_EQ(venue->stats().fills_refused, 1u);
     EXPECT_EQ(venue->account().position(scoof::sim::test::btc()), nullptr);
-    EXPECT_EQ(venue->account().balance("USDT"), Money<>(1000000000000, 8)); // the deposit, untouched
+    EXPECT_EQ(venue->account().balance("USDT"), Money(1000000000000, 8)); // the deposit, untouched
 
     // The venue is left as it was: the next order of the id trades.
     submit(make("b2", OrderSide::Buy, 100));
@@ -224,12 +224,12 @@ TEST_F(SimulatedExchangeTest, AModifyIsAnsweredWithTheNewTerms) {
     venue_with();
     venue->process(quote(650000, 650005));
     submit(make("b1", OrderSide::Buy, 1000, 649000));
-    ASSERT_TRUE(execution.modify({.client_order_id = *ClientOrderId::from("b1"), .quantity = Quantity<>(2, 0)}));
+    ASSERT_TRUE(execution.modify({.client_order_id = *ClientOrderId::from("b1"), .quantity = Quantity(2, 0)}));
     EXPECT_EQ(heard.back(), "b1 updated 2000");
-    EXPECT_EQ(order("b1").quantity(), Quantity<>(2000, 3));
-    ASSERT_TRUE(execution.modify({.client_order_id = *ClientOrderId::from("b1"), .price = Price<>(650010, 1)})); // into the market
+    EXPECT_EQ(order("b1").quantity(), Quantity(2000, 3));
+    ASSERT_TRUE(execution.modify({.client_order_id = *ClientOrderId::from("b1"), .price = Price(650010, 1)})); // into the market
     EXPECT_EQ(heard.back(), "b1 filled 2000@650005");
-    EXPECT_EQ(order("b1").price(), Price<>(650010, 1));
+    EXPECT_EQ(order("b1").price(), Price(650010, 1));
 }
 
 TEST_F(SimulatedExchangeTest, AListenerMayTradeFromInsideAReportAndHearsItAfterwards) {
@@ -248,69 +248,69 @@ TEST_F(SimulatedExchangeTest, AListenerMayTradeFromInsideAReportAndHearsItAfterw
 TEST_F(SimulatedExchangeTest, OtherVenuesDataAndOrdersAreNotItsOwn) {
     venue_with();
     const auto okx = *scoof::InstrumentId::from("BTC-USDT-SWAP.OKX");
-    venue->process(scoof::QuoteTick::from(okx, scoof::Price<>(1, 1), scoof::Price<>(2, 1), scoof::Quantity<>(1, 3), scoof::Quantity<>(1, 3), 0ms, 0ms).value());
+    venue->process(scoof::QuoteTick::from(okx, scoof::Price(1, 1), scoof::Price(2, 1), scoof::Quantity(1, 3), scoof::Quantity(1, 3), 0ms, 0ms).value());
     EXPECT_EQ(venue->matcher(okx), nullptr);
 }
 
 namespace {
     // A funding rate of BTC_PERPETUAL of `rate` ten-thousandths, for `funding_time`, given at `at`.
     scoof::FundingRate funding(const std::int64_t rate, const std::chrono::milliseconds funding_time, const std::chrono::milliseconds at,
-                               const std::optional<Price<>> mark = std::nullopt) {
-        return scoof::FundingRate(scoof::sim::test::btc(), scoof::Rate<>(rate, 4), funding_time, mark, at, at);
+                               const std::optional<Price> mark = std::nullopt) {
+        return scoof::FundingRate(scoof::sim::test::btc(), scoof::Rate(rate, 4), funding_time, mark, at, at);
     }
 }
 
 TEST_F(SimulatedExchangeTest, ASettledRateChargesTheOpenPositionOnceAtTheMarkPrice) {
-    venue_with({.deposits = {{.currency = usdt(), .amount = Money<>(10000, 0)}}});
+    venue_with({.deposits = {{.currency = usdt(), .amount = Money(10000, 0)}}});
     venue->process(quote(650000, 650005));
     submit(make("b1", OrderSide::Buy, 100));
 
     // A long of 0.1 at a mark of 65000.0 pays 0.01%: 0.65.
-    venue->process(funding(1, clock.now().since_epoch(), clock.now().since_epoch(), Price<>(650000, 1)));
-    EXPECT_EQ(venue->account().balance("USDT"), Money<>(999935000000, 8));
-    EXPECT_EQ(venue->account().funding().at("USDT"), Money<>(-65000000, 8));
-    EXPECT_EQ(venue->account().position(scoof::sim::test::btc())->funding(), Money<>(-65000000, 8));
+    venue->process(funding(1, clock.now().since_epoch(), clock.now().since_epoch(), Price(650000, 1)));
+    EXPECT_EQ(venue->account().balance("USDT"), Money(999935000000, 8));
+    EXPECT_EQ(venue->account().funding().at("USDT"), Money(-65000000, 8));
+    EXPECT_EQ(venue->account().position(scoof::sim::test::btc())->funding(), Money(-65000000, 8));
     EXPECT_EQ(venue->stats().funding_payments, 1u);
 
     // The same funding time again, as a recording may repeat it, is charged already.
-    venue->process(funding(1, clock.now().since_epoch(), clock.now().since_epoch(), Price<>(650000, 1)));
-    EXPECT_EQ(venue->account().balance("USDT"), Money<>(999935000000, 8));
+    venue->process(funding(1, clock.now().since_epoch(), clock.now().since_epoch(), Price(650000, 1)));
+    EXPECT_EQ(venue->account().balance("USDT"), Money(999935000000, 8));
     EXPECT_EQ(venue->stats().funding_payments, 1u);
 }
 
 TEST_F(SimulatedExchangeTest, AShortIsPaidAtTheQuotesMidpointWithoutAMarkPrice) {
-    venue_with({.deposits = {{.currency = usdt(), .amount = Money<>(10000, 0)}}});
+    venue_with({.deposits = {{.currency = usdt(), .amount = Money(10000, 0)}}});
     venue->process(quote(650000, 650005));
     submit(make("s1", OrderSide::Sell, 100));
 
     // 0.1 at 65000.25 at 0.01%: 0.6500025, received.
     venue->process(funding(1, clock.now().since_epoch(), clock.now().since_epoch()));
-    EXPECT_EQ(venue->account().balance("USDT"), Money<>(1000065000250, 8));
+    EXPECT_EQ(venue->account().balance("USDT"), Money(1000065000250, 8));
 }
 
 TEST_F(SimulatedExchangeTest, TheLastForecastIsChargedWhenItsTimeComes) {
-    venue_with({.deposits = {{.currency = usdt(), .amount = Money<>(10000, 0)}}});
+    venue_with({.deposits = {{.currency = usdt(), .amount = Money(10000, 0)}}});
     venue->process(quote(650000, 650005));
     submit(make("b1", OrderSide::Buy, 100));
 
-    venue->process(funding(1, 2000ms, 1000ms, Price<>(650000, 1)));
+    venue->process(funding(1, 2000ms, 1000ms, Price(650000, 1)));
     clock.advance_to(1500ms);
-    venue->process(funding(2, 2000ms, 1500ms, Price<>(650000, 1)));
+    venue->process(funding(2, 2000ms, 1500ms, Price(650000, 1)));
     EXPECT_EQ(venue->stats().funding_payments, 0u); // forecasts only, so far
     clock.advance_to(2000ms);
-    EXPECT_EQ(venue->account().balance("USDT"), Money<>(999870000000, 8)); // 0.02% of 6500.0 paid
+    EXPECT_EQ(venue->account().balance("USDT"), Money(999870000000, 8)); // 0.02% of 6500.0 paid
     EXPECT_EQ(venue->stats().funding_payments, 1u);
 
     // The settled rate of that time, once it comes, was charged at it already.
-    venue->process(funding(2, 2000ms, 2000ms, Price<>(650000, 1)));
+    venue->process(funding(2, 2000ms, 2000ms, Price(650000, 1)));
     EXPECT_EQ(venue->stats().funding_payments, 1u);
 }
 
 TEST_F(SimulatedExchangeTest, NoPositionPaysNoFunding) {
-    venue_with({.deposits = {{.currency = usdt(), .amount = Money<>(10000, 0)}}});
+    venue_with({.deposits = {{.currency = usdt(), .amount = Money(10000, 0)}}});
     venue->process(quote(650000, 650005));
     venue->process(funding(1, clock.now().since_epoch(), clock.now().since_epoch()));
-    EXPECT_EQ(venue->account().balance("USDT"), Money<>(1000000000000, 8));
+    EXPECT_EQ(venue->account().balance("USDT"), Money(1000000000000, 8));
     EXPECT_TRUE(venue->account().funding().empty());
     EXPECT_EQ(venue->stats().funding_payments, 0u);
     EXPECT_EQ(venue->stats().funding_unpriced, 0u);
@@ -324,7 +324,7 @@ namespace {
     class SpotExchangeTest: public SimulatedExchangeTest {
     protected:
         void SetUp() override {
-            const auto spec = *scoof::InstrumentSpec::from(BTC_SPOT, Price<>(1, 1), Quantity<>(1, 6), Quantity<>(1, 6));
+            const auto spec = *scoof::InstrumentSpec::from(BTC_SPOT, Price(1, 1), Quantity(1, 6), Quantity(1, 6));
             instruments.add(*scoof::CurrencyPair::from(spec, BTC, usdt()));
         }
 
@@ -334,22 +334,22 @@ namespace {
                                 scoof::OrderParams{.client_order_id = *ClientOrderId::from(id),
                                                    .side = side,
                                                    .type = price ? OrderType::Limit : OrderType::Market,
-                                                   .quantity = Quantity<>(quantity, 6),
-                                                   .price = price ? std::optional(Price<>(*price, 1)) : std::nullopt,
+                                                   .quantity = Quantity(quantity, 6),
+                                                   .price = price ? std::optional(Price(*price, 1)) : std::nullopt,
                                                    .time_in_force = price ? TimeInForce::GoodTillCancel : TimeInForce::ImmediateOrCancel},
                                 clock.now());
         }
 
         static scoof::QuoteTick spot_quote(const std::int64_t bid, const std::int64_t ask) {
-            return scoof::QuoteTick::from(BTC_SPOT, scoof::Price<>(bid, 1), scoof::Price<>(ask, 1), scoof::Quantity<>(1000000, 6), scoof::Quantity<>(1000000, 6), 0ms, 0ms).value();
+            return scoof::QuoteTick::from(BTC_SPOT, scoof::Price(bid, 1), scoof::Price(ask, 1), scoof::Quantity(1000000, 6), scoof::Quantity(1000000, 6), 0ms, 0ms).value();
         }
 
         static scoof::TradeTick spot_trade(const std::int64_t price) {
-            return *scoof::TradeTick::from(BTC_SPOT, Price<>(price, 1), Quantity<>(1000000, 6), scoof::AggressorSide::Buyer, std::format("s{}", price), 0ms, 0ms);
+            return *scoof::TradeTick::from(BTC_SPOT, Price(price, 1), Quantity(1000000, 6), scoof::AggressorSide::Buyer, std::format("s{}", price), 0ms, 0ms);
         }
 
         static SimulatedExchangeConfig dollars(const std::int64_t amount, const scoof::sim::Fees fees = {}) {
-            return {.fees = fees, .deposits = {{.currency = usdt(), .amount = Money<>(amount, 0)}}};
+            return {.fees = fees, .deposits = {{.currency = usdt(), .amount = Money(amount, 0)}}};
         }
     };
 }
@@ -360,24 +360,24 @@ TEST_F(SpotExchangeTest, ABuyPaysCashAndItsFeeInTheBaseCurrencyItReceives) {
     submit(spot("b1", OrderSide::Buy, 100000)); // 0.1 at 65000.5: 6500.05
     ASSERT_EQ(fills.size(), 1u);
     EXPECT_EQ(fills[0].commission_currency, BTC);
-    EXPECT_EQ(fills[0].commission, Money<>(10000, 8)); // 0.1% of 0.1 BTC
-    EXPECT_EQ(venue->account().balance("USDT"), Money<>(349995000000, 8));
-    EXPECT_EQ(venue->account().balance("BTC"), Money<>(9990000, 8));
-    EXPECT_EQ(execution.position(BTC_SPOT)->quantity(), Quantity<>(99900, 6));
+    EXPECT_EQ(fills[0].commission, Money(10000, 8)); // 0.1% of 0.1 BTC
+    EXPECT_EQ(venue->account().balance("USDT"), Money(349995000000, 8));
+    EXPECT_EQ(venue->account().balance("BTC"), Money(9990000, 8));
+    EXPECT_EQ(execution.position(BTC_SPOT)->quantity(), Quantity(99900, 6));
 
     // Worth the holding at the bid in dollars, and no more besides in bitcoin.
-    EXPECT_EQ(venue->equity("USDT"), Money<>(349995000000 + 649350000000, 8)); // 3499.95 and 0.0999 at 65000.0
-    EXPECT_EQ(venue->equity("BTC"), Money<>(0, 8));
+    EXPECT_EQ(venue->equity("USDT"), Money(349995000000 + 649350000000, 8)); // 3499.95 and 0.0999 at 65000.0
+    EXPECT_EQ(venue->equity("BTC"), Money(0, 8));
     // Buying is no fall of what the account had; the fee, 0.0001 BTC at its cost, is.
-    EXPECT_EQ(venue->account().max_drawdown("USDT"), Money<>(650005000, 8));
+    EXPECT_EQ(venue->account().max_drawdown("USDT"), Money(650005000, 8));
 
     // A sell's fee is in the dollars it receives.
     submit(spot("s1", OrderSide::Sell, 99900));
     ASSERT_EQ(fills.size(), 2u);
     EXPECT_EQ(fills[1].commission_currency, usdt());
-    EXPECT_EQ(fills[1].commission, Money<>(649350000, 8)); // 0.1% of 6493.50
-    EXPECT_EQ(venue->account().balance("BTC"), Money<>(0, 8));
-    EXPECT_EQ(venue->account().balance("USDT"), Money<>(349995000000 + 649350000000 - 649350000, 8));
+    EXPECT_EQ(fills[1].commission, Money(649350000, 8)); // 0.1% of 6493.50
+    EXPECT_EQ(venue->account().balance("BTC"), Money(0, 8));
+    EXPECT_EQ(venue->account().balance("USDT"), Money(349995000000 + 649350000000 - 649350000, 8));
     EXPECT_FALSE(execution.position(BTC_SPOT)->is_open());
 }
 
@@ -401,17 +401,17 @@ TEST_F(SpotExchangeTest, AnOrderTheBalanceCannotPayForIsRefused) {
 TEST_F(SpotExchangeTest, ItsBalancesReachTheEngineWithWhatIsLocked) {
     venue_with(dollars(1000));
     ASSERT_NE(execution.balance("BYBIT", "USDT"), nullptr) << "told when started";
-    EXPECT_EQ(execution.balance("BYBIT", "USDT")->total(), Money<>(100000000000, 8));
+    EXPECT_EQ(execution.balance("BYBIT", "USDT")->total(), Money(100000000000, 8));
 
     submit(spot("b1", OrderSide::Buy, 10000, 640000)); // 640, resting
-    EXPECT_EQ(execution.balance("BYBIT", "USDT")->locked(), Money<>(64000000000, 8));
+    EXPECT_EQ(execution.balance("BYBIT", "USDT")->locked(), Money(64000000000, 8));
     ASSERT_TRUE(execution.cancel(*ClientOrderId::from("b1")));
-    EXPECT_EQ(execution.balance("BYBIT", "USDT")->locked(), Money<>(0, 8));
+    EXPECT_EQ(execution.balance("BYBIT", "USDT")->locked(), Money(0, 8));
     EXPECT_EQ(venue->stats().balances_untaken, 0u);
 }
 
 TEST_F(SimulatedExchangeTest, AVenueOfContractsAloneReportsNoBalances) {
-    venue_with({.deposits = {{.currency = usdt(), .amount = Money<>(1000, 0)}}});
+    venue_with({.deposits = {{.currency = usdt(), .amount = Money(1000, 0)}}});
     venue->process(quote(650000, 650005));
     submit(make("b1", OrderSide::Buy, 100));
     EXPECT_EQ(execution.balance("BYBIT", "USDT"), nullptr);

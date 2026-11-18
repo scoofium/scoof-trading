@@ -35,8 +35,8 @@ namespace {
     namespace test = store::test;
 
     Instrument perpetual() {
-        const auto spec = InstrumentSpec::from(*InstrumentId::from("BTC-USDT-SWAP.OKX"), Price<>(10, 2), Quantity<>(1, 2), Quantity<>(1, 2));
-        return *CryptoPerpetual::from(*spec, *Currency::from(8, "BTC"), *Currency::from(6, "USDT"), *Currency::from(6, "USDT"), Quantity<>(1, 2));
+        const auto spec = InstrumentSpec::from(*InstrumentId::from("BTC-USDT-SWAP.OKX"), Price(10, 2), Quantity(1, 2), Quantity(1, 2));
+        return *CryptoPerpetual::from(*spec, *Currency::from(8, "BTC"), *Currency::from(6, "USDT"), *Currency::from(6, "USDT"), Quantity(1, 2));
     }
 
     // Trades written as the collector writes them, each `size` hundredths at 67000.10, at `at`
@@ -48,7 +48,7 @@ namespace {
         ASSERT_TRUE(writer) << writer.error().detail;
         int id = 0;
         for (const auto at: times) {
-            const auto trade = TradeTick::from(spec_of(perpetual()).id(), Price<>(6700010, 2), Quantity<>(5, 2), AggressorSide::Buyer, std::to_string(++id), at, at + 3ms);
+            const auto trade = TradeTick::from(spec_of(perpetual()).id(), Price(6700010, 2), Quantity(5, 2), AggressorSide::Buyer, std::to_string(++id), at, at + 3ms);
             ASSERT_TRUE(trade);
             ASSERT_TRUE(writer->write(*trade));
         }

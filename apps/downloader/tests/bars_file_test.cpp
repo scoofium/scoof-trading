@@ -42,7 +42,7 @@ namespace {
     using downloader::write_bars_file;
 
     const InstrumentId BTC = *InstrumentId::from("BTCUSDT-LINEAR.BYBIT");
-    const InstrumentSpec SPEC = *InstrumentSpec::from(BTC, Price<>(1, 1), Quantity<>(1, 3), Quantity<>(1, 3)); // prices at 0.1, sizes at 0.001
+    const InstrumentSpec SPEC = *InstrumentSpec::from(BTC, Price(1, 1), Quantity(1, 3), Quantity(1, 3)); // prices at 0.1, sizes at 0.001
     const Instrument PERPETUAL{*CryptoPerpetual::from(SPEC, *Currency::from(8, "BTC"), *Currency::from(8, "USDT"), *Currency::from(8, "USDT"))};
     const BarType MINUTES(BTC, *BarSpecification::from("1-MINUTE-LAST"));
 
@@ -51,7 +51,7 @@ namespace {
 
     // A bar of MINUTES at `open` tenths, closed at `closed`, as a venue's history gives it.
     Bar bar(const std::int64_t open, const std::chrono::milliseconds closed) {
-        return *Bar::from(MINUTES, Price<>(open, 1), Price<>(open + 5, 1), Price<>(open - 2, 1), Price<>(open + 1, 1), Quantity<>(12345, 3), closed, FETCHED);
+        return *Bar::from(MINUTES, Price(open, 1), Price(open + 5, 1), Price(open - 2, 1), Price(open + 1, 1), Quantity(12345, 3), closed, FETCHED);
     }
 
     // The value of `result`, which the test takes for granted.
@@ -140,7 +140,7 @@ TEST_F(BarsFileTest, ABarKeepsWhenItClosedAndWhenItWasFetched) {
 
 TEST_F(BarsFileTest, ColumnsAreAtTheInstrumentsPrecisionsWhateverTheBarsHold) {
     // Whole numbers, which alone would make columns of no decimals, and a file unlike the next.
-    const auto whole = *Bar::from(MINUTES, Price<>(67000, 0), Price<>(67000, 0), Price<>(67000, 0), Price<>(67000, 0), Quantity<>(12, 0), 60'000ms, FETCHED);
+    const auto whole = *Bar::from(MINUTES, Price(67000, 0), Price(67000, 0), Price(67000, 0), Price(67000, 0), Quantity(12, 0), 60'000ms, FETCHED);
     const std::vector bars{whole};
     ASSERT_TRUE(write_bars_file(file, MINUTES, bars, PERPETUAL));
 
@@ -219,7 +219,7 @@ TEST_F(BarsFileTest, WhatARunStoppedMidwayLeftIsReplaced) {
 
 TEST_F(BarsFileTest, ABarThatDoesNotFitLeavesNoFile) {
     // A price finer than the instrument's, which its column cannot hold exactly.
-    const auto finer = *Bar::from(MINUTES, Price<>(6700005, 2), Price<>(6700005, 2), Price<>(6700005, 2), Price<>(6700005, 2), Quantity<>(1, 3), 60'000ms, FETCHED);
+    const auto finer = *Bar::from(MINUTES, Price(6700005, 2), Price(6700005, 2), Price(6700005, 2), Price(6700005, 2), Quantity(1, 3), 60'000ms, FETCHED);
     const std::vector bars{finer};
 
     const auto written = write_bars_file(file, MINUTES, bars, PERPETUAL);

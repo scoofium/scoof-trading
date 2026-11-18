@@ -70,7 +70,7 @@ namespace scoof::adapter::details {
                     deltas.push_back(OrderBookDelta::remove(side, *at));
                     continue;
                 }
-                const std::optional<Quantity<>> size = size_of(spec, level.size);
+                const std::optional<Quantity> size = size_of(spec, level.size);
                 if (!size) {
                     return false;
                 }

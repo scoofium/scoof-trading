@@ -29,9 +29,9 @@ namespace scoof::collector::test {
     using namespace std::chrono_literals;
 
     inline const InstrumentId SOL = *InstrumentId::from("SOLUSDT-LINEAR.BYBIT");
-    inline const InstrumentSpec SOL_SPEC = *InstrumentSpec::from(SOL, Price<>(1, 3), Quantity<>(1, 1), Quantity<>(1, 1)); // prices at 0.001, sizes at 0.1
+    inline const InstrumentSpec SOL_SPEC = *InstrumentSpec::from(SOL, Price(1, 3), Quantity(1, 1), Quantity(1, 1)); // prices at 0.001, sizes at 0.1
     inline const InstrumentId BTC_SPOT = *InstrumentId::from("BTCUSDT-SPOT.BYBIT");
-    inline const InstrumentSpec BTC_SPOT_SPEC = *InstrumentSpec::from(BTC_SPOT, Price<>(1, 3), Quantity<>(1, 1), Quantity<>(1, 1)); // as SOL, so that trade() fits it
+    inline const InstrumentSpec BTC_SPOT_SPEC = *InstrumentSpec::from(BTC_SPOT, Price(1, 3), Quantity(1, 1), Quantity(1, 1)); // as SOL, so that trade() fits it
 
     inline CryptoPerpetual sol_perpetual() {
         const auto sol = *Currency::from(8, "SOL");
@@ -52,7 +52,7 @@ namespace scoof::collector::test {
     }
 
     inline TradeTick trade(const InstrumentId& instrument, const std::int64_t price, const std::string_view id, const std::chrono::milliseconds received) {
-        return *TradeTick::from(instrument, Price<>(price, 3), Quantity<>(15, 1), AggressorSide::Buyer, id, received - 2ms, received);
+        return *TradeTick::from(instrument, Price(price, 3), Quantity(15, 1), AggressorSide::Buyer, id, received - 2ms, received);
     }
 
     // A directory to write to under the temporary one, not made yet: the collector makes it.

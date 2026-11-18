@@ -18,7 +18,7 @@ namespace scoof {
         [[nodiscard]]
         static constexpr std::optional<CryptoFuture> from(const InstrumentSpec& spec, const Currency& base_currency, const Currency& quote_currency, const Currency& settlement_currency,
                                                           const VenueTime activation, const VenueTime expiration,
-                                                          const Quantity<> contract_size = Quantity<>(1, 0)) noexcept {
+                                                          const Quantity contract_size = Quantity(1, 0)) noexcept {
             if (base_currency.symbol() == quote_currency.symbol()) {
                 return std::nullopt;
             }
@@ -56,7 +56,7 @@ namespace scoof {
 
         // What one of the venue's contracts is of the base currency, as for a CryptoPerpetual.
         [[nodiscard]]
-        constexpr Quantity<> contract_size() const noexcept {
+        constexpr Quantity contract_size() const noexcept {
             return _contract_size;
         }
 
@@ -76,7 +76,7 @@ namespace scoof {
 
     private:
         constexpr CryptoFuture(const InstrumentSpec& spec, const Currency& base_currency, const Currency& quote_currency, const Currency& settlement_currency,
-                               const VenueTime activation, const VenueTime expiration, const Quantity<> contract_size) noexcept:
+                               const VenueTime activation, const VenueTime expiration, const Quantity contract_size) noexcept:
             _spec(spec),
             _base_currency(base_currency),
             _quote_currency(quote_currency),
@@ -89,7 +89,7 @@ namespace scoof {
         Currency _base_currency;
         Currency _quote_currency;
         Currency _settlement_currency;
-        Quantity<> _contract_size;
+        Quantity _contract_size;
         VenueTime _activation;
         VenueTime _expiration;
     };

@@ -64,7 +64,7 @@ namespace {
             seen.push_back(std::format("quote {} at {}", quote.bid().raw(), quote.ts_venue().since_epoch().count()));
             if (!_entered) {
                 _entered = true;
-                if (const auto bought = market(btc(), OrderSide::Buy, Quantity<>(100, 3)); !bought) {
+                if (const auto bought = market(btc(), OrderSide::Buy, Quantity(100, 3)); !bought) {
                     refused = bought.error();
                 }
             }
@@ -77,7 +77,7 @@ namespace {
         void on_order_event(const Order& order, const OrderEvent& event) override {
             const auto* fill = std::get_if<scoof::OrderFilled>(&event);
             if (fill != nullptr && order.side() == OrderSide::Buy) {
-                static_cast<void>(limit(btc(), OrderSide::Sell, fill->last_quantity, fill->last_price + Price<>(1000, 1)));
+                static_cast<void>(limit(btc(), OrderSide::Sell, fill->last_quantity, fill->last_price + Price(1000, 1)));
             }
         }
 
@@ -101,7 +101,7 @@ namespace {
     struct TakeProfitRun final {
         explicit TakeProfitRun(std::optional<scoof::RiskConfig> risk = std::nullopt):
             backtest(scoof::sim::test::instruments(), {.start = 2s, .end = 10s, .risk = std::move(risk)}) {
-            backtest.add_venue("BYBIT", {.deposits = {{.currency = usdt(), .amount = Money<>(10000, 0)}}});
+            backtest.add_venue("BYBIT", {.deposits = {{.currency = usdt(), .amount = Money(10000, 0)}}});
             backtest.add_data(market_data());
             strategy = static_cast<TakeProfit*>(&backtest.add_strategy(std::make_unique<TakeProfit>(backtest.context())));
         }
@@ -123,24 +123,24 @@ TEST(Backtest, RunsAStrategyOverThePastAsItWouldHaveRunLive) {
     EXPECT_EQ(run.strategy->seen, (std::vector<std::string>{"quote 650000 at 2000", "quote 650500 at 3000", "trade 651006 at 4000", "quote 651000 at 8000"}));
 
     ASSERT_EQ(result.fills.size(), 2u);
-    EXPECT_EQ(result.fills[0].last_price, Price<>(650005, 1));
+    EXPECT_EQ(result.fills[0].last_price, Price(650005, 1));
     EXPECT_EQ(result.fills[0].ts_venue, 2s);
-    EXPECT_EQ(result.fills[1].last_price, Price<>(651005, 1));
+    EXPECT_EQ(result.fills[1].last_price, Price(651005, 1));
     EXPECT_EQ(result.fills[1].ts_venue, 4s);
 
     ASSERT_EQ(result.positions.size(), 1u);
     EXPECT_FALSE(result.positions[0].is_open());
-    EXPECT_EQ(result.positions[0].realized_pnl(), Money<>(100000, 4)); // 10.0
+    EXPECT_EQ(result.positions[0].realized_pnl(), Money(100000, 4)); // 10.0
     ASSERT_EQ(result.venues.size(), 1u);
-    EXPECT_EQ(result.venues[0].balances.at("USDT"), Money<>(1001000000000, 8));
-    EXPECT_EQ(result.venues[0].max_drawdowns.at("USDT"), Money<>(0, 8));
+    EXPECT_EQ(result.venues[0].balances.at("USDT"), Money(1001000000000, 8));
+    EXPECT_EQ(result.venues[0].max_drawdowns.at("USDT"), Money(0, 8));
 }
 
 TEST(Backtest, KeepsOnlyTheNewestItemsForHistoryRequests) {
     // Two trades come before the strategy starts and asks for them.
     for (const std::size_t kept: {std::size_t{0}, std::size_t{1}, std::size_t{2}, std::size_t{3}}) {
         Backtest backtest(scoof::sim::test::instruments(), {.start = 2s, .end = 10s, .history = kept});
-        backtest.add_venue("BYBIT", {.deposits = {{.currency = usdt(), .amount = Money<>(10000, 0)}}});
+        backtest.add_venue("BYBIT", {.deposits = {{.currency = usdt(), .amount = Money(10000, 0)}}});
         backtest.add_data(market_data());
         const auto& strategy = static_cast<TakeProfit&>(backtest.add_strategy(std::make_unique<TakeProfit>(backtest.context())));
 
@@ -165,7 +165,7 @@ TEST(Backtest, TheSameRunGivesTheSameResult) {
 }
 
 TEST(Backtest, TheRiskEngineChecksTheStrategysOrders) {
-    TakeProfitRun run(scoof::RiskConfig{.limits = {.max_order_quantity = Quantity<>(50, 3)}});
+    TakeProfitRun run(scoof::RiskConfig{.limits = {.max_order_quantity = Quantity(50, 3)}});
     ASSERT_NE(run.backtest.risk(), nullptr);
     const auto result = run.backtest.run();
     EXPECT_EQ(run.strategy->refused, scoof::ExecutionEngineError::RiskDenied);
@@ -200,7 +200,7 @@ namespace {
         void on_quote(const QuoteTick&) override {
             if (!_bought) {
                 _bought = true;
-                static_cast<void>(market(btc(), OrderSide::Buy, Quantity<>(100, 3)));
+                static_cast<void>(market(btc(), OrderSide::Buy, Quantity(100, 3)));
             }
         }
 
@@ -217,7 +217,7 @@ namespace {
     // The equity curve of BuyAndKeep over rise_and_return(), with 10000 USDT and no fees.
     std::vector<scoof::sim::EquityPoint> curve_of(const std::chrono::milliseconds equity_every) {
         Backtest backtest(scoof::sim::test::instruments(), {.equity_every = equity_every});
-        backtest.add_venue("BYBIT", {.deposits = {{.currency = usdt(), .amount = Money<>(10000, 0)}}});
+        backtest.add_venue("BYBIT", {.deposits = {{.currency = usdt(), .amount = Money(10000, 0)}}});
         backtest.add_data(rise_and_return());
         backtest.add_strategy(std::make_unique<BuyAndKeep>(backtest.context()));
         const auto result = backtest.run();
@@ -233,13 +233,13 @@ TEST(Backtest, TheEquityCurveCountsWhatOpenPositionsWouldMake) {
     ASSERT_EQ(curve.size(), 3u);
     EXPECT_EQ(curve[0].ts, 0s);
     EXPECT_EQ(curve[0].currency, "USDT");
-    EXPECT_EQ(curve[0].balance, Money<>(1000000000000, 8)); // nothing is settled while it holds
-    EXPECT_EQ(curve[0].equity, Money<>(999995000000, 8));   // the spread, on 0.1: sold now it would get the bid
+    EXPECT_EQ(curve[0].balance, Money(1000000000000, 8)); // nothing is settled while it holds
+    EXPECT_EQ(curve[0].equity, Money(999995000000, 8));   // the spread, on 0.1: sold now it would get the bid
     EXPECT_EQ(curve[1].ts, 60s);
-    EXPECT_EQ(curve[1].balance, Money<>(1000000000000, 8));
-    EXPECT_EQ(curve[1].equity, Money<>(1000195000000, 8)); // the bid 19.5 above what it paid
+    EXPECT_EQ(curve[1].balance, Money(1000000000000, 8));
+    EXPECT_EQ(curve[1].equity, Money(1000195000000, 8)); // the bid 19.5 above what it paid
     EXPECT_EQ(curve[2].ts, 90s);
-    EXPECT_EQ(curve[2].equity, Money<>(999995000000, 8));
+    EXPECT_EQ(curve[2].equity, Money(999995000000, 8));
 }
 
 TEST(Backtest, WithNoIntervalTheCurveHasTheFillsAndTheEnds) {
@@ -256,10 +256,10 @@ TEST(Backtest, ARunsFillsAreToldAsRoundTripsAndItsEquityEndsAtItsBalance) {
     // Bought at 65000.5 and sold at 65100.5: one trip, of 0.1, making 10.
     ASSERT_EQ(result.trades.size(), 1u);
     EXPECT_EQ(result.trades[0].side, scoof::PositionSide::Long);
-    EXPECT_EQ(result.trades[0].quantity, Quantity<>(100, 3));
+    EXPECT_EQ(result.trades[0].quantity, Quantity(100, 3));
     EXPECT_EQ(result.trades[0].opened, 2s);
     EXPECT_EQ(result.trades[0].closed, 4s);
-    EXPECT_EQ(result.trades[0].profit, Money<>(100000, 4));
+    EXPECT_EQ(result.trades[0].profit, Money(100000, 4));
     EXPECT_FALSE(result.trades[0].open);
 
     // Flat at the end, so what the account is worth is what it holds.
@@ -292,7 +292,7 @@ namespace {
         void on_quote(const QuoteTick& /*quote*/) override {
             if (!_entered) {
                 _entered = true;
-                static_cast<void>(market(btc(), OrderSide::Buy, Quantity<>(100, 3)));
+                static_cast<void>(market(btc(), OrderSide::Buy, Quantity(100, 3)));
             }
         }
 
@@ -307,9 +307,9 @@ namespace {
 
 TEST(Backtest, FundingIsChargedToTheVenuesAccountAndReachesTheStrategy) {
     FundingBacktest backtest(scoof::sim::test::instruments());
-    backtest.add_venue("BYBIT", {.deposits = {{.currency = usdt(), .amount = Money<>(10000, 0)}}});
+    backtest.add_venue("BYBIT", {.deposits = {{.currency = usdt(), .amount = Money(10000, 0)}}});
     const auto rate = [](const std::int64_t ten_thousandths, const std::chrono::milliseconds at) {
-        return scoof::FundingRate(btc(), scoof::Rate<>(ten_thousandths, 4), at, Price<>(650000, 1), at, at);
+        return scoof::FundingRate(btc(), scoof::Rate(ten_thousandths, 4), at, Price(650000, 1), at, at);
     };
     backtest.add_data(std::vector<FundingBacktest::Data>{quote(650000, 650005, 1s), rate(1, 2s), rate(-2, 3s)});
     auto& strategy = static_cast<Hold&>(backtest.add_strategy(std::make_unique<Hold>(backtest.context())));
@@ -318,18 +318,18 @@ TEST(Backtest, FundingIsChargedToTheVenuesAccountAndReachesTheStrategy) {
     EXPECT_EQ(strategy.rates_seen, (std::vector<std::chrono::milliseconds>{2s, 3s}));
     ASSERT_EQ(result.venues.size(), 1u);
     // A long of 0.1 at a mark of 65000.0: 0.65 paid at 0.01%, then 1.30 received at -0.02%.
-    EXPECT_EQ(result.venues[0].funding.at("USDT"), Money<>(65000000, 8));
+    EXPECT_EQ(result.venues[0].funding.at("USDT"), Money(65000000, 8));
     EXPECT_EQ(result.venues[0].stats.funding_payments, 2u);
-    EXPECT_EQ(result.venues[0].balances.at("USDT"), Money<>(1000065000000, 8));
+    EXPECT_EQ(result.venues[0].balances.at("USDT"), Money(1000065000000, 8));
     ASSERT_EQ(result.positions.size(), 1u);
     EXPECT_TRUE(result.positions[0].is_open());
 }
 
 TEST(Backtest, TheEquityCurveHasAPointAtEachFundingCharge) {
     FundingBacktest backtest(scoof::sim::test::instruments());
-    backtest.add_venue("BYBIT", {.deposits = {{.currency = usdt(), .amount = Money<>(10000, 0)}}});
+    backtest.add_venue("BYBIT", {.deposits = {{.currency = usdt(), .amount = Money(10000, 0)}}});
     const auto rate = [](const std::chrono::milliseconds funding_time, const std::chrono::milliseconds at) {
-        return scoof::FundingRate(btc(), scoof::Rate<>(1, 4), funding_time, Price<>(650000, 1), at, at);
+        return scoof::FundingRate(btc(), scoof::Rate(1, 4), funding_time, Price(650000, 1), at, at);
     };
     // Bought at 1s; a settled rate at 2s; a forecast at 3s, charged at its time, 6s, on the way
     // to the quote at 8s.
@@ -345,6 +345,6 @@ TEST(Backtest, TheEquityCurveHasAPointAtEachFundingCharge) {
     // The start and the fill share 1s; the end is the last item's.
     EXPECT_EQ(times, (std::vector<std::chrono::milliseconds>{1s, 2s, 6s, 8s}));
     // 0.65 paid at each: the balance falls by it at its point.
-    EXPECT_EQ(result.venues[0].equity[1].balance, Money<>(999935000000, 8));
-    EXPECT_EQ(result.venues[0].equity[2].balance, Money<>(999870000000, 8));
+    EXPECT_EQ(result.venues[0].equity[1].balance, Money(999935000000, 8));
+    EXPECT_EQ(result.venues[0].equity[2].balance, Money(999870000000, 8));
 }

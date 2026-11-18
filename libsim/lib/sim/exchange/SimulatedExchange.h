@@ -117,7 +117,7 @@ namespace scoof::sim {
         // a market order would get; the last trade's where there is no quote. Nothing for an
         // instrument it has had no market data of.
         [[nodiscard]]
-        std::optional<Price<>> mark(const Position& position) const;
+        std::optional<Price> mark(const Position& position) const;
 
         // When funding was last charged or paid, its funding time; nothing before any was.
         [[nodiscard]]
@@ -128,7 +128,7 @@ namespace scoof::sim {
         // What the account is worth in `currency`, its open positions closed at mark(): see
         // SimAccount::equity().
         [[nodiscard]]
-        std::optional<Money<>> equity(std::string_view currency) const;
+        std::optional<Money> equity(std::string_view currency) const;
 
         // Null for an instrument it has had nothing of.
         [[nodiscard]]
@@ -146,9 +146,9 @@ namespace scoof::sim {
             InstrumentId instrument;
             VenueOrderId venue_order_id;
             OrderSide side = OrderSide::Buy;
-            Quantity<> quantity;
-            Quantity<> filled;
-            std::optional<Price<>> price{}; // what it is worth at, to lock: its price, or trigger price
+            Quantity quantity;
+            Quantity filled;
+            std::optional<Price> price{}; // what it is worth at, to lock: its price, or trigger price
         };
 
         // The last rate given for a funding time not charged yet, and the timer that charges it.
@@ -176,7 +176,7 @@ namespace scoof::sim {
 
         // Whether a reduce-only order on `side` of `quantity` reduces the account's position.
         [[nodiscard]]
-        bool reduces(const InstrumentId& instrument, OrderSide side, Quantity<> quantity) const;
+        bool reduces(const InstrumentId& instrument, OrderSide side, Quantity quantity) const;
 
         // Of a pair, whether the balance an order spends pays for `command`'s: see above.
         [[nodiscard]]
@@ -185,7 +185,7 @@ namespace scoof::sim {
         // What the open orders of pairs have locked of `currency`, at its precision: the base
         // currency of sells, the quote currency of buys at their prices.
         [[nodiscard]]
-        Money<> locked(const Currency& currency) const;
+        Money locked(const Currency& currency) const;
 
         // The account's balances, with what is locked of each, to the engine.
         void report_balances();

@@ -66,7 +66,7 @@ namespace {
     constexpr sys_days FOURTH = 2026y / October / 4d;
 
     const InstrumentId BTC = *InstrumentId::from(BTC_ID);
-    const InstrumentSpec BTC_SPEC = *InstrumentSpec::from(BTC, Price<>(1, 1), Quantity<>(1, 3), Quantity<>(1, 3));
+    const InstrumentSpec BTC_SPEC = *InstrumentSpec::from(BTC, Price(1, 1), Quantity(1, 3), Quantity(1, 3));
 
     milliseconds at(const sys_days day) {
         return duration_cast<milliseconds>(day.time_since_epoch());
@@ -135,7 +135,7 @@ namespace {
         std::vector<Bar> out;
         for (std::size_t i = 0; i < count; ++i) {
             const auto closed = *query.start + type.spec().interval() * static_cast<std::int64_t>(i + 1);
-            out.push_back(*Bar::from(type, Price<>(670000, 1), Price<>(670005, 1), Price<>(669995, 1), Price<>(670001, 1), Quantity<>(1000, 3), closed, at(TODAY)));
+            out.push_back(*Bar::from(type, Price(670000, 1), Price(670005, 1), Price(669995, 1), Price(670001, 1), Quantity(1000, 3), closed, at(TODAY)));
         }
         return out;
     }

@@ -11,7 +11,7 @@
 #include "tools/decimal/FixedScaled.h"
 
 namespace {
-    using scoof::DYNAMIC_PRECISION;
+    using scoof::PRECISION_LIMIT;
     using scoof::Fixed;
     using scoof::SignedFixed;
     using scoof::product_at;
@@ -48,11 +48,11 @@ TEST(ProductAt, ScalesTheExactProductToThePrecision) {
 TEST(ProductAt, RoundsOnceHalfAwayFromZero) {
     // 1.00 * 4999.99999960 * 0.000001 is 0.0049999999996: 0.00. Rounded at the notional's 10
     // digits first, it would be 0.0050000000, and then 0.01.
-    EXPECT_TRUE(holds(product_at<SignedFixed<>>(2, SignedFixed<>(100, 2), Fixed<>(499999999960, 8), SignedFixed<>(1, 6)), SignedFixed<>(0, 2)));
+    EXPECT_TRUE(holds(product_at<SignedFixed>(2, SignedFixed(100, 2), Fixed<>(499999999960, 8), SignedFixed(1, 6)), SignedFixed(0, 2)));
     // 0.005 exactly is half a cent: away from zero, either way.
-    EXPECT_TRUE(holds(product_at<SignedFixed<>>(2, SignedFixed<>(100, 2), Fixed<>(500000000000, 8), SignedFixed<>(1, 6)), SignedFixed<>(1, 2)));
-    EXPECT_TRUE(holds(product_at<SignedFixed<>>(2, SignedFixed<>(100, 2), Fixed<>(500000000000, 8), SignedFixed<>(-1, 6)), SignedFixed<>(-1, 2)));
-    EXPECT_TRUE(holds(product_at<SignedFixed<>>(2, SignedFixed<>(-100, 2), Fixed<>(500000000000, 8), SignedFixed<>(-1, 6)), SignedFixed<>(1, 2)));
+    EXPECT_TRUE(holds(product_at<SignedFixed>(2, SignedFixed(100, 2), Fixed<>(500000000000, 8), SignedFixed(1, 6)), SignedFixed(1, 2)));
+    EXPECT_TRUE(holds(product_at<SignedFixed>(2, SignedFixed(100, 2), Fixed<>(500000000000, 8), SignedFixed(-1, 6)), SignedFixed(-1, 2)));
+    EXPECT_TRUE(holds(product_at<SignedFixed>(2, SignedFixed(-100, 2), Fixed<>(500000000000, 8), SignedFixed(-1, 6)), SignedFixed(1, 2)));
 }
 
 TEST(ProductAt, KeepsWhatGoesBeyond128BitsOnTheWay) {
@@ -68,14 +68,14 @@ TEST(ProductAt, KeepsWhatGoesBeyond128BitsOnTheWay) {
 TEST(ProductAt, NothingOutOfTheResultsRange) {
     EXPECT_FALSE(product_at<Fixed<>>(0, Fixed<>(MAX_RAW, 0), Fixed<>(2, 0)).has_value());
     EXPECT_FALSE(product_at<Fixed<>>(200, Fixed<>(1, 0), Fixed<>(1, 0)).has_value());
-    EXPECT_FALSE(product_at<Fixed<>>(DYNAMIC_PRECISION, Fixed<>(1, 0), Fixed<>(1, 0)).has_value());
+    EXPECT_FALSE(product_at<Fixed<>>(PRECISION_LIMIT, Fixed<>(1, 0), Fixed<>(1, 0)).has_value());
     // Below zero for an unsigned result; but zero is zero, whatever its sign.
-    EXPECT_FALSE(product_at<Fixed<>>(0, SignedFixed<>(-1, 0), Fixed<>(1, 0)).has_value());
-    EXPECT_TRUE(holds(product_at<Fixed<>>(0, SignedFixed<>(-1, 0), Fixed<>(0, 0)), Fixed<>(0, 0)));
+    EXPECT_FALSE(product_at<Fixed<>>(0, SignedFixed(-1, 0), Fixed<>(1, 0)).has_value());
+    EXPECT_TRUE(holds(product_at<Fixed<>>(0, SignedFixed(-1, 0), Fixed<>(0, 0)), Fixed<>(0, 0)));
     // The signed range reaches one further below zero than above.
-    EXPECT_TRUE(holds(product_at<SignedFixed<>>(0, SignedFixed<>(MIN_SIGNED, 0), SignedFixed<>(1, 0)), SignedFixed<>(MIN_SIGNED, 0)));
-    EXPECT_FALSE(product_at<SignedFixed<>>(0, SignedFixed<>(MIN_SIGNED, 0), SignedFixed<>(-1, 0)).has_value());
-    EXPECT_TRUE(holds(product_at<SignedFixed<>>(0, SignedFixed<>(MAX_SIGNED, 0), SignedFixed<>(-1, 0)), SignedFixed<>(-MAX_SIGNED, 0)));
+    EXPECT_TRUE(holds(product_at<SignedFixed>(0, SignedFixed(MIN_SIGNED, 0), SignedFixed(1, 0)), SignedFixed(MIN_SIGNED, 0)));
+    EXPECT_FALSE(product_at<SignedFixed>(0, SignedFixed(MIN_SIGNED, 0), SignedFixed(-1, 0)).has_value());
+    EXPECT_TRUE(holds(product_at<SignedFixed>(0, SignedFixed(MAX_SIGNED, 0), SignedFixed(-1, 0)), SignedFixed(-MAX_SIGNED, 0)));
 }
 
 TEST(ProductAt, ScalesByAnyPowerOfTen) {
@@ -93,8 +93,8 @@ TEST(QuotientAt, DividesAtThePrecisionRoundingOnce) {
     // A dividend coarser than the divisor: 1 / 0.00000003.
     EXPECT_TRUE(holds(quotient_at<Fixed<>>(2, Fixed<>(1, 0), Fixed<>(3, 8)), Fixed<>(3333333333, 2)));
     // -2.5 is -3 at no digits, away from zero.
-    EXPECT_TRUE(holds(quotient_at<SignedFixed<>>(0, SignedFixed<>(-5, 0), SignedFixed<>(2, 0)), SignedFixed<>(-3, 0)));
-    EXPECT_TRUE(holds(quotient_at<SignedFixed<>>(1, SignedFixed<>(-5, 0), SignedFixed<>(-2, 0)), SignedFixed<>(25, 1)));
+    EXPECT_TRUE(holds(quotient_at<SignedFixed>(0, SignedFixed(-5, 0), SignedFixed(2, 0)), SignedFixed(-3, 0)));
+    EXPECT_TRUE(holds(quotient_at<SignedFixed>(1, SignedFixed(-5, 0), SignedFixed(-2, 0)), SignedFixed(25, 1)));
 }
 
 TEST(QuotientAt, NothingForAZeroDivisorOrOutOfRange) {

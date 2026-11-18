@@ -34,8 +34,8 @@ namespace {
     constexpr auto SPOT = *scoof::InstrumentId::from("BTC-USDT.OKX");
 
     // BTC-USDT-SWAP: prices at 0.1, sizes at 0.001 BTC, a tenth of a contract of 0.01 BTC.
-    constexpr Quantity<> btc(const std::uint64_t thousandths) {
-        return Quantity<>(thousandths, 3);
+    constexpr Quantity btc(const std::uint64_t thousandths) {
+        return Quantity(thousandths, 3);
     }
 
     // The fields of a push of channel "orders" the tests vary; the rest as OKX sends them.
@@ -138,7 +138,7 @@ namespace {
         void track_mine() {
             const auto& spec = scoof::spec_of(*instruments.find(SWAP));
             ASSERT_TRUE(tracker.track(*scoof::Order::from(
-                spec, {.client_order_id = id("my1"), .side = OrderSide::Buy, .type = OrderType::Limit, .quantity = btc(20), .price = Price<>(650000, 1)}, 1ms)));
+                spec, {.client_order_id = id("my1"), .side = OrderSide::Buy, .type = OrderType::Limit, .quantity = btc(20), .price = Price(650000, 1)}, 1ms)));
         }
 
         static ClientOrderId id(const std::string_view value) {
@@ -167,8 +167,8 @@ TEST_F(OkxExecutionTrackerTest, AnAccountIsTheBalancesOfTheCurrenciesKnown) {
     const auto balances = tracker.on_account(account);
     ASSERT_EQ(balances.size(), 1u);
     EXPECT_EQ(balances[0].currency(), *btc);
-    EXPECT_EQ(balances[0].total(), *rescale(Money<>(245754, 7), btc->precision()));
-    EXPECT_EQ(balances[0].locked(), *rescale(Money<>(1, 2), btc->precision()));
+    EXPECT_EQ(balances[0].total(), *rescale(Money(245754, 7), btc->precision()));
+    EXPECT_EQ(balances[0].locked(), *rescale(Money(1, 2), btc->precision()));
 }
 
 TEST_F(OkxExecutionTrackerTest, OurOrderMovesThroughItsLife) {
@@ -186,9 +186,9 @@ TEST_F(OkxExecutionTrackerTest, OurOrderMovesThroughItsLife) {
     EXPECT_EQ(fill.instrument_id, SWAP);
     EXPECT_EQ(fill.trade_id.value(), "t1");
     EXPECT_EQ(fill.last_quantity, btc(10)); // 1 contract of 0.01 BTC
-    EXPECT_EQ(fill.last_price, Price<>(650000, 1));
+    EXPECT_EQ(fill.last_price, Price(650000, 1));
     EXPECT_EQ(fill.liquidity_side, scoof::LiquiditySide::Maker);
-    EXPECT_EQ(fill.commission, Money<>(325, 4)); // OKX's -0.0325, charged
+    EXPECT_EQ(fill.commission, Money(325, 4)); // OKX's -0.0325, charged
     EXPECT_EQ(fill.commission_currency.symbol(), "USDT");
     EXPECT_EQ(fill.ts_venue, 2000ms);
     EXPECT_EQ(order->status(), OrderStatus::PartiallyFilled);
@@ -199,7 +199,7 @@ TEST_F(OkxExecutionTrackerTest, OurOrderMovesThroughItsLife) {
     ASSERT_NE(position, nullptr);
     EXPECT_EQ(position->side(), PositionSide::Long);
     EXPECT_EQ(position->quantity(), btc(20));
-    EXPECT_EQ(position->average_open_price(), Price<>(650000, 1));
+    EXPECT_EQ(position->average_open_price(), Price(650000, 1));
     EXPECT_EQ(tracker.stats().refused, 0u);
     EXPECT_EQ(tracker.forget_closed(), 1u);
 }
@@ -227,7 +227,7 @@ TEST_F(OkxExecutionTrackerTest, AnAmendmentUpdatesTheOrder) {
     EXPECT_EQ(kinds(tracker.on_order(parse(OkxOrder{.price = "64990.0", .size = "3"}), NOW)), (Kinds{"updated"}));
     const auto* order = tracker.order(id("my1"));
     EXPECT_EQ(order->quantity(), btc(30));
-    EXPECT_EQ(order->price(), Price<>(649900, 1));
+    EXPECT_EQ(order->price(), Price(649900, 1));
     EXPECT_TRUE(tracker.on_order(parse(OkxOrder{.price = "64990.0", .size = "3"}), NOW).empty());
 }
 
@@ -258,8 +258,8 @@ TEST_F(OkxExecutionTrackerTest, SpotFeesAreInTheCurrencyOkxNames) {
     ASSERT_EQ(kinds(events), (Kinds{"submitted", "accepted", "filled"}));
     const auto& fill = std::get<scoof::OrderFilled>(events[2]);
     EXPECT_EQ(fill.instrument_id, SPOT);
-    EXPECT_EQ(fill.last_quantity, Quantity<>(100000, 8)); // spot is sized as OKX sizes it
-    EXPECT_EQ(fill.commission, Money<>(1, 6));
+    EXPECT_EQ(fill.last_quantity, Quantity(100000, 8)); // spot is sized as OKX sizes it
+    EXPECT_EQ(fill.commission, Money(1, 6));
     EXPECT_EQ(fill.commission_currency.symbol(), "BTC");
     EXPECT_EQ(fill.liquidity_side, scoof::LiquiditySide::Taker);
 }
@@ -281,9 +281,9 @@ TEST_F(OkxExecutionTrackerTest, OkxsPositionSeedsOursAndChecksIt) {
     EXPECT_EQ(snapshot->instrument_id, SWAP);
     EXPECT_EQ(snapshot->side, PositionSide::Short);
     EXPECT_EQ(snapshot->quantity, btc(30)); // 3 contracts
-    EXPECT_EQ(snapshot->entry_price, Price<>(650005, 1));
-    EXPECT_EQ(snapshot->mark_price, Price<>(651000, 1));
-    EXPECT_EQ(snapshot->unrealized_pnl, Money<>(3, 1));
+    EXPECT_EQ(snapshot->entry_price, Price(650005, 1));
+    EXPECT_EQ(snapshot->mark_price, Price(651000, 1));
+    EXPECT_EQ(snapshot->unrealized_pnl, Money(3, 1));
     EXPECT_EQ(snapshot->ts_venue, 3000ms);
     const auto* position = tracker.position(SWAP);
     ASSERT_NE(position, nullptr);
@@ -317,11 +317,11 @@ TEST_F(OkxExecutionTrackerTest, FundingBillsArePaymentsOfASwapsPosition) {
     ASSERT_TRUE(payment);
     EXPECT_EQ(payment->instrument_id, SWAP);
     EXPECT_EQ(payment->currency.symbol(), "USDT");
-    EXPECT_EQ(payment->amount, scoof::Money<>(-325, 4));
+    EXPECT_EQ(payment->amount, scoof::Money(-325, 4));
     EXPECT_FALSE(payment->rate); // OKX's bills give none
     EXPECT_FALSE(payment->mark_price);
     EXPECT_EQ(payment->ts_venue, 8h);
-    EXPECT_EQ(tracker.position(SWAP)->funding(), scoof::Money<>(-325, 4));
+    EXPECT_EQ(tracker.position(SWAP)->funding(), scoof::Money(-325, 4));
 
     // Another type of bill, and a spot instrument's, are no funding.
     EXPECT_FALSE(tracker.on_funding(funding_bill("BTC-USDT-SWAP", "SWAP", "2"), NOW));

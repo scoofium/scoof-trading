@@ -14,7 +14,7 @@ namespace scoof::live::okx::details {
 
         constexpr std::size_t MAX_CL_ORD_ID = 32;
 
-        Decimal decimal(const Price<>& price) noexcept {
+        Decimal decimal(const Price& price) noexcept {
             return fixed_cast<Decimal>(price);
         }
 
@@ -45,7 +45,7 @@ namespace scoof::live::okx::details {
             return std::unexpected(OrderConversionError{OrderConversionErrc::unsupported_order, "unknown time in force"});
         }
 
-        std::expected<Decimal, OrderConversionError> contracts(const Instrument& instrument, const std::string_view inst_id, const Quantity<> quantity) {
+        std::expected<Decimal, OrderConversionError> contracts(const Instrument& instrument, const std::string_view inst_id, const Quantity quantity) {
             const auto size = adapter::okx::contracts_of(instrument, quantity);
             if (!size) {
                 return std::unexpected(OrderConversionError{OrderConversionErrc::invalid_quantity, std::format("{} is no exact number of {} contracts", quantity, inst_id)});

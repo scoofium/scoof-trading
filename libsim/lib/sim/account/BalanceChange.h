@@ -11,10 +11,10 @@ namespace scoof::sim {
     struct BalanceChange final {
         std::chrono::milliseconds ts{};
         std::string currency;
-        Money<> balance;
+        Money balance;
         // The balance as if the pairs' positions were still the cash they cost: what they cost
         // added to their quote currency's, what they hold taken from their base currency's. A
         // buy of a pair moves neither; its commission, and what a sale makes, do.
-        Money<> at_cost;
+        Money at_cost;
     };
 }

@@ -106,39 +106,39 @@ namespace scoof {
 
         // The size of the position, whichever side it is on.
         [[nodiscard]]
-        Quantity<> quantity() const noexcept {
-            return Quantity<>(details::magnitude(_quantity), _size_precision);
+        Quantity quantity() const noexcept {
+            return Quantity(details::magnitude(_quantity), _size_precision);
         }
 
         // What the open quantity cost: what it was bought for if long, sold for if short.
         [[nodiscard]]
-        Money<> cost_basis() const noexcept {
-            return Money<>(_cost, money_precision());
+        Money cost_basis() const noexcept {
+            return Money(_cost, money_precision());
         }
 
         // The average price the open quantity was entered at, at `precision`, rounded half away
         // from zero; nothing when flat.
         [[nodiscard]]
-        std::optional<Price<>> average_open_price(const FixedPrecision precision) const noexcept {
+        std::optional<Price> average_open_price(const FixedPrecision precision) const noexcept {
             return average_price(cost_basis(), quantity(), precision);
         }
 
         // At the instrument's price precision.
         [[nodiscard]]
-        std::optional<Price<>> average_open_price() const noexcept {
+        std::optional<Price> average_open_price() const noexcept {
             return average_open_price(_price_precision);
         }
 
         // The profit made on what has closed, before commissions.
         [[nodiscard]]
-        Money<> realized_pnl() const noexcept {
-            return Money<>(_realized, money_precision());
+        Money realized_pnl() const noexcept {
+            return Money(_realized, money_precision());
         }
 
         // The profit the open quantity would make closed at `price`, before commissions: zero
         // when flat. Nothing for a price at another precision, or a result out of range.
         [[nodiscard]]
-        std::optional<Money<>> unrealized_pnl(const Price<> price) const noexcept;
+        std::optional<Money> unrealized_pnl(const Price price) const noexcept;
 
         // The coin the quantity is of, whose commissions come out of it; nothing for a contract.
         [[nodiscard]]
@@ -150,7 +150,7 @@ namespace scoof {
         // size precision: on the side of the position, or the one it was on, and at the
         // finest precision of those commissions. Zero before any, and of a contract always.
         [[nodiscard]]
-        Money<> dust() const noexcept {
+        Money dust() const noexcept {
             return _dust;
         }
 
@@ -163,7 +163,7 @@ namespace scoof {
         // The funding received, net: below zero when more was paid. In the instrument's
         // settlement currency, at the finest precision of the payments; zero before any.
         [[nodiscard]]
-        Money<> funding() const noexcept {
+        Money funding() const noexcept {
             return _funding;
         }
 
@@ -202,26 +202,26 @@ namespace scoof {
 
         // `price` times `size` raw units, as a raw Money at the sum of the precisions.
         [[nodiscard]]
-        std::optional<SignedFixedValue> notional(const Price<> price, const FixedValue size) const noexcept {
-            const auto value = checked_mul(price, Quantity<>(size, _size_precision));
+        std::optional<SignedFixedValue> notional(const Price price, const FixedValue size) const noexcept {
+            const auto value = checked_mul(price, Quantity(size, _size_precision));
             return value ? std::optional(value->raw()) : std::nullopt;
         }
 
         // Takes `commission`, in the coin held, out of `quantity` and `dust`, and that part's
         // share of `cost`; false, changing nothing, if it does not fit.
         [[nodiscard]]
-        bool take_held(const Money<>& commission, SignedFixedValue& quantity, SignedFixedValue& cost, Money<>& dust) const noexcept;
+        bool take_held(const Money& commission, SignedFixedValue& quantity, SignedFixedValue& cost, Money& dust) const noexcept;
 
         InstrumentId _instrument_id;
         FixedPrecision _price_precision;
         FixedPrecision _size_precision;
         std::optional<Currency> _held;
-        Money<> _dust = Money<>(0, 0);
+        Money _dust = Money(0, 0);
         SignedFixedValue _quantity = 0; // above zero long, below short
         SignedFixedValue _cost = 0;     // of the open quantity, at the sum of the precisions
         SignedFixedValue _realized = 0; // likewise
         std::vector<Commission> _commissions;
-        Money<> _funding = Money<>(0, 0);
+        Money _funding = Money(0, 0);
         std::optional<VenueTime> _ts_opened{};
         std::optional<VenueTime> _ts_last_venue{};
         std::optional<LocalTime> _ts_last_local{};

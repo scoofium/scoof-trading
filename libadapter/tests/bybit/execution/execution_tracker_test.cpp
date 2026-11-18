@@ -36,12 +36,12 @@ namespace {
     const auto USDT = *scoof::Currency::from(8, "USDT");
 
     // Linear prices at 0.10 (precision 2), sizes at 0.001; spot prices at 0.01, sizes at 0.000001.
-    constexpr Price<> px(const std::int64_t raw) {
-        return Price<>(raw, 2);
+    constexpr Price px(const std::int64_t raw) {
+        return Price(raw, 2);
     }
 
-    constexpr Quantity<> qty(const std::uint64_t raw) {
-        return Quantity<>(raw, 3);
+    constexpr Quantity qty(const std::uint64_t raw) {
+        return Quantity(raw, 3);
     }
 
     // The fields of a push of topic "order" the tests vary; the rest as Bybit sends them.
@@ -152,9 +152,9 @@ namespace {
     class ExecutionTrackerTest: public testing::Test {
     protected:
         ExecutionTrackerTest() {
-            const auto linear = *scoof::InstrumentSpec::from(LINEAR, Price<>(10, 2), qty(1), qty(1));
+            const auto linear = *scoof::InstrumentSpec::from(LINEAR, Price(10, 2), qty(1), qty(1));
             instruments.add(*scoof::CryptoPerpetual::from(linear, BTC, USDT, USDT));
-            const auto spot = *scoof::InstrumentSpec::from(SPOT, Price<>(1, 2), Quantity<>(1, 6), Quantity<>(1, 6));
+            const auto spot = *scoof::InstrumentSpec::from(SPOT, Price(1, 2), Quantity(1, 6), Quantity(1, 6));
             instruments.add(*scoof::CurrencyPair::from(spot, BTC, USDT));
         }
 
@@ -198,11 +198,11 @@ TEST_F(ExecutionTrackerTest, AWalletIsTheBalancesOfTheCoinsKnown) {
     const auto balances = tracker.on_wallet(wallet);
     ASSERT_EQ(balances.size(), 2u);
     EXPECT_EQ(balances[0].currency(), BTC);
-    EXPECT_EQ(balances[0].total(), Money<>(2457540, 8));
-    EXPECT_EQ(balances[0].locked(), Money<>(1000000, 8));
+    EXPECT_EQ(balances[0].total(), Money(2457540, 8));
+    EXPECT_EQ(balances[0].locked(), Money(1000000, 8));
     EXPECT_EQ(balances[1].currency(), USDT);
-    EXPECT_EQ(balances[1].total(), Money<>(123456789, 8));
-    EXPECT_EQ(balances[1].locked(), Money<>(0, 8));
+    EXPECT_EQ(balances[1].total(), Money(123456789, 8));
+    EXPECT_EQ(balances[1].locked(), Money(0, 8));
 }
 
 TEST_F(ExecutionTrackerTest, OurOrderMovesThroughItsLife) {
@@ -222,7 +222,7 @@ TEST_F(ExecutionTrackerTest, OurOrderMovesThroughItsLife) {
     EXPECT_EQ(fill.last_quantity, qty(4));
     EXPECT_EQ(fill.last_price, px(6500000));
     EXPECT_EQ(fill.liquidity_side, scoof::LiquiditySide::Maker);
-    EXPECT_EQ(fill.commission, Money<>(143, 3));
+    EXPECT_EQ(fill.commission, Money(143, 3));
     EXPECT_EQ(fill.commission_currency, USDT); // the settlement coin
     EXPECT_EQ(fill.ts_venue, 2000ms);
     EXPECT_EQ(fill.ts_local, NOW);
@@ -322,7 +322,7 @@ TEST_F(ExecutionTrackerTest, OnlyTradesAreFills) {
     // "execution.fast" sends neither the type nor the fee: a trade, charged nothing that we know of.
     const auto events = tracker.on_execution(parse(BybitExecution{.fee = "", .type = ""}), NOW);
     ASSERT_EQ(events.size(), 1u);
-    EXPECT_EQ(std::get<scoof::OrderFilled>(events[0]).commission, Money<>(0, 8));
+    EXPECT_EQ(std::get<scoof::OrderFilled>(events[0]).commission, Money(0, 8));
 }
 
 TEST_F(ExecutionTrackerTest, ATradeSentTwiceCountsOnce) {
@@ -380,16 +380,16 @@ TEST_F(ExecutionTrackerTest, BybitsPositionSeedsOursAndChecksIt) {
     EXPECT_EQ(snapshot->instrument_id, LINEAR);
     EXPECT_EQ(snapshot->side, PositionSide::Long);
     EXPECT_EQ(snapshot->quantity, qty(10));
-    EXPECT_EQ(snapshot->entry_price, Price<>(6500050, 2));
-    EXPECT_EQ(snapshot->mark_price, Price<>(6510000, 2));
+    EXPECT_EQ(snapshot->entry_price, Price(6500050, 2));
+    EXPECT_EQ(snapshot->mark_price, Price(6510000, 2));
     EXPECT_FALSE(snapshot->liquidation_price); // ""
-    EXPECT_EQ(snapshot->realized_pnl, Money<>(-15, 1));
+    EXPECT_EQ(snapshot->realized_pnl, Money(-15, 1));
     EXPECT_EQ(snapshot->ts_venue, 3000ms);
 
     const auto* position = tracker.position(LINEAR);
     ASSERT_NE(position, nullptr);
     EXPECT_EQ(position->quantity(), qty(10));
-    EXPECT_EQ(position->cost_basis(), Money<>(65000500, 5)); // 65000.50 * 0.010
+    EXPECT_EQ(position->cost_basis(), Money(65000500, 5)); // 65000.50 * 0.010
 
     static_cast<void>(tracker.on_position(parse(BybitPosition{}), NOW));
     EXPECT_EQ(tracker.stats().position_mismatches, 0u);
@@ -436,15 +436,15 @@ TEST_F(ExecutionTrackerTest, FundingIsAPaymentAppliedToItsPosition) {
     ASSERT_TRUE(payment);
     EXPECT_EQ(payment->instrument_id, LINEAR);
     EXPECT_EQ(payment->currency, USDT);
-    EXPECT_EQ(payment->amount, Money<>(-3255, 4)); // paid
-    EXPECT_EQ(payment->rate, scoof::Rate<>(5, 4));
+    EXPECT_EQ(payment->amount, Money(-3255, 4)); // paid
+    EXPECT_EQ(payment->rate, scoof::Rate(5, 4));
     EXPECT_EQ(payment->mark_price, px(6510000));
     EXPECT_EQ(payment->ts_venue, 28'800'000ms);
     EXPECT_EQ(payment->ts_local, NOW);
 
     // Paid back the next time, at a rate below zero.
     ASSERT_TRUE(tracker.on_funding(parse(funding("-0.1", "-0.0002")), NOW));
-    EXPECT_EQ(tracker.position(LINEAR)->funding(), Money<>(-2255, 4));
+    EXPECT_EQ(tracker.position(LINEAR)->funding(), Money(-2255, 4));
     EXPECT_EQ(tracker.position(LINEAR)->realized_pnl().raw(), 0); // funding is no profit of the trades
     EXPECT_EQ(tracker.stats().funding_payments, 2u);
 }

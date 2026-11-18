@@ -179,7 +179,7 @@ protected:
     // A good-till-canceled limit buy of 0.025 BTC, 2.5 contracts, at 65000.0.
     Order swap_buy(const std::string_view id) {
         return make(id, SWAP,
-                    {.client_order_id = *ClientOrderId::from(id), .type = OrderType::Limit, .quantity = Quantity<>(25, 3), .price = Price<>(650000, 1)});
+                    {.client_order_id = *ClientOrderId::from(id), .type = OrderType::Limit, .quantity = Quantity(25, 3), .price = Price(650000, 1)});
     }
 
     const Order& order(const std::string_view id) const {
@@ -264,8 +264,8 @@ TEST_F(OkxExecutionClientTest, AnOrderWhoseAnswerIsLostStaysSubmitted) {
 
 TEST_F(OkxExecutionClientTest, OrdersOkxCannotTakeAreRejectedWithoutBeingSent) {
     ASSERT_TRUE(engine.submit(make("stop1", SWAP,
-                                   {.client_order_id = *ClientOrderId::from("stop1"), .type = OrderType::StopMarket, .quantity = Quantity<>(25, 3),
-                                    .trigger_price = Price<>(600000, 1)}),
+                                   {.client_order_id = *ClientOrderId::from("stop1"), .type = OrderType::StopMarket, .quantity = Quantity(25, 3),
+                                    .trigger_price = Price(600000, 1)}),
                               OWNER));
     EXPECT_EQ(order("stop1").status(), OrderStatus::Rejected);
     EXPECT_NE(order("stop1").reject_reason().find("algo"), std::string_view::npos);
@@ -279,7 +279,7 @@ TEST_F(OkxExecutionClientTest, OrdersOkxCannotTakeAreRejectedWithoutBeingSent) {
 
 TEST_F(OkxExecutionClientTest, SpotMarketOrdersAreSizedInTheBaseCurrency) {
     ASSERT_TRUE(engine.submit(make("mkt1", SPOT,
-                                   {.client_order_id = *ClientOrderId::from("mkt1"), .type = OrderType::Market, .quantity = Quantity<>(150000, 8),
+                                   {.client_order_id = *ClientOrderId::from("mkt1"), .type = OrderType::Market, .quantity = Quantity(150000, 8),
                                     .time_in_force = TimeInForce::ImmediateOrCancel}),
                               OWNER));
     ASSERT_EQ(rest.requests.size(), 1u);
@@ -289,11 +289,11 @@ TEST_F(OkxExecutionClientTest, SpotMarketOrdersAreSizedInTheBaseCurrency) {
 TEST_F(OkxExecutionClientTest, ASpotOrderInCashModeIsNoReduceOnlyOne) {
     ASSERT_TRUE(engine.submit(make("sell1", SPOT,
                                    {.client_order_id = *ClientOrderId::from("sell1"), .side = OrderSide::Sell, .type = OrderType::Market,
-                                    .quantity = Quantity<>(150000, 8), .time_in_force = TimeInForce::ImmediateOrCancel, .reduce_only = true}),
+                                    .quantity = Quantity(150000, 8), .time_in_force = TimeInForce::ImmediateOrCancel, .reduce_only = true}),
                               OWNER));
     ASSERT_TRUE(engine.submit(make("swap1", SWAP,
                                    {.client_order_id = *ClientOrderId::from("swap1"), .side = OrderSide::Sell, .type = OrderType::Market,
-                                    .quantity = Quantity<>(10, 3), .time_in_force = TimeInForce::ImmediateOrCancel, .reduce_only = true}),
+                                    .quantity = Quantity(10, 3), .time_in_force = TimeInForce::ImmediateOrCancel, .reduce_only = true}),
                               OWNER));
     ASSERT_EQ(rest.requests.size(), 2u);
     EXPECT_EQ(rest.requests[0].body.find("reduceOnly"), std::string::npos) << rest.requests[0].body;
@@ -310,7 +310,7 @@ protected:
 TEST_F(OkxSpotMarginTest, ASpotOrderOnMarginKeepsReduceOnly) {
     ASSERT_TRUE(engine.submit(make("sell1", SPOT,
                                    {.client_order_id = *ClientOrderId::from("sell1"), .side = OrderSide::Sell, .type = OrderType::Market,
-                                    .quantity = Quantity<>(150000, 8), .time_in_force = TimeInForce::ImmediateOrCancel, .reduce_only = true}),
+                                    .quantity = Quantity(150000, 8), .time_in_force = TimeInForce::ImmediateOrCancel, .reduce_only = true}),
                               OWNER));
     ASSERT_EQ(rest.requests.size(), 1u);
     EXPECT_NE(rest.requests[0].body.find(R"("tdMode":"cross")"), std::string::npos) << rest.requests[0].body;
@@ -321,7 +321,7 @@ TEST_F(OkxExecutionClientTest, ModifyAndCancelAreSentAndTheirRefusalsTold) {
     ASSERT_TRUE(engine.submit(swap_buy("abc1"), OWNER));
     rest.answer(0, placed("abc1", "1"));
 
-    ASSERT_TRUE(engine.modify({.client_order_id = *ClientOrderId::from("abc1"), .quantity = Quantity<>(3, 2), .price = Price<>(649000, 1)}));
+    ASSERT_TRUE(engine.modify({.client_order_id = *ClientOrderId::from("abc1"), .quantity = Quantity(3, 2), .price = Price(649000, 1)}));
     ASSERT_EQ(rest.requests.size(), 2u);
     EXPECT_EQ(rest.requests[1].target, api::AMEND_ORDER_PATH);
     EXPECT_EQ(rest.requests[1].body, R"({"instId":"BTC-USDT-SWAP","clOrdId":"abc1","newSz":"3","newPx":"64900.0"})");
@@ -356,8 +356,8 @@ TEST_F(OkxExecutionClientTest, PushesFillTheOrderAndAreTakenOnceWithTheAnswer) {
     // A fill of 1 contract is 0.01 BTC.
     server.send(order_push("abc1", "partially_filled", "1"));
     ASSERT_TRUE(run_until(context, [&] { return order("abc1").status() == OrderStatus::PartiallyFilled; }));
-    EXPECT_EQ(order("abc1").filled_quantity(), Quantity<>(10, 3));
-    EXPECT_EQ(engine.position(*scoof::InstrumentId::from(SWAP))->quantity(), Quantity<>(10, 3));
+    EXPECT_EQ(order("abc1").filled_quantity(), Quantity(10, 3));
+    EXPECT_EQ(engine.position(*scoof::InstrumentId::from(SWAP))->quantity(), Quantity(10, 3));
 }
 
 TEST_F(OkxExecutionClientTest, AnAnswerAfterTheClientIsGoneIsDropped) {
@@ -432,7 +432,7 @@ protected:
     }
 
     // The funding the engine's position has had.
-    scoof::Money<> funding() const {
+    scoof::Money funding() const {
         return engine.position(swap())->funding();
     }
 };
@@ -447,13 +447,13 @@ TEST_F(OkxFundingPollTest, FundingBillsReachTheEnginesPositionOnce) {
 
     // Newest first, as OKX gives them; the one from before the client logged in is not its own.
     rest.answer(0, bills_page({{"b2", "-0.0325", NOW + 1000ms}, {"b1", "-5", NOW - 1h}}));
-    EXPECT_EQ(funding(), scoof::Money<>(-325, 4));
+    EXPECT_EQ(funding(), scoof::Money(-325, 4));
 
     // The next asks from the newest bill's time on, which brings that one again.
     ASSERT_TRUE(run_until(context, [&] { return rest.requests.size() == 2; }));
     EXPECT_EQ(rest.requests[1].target, std::format("/api/v5/account/bills?instType=SWAP&type=8&begin={}&limit=100", (NOW + 1000ms).count()));
     rest.answer(1, bills_page({{"b3", "0.01", NOW + 2000ms}, {"b2", "-0.0325", NOW + 1000ms}}));
-    EXPECT_EQ(funding(), scoof::Money<>(-225, 4));
+    EXPECT_EQ(funding(), scoof::Money(-225, 4));
     EXPECT_EQ(engine.stats().funding_payments, 2u);
 
     // A poll that fails is tried again at the next.
@@ -482,5 +482,5 @@ TEST_F(OkxFundingPollTest, AFullPageHasTheOlderBillsAskedForAfterIt) {
     EXPECT_EQ(rest.requests[1].target, std::format("/api/v5/account/bills?instType=SWAP&type=8&begin={}&after=b101&limit=100", NOW.count()));
     EXPECT_EQ(funding().raw(), 0); // none applied until all have come
     rest.answer(1, bills_page({{"b100", "-0.0001", NOW + 100ms}}));
-    EXPECT_EQ(funding(), scoof::Money<>(-101, 4));
+    EXPECT_EQ(funding(), scoof::Money(-101, 4));
 }

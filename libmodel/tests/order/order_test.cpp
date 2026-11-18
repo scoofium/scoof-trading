@@ -33,15 +33,15 @@ namespace {
     constexpr auto BTCUSDT = *scoof::InstrumentId::from("BTCUSDT-LINEAR.BYBIT");
     constexpr auto ETHUSDT = *scoof::InstrumentId::from("ETHUSDT-LINEAR.BYBIT");
     // Prices at 0.01, sizes at 0.001.
-    const auto SPEC = *scoof::InstrumentSpec::from(BTCUSDT, Price<>(1, 2), Quantity<>(1, 3), Quantity<>(1, 3));
+    const auto SPEC = *scoof::InstrumentSpec::from(BTCUSDT, Price(1, 2), Quantity(1, 3), Quantity(1, 3));
     const auto USDT = *scoof::Currency::from(2, "USDT");
 
-    constexpr Price<> px(const std::int64_t raw) {
-        return Price<>(raw, 2);
+    constexpr Price px(const std::int64_t raw) {
+        return Price(raw, 2);
     }
 
-    constexpr Quantity<> qty(const std::uint64_t raw) {
-        return Quantity<>(raw, 3);
+    constexpr Quantity qty(const std::uint64_t raw) {
+        return Quantity(raw, 3);
     }
 
     ClientOrderId cid(const std::string_view value = "my-order-1") {
@@ -67,7 +67,7 @@ namespace {
     scoof::OrderFilled fill(const std::string_view trade, const std::uint64_t quantity, const std::int64_t price, const std::chrono::milliseconds ts = 10ms) {
         return {.client_order_id = cid(), .venue_order_id = vid(), .instrument_id = BTCUSDT, .trade_id = *TradeId::from(trade), .side = OrderSide::Buy,
                 .last_quantity = qty(quantity), .last_price = px(price), .liquidity_side = scoof::LiquiditySide::Maker,
-                .commission = scoof::Money<>(1, 2), .commission_currency = USDT, .ts_venue = ts};
+                .commission = scoof::Money(1, 2), .commission_currency = USDT, .ts_venue = ts};
     }
 }
 
@@ -94,7 +94,7 @@ TEST(Order, IsMadeOnlyAsTheInstrumentAllows) {
     auto bad = market;
     bad.quantity = qty(0);
     EXPECT_FALSE(make(bad)) << "nothing to trade";
-    bad.quantity = Quantity<>(1, 4);
+    bad.quantity = Quantity(1, 4);
     EXPECT_FALSE(make(bad)) << "a size finer than the instrument's";
 
     bad = market;
@@ -103,7 +103,7 @@ TEST(Order, IsMadeOnlyAsTheInstrumentAllows) {
     bad = market;
     bad.type = OrderType::Limit;
     EXPECT_FALSE(make(bad)) << "a limit order needs one";
-    bad.price = Price<>(100, 3);
+    bad.price = Price(100, 3);
     EXPECT_FALSE(make(bad)) << "at the instrument's precision";
     bad.price = px(100);
     EXPECT_TRUE(make(bad));
@@ -181,10 +181,10 @@ TEST(Order, FillsUntilFilled) {
     EXPECT_TRUE(order.is_closed());
     EXPECT_EQ(order.leaves_quantity(), qty(0));
     // 1 at 100.00 and 2 at 100.01: 300.02 in all, 100.00666... on average.
-    EXPECT_EQ(order.fill_notional(), scoof::Money<>(30002000, 5));
+    EXPECT_EQ(order.fill_notional(), scoof::Money(30002000, 5));
     EXPECT_EQ(order.average_fill_price(), px(10001));
-    EXPECT_EQ(order.average_fill_price(4), Price<>(1000067, 4));
-    EXPECT_EQ(order.average_fill_price(1), Price<>(1000, 1));
+    EXPECT_EQ(order.average_fill_price(4), Price(1000067, 4));
+    EXPECT_EQ(order.average_fill_price(1), Price(1000, 1));
     EXPECT_EQ(order.trade_ids().size(), 2u);
     EXPECT_EQ(order.ts_last_venue(), scoof::VenueTime(11ms));
     EXPECT_EQ(order.event_count(), 4u);
@@ -208,7 +208,7 @@ TEST(Order, BadFillsAreRefused) {
 
     EXPECT_EQ(order.apply(fill("t1", 0, 10000)), std::unexpected(OrderError::InvalidFill));
     other = fill("t1", 1000, 10000);
-    other.last_price = Price<>(100000, 3);
+    other.last_price = Price(100000, 3);
     EXPECT_EQ(order.apply(other), std::unexpected(OrderError::InvalidFill));
     EXPECT_EQ(order.apply(fill("t1", 3001, 10000)), std::unexpected(OrderError::Overfill));
 
@@ -291,10 +291,10 @@ TEST(Order, UpdatesChangeTheTerms) {
     EXPECT_EQ(order.status(), OrderStatus::PartiallyFilled);
 
     EXPECT_EQ(order.apply(scoof::OrderUpdated{.client_order_id = cid(), .quantity = qty(1000)}), std::unexpected(OrderError::InvalidUpdate)) << "no more than filled";
-    EXPECT_EQ(order.apply(scoof::OrderUpdated{.client_order_id = cid(), .quantity = Quantity<>(30, 2)}), std::unexpected(OrderError::InvalidUpdate));
+    EXPECT_EQ(order.apply(scoof::OrderUpdated{.client_order_id = cid(), .quantity = Quantity(30, 2)}), std::unexpected(OrderError::InvalidUpdate));
     EXPECT_EQ(order.apply(scoof::OrderUpdated{.client_order_id = cid(), .quantity = qty(2500), .trigger_price = px(1)}), std::unexpected(OrderError::InvalidUpdate))
         << "a limit order has no trigger";
-    EXPECT_EQ(order.apply(scoof::OrderUpdated{.client_order_id = cid(), .quantity = qty(2500), .price = Price<>(1, 1)}), std::unexpected(OrderError::InvalidUpdate));
+    EXPECT_EQ(order.apply(scoof::OrderUpdated{.client_order_id = cid(), .quantity = qty(2500), .price = Price(1, 1)}), std::unexpected(OrderError::InvalidUpdate));
     EXPECT_EQ(order.quantity(), qty(2000)); // as it was
 }
 

@@ -59,10 +59,10 @@ TEST_F(MarketCollectorTest, WritesEachDataOfAnInstrumentToFilesOfItsOwn) {
 
     collector.record(trade(SOL, 142500, "1", on_7th(10h + 1s)));
     collector.record(trade(SOL, 142510, "2", on_7th(10h + 2s)));
-    collector.record(QuoteTick::from(SOL, scoof::Price<>(142500, 3), scoof::Price<>(142510, 3), scoof::Quantity<>(100, 1), scoof::Quantity<>(50, 1), on_7th(10h + 1s), on_7th(10h + 1s)).value());
-    collector.record(book({OrderBookDelta::add(BookSide::Bid, Price<>(142500, 3), Quantity<>(100, 1))}, true, 10, on_7th(10h + 1s)));
-    collector.record(book({OrderBookDelta::add(BookSide::Ask, Price<>(142510, 3), Quantity<>(50, 1))}, false, 11, on_7th(10h + 2s)));
-    collector.record(FundingRate(SOL, Rate<>(1, 4), on_7th(16h), Price<>(142500, 3), on_7th(10h + 1s), on_7th(10h + 1s)));
+    collector.record(QuoteTick::from(SOL, scoof::Price(142500, 3), scoof::Price(142510, 3), scoof::Quantity(100, 1), scoof::Quantity(50, 1), on_7th(10h + 1s), on_7th(10h + 1s)).value());
+    collector.record(book({OrderBookDelta::add(BookSide::Bid, Price(142500, 3), Quantity(100, 1))}, true, 10, on_7th(10h + 1s)));
+    collector.record(book({OrderBookDelta::add(BookSide::Ask, Price(142510, 3), Quantity(50, 1))}, false, 11, on_7th(10h + 2s)));
+    collector.record(FundingRate(SOL, Rate(1, 4), on_7th(16h), Price(142500, 3), on_7th(10h + 1s), on_7th(10h + 1s)));
     ASSERT_TRUE(collector.close());
 
     const auto stats = collector.stats();
@@ -84,7 +84,7 @@ TEST_F(MarketCollectorTest, WritesEachDataOfAnInstrumentToFilesOfItsOwn) {
     trade_columns.size_precision = 1;
     const auto trades = read_all<store::TradeReader>(files / "SOLUSDT-LINEAR_trades_20261007_10.parquet", trade_columns);
     ASSERT_EQ(trades.size(), 2u);
-    EXPECT_EQ(trades[1].price(), Price<>(142510, 3));
+    EXPECT_EQ(trades[1].price(), Price(142510, 3));
     EXPECT_EQ(trades[1].trade_id(), "2");
 
     store::QuoteColumns quote_columns;
@@ -92,7 +92,7 @@ TEST_F(MarketCollectorTest, WritesEachDataOfAnInstrumentToFilesOfItsOwn) {
     quote_columns.size_precision = 1;
     const auto quotes = read_all<store::QuoteReader>(files / "SOLUSDT-LINEAR_quotes_20261007_10.parquet", quote_columns);
     ASSERT_EQ(quotes.size(), 1u);
-    EXPECT_EQ(quotes[0].ask(), Price<>(142510, 3));
+    EXPECT_EQ(quotes[0].ask(), Price(142510, 3));
 
     store::BookColumns book_columns;
     book_columns.price_precision = 3;
@@ -107,7 +107,7 @@ TEST_F(MarketCollectorTest, WritesEachDataOfAnInstrumentToFilesOfItsOwn) {
     funding_columns.rate_precision = 4;
     const auto funding = read_all<store::FundingReader>(files / "SOLUSDT-LINEAR_funding_20261007_10.parquet", funding_columns);
     ASSERT_EQ(funding.size(), 1u);
-    EXPECT_EQ(funding[0].rate(), Rate<>(1, 4));
+    EXPECT_EQ(funding[0].rate(), Rate(1, 4));
 }
 
 TEST_F(MarketCollectorTest, EachFileSaysWhatInstrumentItIsOf) {
@@ -117,7 +117,7 @@ TEST_F(MarketCollectorTest, EachFileSaysWhatInstrumentItIsOf) {
     }
     collector.start();
     collector.record(trade(SOL, 142500, "1", on_7th(10h + 1s)));
-    collector.record(book({OrderBookDelta::add(BookSide::Bid, Price<>(142500, 3), Quantity<>(100, 1))}, true, 10, on_7th(10h + 1s)));
+    collector.record(book({OrderBookDelta::add(BookSide::Bid, Price(142500, 3), Quantity(100, 1))}, true, 10, on_7th(10h + 1s)));
     ASSERT_TRUE(collector.close());
 
     // The files of what came, a kind of nothing having none: the trades', and the books', of
@@ -137,7 +137,7 @@ TEST_F(MarketCollectorTest, CountsWhatWasNotAddedWithoutWritingIt) {
     collector.start();
 
     collector.record(trade(BTC_SPOT, 650000, "1", on_7th(1s))); // another instrument
-    collector.record(QuoteTick::from(SOL, scoof::Price<>(142500, 3), scoof::Price<>(142510, 3), scoof::Quantity<>(100, 1), scoof::Quantity<>(50, 1), on_7th(1s), on_7th(1s)).value()); // data not added
+    collector.record(QuoteTick::from(SOL, scoof::Price(142500, 3), scoof::Price(142510, 3), scoof::Quantity(100, 1), scoof::Quantity(50, 1), on_7th(1s), on_7th(1s)).value()); // data not added
     collector.record(trade(SOL, 142500, "2", on_7th(1s)));
     ASSERT_TRUE(collector.close());
 
@@ -193,7 +193,7 @@ TEST_F(MarketCollectorTest, EachSeenSaysWhatWasGivenOfEachKindAdded) {
     collector.record(trade(SOL, 142500, "1", on_7th(10h + 1s)));
     collector.record(trade(SOL, 142510, "2", on_7th(10h + 3s)));
     // Of a kind not added, and of an instrument not added: counted, not seen.
-    collector.record(FundingRate(SOL, Rate<>(1, 4), on_7th(16h), Price<>(142500, 3), on_7th(10h + 2s), on_7th(10h + 2s)));
+    collector.record(FundingRate(SOL, Rate(1, 4), on_7th(16h), Price(142500, 3), on_7th(10h + 2s), on_7th(10h + 2s)));
     collector.record(trade(BTC_SPOT, 142500, "3", on_7th(10h + 4s)));
 
     std::vector<std::string> seen;

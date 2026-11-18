@@ -131,7 +131,7 @@ TEST_F(BybitDataClientTest, FeedsTheEngine) {
     EXPECT_EQ(server.received_on(0).front(), R"({"req_id":"1","op":"subscribe","args":["orderbook.1.BTCUSDT"]})");
     server.send(std::string(BOOK));
     ASSERT_TRUE(run_until(context, [&] { return engine.last<QuoteTick>(key.view()) != nullptr; }));
-    EXPECT_EQ(engine.last<QuoteTick>(key.view())->ask(), Price<>(1661100, 2));
+    EXPECT_EQ(engine.last<QuoteTick>(key.view())->ask(), Price(1661100, 2));
     ASSERT_TRUE(engine.stop());
 }
 
@@ -149,7 +149,7 @@ TEST_F(BybitDataClientTest, FeedsFundingRatesToTheEngine) {
     server.send(R"({"topic":"tickers.BTCUSDT","type":"snapshot","data":{"symbol":"BTCUSDT","markPrice":"17217.30",
         "nextFundingTime":"1673280000000","fundingRate":"-0.000212"},"cs":1,"ts":1673272861686})");
     ASSERT_TRUE(run_until(context, [&] { return engine.last<FundingRate>(key.view()) != nullptr; }));
-    EXPECT_EQ(engine.last<FundingRate>(key.view())->rate(), scoof::Rate<>(-212, 6));
+    EXPECT_EQ(engine.last<FundingRate>(key.view())->rate(), scoof::Rate(-212, 6));
     ASSERT_TRUE(engine.stop());
 }
 

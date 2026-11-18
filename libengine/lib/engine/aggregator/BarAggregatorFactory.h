@@ -12,7 +12,6 @@
 #include "engine/aggregator/VolumeBarAggregator.h"
 #include "model/bar/BarSpecification.h"
 #include "model/bar/BarType.h"
-#include "tools/decimal/DynamicPrecision.h"
 #include "tools/decimal/Fixed.h"
 #include "tools/decimal/FixedValue.h"
 
@@ -24,14 +23,14 @@ namespace scoof {
     inline std::unique_ptr<BarAggregator> make_bar_aggregator(const BarType& bar_type, const FixedPrecision price_precision, const FixedPrecision size_precision, BarHandler handler, const TimeBarOptions options = {}) {
         const BarSpecification& spec = bar_type.spec();
         const bool mid = spec.price_type() == PriceType::Mid;
-        if (bar_type.source() != AggregationSource::Internal || price_precision + (mid ? 1 : 0) >= DYNAMIC_PRECISION || size_precision == DYNAMIC_PRECISION) {
+        if (bar_type.source() != AggregationSource::Internal || price_precision + (mid ? 1 : 0) >= PRECISION_LIMIT || size_precision == PRECISION_LIMIT) {
             return nullptr;
         }
 
         // A step in whole units, in raw units at `precision`, if that fits a Money's range.
         const auto raw_step = [&spec](const unsigned precision) -> std::optional<FixedValue> {
             FixedValue raw = spec.step();
-            if (precision >= DYNAMIC_PRECISION || !details::scale_by_pow10(raw, precision) || raw > static_cast<FixedValue>(std::numeric_limits<SignedFixedValue>::max())) {
+            if (precision >= PRECISION_LIMIT || !details::scale_by_pow10(raw, precision) || raw > static_cast<FixedValue>(std::numeric_limits<SignedFixedValue>::max())) {
                 return std::nullopt;
             }
             return raw;

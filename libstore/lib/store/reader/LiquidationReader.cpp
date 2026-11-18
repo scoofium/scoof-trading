@@ -125,11 +125,11 @@ namespace scoof::store {
         if (!side) {
             return fail(_rows->error_at(_at.side, StoreErrc::invalid_value, std::format("'{}' is not long or short", *text)));
         }
-        const auto price = details::fixed_at<Price<>>(*_rows, _at.price, _columns.price_precision);
+        const auto price = details::fixed_at<Price>(*_rows, _at.price, _columns.price_precision);
         if (!price) {
             return fail(price.error());
         }
-        const auto size = details::fixed_at<Quantity<>>(*_rows, _at.size, _columns.size_precision);
+        const auto size = details::fixed_at<Quantity>(*_rows, _at.size, _columns.size_precision);
         if (!size) {
             return fail(size.error());
         }

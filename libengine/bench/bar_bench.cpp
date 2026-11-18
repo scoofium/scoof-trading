@@ -31,7 +31,7 @@ namespace {
         result.reserve(COUNT);
         for (std::size_t i = 0; i < COUNT; ++i) {
             const auto ts = std::chrono::milliseconds(10 * static_cast<std::int64_t>(i));
-            result.push_back(*scoof::TradeTick::from(BTCUSDT, scoof::Price<>(price(rng), PRICE_PRECISION), scoof::Quantity<>(size(rng), SIZE_PRECISION),
+            result.push_back(*scoof::TradeTick::from(BTCUSDT, scoof::Price(price(rng), PRICE_PRECISION), scoof::Quantity(size(rng), SIZE_PRECISION),
                                                      scoof::AggressorSide::Buyer, "1", ts, ts));
         }
         return result;
@@ -66,7 +66,7 @@ namespace {
     void BM_TimeFromQuoteMid(benchmark::State& state) {
         std::vector<scoof::QuoteTick> updates;
         for (const auto& trade: trades()) {
-            updates.push_back(scoof::QuoteTick::from(BTCUSDT, trade.price(), scoof::Price<>(trade.price().raw() + 1, PRICE_PRECISION), trade.size(), trade.size(), trade.ts_venue(), trade.ts_local()).value());
+            updates.push_back(scoof::QuoteTick::from(BTCUSDT, trade.price(), scoof::Price(trade.price().raw() + 1, PRICE_PRECISION), trade.size(), trade.size(), trade.ts_venue(), trade.ts_local()).value());
         }
         std::size_t bars = 0;
         const scoof::BarType bar_type(BTCUSDT, *scoof::BarSpecification::from("1-SECOND-MID"), scoof::AggregationSource::Internal);

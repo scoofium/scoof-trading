@@ -82,19 +82,19 @@ namespace scoof::store {
         if (!head) {
             return fail(head.error());
         }
-        const auto bid = details::fixed_at<Price<>>(*_rows, _at.bid_price, _columns.price_precision);
+        const auto bid = details::fixed_at<Price>(*_rows, _at.bid_price, _columns.price_precision);
         if (!bid) {
             return fail(bid.error());
         }
-        const auto ask = details::fixed_at<Price<>>(*_rows, _at.ask_price, _columns.price_precision);
+        const auto ask = details::fixed_at<Price>(*_rows, _at.ask_price, _columns.price_precision);
         if (!ask) {
             return fail(ask.error());
         }
-        const auto bid_size = details::fixed_at<Quantity<>>(*_rows, _at.bid_size, _columns.size_precision);
+        const auto bid_size = details::fixed_at<Quantity>(*_rows, _at.bid_size, _columns.size_precision);
         if (!bid_size) {
             return fail(bid_size.error());
         }
-        const auto ask_size = details::fixed_at<Quantity<>>(*_rows, _at.ask_size, _columns.size_precision);
+        const auto ask_size = details::fixed_at<Quantity>(*_rows, _at.ask_size, _columns.size_precision);
         if (!ask_size) {
             return fail(ask_size.error());
         }

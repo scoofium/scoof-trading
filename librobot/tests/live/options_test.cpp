@@ -118,7 +118,7 @@ TEST(RobotOptionsTest, ARunLongerThanATimerCanCountIsRefused) {
 TEST(RobotOptionsTest, ReservesAreCoinsAndAmountsAsWritten) {
     const auto options = parse(std::to_array<std::string_view>({"--reserve", "BTC=0.5", "--reserve", "USDT=1000"}));
     ASSERT_TRUE(options) << options.error().detail;
-    EXPECT_EQ(options->reserves, (std::vector<scoof::live::Reserve>{{.currency = "BTC", .amount = scoof::Money<>(5, 1)}, {.currency = "USDT", .amount = scoof::Money<>(1000, 0)}}));
+    EXPECT_EQ(options->reserves, (std::vector<scoof::live::Reserve>{{.currency = "BTC", .amount = scoof::Money(5, 1)}, {.currency = "USDT", .amount = scoof::Money(1000, 0)}}));
     EXPECT_TRUE(parse_options({})->reserves.empty());
 
     for (const std::string_view wrong: {"BTC", "=0.5", "BTC=", "BTC=-1", "BTC=1e3"}) {

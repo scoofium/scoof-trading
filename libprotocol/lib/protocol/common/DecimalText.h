@@ -7,7 +7,7 @@
 // venues' parsers and request builders, under the names they have here.
 namespace scoof::protocol {
     // A decimal as an exchange sends it, exact, at the precision it was written with.
-    using Decimal = SignedFixed<>;
+    using Decimal = SignedFixed;
 
     using scoof::DECIMAL_DIGITS;
     using scoof::parse_decimal;

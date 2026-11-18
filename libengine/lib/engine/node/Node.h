@@ -272,7 +272,7 @@ namespace scoof {
         // What the risk engine values an order of `instrument` at, and the execution engine
         // seeds a pair's position from a balance at.
         [[nodiscard]]
-        std::optional<Price<>> reference_price(const InstrumentId& instrument) const {
+        std::optional<Price> reference_price(const InstrumentId& instrument) const {
             if constexpr (one_of<QuoteTick, Ts...>) {
                 // The mid, exact: one digit finer than the quote, so that half a tick is not lost.
                 const QuoteTick* quote = _data.template last<QuoteTick>(instrument.value());

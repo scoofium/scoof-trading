@@ -82,7 +82,7 @@ namespace {
         }
 
         void SetUp() override {
-            const auto spec = *scoof::InstrumentSpec::from(LINEAR, Price<>(10, 2), Quantity<>(1, 3), Quantity<>(1, 3));
+            const auto spec = *scoof::InstrumentSpec::from(LINEAR, Price(10, 2), Quantity(1, 3), Quantity(1, 3));
             const auto usdt = *scoof::Currency::from(8, "USDT");
             instruments.add(*scoof::CryptoPerpetual::from(spec, *scoof::Currency::from(8, "BTC"), usdt, usdt));
             currencies.add(usdt);
@@ -160,15 +160,15 @@ TEST_F(BybitPrivateFeedTest, TurnsPushesIntoOrderEventsPositionsAndBalances) {
     EXPECT_EQ(kinds(events), (std::vector<std::string>{"submitted", "accepted", "filled"}));
     const auto& fill = std::get<scoof::OrderFilled>(events.back());
     EXPECT_EQ(fill.instrument_id, LINEAR);
-    EXPECT_EQ(fill.last_quantity, Quantity<>(4, 3));
+    EXPECT_EQ(fill.last_quantity, Quantity(4, 3));
     EXPECT_EQ(fill.ts_local, NOW);
     ASSERT_EQ(positions.size(), 1u);
     EXPECT_EQ(positions[0].side, PositionSide::Long);
-    EXPECT_EQ(positions[0].quantity, Quantity<>(4, 3));
+    EXPECT_EQ(positions[0].quantity, Quantity(4, 3));
     EXPECT_EQ(wallets[0].account_type, "UNIFIED");
     ASSERT_EQ(balances.size(), 1u);
-    EXPECT_EQ(balances[0].total(), scoof::Money<>(10050000000, 8));
-    EXPECT_EQ(private_feed.tracker().order(*scoof::ClientOrderId::from("my-1"))->filled_quantity(), Quantity<>(4, 3));
+    EXPECT_EQ(balances[0].total(), scoof::Money(10050000000, 8));
+    EXPECT_EQ(private_feed.tracker().order(*scoof::ClientOrderId::from("my-1"))->filled_quantity(), Quantity(4, 3));
     EXPECT_EQ(private_feed.stats().order_events, 3u);
     EXPECT_EQ(private_feed.stats().unreadable, 0u);
 }
@@ -215,9 +215,9 @@ TEST_F(BybitPrivateFeedTest, FundingIsAPaymentNotAnOrderEvent) {
 
     EXPECT_EQ(kinds(events), (std::vector<std::string>{"submitted", "accepted", "filled"}));
     EXPECT_EQ(payments[0].instrument_id, LINEAR);
-    EXPECT_EQ(payments[0].amount, scoof::Money<>(-13020, 5));
+    EXPECT_EQ(payments[0].amount, scoof::Money(-13020, 5));
     EXPECT_EQ(payments[0].ts_venue, std::chrono::milliseconds(28'800'000));
-    EXPECT_EQ(private_feed.tracker().position(LINEAR)->funding(), scoof::Money<>(-13020, 5));
+    EXPECT_EQ(private_feed.tracker().position(LINEAR)->funding(), scoof::Money(-13020, 5));
     EXPECT_EQ(private_feed.stats().funding, 1u);
     EXPECT_EQ(private_feed.stats().order_events, 3u);
 }

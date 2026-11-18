@@ -37,37 +37,37 @@ namespace scoof::sim {
 
         // A fee of `ppm` millionths, as a Rate.
         [[nodiscard]]
-        Rate<> per_million(const std::int64_t ppm) noexcept {
-            return Rate<>(ppm, 6);
+        Rate per_million(const std::int64_t ppm) noexcept {
+            return Rate(ppm, 6);
         }
 
         // `ppm` millionths of `price` times `quantity`, at `currency`'s precision, rounded half
         // away from zero once; zero if it does not fit.
-        Money<> commission(const Price<> price, const Quantity<> quantity, const std::int64_t ppm, const Currency& currency) {
-            return product_at<Money<>>(currency.precision(), price, quantity, per_million(ppm)).value_or(Money<>(0, currency.precision()));
+        Money commission(const Price price, const Quantity quantity, const std::int64_t ppm, const Currency& currency) {
+            return product_at<Money>(currency.precision(), price, quantity, per_million(ppm)).value_or(Money(0, currency.precision()));
         }
 
         // `ppm` millionths of `quantity` of the base currency a pair's buy receives, at
         // `currency`'s precision, rounded half away from zero once; zero if it does not fit.
-        Money<> commission(const Quantity<> quantity, const std::int64_t ppm, const Currency& currency) {
-            return product_at<Money<>>(currency.precision(), quantity, per_million(ppm)).value_or(Money<>(0, currency.precision()));
+        Money commission(const Quantity quantity, const std::int64_t ppm, const Currency& currency) {
+            return product_at<Money>(currency.precision(), quantity, per_million(ppm)).value_or(Money(0, currency.precision()));
         }
 
         // What `position` receives of funding at `rate` with the price at `mark`, at `currency`'s
         // precision, rounded half away from zero, once: below zero when it pays. Nothing if it
         // does not fit.
-        std::optional<Money<>> funding_due(const Position& position, const Rate<> rate, const Price<> mark, const Currency& currency) {
+        std::optional<Money> funding_due(const Position& position, const Rate rate, const Price mark, const Currency& currency) {
             // Longs pay when the rate is above zero, shorts when it is below: a short receives
             // the value times the rate, and a long its opposite.
-            const auto received = product_at<Money<>>(currency.precision(), mark, position.quantity(), rate);
-            return received && position.side() == PositionSide::Long ? checked_sub(Money<>(0, currency.precision()), *received) : received;
+            const auto received = product_at<Money>(currency.precision(), mark, position.quantity(), rate);
+            return received && position.side() == PositionSide::Long ? checked_sub(Money(0, currency.precision()), *received) : received;
         }
 
         // Halfway between `bid` and `ask`, exactly, at one more digit; nothing out of range.
-        std::optional<Price<>> midpoint(const Price<> bid, const Price<> ask) {
-            const auto sum = bid.precision() == ask.precision() && bid.precision() + 1 < DYNAMIC_PRECISION ? checked_add(bid, ask) : std::nullopt;
+        std::optional<Price> midpoint(const Price bid, const Price ask) {
+            const auto sum = bid.precision() == ask.precision() && bid.precision() + 1 < PRECISION_LIMIT ? checked_add(bid, ask) : std::nullopt;
             const auto mid = sum ? checked_mul(*sum, 5) : std::nullopt;
-            return mid ? std::optional(Price<>(mid->raw(), static_cast<FixedPrecision>(bid.precision() + 1))) : std::nullopt;
+            return mid ? std::optional(Price(mid->raw(), static_cast<FixedPrecision>(bid.precision() + 1))) : std::nullopt;
         }
     }
 
@@ -187,7 +187,7 @@ namespace scoof::sim {
         });
     }
 
-    std::optional<Price<>> SimulatedExchange::mark(const Position& position) const {
+    std::optional<Price> SimulatedExchange::mark(const Position& position) const {
         const OrderMatcher* market = matcher(position.instrument_id());
         if (market == nullptr) {
             return std::nullopt;
@@ -196,7 +196,7 @@ namespace scoof::sim {
         return quoted ? quoted : market->last();
     }
 
-    std::optional<Money<>> SimulatedExchange::equity(const std::string_view currency) const {
+    std::optional<Money> SimulatedExchange::equity(const std::string_view currency) const {
         return _account.equity(currency, [this](const Position& position) { return mark(position); });
     }
 
@@ -243,7 +243,7 @@ namespace scoof::sim {
             return reject("insufficient balance");
         }
         const OrderSide side = command.order.side;
-        const Quantity<> quantity = command.order.leaves;
+        const Quantity quantity = command.order.leaves;
         const auto locks_at = command.order.price ? command.order.price : command.order.trigger_price;
         std::vector<MatchEvent> events;
         if (const auto added = matcher->add(std::move(command.order), events); !added) {
@@ -255,7 +255,7 @@ namespace scoof::sim {
                                    .venue_order_id = venue_order_id,
                                    .side = side,
                                    .quantity = quantity,
-                                   .filled = Quantity<>(0, quantity.precision()),
+                                   .filled = Quantity(0, quantity.precision()),
                                    .price = locks_at});
         _balances_changed = true;
         _outbox.emplace_back(OrderAccepted{.client_order_id = id, .venue_order_id = venue_order_id, .ts_venue = venue_time(now), .ts_local = now});
@@ -273,8 +273,8 @@ namespace scoof::sim {
         }
         const InstrumentSpec& spec = matcher->spec();
 
-        std::optional<Quantity<>> quantity;
-        std::optional<Quantity<>> leaves;
+        std::optional<Quantity> quantity;
+        std::optional<Quantity> leaves;
         if (command.quantity) {
             quantity = spec.make_quantity(*command.quantity);
             leaves = quantity ? checked_sub(*quantity, it->second.filled) : std::nullopt;
@@ -337,7 +337,7 @@ namespace scoof::sim {
         return &_matchers.emplace(instrument, OrderMatcher(spec_of(*found), _config.matching)).first->second;
     }
 
-    bool SimulatedExchange::reduces(const InstrumentId& instrument, const OrderSide side, const Quantity<> quantity) const {
+    bool SimulatedExchange::reduces(const InstrumentId& instrument, const OrderSide side, const Quantity quantity) const {
         const Position* position = _account.position(instrument);
         return position != nullptr && position->reduced_by(side) && quantity <= position->quantity();
     }
@@ -421,7 +421,7 @@ namespace scoof::sim {
         if (position == nullptr || !position->is_open() || traded == nullptr) {
             return;
         }
-        std::optional<Price<>> mark = funding.mark_price();
+        std::optional<Price> mark = funding.mark_price();
         if (const OrderMatcher* market = matcher(instrument); !mark && market != nullptr) {
             const auto bid = market->bid();
             const auto ask = market->ask();
@@ -457,11 +457,11 @@ namespace scoof::sim {
         const WorkingOrder& order = command.order;
         const bool buy = order.side == OrderSide::Buy;
         const Currency& spent = buy ? pair.quote_currency() : pair.base_currency();
-        const Money<> held = _account.balance(spent.symbol()).value_or(Money<>(0, spent.precision()));
+        const Money held = _account.balance(spent.symbol()).value_or(Money(0, spent.precision()));
         const auto free = checked_sub(held, locked(spent));
-        std::optional<Money<>> cost = as_money(order.leaves);
+        std::optional<Money> cost = as_money(order.leaves);
         if (buy) {
-            std::optional<Price<>> at = order.price ? order.price : order.trigger_price;
+            std::optional<Price> at = order.price ? order.price : order.trigger_price;
             if (const OrderMatcher* market = matcher(command.instrument); !at && market != nullptr) {
                 at = market->ask() ? market->ask() : market->last();
             }
@@ -474,8 +474,8 @@ namespace scoof::sim {
         return free && cost && *cost <= *free;
     }
 
-    Money<> SimulatedExchange::locked(const Currency& currency) const {
-        Money<> total(0, currency.precision());
+    Money SimulatedExchange::locked(const Currency& currency) const {
+        Money total(0, currency.precision());
         for (const auto& [id, placed]: _placed) {
             const Instrument* instrument = _instruments.find(placed.instrument);
             const auto* pair = instrument ? std::get_if<CurrencyPair>(instrument) : nullptr;
@@ -483,7 +483,7 @@ namespace scoof::sim {
                 continue;
             }
             const auto leaves = checked_sub(placed.quantity, placed.filled);
-            std::optional<Money<>> amount;
+            std::optional<Money> amount;
             if (placed.side == OrderSide::Sell && pair->base_currency().symbol() == currency.symbol() && leaves) {
                 amount = as_money(*leaves);
             } else if (placed.side == OrderSide::Buy && pair->quote_currency().symbol() == currency.symbol() && leaves && placed.price) {
@@ -501,9 +501,9 @@ namespace scoof::sim {
         std::vector<AccountBalance> balances;
         for (const auto& [symbol, balance]: _account.balances()) {
             const Currency* currency = _account.currency(symbol);
-            const Money<> in_orders = locked(*currency);
+            const Money in_orders = locked(*currency);
             // A balance below what is locked is the account's to owe: no more can be locked than it holds.
-            const Money<> held_back = in_orders > balance && balance.raw() >= 0 ? balance : in_orders;
+            const Money held_back = in_orders > balance && balance.raw() >= 0 ? balance : in_orders;
             if (const auto reported = AccountBalance::from_total_locked(*currency, balance, held_back)) {
                 balances.push_back(*reported);
             }

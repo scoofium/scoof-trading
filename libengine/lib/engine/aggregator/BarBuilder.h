@@ -24,7 +24,7 @@ namespace scoof {
             _size_precision(size_precision) {}
 
         // The prices and sizes must be at the precisions the builder was made with.
-        void update(const Price<> price, const Quantity<> size) noexcept {
+        void update(const Price price, const Quantity size) noexcept {
             assert(price.precision() == _price_precision && size.precision() == _size_precision && "an update at other precisions");
             const SignedFixedValue raw = price.raw();
             if (_count == 0) {
@@ -34,7 +34,7 @@ namespace scoof {
                 _low = raw < _low ? raw : _low;
             }
             _close = raw;
-            _volume = (Quantity<>(_volume, _size_precision) + size).raw();
+            _volume = (Quantity(_volume, _size_precision) + size).raw();
             ++_count;
         }
 
@@ -78,8 +78,8 @@ namespace scoof {
 
         // Volume since the last bar.
         [[nodiscard]]
-        Quantity<> volume() const noexcept {
-            return Quantity<>(_volume, _size_precision);
+        Quantity volume() const noexcept {
+            return Quantity(_volume, _size_precision);
         }
 
         [[nodiscard]]
@@ -94,8 +94,8 @@ namespace scoof {
 
     private:
         [[nodiscard]]
-        Price<> price(const SignedFixedValue raw) const noexcept {
-            return Price<>(raw, _price_precision);
+        Price price(const SignedFixedValue raw) const noexcept {
+            return Price(raw, _price_precision);
         }
 
         BarType _bar_type;

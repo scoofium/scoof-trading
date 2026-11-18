@@ -30,7 +30,7 @@ namespace scoof::sim::test {
     }
 
     inline InstrumentSpec btc_spec() {
-        return *InstrumentSpec::from(btc(), Price<>(1, 1), Quantity<>(1, 3), Quantity<>(1, 3));
+        return *InstrumentSpec::from(btc(), Price(1, 1), Quantity(1, 3), Quantity(1, 3));
     }
 
     // Instruments holding BTC_PERPETUAL.
@@ -42,12 +42,12 @@ namespace scoof::sim::test {
 
     // A quote of BTC_PERPETUAL at `bid` and `ask` tenths, of a thousandth each, at `at`.
     inline QuoteTick quote(const std::int64_t bid, const std::int64_t ask, const std::chrono::milliseconds at = std::chrono::milliseconds(0)) {
-        return QuoteTick::from(btc(), scoof::Price<>(bid, 1), scoof::Price<>(ask, 1), scoof::Quantity<>(1000, 3), scoof::Quantity<>(1000, 3), at, at).value();
+        return QuoteTick::from(btc(), scoof::Price(bid, 1), scoof::Price(ask, 1), scoof::Quantity(1000, 3), scoof::Quantity(1000, 3), at, at).value();
     }
 
     // A trade of BTC_PERPETUAL of `size` thousandths at `price` tenths, at `at`.
     inline TradeTick trade(const std::int64_t price, const std::uint64_t size = 1000, const std::chrono::milliseconds at = std::chrono::milliseconds(0)) {
         static std::uint64_t next = 0;
-        return *TradeTick::from(btc(), Price<>(price, 1), Quantity<>(size, 3), AggressorSide::Buyer, std::format("t{}", ++next), at, at);
+        return *TradeTick::from(btc(), Price(price, 1), Quantity(size, 3), AggressorSide::Buyer, std::format("t{}", ++next), at, at);
     }
 }

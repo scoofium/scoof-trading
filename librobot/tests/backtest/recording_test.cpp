@@ -100,7 +100,7 @@ namespace {
             std::vector<TradeTick> trades;
             for (int i = 0; i < 5; ++i) {
                 const auto at = on_7th((i < 2 ? 9h : 10h) + std::chrono::seconds(i));
-                trades.push_back(*TradeTick::from(perp(), Price<>(10000 + i, 2), Quantity<>(1000, 3), AggressorSide::Buyer, std::to_string(i), at, at));
+                trades.push_back(*TradeTick::from(perp(), Price(10000 + i, 2), Quantity(1000, 3), AggressorSide::Buyer, std::to_string(i), at, at));
             }
             record(store::RecordedData::Trades, trades);
         }
@@ -152,7 +152,7 @@ TEST_F(BacktestRecordingTest, ItsInstrumentIsAsListedWhenItsFirstDayWasRecorded)
 TEST_F(BacktestRecordingTest, ItsQuotesAreFilledAgainstWhenThereAreNoBooks) {
     record_trades();
     const auto at = on_7th(9h);
-    record(store::RecordedData::Quotes, std::vector{QuoteTick::from(perp(), scoof::Price<>(9990, 2), scoof::Price<>(10010, 2), scoof::Quantity<>(5000, 3), scoof::Quantity<>(5000, 3), at - 1s, at - 1s).value()});
+    record(store::RecordedData::Quotes, std::vector{QuoteTick::from(perp(), scoof::Price(9990, 2), scoof::Price(10010, 2), scoof::Quantity(5000, 3), scoof::Quantity(5000, 3), at - 1s, at - 1s).value()});
     ASSERT_EQ(run({}), 0);
     EXPECT_TRUE(said.said(ReportLevel::info, ": 2 files of trades, 0 of order books, 1 of quotes"));
     EXPECT_TRUE(said.said(ReportLevel::info, "made of the options")); // none saved
@@ -163,7 +163,7 @@ TEST_F(BacktestRecordingTest, ItsQuotesAreFilledAgainstWhenThereAreNoBooks) {
 TEST_F(BacktestRecordingTest, ItsLiquidationsAreGivenToTheStrategy) {
     record_trades();
     const auto at = on_7th(9h + 500ms);
-    record(store::RecordedData::Liquidations, std::vector{*Liquidation::from(perp(), PositionSide::Long, Price<>(9950, 2), Quantity<>(2000, 3), at, at)});
+    record(store::RecordedData::Liquidations, std::vector{*Liquidation::from(perp(), PositionSide::Long, Price(9950, 2), Quantity(2000, 3), at, at)});
     ASSERT_EQ(run({}), 0) << (said.lines(ReportLevel::error).empty() ? "" : said.lines(ReportLevel::error).front());
     EXPECT_TRUE(said.said(ReportLevel::info, ": 2 files of trades, 0 of order books, 0 of quotes, 0 of funding rates, 1 of liquidations"));
     EXPECT_TRUE(said.said(ReportLevel::info, "hold: a long of 2.000 liquidated at 99.50"));

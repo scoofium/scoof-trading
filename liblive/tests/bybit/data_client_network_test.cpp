@@ -247,7 +247,7 @@ TEST(BybitDataClientNetworkTest, FundingRatesComeFromTheTicker) {
     EXPECT_EQ(rate.instrument_id().value(), "BTCUSDT-LINEAR.BYBIT");
     // Bybit caps BTCUSDT's rate well inside 1%; it is charged at the next funding time, within
     // eight hours, as Bybit's forecast until then.
-    const auto cap = rescale(scoof::Rate<>(1, 2), rate.rate().precision()); // 1%, at the rate's precision: Fixed<> compares only at one
+    const auto cap = rescale(scoof::Rate(1, 2), rate.rate().precision()); // 1%, at the rate's precision: Fixed<> compares only at one
     ASSERT_TRUE(cap);
     EXPECT_LT(scoof::abs(rate.rate()), *cap);
     EXPECT_GT(rate.funding_time(), rate.ts_venue());

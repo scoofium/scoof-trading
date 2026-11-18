@@ -25,7 +25,7 @@ namespace {
 
     // A liquidation of `thousandths` of a position of `side`, at `ts`.
     Liquidation liquidated(const PositionSide side, const std::uint64_t thousandths, const std::chrono::milliseconds ts) {
-        return *Liquidation::from(BTC, side, scoof::Price<>(1000000, 1), scoof::Quantity<>(thousandths, 3), ts, ts);
+        return *Liquidation::from(BTC, side, scoof::Price(1000000, 1), scoof::Quantity(thousandths, 3), ts, ts);
     }
 }
 

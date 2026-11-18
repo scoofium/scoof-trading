@@ -813,13 +813,13 @@ TEST(DataEngineModel, OrderBookDeltasKeepABookUpToDate) {
         ASSERT_TRUE(book.apply(update));
     });
 
-    ASSERT_TRUE(engine.process(deltas({OrderBookDelta::add(BookSide::Bid, Price<>(1000, 1), Quantity<>(5, 3)),
-                                       OrderBookDelta::add(BookSide::Ask, Price<>(1001, 1), Quantity<>(7, 3))}, true, 1)));
-    ASSERT_TRUE(engine.process(deltas({OrderBookDelta::update(BookSide::Bid, Price<>(1000, 1), Quantity<>(2, 3))}, false, 2)));
+    ASSERT_TRUE(engine.process(deltas({OrderBookDelta::add(BookSide::Bid, Price(1000, 1), Quantity(5, 3)),
+                                       OrderBookDelta::add(BookSide::Ask, Price(1001, 1), Quantity(7, 3))}, true, 1)));
+    ASSERT_TRUE(engine.process(deltas({OrderBookDelta::update(BookSide::Bid, Price(1000, 1), Quantity(2, 3))}, false, 2)));
 
     ASSERT_EQ(book.update_count(), 2u);
-    EXPECT_EQ(book.size_at(BookSide::Bid, Price<>(1000, 1)), Quantity<>(2, 3));
-    EXPECT_EQ(book.best_ask()->price, Price<>(1001, 1));
+    EXPECT_EQ(book.size_at(BookSide::Bid, Price(1000, 1)), Quantity(2, 3));
+    EXPECT_EQ(book.best_ask()->price, Price(1001, 1));
     const auto* last = engine.last<scoof::OrderBookDeltas>(id.value());
     ASSERT_NE(last, nullptr);
     EXPECT_EQ(last->sequence(), 2u);

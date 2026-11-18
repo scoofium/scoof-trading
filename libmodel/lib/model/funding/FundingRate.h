@@ -26,7 +26,7 @@ namespace scoof {
     // when it gave one.
     class FundingRate final: public Message {
     public:
-        FundingRate(const InstrumentId& instrument_id, const Rate<> rate, const VenueTime funding_time, const std::optional<Price<>> mark_price,
+        FundingRate(const InstrumentId& instrument_id, const Rate rate, const VenueTime funding_time, const std::optional<Price> mark_price,
                     const VenueTime ts_venue, const LocalTime ts_local) noexcept:
             Message(ts_venue, ts_local),
             _instrument_id(instrument_id),
@@ -40,7 +40,7 @@ namespace scoof {
         }
 
         [[nodiscard]]
-        Rate<> rate() const noexcept {
+        Rate rate() const noexcept {
             return _rate;
         }
 
@@ -51,7 +51,7 @@ namespace scoof {
         }
 
         [[nodiscard]]
-        const std::optional<Price<>>& mark_price() const noexcept {
+        const std::optional<Price>& mark_price() const noexcept {
             return _mark_price;
         }
 
@@ -63,8 +63,8 @@ namespace scoof {
 
     private:
         InstrumentId _instrument_id;
-        Rate<> _rate;
-        std::optional<Price<>> _mark_price;
+        Rate _rate;
+        std::optional<Price> _mark_price;
         VenueTime _funding_time;
     };
 
@@ -82,8 +82,8 @@ namespace scoof {
         };
 
         [[nodiscard]]
-        static std::expected<FundingRate, FieldError> make(const InstrumentId& instrument_id, const Rate<> rate, const VenueTime funding_time,
-                                                           const std::optional<Price<>> mark_price, const VenueTime ts_venue,
+        static std::expected<FundingRate, FieldError> make(const InstrumentId& instrument_id, const Rate rate, const VenueTime funding_time,
+                                                           const std::optional<Price> mark_price, const VenueTime ts_venue,
                                                            const LocalTime ts_local) noexcept {
             return FundingRate(instrument_id, rate, funding_time, mark_price, ts_venue, ts_local);
         }

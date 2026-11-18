@@ -37,19 +37,19 @@ namespace {
 
     // A pair of every limit, its maximum finer than its step, as Bybit gives a spot's.
     Instrument pair() {
-        const auto spec = InstrumentSpec::from(*InstrumentId::from("BTCUSDT-SPOT.BYBIT"), Price<>(1, 2), Quantity<>(1, 6), Quantity<>(48, 6), Quantity<>(7173956243, 8),
-                                               Money<>(5, 0), Quantity<>(150, 0));
+        const auto spec = InstrumentSpec::from(*InstrumentId::from("BTCUSDT-SPOT.BYBIT"), Price(1, 2), Quantity(1, 6), Quantity(48, 6), Quantity(7173956243, 8),
+                                               Money(5, 0), Quantity(150, 0));
         return *CurrencyPair::from(*spec, BTC, USDT);
     }
 
     // A perpetual of no limits but its minimum, sized in contracts of 0.01 BTC, as OKX's are.
     Instrument perpetual() {
-        const auto spec = InstrumentSpec::from(*InstrumentId::from("BTC-USDT-SWAP.OKX"), Price<>(10, 2), Quantity<>(1, 2), Quantity<>(1, 2));
-        return *CryptoPerpetual::from(*spec, BTC, USDT, USDT, Quantity<>(1, 2));
+        const auto spec = InstrumentSpec::from(*InstrumentId::from("BTC-USDT-SWAP.OKX"), Price(10, 2), Quantity(1, 2), Quantity(1, 2));
+        return *CryptoPerpetual::from(*spec, BTC, USDT, USDT, Quantity(1, 2));
     }
 
     Instrument future() {
-        const auto spec = InstrumentSpec::from(*InstrumentId::from("BTCUSDT-27MAR27.BYBIT"), Price<>(5, 1), Quantity<>(1, 3), Quantity<>(1, 3), Quantity<>(1000, 0));
+        const auto spec = InstrumentSpec::from(*InstrumentId::from("BTCUSDT-27MAR27.BYBIT"), Price(5, 1), Quantity(1, 3), Quantity(1, 3), Quantity(1000, 0));
         return *CryptoFuture::from(*spec, BTC, USDT, USDT, VenueTime(1'790'000'000'000ms), VenueTime(1'806'134'400'000ms));
     }
 
@@ -155,7 +155,7 @@ TEST(InstrumentMetadataTest, AWrittenFileSaysWhatItIsOf) {
     {
         auto writer = store::ParquetWriter<TradeTick>::create(path, store::instrument_options<TradeTick>(instrument));
         ASSERT_TRUE(writer) << writer.error().detail;
-        const auto trade = TradeTick::from(spec_of(instrument).id(), Price<>(6700010, 2), Quantity<>(5, 2), AggressorSide::Buyer, "1", 60'000ms, 60'000ms);
+        const auto trade = TradeTick::from(spec_of(instrument).id(), Price(6700010, 2), Quantity(5, 2), AggressorSide::Buyer, "1", 60'000ms, 60'000ms);
         ASSERT_TRUE(trade);
         ASSERT_TRUE(writer->write(*trade));
         ASSERT_TRUE(writer->close());

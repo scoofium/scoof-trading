@@ -30,7 +30,7 @@ namespace scoof {
     //   BarType it refers to. A type that cannot be built from what it shows has none, and is
     //   only written.
     //
-    // A field's value is a value of the model (a Price<>, an InstrumentId, a BarType, ...), a
+    // A field's value is a value of the model (a Price, an InstrumentId, a BarType, ...), a
     // time, a flag, a whole number, text (std::string_view), an std::optional of one, or a list
     // (an std::span of the items its type holds), which make() takes as an std::vector: see
     // ReadValue. Each format takes the kinds it can hold, and refuses the others as it compiles.

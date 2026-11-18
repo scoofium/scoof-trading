@@ -65,10 +65,9 @@ namespace {
     }
     BENCHMARK(BM_Spread_Raw);
 
-    template<std::uint8_t P>
     void BM_Spread_Price(benchmark::State& state) {
-        const auto p = make<Price<P>>(PRICES, [](const std::int64_t raw) { return Price<P>(raw, 2); });
-        std::vector<Price<P>> out(COUNT, Price<P>(0, 2));
+        const auto p = make<Price>(PRICES, [](const std::int64_t raw) { return Price(raw, 2); });
+        std::vector<Price> out(COUNT, Price(0, 2));
         for (auto _: state) {
             for (std::size_t i = 0; i < COUNT; ++i) {
                 out[i] = p[COUNT - 1 - i] - p[i];
@@ -78,8 +77,7 @@ namespace {
         }
         count_items(state);
     }
-    BENCHMARK(BM_Spread_Price<2>)->Name("BM_Spread_Price<2>");
-    BENCHMARK(BM_Spread_Price<scoof::DYNAMIC_PRECISION>)->Name("BM_Spread_Price<>");
+    BENCHMARK(BM_Spread_Price);
 
     // notional[i] = price[i] * size[i]
 
@@ -99,9 +97,9 @@ namespace {
     BENCHMARK(BM_Notional_Raw);
 
     void BM_Notional_Fixed(benchmark::State& state) {
-        const auto p = make<Fixed<2>>(PRICES, [](const std::int64_t raw) { return Fixed<2>(static_cast<std::uint64_t>(raw), 2); });
-        const auto q = make<Fixed<8>>(SIZES, [](const std::int64_t raw) { return Fixed<8>(static_cast<std::uint64_t>(raw), 8); });
-        std::vector<Fixed<10>> out(COUNT, Fixed<10>(0, 10));
+        const auto p = make<Fixed<>>(PRICES, [](const std::int64_t raw) { return Fixed<>(static_cast<std::uint64_t>(raw), 2); });
+        const auto q = make<Fixed<>>(SIZES, [](const std::int64_t raw) { return Fixed<>(static_cast<std::uint64_t>(raw), 8); });
+        std::vector<Fixed<>> out(COUNT, Fixed<>(0, 10));
         for (auto _: state) {
             for (std::size_t i = 0; i < COUNT; ++i) {
                 out[i] = p[i] * q[i];
@@ -113,10 +111,9 @@ namespace {
     }
     BENCHMARK(BM_Notional_Fixed);
 
-    template<std::uint8_t P, std::uint8_t Q>
     void BM_Notional_PriceTimesQuantity(benchmark::State& state) {
-        const auto p = make<Price<P>>(PRICES, [](const std::int64_t raw) { return Price<P>(raw, 2); });
-        const auto q = make<Quantity<Q>>(SIZES, [](const std::int64_t raw) { return Quantity<Q>(static_cast<std::uint64_t>(raw), 8); });
+        const auto p = make<Price>(PRICES, [](const std::int64_t raw) { return Price(raw, 2); });
+        const auto q = make<Quantity>(SIZES, [](const std::int64_t raw) { return Quantity(static_cast<std::uint64_t>(raw), 8); });
         using Result = decltype(p[0] * q[0]);
         std::vector<Result> out(COUNT, Result(0, 10));
         for (auto _: state) {
@@ -128,15 +125,13 @@ namespace {
         }
         count_items(state);
     }
-    BENCHMARK(BM_Notional_PriceTimesQuantity<2, 8>)->Name("BM_Notional_Price<2>*Quantity<8>");
-    BENCHMARK(BM_Notional_PriceTimesQuantity<scoof::DYNAMIC_PRECISION, scoof::DYNAMIC_PRECISION>)->Name("BM_Notional_Price<>*Quantity<>");
+    BENCHMARK(BM_Notional_PriceTimesQuantity);
 
     // mid[i] = (bid[i] + ask[i]) / 2, rounded half away from zero.
 
-    template<std::uint8_t P>
     void BM_Mid_Price(benchmark::State& state) {
-        const auto p = make<Price<P>>(PRICES, [](const std::int64_t raw) { return Price<P>(raw, 2); });
-        std::vector<Price<P>> out(COUNT, Price<P>(0, 2));
+        const auto p = make<Price>(PRICES, [](const std::int64_t raw) { return Price(raw, 2); });
+        std::vector<Price> out(COUNT, Price(0, 2));
         for (auto _: state) {
             for (std::size_t i = 0; i < COUNT; ++i) {
                 out[i] = (p[i] + p[COUNT - 1 - i]) / 2;
@@ -146,11 +141,11 @@ namespace {
         }
         count_items(state);
     }
-    BENCHMARK(BM_Mid_Price<2>)->Name("BM_Mid_Price<2>");
+    BENCHMARK(BM_Mid_Price);
 
     void BM_Mid_Fixed(benchmark::State& state) {
-        const auto p = make<Fixed<2>>(PRICES, [](const std::int64_t raw) { return Fixed<2>(static_cast<std::uint64_t>(raw), 2); });
-        std::vector<Fixed<2>> out(COUNT, Fixed<2>(0, 2));
+        const auto p = make<Fixed<>>(PRICES, [](const std::int64_t raw) { return Fixed<>(static_cast<std::uint64_t>(raw), 2); });
+        std::vector<Fixed<>> out(COUNT, Fixed<>(0, 2));
         for (auto _: state) {
             for (std::size_t i = 0; i < COUNT; ++i) {
                 out[i] = (p[i] + p[COUNT - 1 - i]) / 2;

@@ -56,8 +56,8 @@ namespace {
         // A limit order come to rest, or what it did at once.
         Fills rest(const std::string_view id, const OrderSide side, const std::uint64_t size, const std::int64_t price) {
             std::vector<MatchEvent> out;
-            EXPECT_TRUE(matcher.add(WorkingOrder{.id = *ClientOrderId::from(id), .side = side, .type = scoof::OrderType::Limit, .leaves = Quantity<>(size, 3),
-                                                 .price = Price<>(price, 1)},
+            EXPECT_TRUE(matcher.add(WorkingOrder{.id = *ClientOrderId::from(id), .side = side, .type = scoof::OrderType::Limit, .leaves = Quantity(size, 3),
+                                                 .price = Price(price, 1)},
                                     out));
             return fills(out);
         }
@@ -65,14 +65,14 @@ namespace {
         // The top of the book: `bid_size` bid at `bid`, `ask_size` offered at `ask`.
         Fills top(const std::int64_t bid, const std::uint64_t bid_size, const std::int64_t ask, const std::uint64_t ask_size) {
             std::vector<MatchEvent> out;
-            matcher.on_quote(scoof::QuoteTick::from(btc(), scoof::Price<>(bid, 1), scoof::Price<>(ask, 1), scoof::Quantity<>(bid_size, 3), scoof::Quantity<>(ask_size, 3), 0ms, 0ms).value(), out);
+            matcher.on_quote(scoof::QuoteTick::from(btc(), scoof::Price(bid, 1), scoof::Price(ask, 1), scoof::Quantity(bid_size, 3), scoof::Quantity(ask_size, 3), 0ms, 0ms).value(), out);
             return fills(out);
         }
 
         // A trade of `size` at `price`, by a seller unless said.
         Fills traded(const std::int64_t price, const std::uint64_t size, const AggressorSide aggressor = AggressorSide::Seller) {
             std::vector<MatchEvent> out;
-            matcher.on_trade(*scoof::TradeTick::from(btc(), Price<>(price, 1), Quantity<>(size, 3), aggressor, std::format("t{}", ++_trades), 0ms, 0ms), out);
+            matcher.on_trade(*scoof::TradeTick::from(btc(), Price(price, 1), Quantity(size, 3), aggressor, std::format("t{}", ++_trades), 0ms, 0ms), out);
             return fills(out);
         }
 
@@ -164,9 +164,9 @@ TEST_F(QueuePositionTest, APriceBehindTheBestHasNoQueueKnownUntilTheMarketShowsI
 TEST_F(QueuePositionTest, WithTheBookEveryPricesQueueIsKnown) {
     // Bids of 5.000 at 100.0 and 7.000 at 99.0, 5.000 offered at 100.5.
     matcher.on_book(*OrderBookDeltas::from(btc(), 1, 3,
-                                           {OrderBookDelta::update(BookSide::Bid, Price<>(1000, 1), Quantity<>(5000, 3)),
-                                            OrderBookDelta::update(BookSide::Bid, Price<>(990, 1), Quantity<>(7000, 3)),
-                                            OrderBookDelta::update(BookSide::Ask, Price<>(1005, 1), Quantity<>(5000, 3))},
+                                           {OrderBookDelta::update(BookSide::Bid, Price(1000, 1), Quantity(5000, 3)),
+                                            OrderBookDelta::update(BookSide::Bid, Price(990, 1), Quantity(7000, 3)),
+                                            OrderBookDelta::update(BookSide::Ask, Price(1005, 1), Quantity(5000, 3))},
                                            true, 1, 0ms, 0ms));
     top(1000, 5000, 1005, 5000);
     rest("b1", OrderSide::Buy, 1000, 990);
@@ -175,16 +175,16 @@ TEST_F(QueuePositionTest, WithTheBookEveryPricesQueueIsKnown) {
     EXPECT_EQ(ahead("b2"), 0u); // a price with no level, between two the book has: alone there
 
     // The level shrinks below its place: it moves up with it.
-    matcher.on_book(*OrderBookDeltas::from(btc(), 1, 3, {OrderBookDelta::update(BookSide::Bid, Price<>(990, 1), Quantity<>(2500, 3))}, false, 2, 0ms, 0ms));
+    matcher.on_book(*OrderBookDeltas::from(btc(), 1, 3, {OrderBookDelta::update(BookSide::Bid, Price(990, 1), Quantity(2500, 3))}, false, 2, 0ms, 0ms));
     EXPECT_EQ(ahead("b1"), 2500u);
 }
 
 TEST_F(QueuePositionTest, APricePastTheBooksLastLevelHasNoQueueKnownUntilTheBookReachesIt) {
     // Bids of 5.000 at 100.0 and 7.000 at 99.0, 5.000 offered at 100.5: all that was recorded.
     matcher.on_book(*OrderBookDeltas::from(btc(), 1, 3,
-                                           {OrderBookDelta::update(BookSide::Bid, Price<>(1000, 1), Quantity<>(5000, 3)),
-                                            OrderBookDelta::update(BookSide::Bid, Price<>(990, 1), Quantity<>(7000, 3)),
-                                            OrderBookDelta::update(BookSide::Ask, Price<>(1005, 1), Quantity<>(5000, 3))},
+                                           {OrderBookDelta::update(BookSide::Bid, Price(1000, 1), Quantity(5000, 3)),
+                                            OrderBookDelta::update(BookSide::Bid, Price(990, 1), Quantity(7000, 3)),
+                                            OrderBookDelta::update(BookSide::Ask, Price(1005, 1), Quantity(5000, 3))},
                                            true, 1, 0ms, 0ms));
     top(1000, 5000, 1005, 5000);
     rest("b1", OrderSide::Buy, 1000, 985); // deeper than the book tells: what rests there is not known
@@ -194,10 +194,10 @@ TEST_F(QueuePositionTest, APricePastTheBooksLastLevelHasNoQueueKnownUntilTheBook
     EXPECT_TRUE(traded(985, 9000).empty()); // at its price, but its place is not known
 
     // The book shows its price: it joins the back of what is there.
-    matcher.on_book(*OrderBookDeltas::from(btc(), 1, 3, {OrderBookDelta::update(BookSide::Bid, Price<>(985, 1), Quantity<>(3000, 3))}, false, 2, 0ms, 0ms));
+    matcher.on_book(*OrderBookDeltas::from(btc(), 1, 3, {OrderBookDelta::update(BookSide::Bid, Price(985, 1), Quantity(3000, 3))}, false, 2, 0ms, 0ms));
     EXPECT_EQ(ahead("b1"), 3000u);
     // And one past the other's, which is then within the levels, with nothing at it.
-    matcher.on_book(*OrderBookDeltas::from(btc(), 1, 3, {OrderBookDelta::update(BookSide::Ask, Price<>(1015, 1), Quantity<>(2000, 3))}, false, 3, 0ms, 0ms));
+    matcher.on_book(*OrderBookDeltas::from(btc(), 1, 3, {OrderBookDelta::update(BookSide::Ask, Price(1015, 1), Quantity(2000, 3))}, false, 3, 0ms, 0ms));
     EXPECT_EQ(ahead("s1"), 0u);
 }
 
@@ -228,13 +228,13 @@ TEST_F(QueuePositionTest, AnOrderThatMovesOrGrowsJoinsTheBackAgain) {
     // Made smaller, it keeps its place.
     std::vector<MatchEvent> out;
     const auto id = *ClientOrderId::from("b1");
-    ASSERT_TRUE(matcher.modify(id, Quantity<>(1500, 3), std::nullopt, std::nullopt, out));
+    ASSERT_TRUE(matcher.modify(id, Quantity(1500, 3), std::nullopt, std::nullopt, out));
     EXPECT_EQ(ahead("b1"), 1000u);
     // Made larger, it gives it up, for the back of what the price shows now.
-    ASSERT_TRUE(matcher.modify(id, Quantity<>(1800, 3), std::nullopt, std::nullopt, out));
+    ASSERT_TRUE(matcher.modify(id, Quantity(1800, 3), std::nullopt, std::nullopt, out));
     EXPECT_EQ(ahead("b1"), 6000u);
     // Moved to a price that betters the best, it is first there.
-    ASSERT_TRUE(matcher.modify(id, std::nullopt, Price<>(1002, 1), std::nullopt, out));
+    ASSERT_TRUE(matcher.modify(id, std::nullopt, Price(1002, 1), std::nullopt, out));
     EXPECT_EQ(ahead("b1"), 0u);
     EXPECT_TRUE(out.empty());
 }

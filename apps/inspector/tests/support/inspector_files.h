@@ -35,8 +35,8 @@
 namespace scoof::inspector::test {
     // A perpetual of OKX's, of `tick` as its price increment, in hundredths.
     inline Instrument perpetual(const std::string_view id = "BTC-USDT-SWAP.OKX", const std::int64_t tick = 10) {
-        const auto spec = InstrumentSpec::from(*InstrumentId::from(id), Price<>(tick, 2), Quantity<>(1, 2), Quantity<>(1, 2));
-        return *CryptoPerpetual::from(*spec, *Currency::from(8, "BTC"), *Currency::from(6, "USDT"), *Currency::from(6, "USDT"), Quantity<>(1, 2));
+        const auto spec = InstrumentSpec::from(*InstrumentId::from(id), Price(tick, 2), Quantity(1, 2), Quantity(1, 2));
+        return *CryptoPerpetual::from(*spec, *Currency::from(8, "BTC"), *Currency::from(6, "USDT"), *Currency::from(6, "USDT"), Quantity(1, 2));
     }
 
     // Trades of `instrument` at each of `times` written to `path`, its instrument in the file's
@@ -48,7 +48,7 @@ namespace scoof::inspector::test {
             throw std::runtime_error(writer.error().detail);
         }
         for (const auto at: times) {
-            const auto trade = TradeTick::from(spec_of(instrument).id(), Price<>(6700010, 2), Quantity<>(5, 2), AggressorSide::Seller, "7", at, at + std::chrono::milliseconds(3));
+            const auto trade = TradeTick::from(spec_of(instrument).id(), Price(6700010, 2), Quantity(5, 2), AggressorSide::Seller, "7", at, at + std::chrono::milliseconds(3));
             if (!trade || !writer->write(*trade)) {
                 throw std::runtime_error("a trade could not be written");
             }
@@ -67,7 +67,7 @@ namespace scoof::inspector::test {
         if (!writer) {
             throw std::runtime_error(writer.error().detail);
         }
-        const auto bar = Bar::from(bar_type, Price<>(670000, 1), Price<>(670100, 1), Price<>(669900, 1), Price<>(670050, 1), Quantity<>(5, 2), closed, closed + std::chrono::milliseconds(3));
+        const auto bar = Bar::from(bar_type, Price(670000, 1), Price(670100, 1), Price(669900, 1), Price(670050, 1), Quantity(5, 2), closed, closed + std::chrono::milliseconds(3));
         if (!bar || !writer->write(*bar)) {
             throw std::runtime_error("a bar could not be written");
         }

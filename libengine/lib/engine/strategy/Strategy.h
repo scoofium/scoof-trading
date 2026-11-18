@@ -296,12 +296,12 @@ namespace scoof {
             return params.client_order_id;
         }
 
-        OrderResult market(const InstrumentId& instrument, const OrderSide side, const Quantity<> quantity, const bool reduce_only = false) {
+        OrderResult market(const InstrumentId& instrument, const OrderSide side, const Quantity quantity, const bool reduce_only = false) {
             return submit(instrument, OrderParams{.client_order_id = placeholder_id(), .side = side, .type = OrderType::Market, .quantity = quantity,
                                                   .time_in_force = TimeInForce::ImmediateOrCancel, .reduce_only = reduce_only});
         }
 
-        OrderResult limit(const InstrumentId& instrument, const OrderSide side, const Quantity<> quantity, const Price<> price,
+        OrderResult limit(const InstrumentId& instrument, const OrderSide side, const Quantity quantity, const Price price,
                           const TimeInForce time_in_force = TimeInForce::GoodTillCancel, const bool post_only = false, const bool reduce_only = false) {
             return submit(instrument, OrderParams{.client_order_id = placeholder_id(), .side = side, .type = OrderType::Limit, .quantity = quantity, .price = price,
                                                   .time_in_force = time_in_force, .post_only = post_only, .reduce_only = reduce_only});

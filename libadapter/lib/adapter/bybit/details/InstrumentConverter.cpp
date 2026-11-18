@@ -28,7 +28,7 @@ namespace scoof::adapter::bybit::details {
             if (!id || !size_increment || !min_quantity || !max_quantity || (info.max_market_order_qty && !max_market_quantity)) {
                 return std::nullopt;
             }
-            const std::optional<Money<>> min_notional = info.min_notional ? std::optional(to_money(*info.min_notional)) : std::nullopt;
+            const std::optional<Money> min_notional = info.min_notional ? std::optional(to_money(*info.min_notional)) : std::nullopt;
             return InstrumentSpec::from(*id, to_price(info.tick_size), *size_increment, *min_quantity, *max_quantity, min_notional, max_market_quantity);
         }
     }

@@ -57,7 +57,7 @@ namespace {
         return parts;
     }
 
-    std::vector<std::string> encoded_position(const scoof::Position& position, const std::optional<Price<>> mark) {
+    std::vector<std::string> encoded_position(const scoof::Position& position, const std::optional<Price> mark) {
         std::vector<std::string> parts;
         scoof::redis::encode(scoof::MarkedPosition(position, mark), parts, scoof::redis::Absent::empty);
         return parts;
@@ -90,23 +90,23 @@ namespace {
     }
 
     TradeTick trade() {
-        return *TradeTick::from(BTC, Price<>(6700050, 2), Quantity<>(1200, 3), scoof::AggressorSide::Seller, "a1b2-c3", 1'700'000'000'123ms, 1'700'000'000'130ms);
+        return *TradeTick::from(BTC, Price(6700050, 2), Quantity(1200, 3), scoof::AggressorSide::Seller, "a1b2-c3", 1'700'000'000'123ms, 1'700'000'000'130ms);
     }
 
     QuoteTick quote() {
-        return QuoteTick::from(BTC, scoof::Price<>(670000, 1), scoof::Price<>(670005, 1), scoof::Quantity<>(1500, 3), scoof::Quantity<>(20, 3), 1'700'000'000'000ms, 1'700'000'000'004ms).value();
+        return QuoteTick::from(BTC, scoof::Price(670000, 1), scoof::Price(670005, 1), scoof::Quantity(1500, 3), scoof::Quantity(20, 3), 1'700'000'000'000ms, 1'700'000'000'004ms).value();
     }
 
-    FundingRate funding(const std::optional<Price<>> mark) {
-        return FundingRate(BTC, Rate<>(-125, 6), 1'700'006'400'000ms, mark, 1'700'000'000'000ms, 1'700'000'000'002ms);
+    FundingRate funding(const std::optional<Price> mark) {
+        return FundingRate(BTC, Rate(-125, 6), 1'700'006'400'000ms, mark, 1'700'000'000'000ms, 1'700'000'000'002ms);
     }
 
     OrderBookDeltas book() {
         std::vector deltas{
             OrderBookDelta::clear(),
-            OrderBookDelta::add(BookSide::Bid, Price<>(670000, 1), Quantity<>(1200, 3)),
-            OrderBookDelta::update(BookSide::Ask, Price<>(670010, 1), Quantity<>(0, 3)),
-            OrderBookDelta::remove(BookSide::Ask, Price<>(670020, 1)),
+            OrderBookDelta::add(BookSide::Bid, Price(670000, 1), Quantity(1200, 3)),
+            OrderBookDelta::update(BookSide::Ask, Price(670010, 1), Quantity(0, 3)),
+            OrderBookDelta::remove(BookSide::Ask, Price(670020, 1)),
         };
         return *OrderBookDeltas::from(BTC, 1, 3, std::move(deltas), true, 42, 1'700'000'000'000ms, 1'700'000'000'001ms);
     }
@@ -123,8 +123,8 @@ TEST(RedisCodecTest, TradeRoundTrips) {
     const auto decoded = scoof::redis::decode<TradeTick>(FieldList(parts));
     ASSERT_TRUE(decoded) << to_string(decoded.error().errc) << " " << decoded.error().field;
     EXPECT_EQ(decoded->instrument_id(), BTC);
-    EXPECT_EQ(decoded->price(), Price<>(6700050, 2));
-    EXPECT_EQ(decoded->size(), Quantity<>(1200, 3));
+    EXPECT_EQ(decoded->price(), Price(6700050, 2));
+    EXPECT_EQ(decoded->size(), Quantity(1200, 3));
     EXPECT_EQ(decoded->aggressor(), scoof::AggressorSide::Seller);
     EXPECT_EQ(decoded->trade_id(), "a1b2-c3");
     EXPECT_EQ(decoded->ts_venue(), 1'700'000'000'123ms);
@@ -139,10 +139,10 @@ TEST(RedisCodecTest, QuoteRoundTrips) {
     const auto decoded = scoof::redis::decode<QuoteTick>(FieldList(parts));
     ASSERT_TRUE(decoded);
     EXPECT_EQ(decoded->instrument_id(), BTC);
-    EXPECT_EQ(decoded->bid(), Price<>(670000, 1));
-    EXPECT_EQ(decoded->ask(), Price<>(670005, 1));
-    EXPECT_EQ(decoded->bid_size(), Quantity<>(1500, 3));
-    EXPECT_EQ(decoded->ask_size(), Quantity<>(20, 3));
+    EXPECT_EQ(decoded->bid(), Price(670000, 1));
+    EXPECT_EQ(decoded->ask(), Price(670005, 1));
+    EXPECT_EQ(decoded->bid_size(), Quantity(1500, 3));
+    EXPECT_EQ(decoded->ask_size(), Quantity(20, 3));
     EXPECT_EQ(decoded->ts_venue(), 1'700'000'000'000ms);
     EXPECT_EQ(decoded->ts_local(), 1'700'000'000'004ms);
 }
@@ -157,18 +157,18 @@ TEST(RedisCodecTest, QuoteOfPricesAtTwoPrecisionsIsInvalid) {
 
 TEST(RedisCodecTest, BarRoundTripsOfItsType) {
     const auto type = *BarType::from("BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL");
-    const auto bar = *Bar::from(type, Price<>(670000, 1), Price<>(670500, 1), Price<>(669800, 1), Price<>(670100, 1), Quantity<>(12345, 3), 1'700'000'060'000ms, 1'700'000'060'010ms);
+    const auto bar = *Bar::from(type, Price(670000, 1), Price(670500, 1), Price(669800, 1), Price(670100, 1), Quantity(12345, 3), 1'700'000'060'000ms, 1'700'000'060'010ms);
     const auto parts = encoded(bar);
     EXPECT_EQ(value_of(parts, "bar_type"), "BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL");
 
     const auto decoded = scoof::redis::decode<Bar>(FieldList(parts), type);
     ASSERT_TRUE(decoded);
     EXPECT_EQ(&decoded->bar_type(), &type);
-    EXPECT_EQ(decoded->open(), Price<>(670000, 1));
-    EXPECT_EQ(decoded->high(), Price<>(670500, 1));
-    EXPECT_EQ(decoded->low(), Price<>(669800, 1));
-    EXPECT_EQ(decoded->close(), Price<>(670100, 1));
-    EXPECT_EQ(decoded->volume(), Quantity<>(12345, 3));
+    EXPECT_EQ(decoded->open(), Price(670000, 1));
+    EXPECT_EQ(decoded->high(), Price(670500, 1));
+    EXPECT_EQ(decoded->low(), Price(669800, 1));
+    EXPECT_EQ(decoded->close(), Price(670100, 1));
+    EXPECT_EQ(decoded->volume(), Quantity(12345, 3));
     EXPECT_EQ(decoded->ts_venue(), 1'700'000'060'000ms);
 
     const auto other = *BarType::from("BTCUSDT-LINEAR.BYBIT-5-MINUTE-LAST-EXTERNAL");
@@ -182,13 +182,13 @@ TEST(RedisCodecTest, BarRoundTripsOfItsType) {
 }
 
 TEST(RedisCodecTest, FundingRoundTripsWithAndWithoutAMarkPrice) {
-    const auto marked = encoded(funding(Price<>(670012, 1)));
+    const auto marked = encoded(funding(Price(670012, 1)));
     EXPECT_EQ(value_of(marked, "rate"), "-0.000125");
     const auto decoded = scoof::redis::decode<FundingRate>(FieldList(marked));
     ASSERT_TRUE(decoded);
-    EXPECT_EQ(decoded->rate(), Rate<>(-125, 6));
+    EXPECT_EQ(decoded->rate(), Rate(-125, 6));
     EXPECT_EQ(decoded->funding_time(), 1'700'006'400'000ms);
-    EXPECT_EQ(decoded->mark_price(), Price<>(670012, 1));
+    EXPECT_EQ(decoded->mark_price(), Price(670012, 1));
 
     const auto unmarked = encoded(funding(std::nullopt));
     EXPECT_FALSE(value_of(unmarked, "mark_price"));
@@ -269,7 +269,7 @@ TEST(RedisCodecTest, UnknownFieldsArePassedOverAndTheFirstOfANameCounts) {
     parts.insert(parts.end(), {"price", "1.00"}); // a second price, after the first
     const auto decoded = scoof::redis::decode<TradeTick>(FieldList(parts));
     ASSERT_TRUE(decoded);
-    EXPECT_EQ(decoded->price(), Price<>(6700050, 2));
+    EXPECT_EQ(decoded->price(), Price(6700050, 2));
 }
 
 TEST(RedisCodecTest, EncodeAppendsToWhatIsThere) {
@@ -288,10 +288,10 @@ TEST(RedisCodecTest, AFillIsWrittenWhole) {
                                   .instrument_id = BTC,
                                   .trade_id = *scoof::TradeId::from("t-1"),
                                   .side = scoof::OrderSide::Sell,
-                                  .last_quantity = Quantity<>(1200, 3),
-                                  .last_price = Price<>(670005, 1),
+                                  .last_quantity = Quantity(1200, 3),
+                                  .last_price = Price(670005, 1),
                                   .liquidity_side = scoof::LiquiditySide::Maker,
-                                  .commission = Money<>(-25, 8),
+                                  .commission = Money(-25, 8),
                                   .commission_currency = usdt,
                                   .ts_venue = 7ms,
                                   .ts_local = 8ms};
@@ -323,7 +323,7 @@ TEST(RedisCodecTest, APositionHasEveryFieldEmptyOnesToo) {
     EXPECT_EQ(value_of(all, "fills"), "0");
 
     // A mark at another precision than the instrument's values nothing, so is no mark.
-    const auto mismatched = encoded_position(flat, Price<>(67000, 0));
+    const auto mismatched = encoded_position(flat, Price(67000, 0));
     EXPECT_EQ(value_of(mismatched, "mark"), "");
 }
 
@@ -367,7 +367,7 @@ TEST(RedisCodecTest, ABookOfAPrecisionThatIsNoneIsInvalid) {
 TEST(RedisCodecTest, ABarOfAnotherTypeIsInvalidBeforeAnythingElse) {
     // Its make() checks the type first: an entry of another stream is refused as such.
     const auto type = *BarType::from("BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL");
-    const auto bar = *Bar::from(type, Price<>(670000, 1), Price<>(670500, 1), Price<>(669800, 1), Price<>(670100, 1), Quantity<>(12345, 3), 1ms, 2ms);
+    const auto bar = *Bar::from(type, Price(670000, 1), Price(670500, 1), Price(669800, 1), Price(670100, 1), Quantity(12345, 3), 1ms, 2ms);
     const auto other = *BarType::from("ETHUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL");
     const auto decoded = scoof::redis::decode<Bar>(FieldList(with(encoded(bar), "high", "67050.00")), other);
     ASSERT_FALSE(decoded);

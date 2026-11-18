@@ -59,7 +59,7 @@ namespace {
 
     // A level of the BTC perpetual: `price` tenths, `size` thousandths.
     OrderBookDelta level(const BookSide side, const std::int64_t price, const std::uint64_t size) {
-        return OrderBookDelta::update(side, Price<>(price, 1), Quantity<>(size, 3));
+        return OrderBookDelta::update(side, Price(price, 1), Quantity(size, 3));
     }
 
     OrderBookDeltas update(const std::uint64_t sequence, const std::chrono::milliseconds at, std::vector<OrderBookDelta> deltas, const bool snapshot = false) {
@@ -95,8 +95,8 @@ TEST(BookQuoteSourceTest, AQuoteFollowsEachUpdateThatChangesTheTop) {
 
     // The book it kept is as the updates left it.
     ASSERT_NE(source.book(btc()), nullptr);
-    EXPECT_EQ(source.book(btc())->best_bid()->price, Price<>(649990, 1));
-    EXPECT_EQ(source.book(btc())->best_bid()->size, Quantity<>(7000, 3));
+    EXPECT_EQ(source.book(btc())->best_bid()->price, Price(649990, 1));
+    EXPECT_EQ(source.book(btc())->best_bid()->size, Quantity(7000, 3));
     EXPECT_EQ(source.book(*scoof::InstrumentId::from("ETHUSDT-LINEAR.BYBIT")), nullptr);
 }
 
@@ -109,8 +109,8 @@ TEST(BookQuoteSourceTest, TheQuoteIsTimedAsItsUpdate) {
     EXPECT_EQ(quote.instrument_id(), btc());
     EXPECT_EQ(quote.ts_venue(), 1s);
     EXPECT_EQ(quote.ts_local(), 1s + 5ms);
-    EXPECT_EQ(quote.bid_size(), Quantity<>(1000, 3));
-    EXPECT_EQ(quote.ask_size(), Quantity<>(2000, 3));
+    EXPECT_EQ(quote.bid_size(), Quantity(1000, 3));
+    EXPECT_EQ(quote.ask_size(), Quantity(2000, 3));
     EXPECT_FALSE(source.next());
 }
 

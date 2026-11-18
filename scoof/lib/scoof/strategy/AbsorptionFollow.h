@@ -38,7 +38,7 @@ namespace scoof::strategies {
     // the rule leaves out is not looked at again while it stands, as one that is followed.
     class AbsorptionFollow final: public PositionHolder {
     public:
-        AbsorptionFollow(RobotContext context, Reporter& reporter, InstrumentId instrument, Quantity<> qty, const AbsorptionTerms& terms);
+        AbsorptionFollow(RobotContext context, Reporter& reporter, InstrumentId instrument, Quantity qty, const AbsorptionTerms& terms);
 
     protected:
         void on_start() override;
@@ -75,9 +75,9 @@ namespace scoof::strategies {
         indicator::LiquidationFlow _liquidations;
         int _side = 0;                     // 1 long, -1 short, 0 out
         bool _leaving = false;             // the order that closes it has not gone yet
-        Price<> _level{0, 0};              // the level followed, while in
-        std::optional<Price<>> _last_bid;  // the levels entered at last, not to enter there again at once
-        std::optional<Price<>> _last_ask;
+        Price _level{0, 0};              // the level followed, while in
+        std::optional<Price> _last_bid;  // the levels entered at last, not to enter there again at once
+        std::optional<Price> _last_ask;
         std::optional<TimerId> _timer;     // of the hold, while in
     };
 

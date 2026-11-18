@@ -66,7 +66,7 @@ namespace {
 
     // 1000 USDT to trade with.
     scoof::sim::Deposit thousand() {
-        return {.currency = *scoof::Currency::from(8, "USDT"), .amount = Money<>(1000, 0)};
+        return {.currency = *scoof::Currency::from(8, "USDT"), .amount = Money(1000, 0)};
     }
 
     const StrategyRegistry& registry() {
@@ -94,12 +94,12 @@ TEST(BacktestRunnerTest, RunsAPlanOverDataOnASimulatedVenue) {
 
     EXPECT_EQ(result->items, 5u);
     ASSERT_EQ(result->fills.size(), 1u);
-    EXPECT_EQ(result->fills[0].last_quantity, Quantity<>(500, 3));
+    EXPECT_EQ(result->fills[0].last_quantity, Quantity(500, 3));
     ASSERT_TRUE(result->risk); // the plan's limits were the node's
     EXPECT_EQ(result->risk->denied, 0u);
     ASSERT_EQ(result->venues.size(), 1u);
     EXPECT_EQ(result->venues[0].venue, "BINANCE"); // the instrument's
-    EXPECT_LT(result->venues[0].balances.at("USDT"), Money<>(100000000000, 8)); // the fee was charged
+    EXPECT_LT(result->venues[0].balances.at("USDT"), Money(100000000000, 8)); // the fee was charged
 
     // Nothing was printed: what the strategy said is all here, a detail a trade.
     EXPECT_EQ(said.lines(ReportLevel::detail).size(), 5u);
@@ -116,7 +116,7 @@ TEST(BacktestRunnerTest, ThePlansLimitsHoldTheStrategy) {
     EXPECT_EQ(within->fills.size(), 1u);
 
     // Held tighter than it trades, its order is denied.
-    plan.risk.limits.max_order_quantity = Quantity<>(50, 3);
+    plan.risk.limits.max_order_quantity = Quantity(50, 3);
     const auto beyond = scoof::robot::run_plan(plan, perp_alone(), {.deposits = {thousand()}}, five_trades(), said);
     ASSERT_TRUE(beyond);
     EXPECT_TRUE(beyond->fills.empty());
@@ -154,16 +154,16 @@ TEST(BacktestRunnerTest, FundingIsChargedToTheHeldPositionAndReported) {
     // Charged at 3s, on the 0.500 bought at the first trade: 0.01% of 0.500 at 100.00 paid.
     const auto at = std::chrono::seconds(3);
     data.push_back(std::make_unique<scoof::robot::BacktestItems>(std::vector<scoof::robot::RobotData>{
-        scoof::FundingRate(*scoof::InstrumentId::from(PERP), scoof::Rate<>(1, 4), at, scoof::Price<>(10000, 2), at, at)}));
+        scoof::FundingRate(*scoof::InstrumentId::from(PERP), scoof::Rate(1, 4), at, scoof::Price(10000, 2), at, at)}));
     RecordingReporter quiet;
     const auto result = scoof::robot::run_plan(plan, perp_alone(), {.deposits = {thousand()}}, std::move(data), quiet);
     ASSERT_TRUE(result) << result.error().detail;
 
     EXPECT_EQ(result->items, 6u);
     ASSERT_EQ(result->venues.size(), 1u);
-    EXPECT_EQ(result->venues[0].funding.at("USDT"), Money<>(-500000, 8));
+    EXPECT_EQ(result->venues[0].funding.at("USDT"), Money(-500000, 8));
     EXPECT_EQ(result->venues[0].stats.funding_payments, 1u);
-    EXPECT_EQ(result->venues[0].balances.at("USDT"), Money<>(99999500000, 8));
+    EXPECT_EQ(result->venues[0].balances.at("USDT"), Money(99999500000, 8));
 
     RecordingReporter said;
     scoof::robot::report(*result, plan, said);
@@ -231,10 +231,10 @@ namespace {
     // lifted to 100.20: prices in cents, sizes in thousandths.
     std::unique_ptr<BacktestData> a_book() {
         const auto perp = *scoof::InstrumentId::from(PERP);
-        const auto level = [](const BookSide side, const std::int64_t price) { return OrderBookDelta::update(side, Price<>(price, 2), Quantity<>(5000, 3)); };
+        const auto level = [](const BookSide side, const std::int64_t price) { return OrderBookDelta::update(side, Price(price, 2), Quantity(5000, 3)); };
         std::vector<OrderBookDeltas> updates;
         updates.push_back(*OrderBookDeltas::from(perp, 2, 3, {level(BookSide::Bid, 9990), level(BookSide::Ask, 10010), level(BookSide::Ask, 10020)}, true, 1, 500ms, 500ms));
-        updates.push_back(*OrderBookDeltas::from(perp, 2, 3, {OrderBookDelta::remove(BookSide::Ask, Price<>(10010, 2))}, false, 2, 2500ms, 2500ms));
+        updates.push_back(*OrderBookDeltas::from(perp, 2, 3, {OrderBookDelta::remove(BookSide::Ask, Price(10010, 2))}, false, 2, 2500ms, 2500ms));
         return std::make_unique<BookUpdates>(Updates(std::move(updates)));
     }
 
@@ -272,7 +272,7 @@ TEST(BacktestRunnerTest, WithABookOrdersFillAtItsQuotesNotAtTheLastTrade) {
     const auto trades_only = scoof::robot::run_plan(plan_with(), perp_alone(), {.deposits = {thousand()}}, five_trades(), said);
     ASSERT_TRUE(trades_only);
     ASSERT_EQ(trades_only->fills.size(), 1u);
-    EXPECT_EQ(trades_only->fills[0].last_price, Price<>(10000, 2));
+    EXPECT_EQ(trades_only->fills[0].last_price, Price(10000, 2));
 
     // With the book replayed, its best ask is what a buyer pays: 100.10, the spread crossed.
     std::vector<std::unique_ptr<BacktestData>> data;
@@ -283,7 +283,7 @@ TEST(BacktestRunnerTest, WithABookOrdersFillAtItsQuotesNotAtTheLastTrade) {
     const auto with_book = scoof::robot::run_plan(plan_with(), perp_alone(), {.deposits = {thousand()}}, std::move(data), said);
     ASSERT_TRUE(with_book) << with_book.error().detail;
     ASSERT_EQ(with_book->fills.size(), 1u);
-    EXPECT_EQ(with_book->fills[0].last_price, Price<>(10010, 2));
+    EXPECT_EQ(with_book->fills[0].last_price, Price(10010, 2));
     EXPECT_EQ(with_book->items, 5u + 2u + 2u); // the trades, the book's updates, and a quote of each
 }
 

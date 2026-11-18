@@ -19,7 +19,7 @@
 #include "tools/str/WholeNumber.h"
 
 namespace scoof::strategies {
-    AbsorptionFollow::AbsorptionFollow(const RobotContext context, Reporter& reporter, const InstrumentId instrument, const Quantity<> qty, const AbsorptionTerms& terms):
+    AbsorptionFollow::AbsorptionFollow(const RobotContext context, Reporter& reporter, const InstrumentId instrument, const Quantity qty, const AbsorptionTerms& terms):
         PositionHolder("absorption", context, reporter, instrument, qty),
         _terms(terms),
         _absorption(terms.window),
@@ -197,7 +197,7 @@ namespace scoof::strategies {
         // What an AbsorptionFollow is made with, as its options say.
         struct Made final {
             InstrumentId instrument;
-            Quantity<> qty;
+            Quantity qty;
             AbsorptionTerms terms;
         };
 
@@ -226,7 +226,7 @@ namespace scoof::strategies {
             }
             const std::string_view size = text_of(values, "qty");
             const auto parsed = parse_decimal(size);
-            const auto qty = parsed ? checked_fixed_cast<Quantity<>>(*parsed) : std::nullopt;
+            const auto qty = parsed ? checked_fixed_cast<Quantity>(*parsed) : std::nullopt;
             if (!qty || qty->raw() == 0) {
                 return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("{} is no quantity", size)});
             }

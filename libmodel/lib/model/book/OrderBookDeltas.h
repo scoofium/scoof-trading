@@ -17,7 +17,6 @@
 #include "model/schema/Field.h"
 #include "model/schema/FieldError.h"
 #include "model/schema/Schema.h"
-#include "tools/decimal/DynamicPrecision.h"
 #include "tools/decimal/FixedValue.h"
 
 namespace scoof {
@@ -105,11 +104,11 @@ namespace scoof {
         static std::expected<OrderBookDeltas, FieldError> make(const InstrumentId& instrument_id, const bool snapshot, const std::uint64_t sequence,
                                                                const FixedPrecision price_precision, const FixedPrecision size_precision, std::vector<OrderBookDelta> deltas,
                                                                const VenueTime ts_venue, const LocalTime ts_local) {
-            // DYNAMIC_PRECISION marks a precision known at run time, and is none itself.
-            if (price_precision >= DYNAMIC_PRECISION) {
+            // PRECISION_LIMIT marks a precision known at run time, and is none itself.
+            if (price_precision >= PRECISION_LIMIT) {
                 return std::unexpected(FieldError{"price_precision"});
             }
-            if (size_precision >= DYNAMIC_PRECISION) {
+            if (size_precision >= PRECISION_LIMIT) {
                 return std::unexpected(FieldError{"size_precision"});
             }
             auto book = OrderBookDeltas::from(instrument_id, price_precision, size_precision, std::move(deltas), snapshot, sequence, ts_venue, ts_local);

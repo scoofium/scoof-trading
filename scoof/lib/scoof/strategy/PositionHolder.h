@@ -45,7 +45,7 @@ namespace scoof::strategies {
             refused, // its order was not submitted, as the risk limits refused it, and said why
         };
 
-        PositionHolder(std::string_view id, RobotContext context, Reporter& reporter, InstrumentId instrument, Quantity<> qty);
+        PositionHolder(std::string_view id, RobotContext context, Reporter& reporter, InstrumentId instrument, Quantity qty);
 
         // Takes the size at the instrument's size step, and what kind of instrument it is:
         // on_start() calls it first. False, saying why, if the instrument is not loaded, or
@@ -70,7 +70,7 @@ namespace scoof::strategies {
 
         // The size, at the instrument's step once size_up() took it.
         [[nodiscard]]
-        Quantity<> qty() const noexcept {
+        Quantity qty() const noexcept {
             return _qty;
         }
 
@@ -90,14 +90,14 @@ namespace scoof::strategies {
 
         // `amount` of the base currency in raw units of the size step's precision, up.
         [[nodiscard]]
-        std::int64_t in_steps(Money<> amount) const noexcept;
+        std::int64_t in_steps(Money amount) const noexcept;
 
         Reporter& _reporter;
         InstrumentId _instrument;
-        Quantity<> _wanted_qty;
-        Quantity<> _qty{0, 0};       // at the instrument's size step, once started
-        Quantity<> _step{0, 0};      // the size step, at its precision
-        Quantity<> _min_qty{0, 0};   // the least order, at the step's precision
+        Quantity _wanted_qty;
+        Quantity _qty{0, 0};       // at the instrument's size step, once started
+        Quantity _step{0, 0};      // the size step, at its precision
+        Quantity _min_qty{0, 0};   // the least order, at the step's precision
         bool _pair = false;          // a currency pair, never sold short
         std::string _base;           // a pair's base currency, which its buys' fees may be in
         std::int64_t _fees_taken = 0; // by those fees, of the long since it was last flat, as in tradeable()

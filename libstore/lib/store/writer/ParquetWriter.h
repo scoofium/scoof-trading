@@ -21,7 +21,7 @@
 #include "store/StoreError.h"
 #include "store/details/ParquetSink.h"
 #include "store/writer/ParquetWriterOptions.h"
-#include "tools/decimal/DynamicFixed.h"
+#include "tools/decimal/Fixed.h"
 
 namespace scoof::store {
     // Writes items of `T` to a Parquet file, a row each, a column for each field of its model
@@ -104,7 +104,7 @@ namespace scoof::store {
                 return column_type<typename V::value_type>();
             } else if constexpr (std::is_same_v<V, std::chrono::milliseconds> || AnyTimestamp<V>) {
                 return details::ColumnType::time;
-            } else if constexpr (DynamicFixed<V>) {
+            } else if constexpr (AnyFixed<V>) {
                 return details::ColumnType::decimal;
             } else if constexpr (std::is_integral_v<V> && !std::is_same_v<V, bool>) {
                 return details::ColumnType::integer;
@@ -134,11 +134,11 @@ namespace scoof::store {
                 _sink->time(column, value);
             } else if constexpr (AnyTimestamp<V>) {
                 _sink->time(column, value.since_epoch());
-            } else if constexpr (DynamicFixed<V>) {
+            } else if constexpr (AnyFixed<V>) {
                 // A quantity's raw value, unsigned, beyond what a column holds fails as any
                 // value of more digits than it has: 18 nines is far below the signed limit.
                 const auto raw = value.raw();
-                using Rep = typename DynamicFixedTraits<V>::Rep;
+                using Rep = typename FixedTraits<V>::Rep;
                 if constexpr (std::is_unsigned_v<Rep>) {
                     _sink->decimal(column, raw > static_cast<Rep>(std::numeric_limits<SignedFixedValue>::max()) ? std::numeric_limits<SignedFixedValue>::max() : static_cast<SignedFixedValue>(raw),
                                    value.precision());

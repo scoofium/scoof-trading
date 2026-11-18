@@ -4,22 +4,21 @@
 #include <cstdint>
 #include <limits>
 
-#include "tools/decimal/DynamicPrecision.h"
 #include "tools/decimal/Fixed.h"
 #include "tools/decimal/FixedDouble.h"
 #include "tools/decimal/FixedValue.h"
 
 namespace {
-    using scoof::DYNAMIC_PRECISION;
+    using scoof::PRECISION_LIMIT;
     using scoof::Fixed;
     using scoof::FixedValue;
     using scoof::SignedFixedValue;
     using scoof::to_double;
 
-    using Signed = Fixed<DYNAMIC_PRECISION, SignedFixedValue>;
+    using Signed = Fixed<SignedFixedValue>;
 
     // Of a precision fixed when it compiles, and of one chosen as it runs, alike.
-    static_assert(to_double(Fixed<1>(15)) == 1.5);
+    static_assert(to_double(Fixed<>(15, 1)) == 1.5);
     static_assert(to_double(Fixed<>(15, 1)) == 1.5);
 }
 
@@ -35,7 +34,7 @@ TEST(FixedDoubleTest, AFractionIsTheNearestDouble) {
     // once, as the literal does.
     EXPECT_EQ(to_double(Fixed<>(670022, 1)), 67002.2);
     EXPECT_EQ(to_double(Fixed<>(3, 1)), 0.3);
-    EXPECT_EQ(to_double(Fixed<2>(12345)), 123.45);
+    EXPECT_EQ(to_double(Fixed<>(12345, 2)), 123.45);
     EXPECT_EQ(to_double(Fixed<>(12345, 3)), 12.345);
     EXPECT_EQ(to_double(Fixed<>(1, 8)), 1e-8);
     // At the finest precision there is, a Fixed's 18 digits after the point.

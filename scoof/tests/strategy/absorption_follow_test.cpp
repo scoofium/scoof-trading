@@ -89,7 +89,7 @@ namespace {
 
     // A level of PERP's book: `cents`, with `size` whole units; none of it removes the level.
     OrderBookDelta level(const BookSide side, const std::int64_t cents, const std::uint64_t size) {
-        return OrderBookDelta::update(side, Price<>(cents, 2), Quantity<>(size * 1000, 3));
+        return OrderBookDelta::update(side, Price(cents, 2), Quantity(size * 1000, 3));
     }
 
     // What happens, in order, for a backtest to replay: the book's updates and the trades.
@@ -107,7 +107,7 @@ namespace {
 
         // `size` whole units traded at `cents`, by a seller or a buyer.
         Market& trade(const std::chrono::milliseconds at, const AggressorSide aggressor, const std::int64_t cents, const std::uint64_t size) {
-            _trades.emplace_back(*scoof::TradeTick::from(perp(), Price<>(cents, 2), Quantity<>(size * 1000, 3), aggressor, std::to_string(_trades.size()), at, at));
+            _trades.emplace_back(*scoof::TradeTick::from(perp(), Price(cents, 2), Quantity(size * 1000, 3), aggressor, std::to_string(_trades.size()), at, at));
             return *this;
         }
 
@@ -115,7 +115,7 @@ namespace {
         // past the market, as the venue pushes it.
         Market& liquidated(const std::chrono::milliseconds at, const scoof::PositionSide side, const std::uint64_t size) {
             const std::int64_t cents = side == scoof::PositionSide::Long ? 9900 : 10100;
-            _trades.emplace_back(*scoof::Liquidation::from(perp(), side, Price<>(cents, 2), Quantity<>(size * 1000, 3), at, at));
+            _trades.emplace_back(*scoof::Liquidation::from(perp(), side, Price(cents, 2), Quantity(size * 1000, 3), at, at));
             return *this;
         }
 
@@ -157,7 +157,7 @@ namespace {
         EXPECT_TRUE(instruments);
         const auto result = scoof::robot::run_plan(*plan, std::move(*instruments),
                                                    {.latency = latency, .matching = {.touch = touch},
-                                                    .deposits = {{.currency = *scoof::Currency::from(8, "USDT"), .amount = Money<>(100000, 0)}}},
+                                                    .deposits = {{.currency = *scoof::Currency::from(8, "USDT"), .amount = Money(100000, 0)}}},
                                                    market.data(), said);
         EXPECT_TRUE(result) << (result ? "" : result.error().detail);
         return result.value_or(scoof::sim::BacktestResult{});
@@ -190,8 +190,8 @@ TEST(AbsorptionFollowTest, TheRobotOffersItAfterEmaCross) {
     EXPECT_EQ(plan->strategy->param("wait"), nullptr); // market orders in and out: nothing waits
     EXPECT_FALSE(plan->venue_bars);
     // Held to its size: one position at a time, entered and left whole.
-    EXPECT_EQ(plan->risk.limits.max_position_quantity, Quantity<>(1, 3));
-    EXPECT_EQ(plan->risk.limits.max_order_quantity, Quantity<>(1, 3));
+    EXPECT_EQ(plan->risk.limits.max_position_quantity, Quantity(1, 3));
+    EXPECT_EQ(plan->risk.limits.max_order_quantity, Quantity(1, 3));
 }
 
 TEST(AbsorptionFollowTest, WhatItCannotTradeIsSaid) {
@@ -230,7 +230,7 @@ TEST(AbsorptionFollowTest, WithTradesAloneItNeverTrades) {
     std::vector<BacktestData::Data> trades;
     for (int i = 0; i < 5; ++i) {
         const auto at = std::chrono::seconds(i + 1);
-        trades.emplace_back(*scoof::TradeTick::from(perp(), Price<>(10000, 2), Quantity<>(90000, 3), AggressorSide::Seller, std::to_string(i), at, at));
+        trades.emplace_back(*scoof::TradeTick::from(perp(), Price(10000, 2), Quantity(90000, 3), AggressorSide::Seller, std::to_string(i), at, at));
     }
     std::vector<std::unique_ptr<BacktestData>> data;
     data.push_back(std::make_unique<scoof::robot::BacktestItems>(std::move(trades)));
@@ -257,12 +257,12 @@ TEST(AbsorptionFollowTest, GoesLongWithABidThatAbsorbsAndLeavesWhenItGivesWay) {
 
     ASSERT_EQ(result.fills.size(), 2u);
     EXPECT_EQ(result.fills[0].side, OrderSide::Buy);
-    EXPECT_EQ(result.fills[0].last_quantity, Quantity<>(2000, 3));
-    EXPECT_EQ(result.fills[0].last_price, Price<>(10001, 2)); // across the spread
+    EXPECT_EQ(result.fills[0].last_quantity, Quantity(2000, 3));
+    EXPECT_EQ(result.fills[0].last_price, Price(10001, 2)); // across the spread
     EXPECT_EQ(result.fills[0].liquidity_side, LiquiditySide::Taker);
     EXPECT_EQ(result.fills[0].ts_venue, 3s);
     EXPECT_EQ(result.fills[1].side, OrderSide::Sell);
-    EXPECT_EQ(result.fills[1].last_price, Price<>(9999, 2)); // and back across it, at the bid left
+    EXPECT_EQ(result.fills[1].last_price, Price(9999, 2)); // and back across it, at the bid left
     EXPECT_EQ(result.fills[1].liquidity_side, LiquiditySide::Taker);
     EXPECT_EQ(result.fills[1].ts_venue, 4s);
     ASSERT_TRUE(result.risk);
@@ -285,7 +285,7 @@ TEST(AbsorptionFollowTest, APositionIsHeldItsTimeAndNotEnteredThereAgain) {
     ASSERT_EQ(result.fills.size(), 2u);
     EXPECT_EQ(result.fills[0].side, OrderSide::Buy);
     EXPECT_EQ(result.fills[1].side, OrderSide::Sell);
-    EXPECT_EQ(result.fills[1].last_price, Price<>(10000, 2)); // at the bid, which held
+    EXPECT_EQ(result.fills[1].last_price, Price(10000, 2)); // at the bid, which held
     EXPECT_EQ(result.fills[1].ts_venue, 8s);                  // five seconds from getting in
     ASSERT_EQ(result.positions.size(), 1u);
     EXPECT_FALSE(result.positions[0].is_open());
@@ -309,7 +309,7 @@ TEST(AbsorptionFollowTest, GoesShortWithAnAskThatAbsorbs) {
 
     ASSERT_GE(result.fills.size(), 1u);
     EXPECT_EQ(result.fills[0].side, OrderSide::Sell);
-    EXPECT_EQ(result.fills[0].last_price, Price<>(10000, 2)); // at the bid
+    EXPECT_EQ(result.fills[0].last_price, Price(10000, 2)); // at the bid
     EXPECT_EQ(result.fills[0].liquidity_side, LiquiditySide::Taker);
     EXPECT_TRUE(said.said(ReportLevel::info, "sell 2.000 to go short"));
 }

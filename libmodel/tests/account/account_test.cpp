@@ -10,7 +10,7 @@
 #include "model/account/AccountBalance.h"
 #include "model/domain/Currency.h"
 #include "model/domain/Money.h"
-#include "tools/decimal/DynamicPrecision.h"
+#include "tools/decimal/FixedValue.h"
 
 namespace {
     using scoof::AccountBalance;
@@ -23,8 +23,8 @@ namespace {
     constexpr Currency USDT = *Currency::from(2, "USDT");
     constexpr Currency BTC = *Currency::from(8, "BTC");
 
-    constexpr Money<> usdt(const std::int64_t raw) {
-        return Money<>(raw, 2);
+    constexpr Money usdt(const std::int64_t raw) {
+        return Money(raw, 2);
     }
 }
 
@@ -44,7 +44,7 @@ TEST(Currency, RejectsInvalidSymbolsAndPrecisions) {
     EXPECT_FALSE(Currency::from(2, "").has_value());
     EXPECT_FALSE(Currency::from(2, std::string_view("ABCDEFGHIJKLMNOPQRSTUVW")).has_value()); // 23 characters
     EXPECT_TRUE(Currency::from(2, std::string_view("ABCDEFGHIJKLMNOPQRSTUV")).has_value());   // 22
-    EXPECT_FALSE(Currency::from(scoof::DYNAMIC_PRECISION, "USDT").has_value());
+    EXPECT_FALSE(Currency::from(scoof::PRECISION_LIMIT, "USDT").has_value());
 }
 
 TEST(AccountBalance, FromTotalAndLocked) {
@@ -57,19 +57,19 @@ TEST(AccountBalance, FromTotalAndLocked) {
 }
 
 TEST(AccountBalance, FromFreeAndLocked) {
-    const auto balance = AccountBalance::from_free_locked(BTC, Money<>(150000, 8), Money<>(50000, 8));
+    const auto balance = AccountBalance::from_free_locked(BTC, Money(150000, 8), Money(50000, 8));
     ASSERT_TRUE(balance.has_value());
-    EXPECT_EQ(balance->total(), Money<>(200000, 8));
-    EXPECT_EQ(balance->locked(), Money<>(50000, 8));
-    EXPECT_EQ(balance->free(), Money<>(150000, 8));
+    EXPECT_EQ(balance->total(), Money(200000, 8));
+    EXPECT_EQ(balance->locked(), Money(50000, 8));
+    EXPECT_EQ(balance->free(), Money(150000, 8));
     // Both ways to the same balance.
-    EXPECT_EQ(balance, AccountBalance::from_total_locked(BTC, Money<>(200000, 8), Money<>(50000, 8)));
+    EXPECT_EQ(balance, AccountBalance::from_total_locked(BTC, Money(200000, 8), Money(50000, 8)));
 }
 
 TEST(AccountBalance, AmountsParsedFromAVenue) {
     // As a venue sends them: strings at the currency's precision.
-    const auto free = Money<>::from("1234.56", USDT.precision());
-    const auto locked = Money<>::from("100.00", USDT.precision());
+    const auto free = Money::from("1234.56", USDT.precision());
+    const auto locked = Money::from("100.00", USDT.precision());
     ASSERT_TRUE(free && locked);
     EXPECT_EQ(AccountBalance::from_free_locked(USDT, *free, *locked)->total(), usdt(133456));
 }
@@ -89,8 +89,8 @@ TEST(AccountBalance, RejectsNegativeLocked) {
 }
 
 TEST(AccountBalance, RejectsAmountsAtAnotherPrecision) {
-    EXPECT_FALSE(AccountBalance::from_total_locked(USDT, Money<>(100, 3), usdt(0)).has_value());
-    EXPECT_FALSE(AccountBalance::from_total_locked(USDT, usdt(100), Money<>(0, 3)).has_value());
+    EXPECT_FALSE(AccountBalance::from_total_locked(USDT, Money(100, 3), usdt(0)).has_value());
+    EXPECT_FALSE(AccountBalance::from_total_locked(USDT, usdt(100), Money(0, 3)).has_value());
     EXPECT_FALSE(AccountBalance::from_free_locked(BTC, usdt(100), usdt(0)).has_value());
 }
 

@@ -157,11 +157,11 @@ TEST_F(OkxPrivateFeedTest, TurnsPushesIntoOrderEventsPositionsAndBalances) {
     EXPECT_EQ(kinds(events), (std::vector<std::string>{"submitted", "accepted", "filled"}));
     const auto& fill = std::get<scoof::OrderFilled>(events.back());
     EXPECT_EQ(fill.instrument_id, SWAP);
-    EXPECT_EQ(fill.last_quantity, Quantity<>(10, 3)); // a contract of 0.01 BTC
+    EXPECT_EQ(fill.last_quantity, Quantity(10, 3)); // a contract of 0.01 BTC
     EXPECT_EQ(fill.ts_local, NOW);
     ASSERT_EQ(positions.size(), 1u);
     EXPECT_EQ(positions[0].side, PositionSide::Long);
-    EXPECT_EQ(positions[0].quantity, Quantity<>(10, 3));
+    EXPECT_EQ(positions[0].quantity, Quantity(10, 3));
     ASSERT_TRUE(accounts[0].total_equity);
     EXPECT_EQ(private_feed.stats().rejected, 0u); // confirmations and counts are no refusals
     EXPECT_EQ(private_feed.stats().unreadable, 0u);

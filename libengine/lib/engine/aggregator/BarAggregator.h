@@ -85,7 +85,7 @@ namespace scoof {
             _handler(std::move(handler)) {}
 
         // One update: a price and a size, at the builder's precisions.
-        virtual void apply(Price<> price, Quantity<> size, VenueTime ts_venue, LocalTime ts_local) noexcept = 0;
+        virtual void apply(Price price, Quantity size, VenueTime ts_venue, LocalTime ts_local) noexcept = 0;
 
         // Closes the bar being built and hands it to the handler, if there is one to close.
         void close_bar(const VenueTime ts_venue, const LocalTime ts_local) {

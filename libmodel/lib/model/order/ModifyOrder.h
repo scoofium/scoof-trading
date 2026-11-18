@@ -11,8 +11,8 @@ namespace scoof {
     // price. The venue answers with an OrderUpdated, or keeps the order as it was.
     struct ModifyOrder final {
         ClientOrderId client_order_id;
-        std::optional<Quantity<>> quantity{};
-        std::optional<Price<>> price{};
-        std::optional<Price<>> trigger_price{};
+        std::optional<Quantity> quantity{};
+        std::optional<Price> price{};
+        std::optional<Price> trigger_price{};
     };
 }

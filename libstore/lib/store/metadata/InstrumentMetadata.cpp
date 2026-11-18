@@ -19,7 +19,7 @@
 #include "model/instrument/CurrencyPair.h"
 #include "model/instrument/InstrumentSpec.h"
 #include "store/StoreErrc.h"
-#include "tools/decimal/DynamicPrecision.h"
+#include "tools/decimal/FixedValue.h"
 #include "tools/str/WholeNumber.h"
 
 namespace scoof::store {
@@ -82,7 +82,7 @@ namespace scoof::store {
                 }
                 const std::size_t point = value->find('.');
                 const std::size_t precision = point == std::string_view::npos ? 0 : value->size() - point - 1;
-                const auto parsed = precision < DYNAMIC_PRECISION ? F::from(*value, static_cast<FixedPrecision>(precision)) : std::nullopt;
+                const auto parsed = precision < PRECISION_LIMIT ? F::from(*value, static_cast<FixedPrecision>(precision)) : std::nullopt;
                 if (!parsed || value->empty() || value->back() == '.') {
                     return std::unexpected(invalid(name, std::format("'{}' is no decimal of its kind", *value)));
                 }
@@ -148,12 +148,12 @@ namespace scoof::store {
             if (!id) {
                 return std::unexpected(invalid("id", std::format("'{}' is no instrument id", *id_text)));
             }
-            const auto price_increment = reader.decimal<Price<>>("price_increment");
-            const auto size_increment = reader.decimal<Quantity<>>("size_increment");
-            const auto min_quantity = reader.decimal<Quantity<>>("min_quantity");
-            const auto max_quantity = reader.optional_decimal<Quantity<>>("max_quantity");
-            const auto min_notional = reader.optional_decimal<Money<>>("min_notional");
-            const auto max_market_quantity = reader.optional_decimal<Quantity<>>("max_market_quantity");
+            const auto price_increment = reader.decimal<Price>("price_increment");
+            const auto size_increment = reader.decimal<Quantity>("size_increment");
+            const auto min_quantity = reader.decimal<Quantity>("min_quantity");
+            const auto max_quantity = reader.optional_decimal<Quantity>("max_quantity");
+            const auto min_notional = reader.optional_decimal<Money>("min_notional");
+            const auto max_market_quantity = reader.optional_decimal<Quantity>("max_market_quantity");
             for (const StoreError* error: {price_increment ? nullptr : &price_increment.error(), size_increment ? nullptr : &size_increment.error(),
                                            min_quantity ? nullptr : &min_quantity.error(), max_quantity ? nullptr : &max_quantity.error(),
                                            min_notional ? nullptr : &min_notional.error(), max_market_quantity ? nullptr : &max_market_quantity.error()}) {
@@ -250,7 +250,7 @@ namespace scoof::store {
         if (!settlement) {
             return std::unexpected(settlement.error());
         }
-        const auto contract_size = reader.decimal<Quantity<>>("contract_size");
+        const auto contract_size = reader.decimal<Quantity>("contract_size");
         if (!contract_size) {
             return std::unexpected(contract_size.error());
         }

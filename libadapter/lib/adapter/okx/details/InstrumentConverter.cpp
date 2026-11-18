@@ -15,7 +15,7 @@ namespace scoof::adapter::okx::details {
         using protocol::Decimal;
 
         // A size in the model's terms: times `per_contract` for a linear contract.
-        std::optional<Quantity<>> size(const Decimal value, const std::optional<Decimal> per_contract) noexcept {
+        std::optional<Quantity> size(const Decimal value, const std::optional<Decimal> per_contract) noexcept {
             const auto base = per_contract ? product(value, *per_contract) : std::optional(value);
             return base ? to_quantity(*base) : std::nullopt;
         }

@@ -96,7 +96,7 @@ namespace scoof::indicator {
             explicit Side(const std::size_t capacity):
                 _hits(std::max<std::size_t>(capacity, 1)) {}
 
-            void quote(const Price<> price, const double size) noexcept {
+            void quote(const Price price, const double size) noexcept {
                 if (!_standing || price != _level) {
                     _level = price;
                     _standing = true;
@@ -106,7 +106,7 @@ namespace scoof::indicator {
             }
 
             [[nodiscard]]
-            bool at(const Price<> price) const noexcept {
+            bool at(const Price price) const noexcept {
                 return _standing && price == _level;
             }
 
@@ -163,7 +163,7 @@ namespace scoof::indicator {
             std::size_t _first = 0;
             std::size_t _count = 0;
             double _absorbed = 0.0; // the sum of the sizes kept
-            Price<> _level{0, 0};
+            Price _level{0, 0};
             double _size = 0.0; // displayed at the level, as the last quote told
             bool _standing = false;
         };

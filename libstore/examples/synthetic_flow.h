@@ -55,13 +55,13 @@ namespace scoof::store::examples {
         bool at_bid = true;  // of the episode under way: which side holds
         bool forced = false; // and whether liquidations started its flow
         const auto quote = [&](const std::chrono::milliseconds time, const double bid_size, const double ask_size) {
-            out.emplace_back(QuoteTick::from(instrument, Price<>(bid, 2), Price<>(bid + 1, 2), Quantity<>(static_cast<std::uint64_t>(bid_size * 1000), 3),
-                                             Quantity<>(static_cast<std::uint64_t>(ask_size * 1000), 3), time, time)
+            out.emplace_back(QuoteTick::from(instrument, Price(bid, 2), Price(bid + 1, 2), Quantity(static_cast<std::uint64_t>(bid_size * 1000), 3),
+                                             Quantity(static_cast<std::uint64_t>(ask_size * 1000), 3), time, time)
                                  .value());
         };
         const auto trade = [&](const std::chrono::milliseconds time, const bool hit_bid, const std::uint64_t thousandths) {
             const auto aggressor = hit_bid ? AggressorSide::Seller : AggressorSide::Buyer;
-            out.emplace_back(TradeTick::from(instrument, Price<>(hit_bid ? bid : bid + 1, 2), Quantity<>(thousandths, 3), aggressor, std::to_string(++trade_id),
+            out.emplace_back(TradeTick::from(instrument, Price(hit_bid ? bid : bid + 1, 2), Quantity(thousandths, 3), aggressor, std::to_string(++trade_id),
                                              time, time)
                                  .value());
         };
@@ -79,7 +79,7 @@ namespace scoof::store::examples {
                         const auto side = at_bid ? PositionSide::Long : PositionSide::Short;
                         for (int i = 0; i < 3; ++i) {
                             const auto when = now + std::chrono::milliseconds(50 + 100 * i);
-                            out.emplace_back(Liquidation::from(instrument, side, Price<>(at_bid ? bid - 20 : bid + 21, 2), Quantity<>(2000, 3), when, when).value());
+                            out.emplace_back(Liquidation::from(instrument, side, Price(at_bid ? bid - 20 : bid + 21, 2), Quantity(2000, 3), when, when).value());
                         }
                     }
                 }

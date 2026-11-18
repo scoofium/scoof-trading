@@ -25,7 +25,7 @@ namespace scoof::robot {
             if (!amount || amount->raw() < 0) {
                 return std::nullopt;
             }
-            return live::Reserve{.currency = std::string(text.substr(0, equals)), .amount = fixed_cast<Money<>>(*amount)};
+            return live::Reserve{.currency = std::string(text.substr(0, equals)), .amount = fixed_cast<Money>(*amount)};
         }
     }
 

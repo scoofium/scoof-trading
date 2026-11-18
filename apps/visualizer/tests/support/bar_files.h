@@ -55,8 +55,8 @@ namespace scoof::visualizer::test {
         const auto opens = std::chrono::milliseconds(day.time_since_epoch()) + std::chrono::minutes(minute);
         const std::int64_t price = 670000 + 10 * (minute % 1440);
         const auto closes = opens + std::chrono::minutes(1);
-        return *Bar::from(BTC_MINUTES, Price<>(price, 1), Price<>(price + 5, 1), Price<>(price - 5, 1), Price<>(price + 2, 1),
-                          Quantity<>(static_cast<std::uint64_t>(1500 + 1000 * (minute % 1440)), 3), closes, closes + std::chrono::seconds(30));
+        return *Bar::from(BTC_MINUTES, Price(price, 1), Price(price + 5, 1), Price(price - 5, 1), Price(price + 2, 1),
+                          Quantity(static_cast<std::uint64_t>(1500 + 1000 * (minute % 1440)), 3), closes, closes + std::chrono::seconds(30));
     }
 
     // Writes `bars` to `file` as the downloader does, at the instrument's scales.

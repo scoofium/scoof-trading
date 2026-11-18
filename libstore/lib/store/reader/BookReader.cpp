@@ -129,11 +129,11 @@ namespace scoof::store {
         if (!side) {
             return std::unexpected(_rows->error_at(_at.side, StoreErrc::invalid_value, std::format("'{}' is not a side", *side_text)));
         }
-        const auto price = details::fixed_at<Price<>>(*_rows, _at.price, _columns.price_precision);
+        const auto price = details::fixed_at<Price>(*_rows, _at.price, _columns.price_precision);
         if (!price) {
             return std::unexpected(price.error());
         }
-        const auto size = details::fixed_at<Quantity<>>(*_rows, _at.size, _columns.size_precision);
+        const auto size = details::fixed_at<Quantity>(*_rows, _at.size, _columns.size_precision);
         if (!size) {
             return std::unexpected(size.error());
         }

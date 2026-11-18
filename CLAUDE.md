@@ -83,7 +83,9 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   `tools/net/HostPort.h` (a `HOST[:PORT]` option, which the robot and the collector take),
   `tools/time/DayText.h` (`parse_day()`, a day as 2026-10-01, for the programs' `--from` and
   `--to`, refusing one no month has, which `std::chrono::parse` into `sys_days` does not with
-  MSVC), and `tools/decimal/` (`Fixed`, whose values of a precision carried at run time
+  MSVC), and `tools/decimal/` (`Fixed<Raw, Tag>`, a raw value with the precision it carries,
+  of which libmodel's `Price`, `Quantity`, `Money` and `Rate` are kinds, `SignedFixed` the
+  untagged signed one, a precision always below `PRECISION_LIMIT`; whose values
   compare by value at any precisions, `identical()` telling 1.5 from 1.50, and whose
   `checked_add()` / `checked_sub()` work at the finer of two; `DecimalText.h`, which reads decimals from their text exactly:
   what strategies, programs and libprotocol's parsers read numbers with; `FixedScaled.h`'s

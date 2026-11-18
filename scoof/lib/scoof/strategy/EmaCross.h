@@ -29,7 +29,7 @@ namespace scoof::strategies {
         // from the instrument's trades, which have no history to warm up from. `slow` must be
         // longer than `fast`. It says what it does to `reporter`, each bar as a detail, which
         // must outlive it.
-        EmaCross(RobotContext context, Reporter& reporter, InstrumentId instrument, Quantity<> qty, std::string_view bars, std::size_t fast, std::size_t slow,
+        EmaCross(RobotContext context, Reporter& reporter, InstrumentId instrument, Quantity qty, std::string_view bars, std::size_t fast, std::size_t slow,
                  AggregationSource source = AggregationSource::External);
 
         // The bar type it trades on, as "BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL".

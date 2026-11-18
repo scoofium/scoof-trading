@@ -87,7 +87,7 @@ namespace {
         // A trade at `price` tenths, of 0.001, at `at`.
         bool trade(const std::chrono::milliseconds at, const std::int64_t price) {
             const auto id = *scoof::InstrumentId::from(INSTRUMENT);
-            return engine.process(*TradeTick::from(id, Price<>(price, 1), Quantity<>(1, 3), scoof::AggressorSide::Buyer, std::format("t{}", at.count()), at, at));
+            return engine.process(*TradeTick::from(id, Price(price, 1), Quantity(1, 3), scoof::AggressorSide::Buyer, std::format("t{}", at.count()), at, at));
         }
 
         // As a backtest does: the clock moves to each trade's time before the trade.
@@ -139,14 +139,14 @@ TEST_F(InternalBarsTest, PublishesAndCachesTheBarsItBuilds) {
     ASSERT_EQ(bars.size(), 1u);
     const Bar& bar = bars.front();
     EXPECT_EQ(bar.bar_type().to_string(), MINUTE);
-    EXPECT_EQ(bar.open(), Price<>(1000, 1));
-    EXPECT_EQ(bar.high(), Price<>(1010, 1));
-    EXPECT_EQ(bar.low(), Price<>(990, 1));
-    EXPECT_EQ(bar.close(), Price<>(990, 1));
-    EXPECT_EQ(bar.volume(), Quantity<>(3, 3));
+    EXPECT_EQ(bar.open(), Price(1000, 1));
+    EXPECT_EQ(bar.high(), Price(1010, 1));
+    EXPECT_EQ(bar.low(), Price(990, 1));
+    EXPECT_EQ(bar.close(), Price(990, 1));
+    EXPECT_EQ(bar.volume(), Quantity(3, 3));
     EXPECT_EQ(bar.ts_venue(), 60s);
     ASSERT_NE(engine.last<Bar>(MINUTE), nullptr);
-    EXPECT_EQ(engine.last<Bar>(MINUTE)->close(), Price<>(990, 1));
+    EXPECT_EQ(engine.last<Bar>(MINUTE)->close(), Price(990, 1));
 }
 
 TEST_F(InternalBarsTest, TimeBarsCloseOnTheClockInAQuietMarket) {
@@ -166,7 +166,7 @@ TEST_F(InternalBarsTest, TimeBarsCloseOnTheClockInAQuietMarket) {
     clock.advance_to(185s);
     ASSERT_EQ(bars.size(), 3u);
     EXPECT_EQ(bars[2].ts_venue(), 180s);
-    EXPECT_EQ(bars[2].open(), Price<>(1000, 1));
+    EXPECT_EQ(bars[2].open(), Price(1000, 1));
 }
 
 TEST(InternalBarsGrace, ATimeBarWaitsItsGraceForLateUpdates) {
@@ -183,7 +183,7 @@ TEST(InternalBarsGrace, ATimeBarWaitsItsGraceForLateUpdates) {
 
     const auto id = *scoof::InstrumentId::from(INSTRUMENT);
     const auto trade = [&](const std::chrono::milliseconds at, const std::int64_t price) {
-        return engine.process(*TradeTick::from(id, Price<>(price, 1), Quantity<>(1, 3), scoof::AggressorSide::Buyer, std::format("t{}", at.count()), at, at));
+        return engine.process(*TradeTick::from(id, Price(price, 1), Quantity(1, 3), scoof::AggressorSide::Buyer, std::format("t{}", at.count()), at, at));
     };
     clock.advance_to(10s);
     ASSERT_TRUE(trade(10s, 1000));
@@ -193,7 +193,7 @@ TEST(InternalBarsGrace, ATimeBarWaitsItsGraceForLateUpdates) {
     clock.advance_to(60s + 500ms);
     ASSERT_EQ(bars.size(), 1u);
     EXPECT_EQ(bars[0].ts_venue(), 60s);
-    EXPECT_EQ(bars[0].close(), Price<>(1020, 1));
+    EXPECT_EQ(bars[0].close(), Price(1020, 1));
 }
 
 TEST_F(InternalBarsTest, ABarIsOutAndItsIndicatorsUpdatedBeforeTheTickThatClosedItIsSeen) {
@@ -244,11 +244,11 @@ TEST_F(InternalBarsTest, BarsOfQuotesFollowTheirPriceType) {
     EXPECT_EQ(venue, (std::vector<std::string>{"+quotes BTCUSDT-LINEAR.BYBIT"}));
 
     const auto id = *scoof::InstrumentId::from(INSTRUMENT);
-    ASSERT_TRUE(engine.process(QuoteTick::from(id, scoof::Price<>(1000, 1), scoof::Price<>(1002, 1), scoof::Quantity<>(5, 3), scoof::Quantity<>(7, 3), 1s, 1s).value()));
-    ASSERT_TRUE(engine.process(QuoteTick::from(id, scoof::Price<>(1001, 1), scoof::Price<>(1005, 1), scoof::Quantity<>(5, 3), scoof::Quantity<>(7, 3), 2s, 2s).value()));
+    ASSERT_TRUE(engine.process(QuoteTick::from(id, scoof::Price(1000, 1), scoof::Price(1002, 1), scoof::Quantity(5, 3), scoof::Quantity(7, 3), 1s, 1s).value()));
+    ASSERT_TRUE(engine.process(QuoteTick::from(id, scoof::Price(1001, 1), scoof::Price(1005, 1), scoof::Quantity(5, 3), scoof::Quantity(7, 3), 2s, 2s).value()));
     ASSERT_EQ(bars.size(), 1u);
-    EXPECT_EQ(bars[0].open(), Price<>(10010, 2)); // the mid, a digit finer: 100.10
-    EXPECT_EQ(bars[0].close(), Price<>(10030, 2));
+    EXPECT_EQ(bars[0].open(), Price(10010, 2)); // the mid, a digit finer: 100.10
+    EXPECT_EQ(bars[0].close(), Price(10030, 2));
 }
 
 TEST_F(InternalBarsTest, StoppedItKeepsNoTimeUntilStartedAgain) {

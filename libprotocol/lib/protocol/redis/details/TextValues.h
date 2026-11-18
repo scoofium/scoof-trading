@@ -22,7 +22,7 @@
 #include "model/domain/Timestamp.h"
 #include "model/position/Commission.h"
 #include "protocol/common/DecimalText.h"
-#include "tools/decimal/DynamicFixed.h"
+#include "tools/decimal/Fixed.h"
 
 // The values of the schemas' fields as Redis holds them, text: what a value of each kind is
 // written as, and read back from. Enums are their fields', as EnumField lists the values.
@@ -52,10 +52,10 @@ namespace scoof::redis::details {
 
     // A decimal at the precision it was written with; nothing for one below zero of a type
     // that cannot be.
-    template<DynamicFixed V>
+    template<AnyFixed V>
     [[nodiscard]]
     std::optional<V> decimal_of(const std::string_view text) noexcept {
-        using Rep = typename DynamicFixedTraits<V>::Rep;
+        using Rep = typename FixedTraits<V>::Rep;
         const auto value = protocol::parse_decimal(text);
         if (!value || (std::is_unsigned_v<Rep> && value->raw() < 0)) {
             return std::nullopt;
@@ -117,7 +117,7 @@ namespace scoof::redis::details {
             return std::to_string(+value);
         } else if constexpr (std::is_floating_point_v<V>) {
             return std::format("{}", value);
-        } else if constexpr (DynamicFixed<V>) {
+        } else if constexpr (AnyFixed<V>) {
             return std::format("{}", value);
         } else if constexpr (VariantOf<V>::value) {
             return std::visit([](const auto& held) { return text_of(held); }, value);
@@ -154,7 +154,7 @@ namespace scoof::redis::details {
             return number_of<V>(text);
         } else if constexpr (std::is_floating_point_v<V>) {
             return number_of<V>(text);
-        } else if constexpr (DynamicFixed<V>) {
+        } else if constexpr (AnyFixed<V>) {
             return decimal_of<V>(text);
         } else {
             static_assert(std::is_same_v<V, std::vector<OrderBookDelta>>, "a value of a kind the Redis format does not read");

@@ -46,12 +46,12 @@ namespace {
     const InstrumentId BTCUSDT = *InstrumentId::from("BTCUSDT-PERP.BINANCE");
     const InstrumentId ETHUSDT = *InstrumentId::from("ETHUSDT-PERP.BINANCE");
 
-    Price<> price(const std::int64_t raw) {
-        return Price<>(raw, PRICE_PRECISION);
+    Price price(const std::int64_t raw) {
+        return Price(raw, PRICE_PRECISION);
     }
 
-    Quantity<> size(const std::uint64_t raw) {
-        return Quantity<>(raw, SIZE_PRECISION);
+    Quantity size(const std::uint64_t raw) {
+        return Quantity(raw, SIZE_PRECISION);
     }
 
     BarType internal(const std::string_view spec, const InstrumentId& instrument = BTCUSDT) {
@@ -63,7 +63,7 @@ namespace {
     }
 
     QuoteTick quote(const std::int64_t bid, const std::int64_t ask, const std::uint64_t bid_size, const std::uint64_t ask_size, const milliseconds ts) {
-        return QuoteTick::from(BTCUSDT, scoof::Price<>(bid, PRICE_PRECISION), scoof::Price<>(ask, PRICE_PRECISION), scoof::Quantity<>(bid_size, SIZE_PRECISION), scoof::Quantity<>(ask_size, SIZE_PRECISION), ts, ts).value();
+        return QuoteTick::from(BTCUSDT, scoof::Price(bid, PRICE_PRECISION), scoof::Price(ask, PRICE_PRECISION), scoof::Quantity(bid_size, SIZE_PRECISION), scoof::Quantity(ask_size, SIZE_PRECISION), ts, ts).value();
     }
 
     // An aggregator for `bar_type` collecting the bars it closes.
@@ -175,7 +175,7 @@ TEST(Bar, ValidatesItsPrices) {
     EXPECT_TRUE(Bar::from(type, price(100), price(100), price(100), price(100), size(0), 1ms, 1ms).has_value());
     EXPECT_FALSE(Bar::from(type, price(100), price(95), price(90), price(105), size(1), 1ms, 1ms).has_value());  // high below close
     EXPECT_FALSE(Bar::from(type, price(100), price(110), price(101), price(105), size(1), 1ms, 1ms).has_value()); // low above open
-    EXPECT_FALSE(Bar::from(type, price(100), price(110), price(90), Price<>(105, 3), size(1), 1ms, 1ms).has_value()); // mixed precisions
+    EXPECT_FALSE(Bar::from(type, price(100), price(110), price(90), Price(105, 3), size(1), 1ms, 1ms).has_value()); // mixed precisions
 }
 
 TEST(BarBuilder, AccumulatesAndStartsTheNextBar) {
@@ -217,7 +217,7 @@ TEST(BarAggregator, TakesOnlyItsInstrumentPriceTypeAndPrecisions) {
     EXPECT_TRUE(last.aggregator->handle_trade(trade(100, 1, 1ms)));
     EXPECT_FALSE(last.aggregator->handle_trade(trade(100, 1, 1ms, ETHUSDT)));
     EXPECT_FALSE(last.aggregator->handle_quote(quote(100, 101, 1, 1, 1ms))); // follows trades
-    const auto other_precision = *TradeTick::from(BTCUSDT, Price<>(100, 4), size(1), AggressorSide::Seller, "2", 1ms, 1ms);
+    const auto other_precision = *TradeTick::from(BTCUSDT, Price(100, 4), size(1), AggressorSide::Seller, "2", 1ms, 1ms);
     EXPECT_FALSE(last.aggregator->handle_trade(other_precision));
     EXPECT_EQ(last.bars.size(), 1u);
 
@@ -240,7 +240,7 @@ TEST(BarAggregator, FollowsTheBidAskOrMidOfQuotes) {
     EXPECT_EQ(ask.bars.at(0).close(), price(10001));
     EXPECT_EQ(ask.bars.at(0).volume(), size(1001));
     // Exact one digit finer: 100.005; the size the mean, rounded half up.
-    EXPECT_EQ(mid.bars.at(0).close(), Price<>(100005, PRICE_PRECISION + 1));
+    EXPECT_EQ(mid.bars.at(0).close(), Price(100005, PRICE_PRECISION + 1));
     EXPECT_EQ(mid.bars.at(0).volume(), size(2501));
 }
 

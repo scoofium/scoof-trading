@@ -27,8 +27,8 @@ namespace {
     using namespace std::chrono_literals;
 
     // Prices in cents.
-    Price<> at(const std::int64_t cents) {
-        return Price<>(cents, 2);
+    Price at(const std::int64_t cents) {
+        return Price(cents, 2);
     }
 
     // The book's top: `bid_size` at 100.00, `ask_size` at 100.01.
@@ -185,8 +185,8 @@ TEST(AbsorptionTest, ResetStartsItOver) {
 
 TEST(AbsorptionTest, IsFedTheModelsTicks) {
     const auto instrument = *scoof::InstrumentId::from("BTCUSDT-LINEAR.BYBIT");
-    const auto quote = scoof::QuoteTick::from(instrument, scoof::Price<>(10000, 2), scoof::Price<>(10001, 2), scoof::Quantity<>(50000, 3), scoof::Quantity<>(40000, 3), 1s, 1s).value();
-    const auto trade = *scoof::TradeTick::from(instrument, at(10000), scoof::Quantity<>(30000, 3), AggressorSide::Seller, "t1", 2s, 2s);
+    const auto quote = scoof::QuoteTick::from(instrument, scoof::Price(10000, 2), scoof::Price(10001, 2), scoof::Quantity(50000, 3), scoof::Quantity(40000, 3), 1s, 1s).value();
+    const auto trade = *scoof::TradeTick::from(instrument, at(10000), scoof::Quantity(30000, 3), AggressorSide::Seller, "t1", 2s, 2s);
 
     const FlowEvent top_of_book = scoof::indicator::input::flow(quote);
     EXPECT_EQ(top_of_book.kind, FlowEvent::Kind::Quote);

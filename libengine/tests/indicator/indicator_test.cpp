@@ -80,8 +80,8 @@ namespace {
     }
 
     // Prices of CLOSES, exact at 2 digits.
-    std::vector<Price<>> prices() {
-        std::vector<Price<>> out;
+    std::vector<Price> prices() {
+        std::vector<Price> out;
         for (const double close: CLOSES) {
             out.emplace_back(static_cast<std::int64_t>(std::llround(close * 100)), 2);
         }
@@ -150,12 +150,12 @@ TEST(Indicators, HighestAndLowestAreExactPrices) {
     const auto inputs = prices();
     Highest highest(7);
     Lowest lowest(7);
-    const auto highs = run(highest, std::span<const Price<>>(inputs), 6);
-    const auto lows = run(lowest, std::span<const Price<>>(inputs), 6);
+    const auto highs = run(highest, std::span<const Price>(inputs), 6);
+    const auto lows = run(lowest, std::span<const Price>(inputs), 6);
     ASSERT_EQ(highs.size(), HIGHEST7.size());
     for (std::size_t i = 0; i < highs.size(); ++i) {
-        EXPECT_EQ(highs[i], Price<>(HIGHEST7[i], 2)) << "at " << i;
-        EXPECT_EQ(lows[i], Price<>(LOWEST7[i], 2)) << "at " << i;
+        EXPECT_EQ(highs[i], Price(HIGHEST7[i], 2)) << "at " << i;
+        EXPECT_EQ(lows[i], Price(LOWEST7[i], 2)) << "at " << i;
     }
 }
 
@@ -240,8 +240,8 @@ namespace {
     }
 
     Bar bar(const std::size_t i) {
-        const Price<> close(static_cast<std::int64_t>(std::llround(CLOSES[i] * 100)), 2);
-        return *Bar::from(bar_type(), close, close, close, close, Quantity<>(1, 0), std::chrono::minutes(i + 1), std::chrono::minutes(i + 1));
+        const Price close(static_cast<std::int64_t>(std::llround(CLOSES[i] * 100)), 2);
+        return *Bar::from(bar_type(), close, close, close, close, Quantity(1, 0), std::chrono::minutes(i + 1), std::chrono::minutes(i + 1));
     }
 }
 
@@ -280,11 +280,11 @@ TEST(IndicatorBindings, WarmUpWithHistoryThenGoOnLive) {
     }
     highest.warm_up(history);
     EXPECT_TRUE(highest.ready());
-    EXPECT_EQ(highest.value(), Price<>(HIGHEST7[10 - 7], 2));
+    EXPECT_EQ(highest.value(), Price(HIGHEST7[10 - 7], 2));
 
     for (std::size_t i = 10; i < CLOSES.size(); ++i) {
         ASSERT_TRUE(engine.process(bar(i)));
-        EXPECT_EQ(highest.value(), Price<>(HIGHEST7[i - 6], 2)) << "at " << i;
+        EXPECT_EQ(highest.value(), Price(HIGHEST7[i - 6], 2)) << "at " << i;
     }
 }
 

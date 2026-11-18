@@ -21,7 +21,7 @@ namespace scoof {
     // precision than its instrument's, is no mark of it. It views `position`, which must outlive it.
     class MarkedPosition final {
     public:
-        MarkedPosition(const Position& position, const std::optional<Price<>> mark) noexcept:
+        MarkedPosition(const Position& position, const std::optional<Price> mark) noexcept:
             _position(&position),
             _unrealized(mark ? position.unrealized_pnl(*mark) : std::nullopt),
             _mark(_unrealized ? mark : std::nullopt) {}
@@ -33,21 +33,21 @@ namespace scoof {
 
         // Nothing without a mark, or with one it cannot be valued at.
         [[nodiscard]]
-        std::optional<Price<>> mark() const noexcept {
+        std::optional<Price> mark() const noexcept {
             return _mark;
         }
 
         // What the open quantity would make closed at the mark, before commissions; nothing
         // without a mark.
         [[nodiscard]]
-        std::optional<Money<>> unrealized_pnl() const noexcept {
+        std::optional<Money> unrealized_pnl() const noexcept {
             return _unrealized;
         }
 
     private:
         const Position* _position; // not owned, never null
-        std::optional<Money<>> _unrealized;
-        std::optional<Price<>> _mark;
+        std::optional<Money> _unrealized;
+        std::optional<Price> _mark;
     };
 
     // Written only: a position is made of fills, not of what it shows.

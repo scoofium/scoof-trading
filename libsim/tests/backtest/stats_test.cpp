@@ -41,19 +41,19 @@ namespace {
     RoundTrip trip(const std::int64_t profit, const std::int64_t commission, const std::chrono::milliseconds held, const bool open = false) {
         return RoundTrip{.instrument = *scoof::InstrumentId::from("SOLUSDT-PERP.BINANCE"),
                          .side = PositionSide::Long,
-                         .quantity = Quantity<>(1000, 3),
+                         .quantity = Quantity(1000, 3),
                          .opened = 1000s,
                          .closed = 1000s + held,
                          .entry_price = 100.0,
                          .exit_price = 101.0,
-                         .profit = Money<>(profit, 2),
-                         .commission = Money<>(commission, 2),
+                         .profit = Money(profit, 2),
+                         .commission = Money(commission, 2),
                          .fills = 2,
                          .open = open};
     }
 
     EquityPoint point(const int at, const std::int64_t equity, const std::string& currency = "USDT") {
-        return EquityPoint{.ts = std::chrono::seconds(at), .currency = currency, .balance = Money<>(100000, 2), .equity = Money<>(equity, 2)};
+        return EquityPoint{.ts = std::chrono::seconds(at), .currency = currency, .balance = Money(100000, 2), .equity = Money(equity, 2)};
     }
 
     std::string contents_of(const std::filesystem::path& path) {
@@ -109,11 +109,11 @@ TEST(EquityStatsTest, TellsWhereACurveWentAndItsLargestFall) {
     const auto stats = equity_stats(curve);
     ASSERT_EQ(stats.size(), 1u);
     EXPECT_EQ(stats[0].currency, "USDT");
-    EXPECT_EQ(stats[0].first, Money<>(100000, 2));
-    EXPECT_EQ(stats[0].last, Money<>(115000, 2));
-    EXPECT_EQ(stats[0].low, Money<>(95000, 2));
-    EXPECT_EQ(stats[0].high, Money<>(120000, 2));
-    EXPECT_EQ(stats[0].max_drawdown, Money<>(15000, 2));
+    EXPECT_EQ(stats[0].first, Money(100000, 2));
+    EXPECT_EQ(stats[0].last, Money(115000, 2));
+    EXPECT_EQ(stats[0].low, Money(95000, 2));
+    EXPECT_EQ(stats[0].high, Money(120000, 2));
+    EXPECT_EQ(stats[0].max_drawdown, Money(15000, 2));
     EXPECT_EQ(stats[0].points, 5u);
 }
 
@@ -122,10 +122,10 @@ TEST(EquityStatsTest, EachCurrencyHasItsOwn) {
     const auto stats = equity_stats(curve);
     ASSERT_EQ(stats.size(), 2u);
     EXPECT_EQ(stats[0].currency, "USDT");
-    EXPECT_EQ(stats[0].max_drawdown, Money<>(10000, 2));
+    EXPECT_EQ(stats[0].max_drawdown, Money(10000, 2));
     EXPECT_EQ(stats[1].currency, "BTC");
-    EXPECT_EQ(stats[1].max_drawdown, Money<>(0, 2));
-    EXPECT_EQ(stats[1].last, Money<>(700, 2));
+    EXPECT_EQ(stats[1].max_drawdown, Money(0, 2));
+    EXPECT_EQ(stats[1].last, Money(700, 2));
     EXPECT_TRUE(equity_stats({}).empty());
 }
 

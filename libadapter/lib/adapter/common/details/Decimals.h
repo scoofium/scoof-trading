@@ -8,7 +8,6 @@
 #include "model/domain/Rate.h"
 #include "model/instrument/InstrumentSpec.h"
 #include "protocol/common/DecimalText.h"
-#include "tools/decimal/DynamicPrecision.h"
 #include "tools/decimal/FixedCast.h"
 #include "tools/decimal/FixedValue.h"
 #include "tools/decimal/details/MathUtils.h"
@@ -19,35 +18,35 @@ namespace scoof::adapter::details {
     using protocol::Decimal;
 
     [[nodiscard]]
-    inline Price<> to_price(const Decimal value) noexcept {
-        return fixed_cast<Price<>>(value);
+    inline Price to_price(const Decimal value) noexcept {
+        return fixed_cast<Price>(value);
     }
 
     [[nodiscard]]
-    inline Money<> to_money(const Decimal value) noexcept {
-        return fixed_cast<Money<>>(value);
+    inline Money to_money(const Decimal value) noexcept {
+        return fixed_cast<Money>(value);
     }
 
     [[nodiscard]]
-    inline Rate<> to_rate(const Decimal value) noexcept {
-        return fixed_cast<Rate<>>(value);
+    inline Rate to_rate(const Decimal value) noexcept {
+        return fixed_cast<Rate>(value);
     }
 
     // Nothing for a value below zero, which a quantity cannot be.
     [[nodiscard]]
-    inline std::optional<Quantity<>> to_quantity(const Decimal value) noexcept {
-        return checked_fixed_cast<Quantity<>>(value);
+    inline std::optional<Quantity> to_quantity(const Decimal value) noexcept {
+        return checked_fixed_cast<Quantity>(value);
     }
 
     // `value` at `spec`'s price precision; nothing if it is finer than the tick.
     [[nodiscard]]
-    inline std::optional<Price<>> price(const InstrumentSpec& spec, const Decimal value) noexcept {
+    inline std::optional<Price> price(const InstrumentSpec& spec, const Decimal value) noexcept {
         return spec.make_price(to_price(value));
     }
 
     // `value` at `spec`'s size precision; nothing if it is below zero or finer than the step.
     [[nodiscard]]
-    inline std::optional<Quantity<>> quantity(const InstrumentSpec& spec, const Decimal value) noexcept {
+    inline std::optional<Quantity> quantity(const InstrumentSpec& spec, const Decimal value) noexcept {
         const auto size = to_quantity(value);
         return size ? spec.make_quantity(*size) : std::nullopt;
     }
@@ -55,7 +54,7 @@ namespace scoof::adapter::details {
     // As the venue sends it, finer than the tick if it is: an average, or the venue's estimate.
     // Nothing for zero, which venues send for what does not apply.
     [[nodiscard]]
-    inline std::optional<Price<>> exact_price(const std::optional<Decimal> value) noexcept {
+    inline std::optional<Price> exact_price(const std::optional<Decimal> value) noexcept {
         if (!value || value->raw() == 0) {
             return std::nullopt;
         }
@@ -63,7 +62,7 @@ namespace scoof::adapter::details {
     }
 
     [[nodiscard]]
-    inline std::optional<Money<>> money(const std::optional<Decimal> value) noexcept {
+    inline std::optional<Money> money(const std::optional<Decimal> value) noexcept {
         return value ? std::optional(to_money(*value)) : std::nullopt;
     }
 
@@ -72,7 +71,7 @@ namespace scoof::adapter::details {
     inline std::optional<Decimal> product(const Decimal a, const Decimal b) noexcept {
         SignedFixedValue raw = 0;
         const unsigned precision = a.precision() + b.precision();
-        if (precision >= DYNAMIC_PRECISION || !scoof::details::checked_mul(a.raw(), b.raw(), raw)) {
+        if (precision >= PRECISION_LIMIT || !scoof::details::checked_mul(a.raw(), b.raw(), raw)) {
             return std::nullopt;
         }
         return Decimal(raw, static_cast<FixedPrecision>(precision));

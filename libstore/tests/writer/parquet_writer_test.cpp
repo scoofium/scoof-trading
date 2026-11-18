@@ -62,7 +62,7 @@ namespace {
     const InstrumentId BTC = *InstrumentId::from("BTCUSDT-LINEAR.BYBIT"); // prices at 0.1, sizes at 0.001
 
     TradeTick trade(const std::int64_t price, const AggressorSide aggressor, const std::string_view id, const std::chrono::milliseconds at) {
-        return *TradeTick::from(BTC, Price<>(price, 1), Quantity<>(1200, 3), aggressor, id, at, at + 1ms);
+        return *TradeTick::from(BTC, Price(price, 1), Quantity(1200, 3), aggressor, id, at, at + 1ms);
     }
 
     // A decimal column's value as its unscaled digits and its column's scale, as Arrow's own
@@ -166,8 +166,8 @@ TEST_F(ParquetWriterTest, TradesAreReadBackByTheTradeReader) {
     const auto trades = read_trades();
     ASSERT_EQ(trades.size(), 3u);
     EXPECT_EQ(trades[0].instrument_id(), BTC);
-    EXPECT_EQ(trades[0].price(), Price<>(670005, 1));
-    EXPECT_EQ(trades[0].size(), Quantity<>(1200, 3));
+    EXPECT_EQ(trades[0].price(), Price(670005, 1));
+    EXPECT_EQ(trades[0].size(), Quantity(1200, 3));
     EXPECT_EQ(trades[0].aggressor(), AggressorSide::Buyer);
     EXPECT_EQ(trades[0].trade_id(), "t-1");
     EXPECT_EQ(trades[0].ts_venue(), 1000ms);
@@ -219,12 +219,12 @@ TEST_F(ParquetWriterTest, ColumnsAreEncodedForWhatTheyHold) {
     // And read back as they were written.
     const auto trades = read_trades();
     ASSERT_EQ(trades.size(), 2u);
-    EXPECT_EQ(trades[1].price(), Price<>(670010, 1));
+    EXPECT_EQ(trades[1].price(), Price(670010, 1));
     EXPECT_EQ(trades[1].ts_local(), 1004ms);
 }
 
 TEST_F(ParquetWriterTest, QuotesAreReadBackByTheQuoteReader) {
-    write_all(std::vector{QuoteTick::from(BTC, scoof::Price<>(670000, 1), scoof::Price<>(670005, 1), scoof::Quantity<>(1500, 3), scoof::Quantity<>(20, 3), 5ms, 6ms).value()});
+    write_all(std::vector{QuoteTick::from(BTC, scoof::Price(670000, 1), scoof::Price(670005, 1), scoof::Quantity(1500, 3), scoof::Quantity(20, 3), 5ms, 6ms).value()});
 
     store::QuoteColumns columns; // its defaults are the schema's columns
     columns.price_precision = 1;
@@ -233,16 +233,16 @@ TEST_F(ParquetWriterTest, QuotesAreReadBackByTheQuoteReader) {
     ASSERT_TRUE(reader) << reader.error().detail;
     const auto quote = reader->next();
     ASSERT_TRUE(quote) << (reader->error() ? reader->error()->detail : "no quote");
-    EXPECT_EQ(quote->bid(), Price<>(670000, 1));
-    EXPECT_EQ(quote->ask(), Price<>(670005, 1));
-    EXPECT_EQ(quote->ask_size(), Quantity<>(20, 3));
+    EXPECT_EQ(quote->bid(), Price(670000, 1));
+    EXPECT_EQ(quote->ask(), Price(670005, 1));
+    EXPECT_EQ(quote->ask_size(), Quantity(20, 3));
     EXPECT_EQ(quote->ts_local(), 6ms);
     EXPECT_FALSE(reader->next());
 }
 
 TEST_F(ParquetWriterTest, AFundingRateWithoutAMarkPriceHasANull) {
     // The second rate's 0.0000001 is one Arrow writes with an exponent; the reader must not.
-    write_all(std::vector{FundingRate(BTC, Rate<>(-125, 6), 8h, Price<>(670012, 1), 1ms, 2ms), FundingRate(BTC, Rate<>(1, 7), 16h, std::nullopt, 3ms, 4ms)});
+    write_all(std::vector{FundingRate(BTC, Rate(-125, 6), 8h, Price(670012, 1), 1ms, 2ms), FundingRate(BTC, Rate(1, 7), 16h, std::nullopt, 3ms, 4ms)});
 
     const auto table = table_of(path);
     EXPECT_TRUE(table->schema()->GetFieldByName("mark_price")->nullable());
@@ -256,16 +256,16 @@ TEST_F(ParquetWriterTest, AFundingRateWithoutAMarkPriceHasANull) {
     const auto marked = reader->next();
     const auto unmarked = reader->next();
     ASSERT_TRUE(marked && unmarked) << (reader->error() ? reader->error()->detail : "too few rates");
-    EXPECT_EQ(marked->rate(), Rate<>(-1250, 7));
-    EXPECT_EQ(unmarked->rate(), Rate<>(1, 7));
+    EXPECT_EQ(marked->rate(), Rate(-1250, 7));
+    EXPECT_EQ(unmarked->rate(), Rate(1, 7));
     EXPECT_EQ(marked->funding_time(), 8h);
-    EXPECT_EQ(marked->mark_price(), Price<>(670012, 1));
+    EXPECT_EQ(marked->mark_price(), Price(670012, 1));
     EXPECT_FALSE(unmarked->mark_price());
 }
 
 TEST_F(ParquetWriterTest, LiquidationsAreReadBackByTheLiquidationReader) {
-    write_all(std::vector{*Liquidation::from(BTC, PositionSide::Long, Price<>(670005, 1), Quantity<>(25, 3), 1ms, 2ms),
-                          *Liquidation::from(BTC, PositionSide::Short, Price<>(671000, 1), Quantity<>(1, 3), 3ms, 4ms)});
+    write_all(std::vector{*Liquidation::from(BTC, PositionSide::Long, Price(670005, 1), Quantity(25, 3), 1ms, 2ms),
+                          *Liquidation::from(BTC, PositionSide::Short, Price(671000, 1), Quantity(1, 3), 3ms, 4ms)});
 
     const auto table = table_of(path);
     EXPECT_TRUE(table->schema()->GetFieldByName("side")->type()->Equals(arrow::utf8()));
@@ -283,8 +283,8 @@ TEST_F(ParquetWriterTest, LiquidationsAreReadBackByTheLiquidationReader) {
     EXPECT_FALSE(reader->error());
     EXPECT_EQ(first->instrument_id(), BTC);
     EXPECT_EQ(first->side(), PositionSide::Long);
-    EXPECT_EQ(first->price(), Price<>(670005, 1));
-    EXPECT_EQ(first->size(), Quantity<>(25, 3));
+    EXPECT_EQ(first->price(), Price(670005, 1));
+    EXPECT_EQ(first->size(), Quantity(25, 3));
     EXPECT_EQ(first->ts_venue(), 1ms);
     EXPECT_EQ(first->ts_local(), 2ms);
     EXPECT_EQ(second->side(), PositionSide::Short);
@@ -294,7 +294,7 @@ TEST_F(ParquetWriterTest, LiquidationsAreReadBackByTheLiquidationReader) {
 TEST_F(ParquetWriterTest, LiquidationsPushedOutOfOrderAreReadInTheOrderOfTheirTimes) {
     // As OKX pushes them now and then, and the collector writes them: as they came.
     const auto at = [](const std::chrono::milliseconds venue, const std::int64_t price) {
-        return *Liquidation::from(BTC, PositionSide::Long, Price<>(price, 1), Quantity<>(1, 3), venue, venue + 1s);
+        return *Liquidation::from(BTC, PositionSide::Long, Price(price, 1), Quantity(1, 3), venue, venue + 1s);
     };
     write_all(std::vector{at(1000ms, 1), at(1600ms, 2), at(1200ms, 3), at(1600ms, 4), at(2000ms, 5)});
 
@@ -318,10 +318,10 @@ TEST_F(ParquetWriterTest, FillsAreWrittenThoughNotReadBack) {
                            .instrument_id = BTC,
                            .trade_id = *TradeId::from("t-1"),
                            .side = OrderSide::Sell,
-                           .last_quantity = Quantity<>(1200, 3),
-                           .last_price = Price<>(670005, 1),
+                           .last_quantity = Quantity(1200, 3),
+                           .last_price = Price(670005, 1),
                            .liquidity_side = LiquiditySide::Maker,
-                           .commission = Money<>(-25, 8),
+                           .commission = Money(-25, 8),
                            .commission_currency = *Currency::from(8, "USDT"),
                            .ts_venue = 7ms,
                            .ts_local = 8ms};
@@ -339,7 +339,7 @@ TEST_F(ParquetWriterTest, FillsAreWrittenThoughNotReadBack) {
 TEST_F(ParquetWriterTest, ADecimalColumnTakesTheFinestPrecisionOfTheFirstRowGroup) {
     // A price at 0 decimals before one at 1, in one row group: the column is at 1, and the
     // first is rescaled, exactly.
-    const auto whole = *TradeTick::from(BTC, Price<>(67001, 0), Quantity<>(1, 3), AggressorSide::Buyer, "t-1", 1ms, 1ms);
+    const auto whole = *TradeTick::from(BTC, Price(67001, 0), Quantity(1, 3), AggressorSide::Buyer, "t-1", 1ms, 1ms);
     write_all(std::vector{whole, trade(670005, AggressorSide::Buyer, "t-2", 2ms)});
 
     const auto price = std::static_pointer_cast<arrow::Decimal128Array>(table_of(path)->column(1)->chunk(0));
@@ -348,7 +348,7 @@ TEST_F(ParquetWriterTest, ADecimalColumnTakesTheFinestPrecisionOfTheFirstRowGrou
 }
 
 TEST_F(ParquetWriterTest, AValueFinerThanItsColumnFailsUnlessTheScaleIsGiven) {
-    const auto finer = *TradeTick::from(BTC, Price<>(6700055, 2), Quantity<>(1, 3), AggressorSide::Buyer, "t-2", 2ms, 2ms);
+    const auto finer = *TradeTick::from(BTC, Price(6700055, 2), Quantity(1, 3), AggressorSide::Buyer, "t-2", 2ms, 2ms);
     {
         // Each row its own row group: the first sets the column at 1 decimal.
         auto writer = ParquetWriter<TradeTick>::create(path, {.row_group_rows = 1});
@@ -401,7 +401,7 @@ TEST_F(ParquetWriterTest, AFileThatCannotBeOpenedIsSaid) {
 
 TEST_F(ParquetWriterTest, BarsAreWrittenWithTheirType) {
     const auto type = *BarType::from("BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL");
-    write_all(std::vector{*Bar::from(type, Price<>(670000, 1), Price<>(670500, 1), Price<>(669800, 1), Price<>(670100, 1), Quantity<>(12345, 3), 60'000ms, 60'010ms)});
+    write_all(std::vector{*Bar::from(type, Price(670000, 1), Price(670500, 1), Price(669800, 1), Price(670100, 1), Quantity(12345, 3), 60'000ms, 60'010ms)});
 
     const auto table = table_of(path);
     ASSERT_EQ(table->num_columns(), 8);
@@ -441,11 +441,11 @@ TEST_F(ParquetWriterTest, BooksAreReadBackByTheBookReaderALevelARow) {
     ASSERT_TRUE(writer) << writer.error().detail;
     // A snapshot of two bids and an ask; a bid resized and the ask gone; a level added.
     const std::vector books{
-        book({OrderBookDelta::add(BookSide::Bid, Price<>(649990, 1), Quantity<>(1500, 3)), OrderBookDelta::add(BookSide::Bid, Price<>(649980, 1), Quantity<>(200, 3)),
-              OrderBookDelta::add(BookSide::Ask, Price<>(650000, 1), Quantity<>(700, 3))},
+        book({OrderBookDelta::add(BookSide::Bid, Price(649990, 1), Quantity(1500, 3)), OrderBookDelta::add(BookSide::Bid, Price(649980, 1), Quantity(200, 3)),
+              OrderBookDelta::add(BookSide::Ask, Price(650000, 1), Quantity(700, 3))},
              true, 10, 1000ms),
-        book({OrderBookDelta::update(BookSide::Bid, Price<>(649990, 1), Quantity<>(1200, 3)), OrderBookDelta::remove(BookSide::Ask, Price<>(650000, 1))}, false, 11, 1005ms),
-        book({OrderBookDelta::add(BookSide::Ask, Price<>(650010, 1), Quantity<>(300, 3))}, false, 12, 1005ms),
+        book({OrderBookDelta::update(BookSide::Bid, Price(649990, 1), Quantity(1200, 3)), OrderBookDelta::remove(BookSide::Ask, Price(650000, 1))}, false, 11, 1005ms),
+        book({OrderBookDelta::add(BookSide::Ask, Price(650010, 1), Quantity(300, 3))}, false, 12, 1005ms),
     };
     for (const OrderBookDeltas& written: books) {
         const auto taken = writer->write(written);
@@ -461,14 +461,14 @@ TEST_F(ParquetWriterTest, BooksAreReadBackByTheBookReaderALevelARow) {
     EXPECT_EQ(read[0].sequence(), 10u);
     EXPECT_EQ(read[0].instrument_id(), BTC);
     ASSERT_EQ(read[0].deltas().size(), 3u);
-    EXPECT_EQ(read[0].deltas()[1].price(), Price<>(649980, 1));
+    EXPECT_EQ(read[0].deltas()[1].price(), Price(649980, 1));
     EXPECT_EQ(read[0].deltas()[2].side(), BookSide::Ask);
     EXPECT_EQ(read[0].ts_venue(), 1000ms);
     EXPECT_EQ(read[0].ts_local(), 1001ms);
     EXPECT_FALSE(read[1].is_snapshot());
     ASSERT_EQ(read[1].deltas().size(), 2u);
-    EXPECT_EQ(read[1].deltas()[0].size(), Quantity<>(1200, 3));
-    EXPECT_EQ(read[1].deltas()[1].size(), Quantity<>(0, 3)) << "a level that went is one of no size";
+    EXPECT_EQ(read[1].deltas()[0].size(), Quantity(1200, 3));
+    EXPECT_EQ(read[1].deltas()[1].size(), Quantity(0, 3)) << "a level that went is one of no size";
     EXPECT_EQ(read[2].sequence(), 12u);
 
     // Replayed, the book is the one recorded.
@@ -480,15 +480,15 @@ TEST_F(ParquetWriterTest, BooksAreReadBackByTheBookReaderALevelARow) {
     }
     EXPECT_EQ(replayed.best_bid(), recorded.best_bid());
     EXPECT_EQ(replayed.best_ask(), recorded.best_ask());
-    EXPECT_EQ(replayed.best_ask()->price, Price<>(650010, 1));
+    EXPECT_EQ(replayed.best_ask()->price, Price(650010, 1));
 }
 
 TEST_F(ParquetWriterTest, ABooksNumbersAreWholeNumbersOfTheirOwn) {
     constexpr std::uint64_t LARGE = std::uint64_t{1} << 62;
     auto writer = store::BookWriter::create(path, 1, 3);
     ASSERT_TRUE(writer) << writer.error().detail;
-    ASSERT_TRUE(writer->write(book({OrderBookDelta::add(BookSide::Bid, Price<>(649990, 1), Quantity<>(1500, 3))}, true, LARGE, 1000ms)));
-    ASSERT_TRUE(writer->write(book({OrderBookDelta::update(BookSide::Bid, Price<>(649990, 1), Quantity<>(1400, 3))}, false, LARGE + 1, 1001ms)));
+    ASSERT_TRUE(writer->write(book({OrderBookDelta::add(BookSide::Bid, Price(649990, 1), Quantity(1500, 3))}, true, LARGE, 1000ms)));
+    ASSERT_TRUE(writer->write(book({OrderBookDelta::update(BookSide::Bid, Price(649990, 1), Quantity(1400, 3))}, false, LARGE + 1, 1001ms)));
     ASSERT_TRUE(writer->close());
 
     // An INT64 column, by differences, read back by BookReader as the numbers they were.
@@ -503,7 +503,7 @@ TEST_F(ParquetWriterTest, ABooksNumbersAreWholeNumbersOfTheirOwn) {
 TEST_F(ParquetWriterTest, AWholeNumberBeyondAnInt64FailsItsRow) {
     auto writer = store::BookWriter::create(path, 1, 3);
     ASSERT_TRUE(writer) << writer.error().detail;
-    const auto beyond = writer->write(book({OrderBookDelta::add(BookSide::Bid, Price<>(649990, 1), Quantity<>(1500, 3))}, true, std::numeric_limits<std::uint64_t>::max(), 1000ms));
+    const auto beyond = writer->write(book({OrderBookDelta::add(BookSide::Bid, Price(649990, 1), Quantity(1500, 3))}, true, std::numeric_limits<std::uint64_t>::max(), 1000ms));
     ASSERT_FALSE(beyond);
     EXPECT_EQ(beyond.error().errc, StoreErrc::invalid_value);
     EXPECT_EQ(beyond.error().detail, "sequence, row 0: beyond what an INT64 holds");
@@ -512,9 +512,9 @@ TEST_F(ParquetWriterTest, AWholeNumberBeyondAnInt64FailsItsRow) {
 TEST_F(ParquetWriterTest, ABookNoRowsCanSayIsRefusedAndOneOfNoChangeIsNotWritten) {
     auto writer = store::BookWriter::create(path, 1, 3);
     ASSERT_TRUE(writer) << writer.error().detail;
-    const auto level = OrderBookDelta::add(BookSide::Bid, Price<>(649990, 1), Quantity<>(1500, 3));
+    const auto level = OrderBookDelta::add(BookSide::Bid, Price(649990, 1), Quantity(1500, 3));
 
-    const auto other_precisions = writer->write(*OrderBookDeltas::from(BTC, 2, 3, {OrderBookDelta::add(BookSide::Bid, Price<>(6499900, 2), Quantity<>(1, 3))}, true, 1, 1ms, 1ms));
+    const auto other_precisions = writer->write(*OrderBookDeltas::from(BTC, 2, 3, {OrderBookDelta::add(BookSide::Bid, Price(6499900, 2), Quantity(1, 3))}, true, 1, 1ms, 1ms));
     ASSERT_FALSE(other_precisions);
     EXPECT_EQ(other_precisions.error().errc, StoreErrc::invalid_value);
     const auto clearing = writer->write(book({OrderBookDelta::clear(), level}, false, 2, 2ms));

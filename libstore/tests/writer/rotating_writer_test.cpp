@@ -88,7 +88,7 @@ TEST_F(RotatingWriterTest, ItemsGoToAFileEachPeriodOfTheirReceiptNamedByIt) {
     EXPECT_EQ(first[1].trade_id(), "2");
     const auto second = read_trades(directory / "SOLUSDT_trades_20261007_01.parquet");
     ASSERT_EQ(second.size(), 1u);
-    EXPECT_EQ(second[0].price(), Price<>(142490, 3));
+    EXPECT_EQ(second[0].price(), Price(142490, 3));
 }
 
 TEST_F(RotatingWriterTest, AFileBeingWrittenIsAPartUntilClosed) {
@@ -135,7 +135,7 @@ TEST_F(RotatingWriterTest, ATimeBeforeThePeriodStaysInItsFile) {
     ASSERT_TRUE(writer) << writer.error().detail;
     ASSERT_TRUE(writer->write(trade(142500, "1", on_7th(1h + 1s))));
     // The clock stepped back: received earlier, by it, though the venue's time went on.
-    ASSERT_TRUE(writer->write(*TradeTick::from(SOL, Price<>(142500, 3), Quantity<>(15, 1), AggressorSide::Buyer, "2", on_7th(1h + 2s), on_7th(59min))));
+    ASSERT_TRUE(writer->write(*TradeTick::from(SOL, Price(142500, 3), Quantity(15, 1), AggressorSide::Buyer, "2", on_7th(1h + 2s), on_7th(59min))));
     ASSERT_TRUE(writer->close());
     EXPECT_EQ(names(), std::vector<std::string>{"SOLUSDT_trades_20261007_01.parquet"});
     EXPECT_EQ(read_trades(directory / "SOLUSDT_trades_20261007_01.parquet").size(), 2u);
@@ -145,8 +145,8 @@ TEST_F(RotatingWriterTest, TheInstrumentsScalesTakeFinerValuesThanTheFirstRowGro
     // Without them, the first row group's coarser values would set the columns' scales.
     auto plain = RotatingWriter<FundingRate>::create(rotation("SOLUSDT_funding"), {.row_group_rows = 1});
     ASSERT_TRUE(plain) << plain.error().detail;
-    ASSERT_TRUE(plain->write(FundingRate(SOL, Rate<>(1, 4), on_7th(8h), Price<>(142, 0), on_7th(1min), on_7th(1min))));
-    const auto refused = plain->write(FundingRate(SOL, Rate<>(1875391284828, 16), on_7th(8h), Price<>(142500, 3), on_7th(2min), on_7th(2min)));
+    ASSERT_TRUE(plain->write(FundingRate(SOL, Rate(1, 4), on_7th(8h), Price(142, 0), on_7th(1min), on_7th(1min))));
+    const auto refused = plain->write(FundingRate(SOL, Rate(1875391284828, 16), on_7th(8h), Price(142500, 3), on_7th(2min), on_7th(2min)));
     ASSERT_FALSE(refused);
     EXPECT_EQ(refused.error().errc, StoreErrc::invalid_value);
     EXPECT_TRUE(plain->files().path().empty()) << "the file given up";
@@ -154,8 +154,8 @@ TEST_F(RotatingWriterTest, TheInstrumentsScalesTakeFinerValuesThanTheFirstRowGro
 
     auto writer = RotatingWriter<FundingRate>::create(rotation("SOLUSDT_funding"), {.row_group_rows = 1, .scales = store::instrument_scales<FundingRate>(SPEC)});
     ASSERT_TRUE(writer) << writer.error().detail;
-    ASSERT_TRUE(writer->write(FundingRate(SOL, Rate<>(1, 4), on_7th(8h), Price<>(142, 0), on_7th(1min), on_7th(1min))));
-    const auto written = writer->write(FundingRate(SOL, Rate<>(1875391284828, 16), on_7th(8h), Price<>(142500, 3), on_7th(2min), on_7th(2min)));
+    ASSERT_TRUE(writer->write(FundingRate(SOL, Rate(1, 4), on_7th(8h), Price(142, 0), on_7th(1min), on_7th(1min))));
+    const auto written = writer->write(FundingRate(SOL, Rate(1875391284828, 16), on_7th(8h), Price(142500, 3), on_7th(2min), on_7th(2min)));
     ASSERT_TRUE(written) << written.error().detail;
     ASSERT_TRUE(writer->close());
 
@@ -164,18 +164,18 @@ TEST_F(RotatingWriterTest, TheInstrumentsScalesTakeFinerValuesThanTheFirstRowGro
     columns.price_precision = 3;
     const auto rates = read_all<store::FundingReader>(directory / "SOLUSDT_funding_20261007_00.parquet", columns);
     ASSERT_EQ(rates.size(), 2u);
-    EXPECT_EQ(rates[0].rate(), Rate<>(1000000000000, 16));
-    EXPECT_EQ(rates[1].rate(), Rate<>(1875391284828, 16));
-    EXPECT_EQ(rates[1].mark_price(), Price<>(142500, 3));
+    EXPECT_EQ(rates[0].rate(), Rate(1000000000000, 16));
+    EXPECT_EQ(rates[1].rate(), Rate(1875391284828, 16));
+    EXPECT_EQ(rates[1].mark_price(), Price(142500, 3));
 }
 
 TEST_F(RotatingWriterTest, EachFileOfBooksBeginsWithASnapshotAndReplaysOnItsOwn) {
     auto writer = RotatingBookWriter::create(rotation("SOLUSDT_orderbook"), SPEC);
     ASSERT_TRUE(writer) << writer.error().detail;
     const std::vector books{
-        book({OrderBookDelta::add(BookSide::Bid, Price<>(142500, 3), Quantity<>(100, 1)), OrderBookDelta::add(BookSide::Ask, Price<>(142510, 3), Quantity<>(50, 1))}, true, 10, on_7th(59min)),
-        book({OrderBookDelta::update(BookSide::Bid, Price<>(142500, 3), Quantity<>(80, 1))}, false, 11, on_7th(59min + 30s)),
-        book({OrderBookDelta::add(BookSide::Ask, Price<>(142505, 3), Quantity<>(20, 1))}, false, 12, on_7th(1h + 1s)),
+        book({OrderBookDelta::add(BookSide::Bid, Price(142500, 3), Quantity(100, 1)), OrderBookDelta::add(BookSide::Ask, Price(142510, 3), Quantity(50, 1))}, true, 10, on_7th(59min)),
+        book({OrderBookDelta::update(BookSide::Bid, Price(142500, 3), Quantity(80, 1))}, false, 11, on_7th(59min + 30s)),
+        book({OrderBookDelta::add(BookSide::Ask, Price(142505, 3), Quantity(20, 1))}, false, 12, on_7th(1h + 1s)),
     };
     OrderBook recorded(SPEC);
     for (const OrderBookDeltas& update: books) {
@@ -205,13 +205,13 @@ TEST_F(RotatingWriterTest, EachFileOfBooksBeginsWithASnapshotAndReplaysOnItsOwn)
 TEST_F(RotatingWriterTest, ABookFileGivenUpIsKeptAsItsPartAndTheNextIsAnotherOfThePeriod) {
     auto writer = RotatingBookWriter::create(rotation("SOLUSDT_orderbook"), SPEC);
     ASSERT_TRUE(writer) << writer.error().detail;
-    ASSERT_TRUE(writer->write(book({OrderBookDelta::add(BookSide::Bid, Price<>(142500, 3), Quantity<>(100, 1))}, true, 10, on_7th(1min))));
+    ASSERT_TRUE(writer->write(book({OrderBookDelta::add(BookSide::Bid, Price(142500, 3), Quantity(100, 1))}, true, 10, on_7th(1min))));
 
     // Of other precisions than the file's: refused, and the file with it; the book kept refuses
     // it too, so is not known until the next snapshot, and the next file cannot begin with one.
-    const auto coarse = *OrderBookDeltas::from(SOL, 2, 1, {OrderBookDelta::add(BookSide::Ask, Price<>(14251, 2), Quantity<>(50, 1))}, false, 11, on_7th(2min), on_7th(2min));
+    const auto coarse = *OrderBookDeltas::from(SOL, 2, 1, {OrderBookDelta::add(BookSide::Ask, Price(14251, 2), Quantity(50, 1))}, false, 11, on_7th(2min), on_7th(2min));
     ASSERT_FALSE(writer->write(coarse));
-    ASSERT_TRUE(writer->write(book({OrderBookDelta::add(BookSide::Ask, Price<>(142510, 3), Quantity<>(50, 1))}, false, 12, on_7th(3min))));
+    ASSERT_TRUE(writer->write(book({OrderBookDelta::add(BookSide::Ask, Price(142510, 3), Quantity(50, 1))}, false, 12, on_7th(3min))));
     ASSERT_TRUE(writer->close());
 
     EXPECT_EQ(names(), (std::vector<std::string>{"SOLUSDT_orderbook_20261007_00-1.parquet", "SOLUSDT_orderbook_20261007_00.parquet.part"}));
@@ -224,8 +224,8 @@ TEST_F(RotatingWriterTest, ABookFileGivenUpIsKeptAsItsPartAndTheNextIsAnotherOfT
 TEST_F(RotatingWriterTest, BooksBeforeTheirFirstSnapshotHaveNoneToBeginAFile) {
     auto writer = RotatingBookWriter::create(rotation("SOLUSDT_orderbook"), SPEC);
     ASSERT_TRUE(writer) << writer.error().detail;
-    ASSERT_TRUE(writer->write(book({OrderBookDelta::add(BookSide::Bid, Price<>(142500, 3), Quantity<>(100, 1))}, false, 10, on_7th(59min))));
-    ASSERT_TRUE(writer->write(book({OrderBookDelta::add(BookSide::Ask, Price<>(142510, 3), Quantity<>(50, 1))}, false, 11, on_7th(1h))));
+    ASSERT_TRUE(writer->write(book({OrderBookDelta::add(BookSide::Bid, Price(142500, 3), Quantity(100, 1))}, false, 10, on_7th(59min))));
+    ASSERT_TRUE(writer->write(book({OrderBookDelta::add(BookSide::Ask, Price(142510, 3), Quantity(50, 1))}, false, 11, on_7th(1h))));
     ASSERT_TRUE(writer->close());
     EXPECT_EQ(writer->updates(), 2u);
     const auto second = read_books(directory / "SOLUSDT_orderbook_20261007_01.parquet");

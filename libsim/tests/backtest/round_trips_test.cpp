@@ -44,16 +44,16 @@ namespace {
                            .instrument_id = instrument,
                            .trade_id = *scoof::TradeId::from(std::format("t{}", next)),
                            .side = side,
-                           .last_quantity = Quantity<>(size, 3),
-                           .last_price = Price<>(price * 10, 1),
-                           .commission = Money<>(commission * 100000000, 8),
+                           .last_quantity = Quantity(size, 3),
+                           .last_price = Price(price * 10, 1),
+                           .commission = Money(commission * 100000000, 8),
                            .commission_currency = usdt(),
                            .ts_venue = std::chrono::seconds(at),
                            .ts_local = std::chrono::seconds(at)};
     }
 
-    Money<> dollars(const std::int64_t whole) {
-        return Money<>(whole * 10000, 4); // as a position of the perpetual counts its profit
+    Money dollars(const std::int64_t whole) {
+        return Money(whole * 10000, 4); // as a position of the perpetual counts its profit
     }
 }
 
@@ -64,16 +64,16 @@ TEST(RoundTripsTest, ATradeThereAndBackIsOneTrip) {
     const RoundTrip& trip = trips[0];
     EXPECT_EQ(trip.instrument, btc());
     EXPECT_EQ(trip.side, PositionSide::Long);
-    EXPECT_EQ(trip.quantity, Quantity<>(1000, 3));
+    EXPECT_EQ(trip.quantity, Quantity(1000, 3));
     EXPECT_EQ(trip.opened, 1s);
     EXPECT_EQ(trip.closed, 5s);
     EXPECT_EQ(trip.duration(), 4s);
     EXPECT_DOUBLE_EQ(trip.entry_price, 65000.0);
     EXPECT_DOUBLE_EQ(trip.exit_price, 65010.0);
     EXPECT_EQ(trip.profit, dollars(10));
-    EXPECT_EQ(trip.commission, Money<>(200000000, 8));
+    EXPECT_EQ(trip.commission, Money(200000000, 8));
     ASSERT_TRUE(trip.net());
-    EXPECT_EQ(*trip.net(), Money<>(800000000, 8)); // at the finer of the two precisions
+    EXPECT_EQ(*trip.net(), Money(800000000, 8)); // at the finer of the two precisions
     EXPECT_EQ(trip.fills, 2u);
     EXPECT_FALSE(trip.open);
 }
@@ -96,11 +96,11 @@ TEST(RoundTripsTest, AddingAndReducingStayOneTrip) {
     const auto trips = round_trips(fills, scoof::sim::test::instruments());
     ASSERT_EQ(trips.size(), 1u);
     const RoundTrip& trip = trips[0];
-    EXPECT_EQ(trip.quantity, Quantity<>(2000, 3)); // the most it held
+    EXPECT_EQ(trip.quantity, Quantity(2000, 3)); // the most it held
     EXPECT_DOUBLE_EQ(trip.entry_price, 65010.0);
     EXPECT_DOUBLE_EQ(trip.exit_price, 65045.0); // 0.5 at 65030 and 1.5 at 65050
     EXPECT_EQ(trip.profit, dollars(70));        // 35 a coin on two
-    EXPECT_EQ(trip.commission, Money<>(400000000, 8));
+    EXPECT_EQ(trip.commission, Money(400000000, 8));
     EXPECT_EQ(trip.fills, 4u);
     EXPECT_EQ(trip.closed, 4s);
     EXPECT_FALSE(trip.open);
@@ -116,16 +116,16 @@ TEST(RoundTripsTest, AReversalEndsOneTripAndBeginsTheNextSharingItsCommission) {
     ASSERT_EQ(trips.size(), 2u);
     EXPECT_EQ(trips[0].side, PositionSide::Long);
     EXPECT_EQ(trips[0].profit, dollars(10));
-    EXPECT_EQ(trips[0].commission, Money<>(200000000, 8)); // its own, and a third of the reversal's
+    EXPECT_EQ(trips[0].commission, Money(200000000, 8)); // its own, and a third of the reversal's
     EXPECT_EQ(trips[0].closed, 2s);
     EXPECT_FALSE(trips[0].open);
 
     EXPECT_EQ(trips[1].side, PositionSide::Short);
-    EXPECT_EQ(trips[1].quantity, Quantity<>(2000, 3));
+    EXPECT_EQ(trips[1].quantity, Quantity(2000, 3));
     EXPECT_EQ(trips[1].opened, 2s);
     EXPECT_DOUBLE_EQ(trips[1].entry_price, 65010.0);
     EXPECT_EQ(trips[1].profit, dollars(20));
-    EXPECT_EQ(trips[1].commission, Money<>(400000000, 8)); // two thirds of the reversal's, and its close's
+    EXPECT_EQ(trips[1].commission, Money(400000000, 8)); // two thirds of the reversal's, and its close's
     EXPECT_FALSE(trips[1].open);
 }
 

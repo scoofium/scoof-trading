@@ -14,26 +14,26 @@ namespace scoof {
         // A level at `price` with `size`; one of zero size deletes the level instead, as venues
         // send it.
         [[nodiscard]]
-        static constexpr OrderBookDelta add(const BookSide side, const Price<> price, const Quantity<> size) noexcept {
+        static constexpr OrderBookDelta add(const BookSide side, const Price price, const Quantity size) noexcept {
             return OrderBookDelta(BookAction::Add, side, price, size);
         }
 
         // The level at `price` now has `size`; zero deletes it, as for add().
         [[nodiscard]]
-        static constexpr OrderBookDelta update(const BookSide side, const Price<> price, const Quantity<> size) noexcept {
+        static constexpr OrderBookDelta update(const BookSide side, const Price price, const Quantity size) noexcept {
             return OrderBookDelta(BookAction::Update, side, price, size);
         }
 
         // The level at `price` goes; its size is not looked at.
         [[nodiscard]]
-        static constexpr OrderBookDelta remove(const BookSide side, const Price<> price) noexcept {
-            return OrderBookDelta(BookAction::Delete, side, price, Quantity<>(0, price.precision()));
+        static constexpr OrderBookDelta remove(const BookSide side, const Price price) noexcept {
+            return OrderBookDelta(BookAction::Delete, side, price, Quantity(0, price.precision()));
         }
 
         // Every level goes; its side, price and size are not looked at.
         [[nodiscard]]
         static constexpr OrderBookDelta clear() noexcept {
-            return OrderBookDelta(BookAction::Clear, BookSide::Bid, Price<>(0, 0), Quantity<>(0, 0));
+            return OrderBookDelta(BookAction::Clear, BookSide::Bid, Price(0, 0), Quantity(0, 0));
         }
 
         [[nodiscard]]
@@ -47,26 +47,26 @@ namespace scoof {
         }
 
         [[nodiscard]]
-        constexpr Price<> price() const noexcept {
+        constexpr Price price() const noexcept {
             return _price;
         }
 
         [[nodiscard]]
-        constexpr Quantity<> size() const noexcept {
+        constexpr Quantity size() const noexcept {
             return _size;
         }
 
         friend constexpr bool operator==(const OrderBookDelta&, const OrderBookDelta&) noexcept = default;
 
     private:
-        constexpr OrderBookDelta(const BookAction action, const BookSide side, const Price<> price, const Quantity<> size) noexcept:
+        constexpr OrderBookDelta(const BookAction action, const BookSide side, const Price price, const Quantity size) noexcept:
             _price(price),
             _size(size),
             _action(action),
             _side(side) {}
 
-        Price<> _price;
-        Quantity<> _size;
+        Price _price;
+        Quantity _size;
         BookAction _action;
         BookSide _side;
     };

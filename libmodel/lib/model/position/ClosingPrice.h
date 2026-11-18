@@ -18,7 +18,7 @@ namespace scoof {
 
     // Of a quote.
     [[nodiscard]]
-    constexpr Price<> closing_price(const PositionSide side, const QuoteTick& quote) noexcept {
+    constexpr Price closing_price(const PositionSide side, const QuoteTick& quote) noexcept {
         return closing_price(side, quote.bid(), quote.ask());
     }
 }

@@ -209,9 +209,9 @@ protected:
     void SetUp() override {
         const auto btc = *scoof::Currency::from(8, "BTC");
         const auto usdt = *scoof::Currency::from(8, "USDT");
-        const auto linear = *scoof::InstrumentSpec::from(*scoof::InstrumentId::from(LINEAR), Price<>(1, 2), Quantity<>(1, 3), Quantity<>(1, 3));
+        const auto linear = *scoof::InstrumentSpec::from(*scoof::InstrumentId::from(LINEAR), Price(1, 2), Quantity(1, 3), Quantity(1, 3));
         instruments.add(*scoof::CryptoPerpetual::from(linear, btc, usdt, usdt));
-        const auto spot = *scoof::InstrumentSpec::from(*scoof::InstrumentId::from(SPOT), Price<>(1, 2), Quantity<>(1, 6), Quantity<>(1, 6));
+        const auto spot = *scoof::InstrumentSpec::from(*scoof::InstrumentId::from(SPOT), Price(1, 2), Quantity(1, 6), Quantity(1, 6));
         instruments.add(*scoof::CurrencyPair::from(spot, btc, usdt));
         currencies.add(btc);
         currencies.add(usdt);
@@ -244,7 +244,7 @@ protected:
 
     // A good-till-canceled limit buy of 0.010 BTC at 65000.00.
     Order linear_buy(const std::string_view id) {
-        return make(LINEAR, {.client_order_id = *ClientOrderId::from(id), .type = OrderType::Limit, .quantity = Quantity<>(10, 3), .price = Price<>(6500000, 2)});
+        return make(LINEAR, {.client_order_id = *ClientOrderId::from(id), .type = OrderType::Limit, .quantity = Quantity(10, 3), .price = Price(6500000, 2)});
     }
 
     const Order& order(const std::string_view id) const {
@@ -372,10 +372,10 @@ TEST_F(BybitExecutionClientTest, AnOrderWhoseAnswerIsLostStaysSubmitted) {
 TEST_F(BybitExecutionClientTest, StopsAreConditionalOrdersTriggeredTheWayTheyFace) {
     // A buy stop triggers as the market rises to it, a sell stop as it falls.
     ASSERT_TRUE(engine.submit(make(LINEAR, {.client_order_id = *ClientOrderId::from("stop1"), .side = OrderSide::Buy, .type = OrderType::StopMarket,
-                                            .quantity = Quantity<>(10, 3), .trigger_price = Price<>(7000000, 2), .time_in_force = TimeInForce::ImmediateOrCancel}),
+                                            .quantity = Quantity(10, 3), .trigger_price = Price(7000000, 2), .time_in_force = TimeInForce::ImmediateOrCancel}),
                               OWNER));
     ASSERT_TRUE(engine.submit(make(LINEAR, {.client_order_id = *ClientOrderId::from("stop2"), .side = OrderSide::Sell, .type = OrderType::StopLimit,
-                                            .quantity = Quantity<>(10, 3), .price = Price<>(5900000, 2), .trigger_price = Price<>(6000000, 2),
+                                            .quantity = Quantity(10, 3), .price = Price(5900000, 2), .trigger_price = Price(6000000, 2),
                                             .reduce_only = true}),
                               OWNER));
     ASSERT_EQ(rest.requests.size(), 2u);
@@ -386,7 +386,7 @@ TEST_F(BybitExecutionClientTest, StopsAreConditionalOrdersTriggeredTheWayTheyFac
 }
 
 TEST_F(BybitExecutionClientTest, SpotMarketOrdersAreSizedInTheBaseCoin) {
-    ASSERT_TRUE(engine.submit(make(SPOT, {.client_order_id = *ClientOrderId::from("mkt1"), .type = OrderType::Market, .quantity = Quantity<>(1500, 6),
+    ASSERT_TRUE(engine.submit(make(SPOT, {.client_order_id = *ClientOrderId::from("mkt1"), .type = OrderType::Market, .quantity = Quantity(1500, 6),
                                           .time_in_force = TimeInForce::ImmediateOrCancel}),
                               OWNER));
     ASSERT_EQ(rest.requests.size(), 1u);
@@ -396,7 +396,7 @@ TEST_F(BybitExecutionClientTest, SpotMarketOrdersAreSizedInTheBaseCoin) {
 
 TEST_F(BybitExecutionClientTest, ASpotOrderIsNoReduceOnlyOne) {
     ASSERT_TRUE(engine.submit(make(SPOT, {.client_order_id = *ClientOrderId::from("sell1"), .side = OrderSide::Sell, .type = OrderType::Market,
-                                          .quantity = Quantity<>(1500, 6), .time_in_force = TimeInForce::ImmediateOrCancel, .reduce_only = true}),
+                                          .quantity = Quantity(1500, 6), .time_in_force = TimeInForce::ImmediateOrCancel, .reduce_only = true}),
                               OWNER));
     ASSERT_EQ(rest.requests.size(), 1u);
     EXPECT_EQ(rest.requests[0].body, R"({"category":"spot","symbol":"BTCUSDT","side":"Sell","orderType":"Market","qty":"0.001500","orderLinkId":"sell1",)"
@@ -406,7 +406,7 @@ TEST_F(BybitExecutionClientTest, ASpotOrderIsNoReduceOnlyOne) {
 TEST_F(BybitExecutionClientTest, OrdersBybitCannotTakeAreRejectedWithoutBeingSent) {
     // A stop on spot, and an id Bybit does not take.
     ASSERT_TRUE(engine.submit(make(SPOT, {.client_order_id = *ClientOrderId::from("stop1"), .side = OrderSide::Sell, .type = OrderType::StopMarket,
-                                          .quantity = Quantity<>(1500, 6), .trigger_price = Price<>(6000000, 2)}),
+                                          .quantity = Quantity(1500, 6), .trigger_price = Price(6000000, 2)}),
                               OWNER));
     EXPECT_EQ(order("stop1").status(), OrderStatus::Rejected);
     ASSERT_TRUE(engine.submit(linear_buy("has.dot"), OWNER));
@@ -419,7 +419,7 @@ TEST_F(BybitExecutionClientTest, ModifyAndCancelAreSentAndTheirRefusalsTold) {
     ASSERT_TRUE(engine.submit(linear_buy("abc1"), OWNER));
     rest.answer(0, placed("abc1", "1"));
 
-    ASSERT_TRUE(engine.modify({.client_order_id = *ClientOrderId::from("abc1"), .quantity = Quantity<>(20, 3), .price = Price<>(6490000, 2)}));
+    ASSERT_TRUE(engine.modify({.client_order_id = *ClientOrderId::from("abc1"), .quantity = Quantity(20, 3), .price = Price(6490000, 2)}));
     ASSERT_EQ(rest.requests.size(), 2u);
     EXPECT_EQ(rest.requests[1].target, api::AMEND_ORDER_PATH);
     EXPECT_EQ(rest.requests[1].body, R"({"category":"linear","symbol":"BTCUSDT","orderLinkId":"abc1","qty":"0.020","price":"64900.00"})");
@@ -431,7 +431,7 @@ TEST_F(BybitExecutionClientTest, ModifyAndCancelAreSentAndTheirRefusalsTold) {
     EXPECT_EQ(order("abc1").status(), OrderStatus::Accepted);
 
     // A trigger price for an order without one is not sent.
-    ASSERT_TRUE(engine.modify({.client_order_id = *ClientOrderId::from("abc1"), .trigger_price = Price<>(6000000, 2)}));
+    ASSERT_TRUE(engine.modify({.client_order_id = *ClientOrderId::from("abc1"), .trigger_price = Price(6000000, 2)}));
     EXPECT_EQ(rest.requests.size(), 2u);
     EXPECT_EQ(failures.size(), 2u);
 
@@ -456,8 +456,8 @@ TEST_F(BybitExecutionClientTest, PushesFillTheOrderAndAreTakenOnceWithTheAnswer)
     // Fills come on their own topic.
     server.send(execution_push("abc1", "0.004"));
     ASSERT_TRUE(run_until(context, [&] { return order("abc1").status() == OrderStatus::PartiallyFilled; }));
-    EXPECT_EQ(order("abc1").filled_quantity(), Quantity<>(4, 3));
-    EXPECT_EQ(engine.position(*scoof::InstrumentId::from(LINEAR))->quantity(), Quantity<>(4, 3));
+    EXPECT_EQ(order("abc1").filled_quantity(), Quantity(4, 3));
+    EXPECT_EQ(engine.position(*scoof::InstrumentId::from(LINEAR))->quantity(), Quantity(4, 3));
 
     // Canceled with its fill counted: closed at once.
     server.send(order_push("abc1", "PartiallyFilledCanceled", "0.004"));
@@ -474,8 +474,8 @@ TEST_F(BybitExecutionClientTest, FundingReachesTheEnginesPosition) {
                 R"("orderId":"","orderLinkId":"","side":"Sell","execTime":"28800000","seq":2}]})");
     const auto id = *scoof::InstrumentId::from(LINEAR);
     ASSERT_TRUE(run_until(context, [&] { return engine.position(id)->funding().raw() != 0; }));
-    EXPECT_EQ(engine.position(id)->funding(), scoof::Money<>(13020, 5)); // received
-    EXPECT_EQ(engine.position(id)->quantity(), Quantity<>(4, 3));
+    EXPECT_EQ(engine.position(id)->funding(), scoof::Money(13020, 5)); // received
+    EXPECT_EQ(engine.position(id)->quantity(), Quantity(4, 3));
     EXPECT_EQ(engine.stats().funding_payments, 1u);
     EXPECT_EQ(client->stats().unhandled, 0u);
 }
@@ -523,7 +523,7 @@ TEST_F(BybitExecutionClientTest, ALoginSyncsThePositionsAndOpenOrdersBeforeItIsR
     const scoof::Position* position = engine.position(*scoof::InstrumentId::from(LINEAR));
     ASSERT_NE(position, nullptr);
     EXPECT_EQ(position->side(), scoof::PositionSide::Short);
-    EXPECT_EQ(position->quantity(), Quantity<>(4, 3));
+    EXPECT_EQ(position->quantity(), Quantity(4, 3));
     ASSERT_EQ(syncs.size(), 1u);
     EXPECT_EQ(syncs[0].positions, 1u);
     EXPECT_EQ(syncs[0].balances, 2u);
@@ -533,22 +533,22 @@ TEST_F(BybitExecutionClientTest, ALoginSyncsThePositionsAndOpenOrdersBeforeItIsR
     EXPECT_EQ(client->feed().tracker().order(*ClientOrderId::from("left-1"))->status(), OrderStatus::Accepted);
     EXPECT_EQ(rest.count("/v5/order/cancel"), 0u); // not unless asked
     ASSERT_NE(engine.balance("BYBIT", "USDT"), nullptr);
-    EXPECT_EQ(engine.balance("BYBIT", "USDT")->total(), scoof::Money<>(100050000000, 8));
+    EXPECT_EQ(engine.balance("BYBIT", "USDT")->total(), scoof::Money(100050000000, 8));
     const scoof::Position* spot = engine.position(*scoof::InstrumentId::from(SPOT));
     ASSERT_NE(spot, nullptr);
     EXPECT_FALSE(spot->is_open());
 }
 
 TEST_F(BybitExecutionClientTest, TheWalletSeedsThePairsPositionLessTheReserve) {
-    engine.set_reference_prices([](const scoof::InstrumentId&) { return Price<>(6500000, 2); });
-    ASSERT_TRUE(engine.set_reserve("BYBIT", "BTC", scoof::Money<>(1, 1)));
+    engine.set_reference_prices([](const scoof::InstrumentId&) { return Price(6500000, 2); });
+    ASSERT_TRUE(engine.set_reserve("BYBIT", "BTC", scoof::Money(1, 1)));
     authenticate();
     answer_sync("", "", "", R"({"coin":"BTC","walletBalance":"0.35","locked":"0.05"})");
     ASSERT_TRUE(client->ready());
     const scoof::Position* spot = engine.position(*scoof::InstrumentId::from(SPOT));
     ASSERT_NE(spot, nullptr);
-    EXPECT_EQ(spot->quantity(), Quantity<>(250000, 6));
-    EXPECT_EQ(spot->average_open_price(), Price<>(6500000, 2));
+    EXPECT_EQ(spot->quantity(), Quantity(250000, 6));
+    EXPECT_EQ(spot->average_open_price(), Price(6500000, 2));
     EXPECT_EQ(client->stats().unhandled, 0u);
 
     // A push of the wallet as it changes is checked against it.
@@ -609,7 +609,7 @@ TEST_F(BybitExecutionClientTest, OrdersClosedWhileTheStreamWasDownAreLookedUpWit
     ASSERT_TRUE(fills);
     rest.answer(*fills, page("linear", rest_execution("venue-1", "abc1")));
     EXPECT_EQ(order("abc1").status(), OrderStatus::Filled);
-    EXPECT_EQ(engine.position(*scoof::InstrumentId::from(LINEAR))->quantity(), Quantity<>(10, 3));
+    EXPECT_EQ(engine.position(*scoof::InstrumentId::from(LINEAR))->quantity(), Quantity(10, 3));
     ASSERT_EQ(syncs.size(), 2u);
     EXPECT_EQ(syncs[1].looked_up, 1u);
 }

@@ -145,7 +145,7 @@ TEST(NodeTest, TheRiskEnginesReferenceIsTheQuotesExactMid) {
     // tick: the mid of 100.0 and 100.1 is 100.05, not either of them rounded.
     scoof::ManualClock clock;
     Node node(clock, {.risk = scoof::RiskConfig{.max_price_deviation_bps = 0}}, scoof::test::instruments());
-    const auto quote = QuoteTick::from(scoof::test::btc_perpetual(), scoof::Price<>(1000, 1), scoof::Price<>(1001, 1), scoof::Quantity<>(1, 3), scoof::Quantity<>(1, 3), 1ms, 1ms);
+    const auto quote = QuoteTick::from(scoof::test::btc_perpetual(), scoof::Price(1000, 1), scoof::Price(1001, 1), scoof::Quantity(1, 3), scoof::Quantity(1, 3), 1ms, 1ms);
     ASSERT_TRUE(quote);
     ASSERT_TRUE(node.data().process(*quote));
 

@@ -8,6 +8,6 @@ namespace scoof {
     // before the risk engine stops trading from adding to positions.
     struct LossLimit final {
         Currency currency;
-        Money<> max_loss;
+        Money max_loss;
     };
 }

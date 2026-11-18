@@ -13,11 +13,11 @@ namespace scoof::live::bybit::details {
 
         constexpr std::size_t MAX_ORDER_LINK_ID = 36;
 
-        Decimal decimal(const Price<>& price) noexcept {
+        Decimal decimal(const Price& price) noexcept {
             return fixed_cast<Decimal>(price);
         }
 
-        std::optional<Decimal> decimal(const Quantity<> quantity) noexcept {
+        std::optional<Decimal> decimal(const Quantity quantity) noexcept {
             return checked_fixed_cast<Decimal>(quantity);
         }
 

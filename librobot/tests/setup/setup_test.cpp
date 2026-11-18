@@ -55,13 +55,13 @@ TEST(RobotSetupTest, ThePlanIsTheStrategysToSay) {
     ASSERT_EQ(plan->instruments.size(), 1u);
     EXPECT_EQ(plan->instruments[0].value(), PERP); // the program's, none being asked for
     EXPECT_EQ(*plan->params.find("lots"), "500");  // every option resolved
-    EXPECT_EQ(plan->risk.limits.max_position_quantity, Quantity<>(500, 3));
+    EXPECT_EQ(plan->risk.limits.max_position_quantity, Quantity(500, 3));
     EXPECT_FALSE(plan->venue_bars);
 
     const auto asked = plan_of(asked_by(R"({"params": {"instrument": "BTC-PERP.SIM", "lots": 20, "venue-bars": true}})"), PERP, registry);
     ASSERT_TRUE(asked) << asked.error().detail;
     EXPECT_EQ(asked->instruments[0].value(), "BTC-PERP.SIM");
-    EXPECT_EQ(asked->risk.limits.max_order_quantity, Quantity<>(20, 3));
+    EXPECT_EQ(asked->risk.limits.max_order_quantity, Quantity(20, 3));
     EXPECT_TRUE(asked->venue_bars);
 
     // A strategy that trades nothing needs nothing.
@@ -110,7 +110,7 @@ TEST(RobotSetupTest, ANodeSetUpRunsThePlansStrategyWithinItsLimits) {
     const auto result = backtest.run();
 
     ASSERT_EQ(result.fills.size(), 1u);
-    EXPECT_EQ(result.fills[0].last_quantity, Quantity<>(500, 3));
+    EXPECT_EQ(result.fills[0].last_quantity, Quantity(500, 3));
     ASSERT_TRUE(result.risk);
     EXPECT_EQ(result.risk->denied, 0u);
     // It spoke to the reporter it was set up with.

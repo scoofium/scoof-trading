@@ -108,10 +108,10 @@ TEST_F(OkxMarketHistoryTest, BarsComeOldestFirstWithoutTheOpenCandle) {
     ASSERT_TRUE(*outcome) << (*outcome).error().detail;
     const auto& bars = **outcome;
     ASSERT_EQ(bars.size(), 2u);
-    EXPECT_EQ(bars[0].close(), Price<>(1020, 1));
+    EXPECT_EQ(bars[0].close(), Price(1020, 1));
     EXPECT_EQ(bars[0].ts_venue(), newest - MINUTE);
     EXPECT_EQ(bars[1].ts_venue(), newest);
-    EXPECT_EQ(bars[1].volume(), Quantity<>(100, 3)); // 0.1 BTC
+    EXPECT_EQ(bars[1].volume(), Quantity(100, 3)); // 0.1 BTC
     EXPECT_EQ(bars[1].ts_local(), NOW);
 }
 
@@ -168,7 +168,7 @@ TEST_F(OkxMarketHistoryTest, TradesComeOldestFirstWithinTheRange) {
     ASSERT_TRUE(all && *all);
     ASSERT_EQ((*all)->size(), 3u);
     EXPECT_EQ((**all)[0].trade_id(), "a");
-    EXPECT_EQ((**all)[2].size(), Quantity<>(30, 3)); // 3 contracts of 0.01 BTC
+    EXPECT_EQ((**all)[2].size(), Quantity(30, 3)); // 3 contracts of 0.01 BTC
 
     std::optional<HistoryOutcome<TradeTick>> some;
     ASSERT_TRUE(market.request_trades("BTC-USDT-SWAP.OKX", {.start = 1500ms, .limit = 1}, into(some)));

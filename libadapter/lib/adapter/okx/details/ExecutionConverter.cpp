@@ -160,7 +160,7 @@ namespace scoof::adapter::okx::details {
         if (!fee_currency) {
             fee_currency = default_fee_currency(instrument);
         }
-        const auto fee = order.fill_fee ? to_money(-*order.fill_fee) : Money<>(0, fee_currency->precision());
+        const auto fee = order.fill_fee ? to_money(-*order.fill_fee) : Money(0, fee_currency->precision());
 
         return OrderFilled{
             .client_order_id = *id,

@@ -21,7 +21,6 @@
 #include "model/domain/Timestamp.h"
 #include "model/instrument/InstrumentSpec.h"
 #include "model/tick/QuoteTick.h"
-#include "tools/decimal/DynamicPrecision.h"
 #include "tools/decimal/FixedValue.h"
 #include "tools/decimal/details/MathUtils.h"
 
@@ -138,17 +137,17 @@ namespace scoof {
         // The size resting at `price` on `side`; zero if there is no such level, or `price` is
         // not at the book's precision.
         [[nodiscard]]
-        Quantity<> size_at(const BookSide side, const Price<> price) const noexcept;
+        Quantity size_at(const BookSide side, const Price price) const noexcept;
 
         // The best ask less the best bid; below zero when the book is crossed. Nothing unless
         // both sides have a level, or when it is out of range.
         [[nodiscard]]
-        std::optional<Price<>> spread() const noexcept;
+        std::optional<Price> spread() const noexcept;
 
         // Halfway between the best bid and ask, exactly: at one more digit than the book's
         // prices. Nothing unless both sides have a level, or when it is out of range.
         [[nodiscard]]
-        std::optional<Price<>> midpoint() const noexcept;
+        std::optional<Price> midpoint() const noexcept;
 
         // Whether the best bid reaches the best ask, which a venue's book never does for long:
         // a sign of a missed update.
@@ -181,7 +180,7 @@ namespace scoof {
 
         [[nodiscard]]
         BookLevel to_level(const Level& level) const noexcept {
-            return BookLevel{.price = Price<>(level.price, _price_precision), .size = Quantity<>(level.size, _size_precision)};
+            return BookLevel{.price = Price(level.price, _price_precision), .size = Quantity(level.size, _size_precision)};
         }
 
         // Where `price` is, or would go, among `levels`: bids rise to the best, asks fall to it.

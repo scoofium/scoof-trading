@@ -104,11 +104,11 @@ namespace scoof::robot {
                 bar_type(type) {}
 
             BarType bar_type; // which the bars refer to, so kept here
-            std::optional<Price<>> open;
-            std::optional<Price<>> high;
-            std::optional<Price<>> low;
-            std::optional<Price<>> close;
-            std::optional<Quantity<>> volume;
+            std::optional<Price> open;
+            std::optional<Price> high;
+            std::optional<Price> low;
+            std::optional<Price> close;
+            std::optional<Quantity> volume;
             std::optional<QuoteTick> quote;
             bool quoted = false; // since written
 
@@ -155,7 +155,7 @@ namespace scoof::robot {
         std::vector<std::string> stream_entry(std::optional<std::chrono::milliseconds> ts = std::nullopt) const;
         void schedule();
         [[nodiscard]]
-        std::optional<Price<>> mark(const Position& position) const;
+        std::optional<Price> mark(const Position& position) const;
         void send(redis::RedisRequest request);
 
         Node& _node;

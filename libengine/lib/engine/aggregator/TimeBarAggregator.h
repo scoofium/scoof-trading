@@ -32,7 +32,7 @@ namespace scoof {
         }
 
     protected:
-        void apply(const Price<> price, const Quantity<> size, const VenueTime ts_venue, const LocalTime ts_local) noexcept override {
+        void apply(const Price price, const Quantity size, const VenueTime ts_venue, const LocalTime ts_local) noexcept override {
             if (!_span_end) {
                 _span_end = span_start(ts_venue) + _interval;
             } else if (ts_venue < *_span_end - _interval) {

@@ -14,7 +14,6 @@
 #include "model/schema/Field.h"
 #include "model/schema/FieldError.h"
 #include "model/schema/Schema.h"
-#include "tools/decimal/DynamicPrecision.h"
 #include "tools/decimal/Fixed.h"
 #include "tools/decimal/FixedValue.h"
 
@@ -25,14 +24,14 @@ namespace scoof {
     class QuoteTick final: public Message {
     public:
         // Nothing unless the bid and the ask share a precision, and the two sizes one, neither
-        // the DYNAMIC_PRECISION sentinel, and the bid is at most the ask.
+        // the PRECISION_LIMIT sentinel, and the bid is at most the ask.
         [[nodiscard]]
-        static std::optional<QuoteTick> from(const InstrumentId& instrument_id, const Price<> bid, const Price<> ask, const Quantity<> bid_size,
-                                             const Quantity<> ask_size, const VenueTime ts_venue, const LocalTime ts_local) noexcept {
-            if (bid.precision() != ask.precision() || bid.precision() == DYNAMIC_PRECISION) {
+        static std::optional<QuoteTick> from(const InstrumentId& instrument_id, const Price bid, const Price ask, const Quantity bid_size,
+                                             const Quantity ask_size, const VenueTime ts_venue, const LocalTime ts_local) noexcept {
+            if (bid.precision() != ask.precision() || bid.precision() == PRECISION_LIMIT) {
                 return std::nullopt;
             }
-            if (bid_size.precision() != ask_size.precision() || bid_size.precision() == DYNAMIC_PRECISION) {
+            if (bid_size.precision() != ask_size.precision() || bid_size.precision() == PRECISION_LIMIT) {
                 return std::nullopt;
             }
             if (bid.raw() > ask.raw()) {
@@ -47,20 +46,20 @@ namespace scoof {
         }
 
         [[nodiscard]]
-        Price<> bid() const noexcept {
-            return Price<>(_bid_price, _price_precision);
+        Price bid() const noexcept {
+            return Price(_bid_price, _price_precision);
         }
 
         [[nodiscard]]
-        Price<> ask() const noexcept {
-            return Price<>(_ask_price, _price_precision);
+        Price ask() const noexcept {
+            return Price(_ask_price, _price_precision);
         }
 
         // Halfway between the bid and the ask, exact: one digit finer than they are, so that the
         // mid of 1.00 and 1.01 is 1.005. Nothing when it is out of range.
         [[nodiscard]]
-        std::optional<Price<>> mid_price() const noexcept {
-            if (_price_precision + 1 >= DYNAMIC_PRECISION) {
+        std::optional<Price> mid_price() const noexcept {
+            if (_price_precision + 1 >= PRECISION_LIMIT) {
                 return std::nullopt;
             }
             // (bid + ask) / 2 one digit finer is (bid + ask) * 5.
@@ -69,21 +68,21 @@ namespace scoof {
             if (!mid) {
                 return std::nullopt;
             }
-            return Price<>(mid->raw(), static_cast<FixedPrecision>(_price_precision + 1));
+            return Price(mid->raw(), static_cast<FixedPrecision>(_price_precision + 1));
         }
 
         [[nodiscard]]
-        Quantity<> bid_size() const noexcept {
-            return Quantity<>(_bid_size, _quantity_precision);
+        Quantity bid_size() const noexcept {
+            return Quantity(_bid_size, _quantity_precision);
         }
 
         [[nodiscard]]
-        Quantity<> ask_size() const noexcept {
-            return Quantity<>(_ask_size, _quantity_precision);
+        Quantity ask_size() const noexcept {
+            return Quantity(_ask_size, _quantity_precision);
         }
 
     private:
-        QuoteTick(const InstrumentId& instrument_id, const Price<> bid, const Price<> ask, const Quantity<> bid_size, const Quantity<> ask_size,
+        QuoteTick(const InstrumentId& instrument_id, const Price bid, const Price ask, const Quantity bid_size, const Quantity ask_size,
                   const VenueTime ts_venue, const LocalTime ts_local) noexcept:
             Message(ts_venue, ts_local),
             _instrument_id(instrument_id),
@@ -119,15 +118,15 @@ namespace scoof {
 
         // QuoteTick::from() refuses all of these too; this names the field at fault.
         [[nodiscard]]
-        static std::expected<QuoteTick, FieldError> make(const InstrumentId& instrument_id, const Price<> bid, const Price<> ask, const Quantity<> bid_size, const Quantity<> ask_size,
+        static std::expected<QuoteTick, FieldError> make(const InstrumentId& instrument_id, const Price bid, const Price ask, const Quantity bid_size, const Quantity ask_size,
                                                          const VenueTime ts_venue, const LocalTime ts_local) noexcept {
-            if (bid.precision() == DYNAMIC_PRECISION) {
+            if (bid.precision() == PRECISION_LIMIT) {
                 return std::unexpected(FieldError{"bid"});
             }
             if (ask.precision() != bid.precision()) {
                 return std::unexpected(FieldError{"ask"});
             }
-            if (bid_size.precision() == DYNAMIC_PRECISION) {
+            if (bid_size.precision() == PRECISION_LIMIT) {
                 return std::unexpected(FieldError{"bid_size"});
             }
             if (ask_size.precision() != bid_size.precision()) {

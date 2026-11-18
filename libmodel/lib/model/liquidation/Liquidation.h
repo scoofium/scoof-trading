@@ -33,7 +33,7 @@ namespace scoof {
     public:
         // Nothing for a side neither long nor short, or a size of zero.
         [[nodiscard]]
-        static std::optional<Liquidation> from(const InstrumentId& instrument_id, const PositionSide side, const Price<> price, const Quantity<> size,
+        static std::optional<Liquidation> from(const InstrumentId& instrument_id, const PositionSide side, const Price price, const Quantity size,
                                                const VenueTime ts_venue, const LocalTime ts_local) noexcept {
             if (side == PositionSide::Flat || size.raw() == 0) {
                 return std::nullopt;
@@ -60,17 +60,17 @@ namespace scoof {
 
         // The bankruptcy price.
         [[nodiscard]]
-        Price<> price() const noexcept {
-            return Price<>(_price, _price_precision);
+        Price price() const noexcept {
+            return Price(_price, _price_precision);
         }
 
         [[nodiscard]]
-        Quantity<> size() const noexcept {
-            return Quantity<>(_size, _size_precision);
+        Quantity size() const noexcept {
+            return Quantity(_size, _size_precision);
         }
 
     private:
-        Liquidation(const InstrumentId& instrument_id, const PositionSide side, const Price<> price, const Quantity<> size, const VenueTime ts_venue,
+        Liquidation(const InstrumentId& instrument_id, const PositionSide side, const Price price, const Quantity size, const VenueTime ts_venue,
                     const LocalTime ts_local) noexcept:
             Message(ts_venue, ts_local),
             _instrument_id(instrument_id),
@@ -102,7 +102,7 @@ namespace scoof {
         };
 
         [[nodiscard]]
-        static std::expected<Liquidation, FieldError> make(const InstrumentId& instrument_id, const PositionSide side, const Price<> price, const Quantity<> size,
+        static std::expected<Liquidation, FieldError> make(const InstrumentId& instrument_id, const PositionSide side, const Price price, const Quantity size,
                                                            const VenueTime ts_venue, const LocalTime ts_local) noexcept {
             auto liquidation = Liquidation::from(instrument_id, side, price, size, ts_venue, ts_local);
             if (!liquidation) {

@@ -7,7 +7,6 @@
 #include <optional>
 #include <string_view>
 
-#include "tools/decimal/DynamicPrecision.h"
 #include "tools/decimal/FixedValue.h"
 #include "tools/decimal/details/MathUtils.h"
 
@@ -68,7 +67,7 @@ namespace scoof::details {
     // else, including signs, exponents and whitespace, or a value beyond FixedValue.
     [[nodiscard]]
     constexpr std::optional<FixedValue> parse_magnitude(const std::string_view text, const FixedPrecision precision) noexcept {
-        if (precision == DYNAMIC_PRECISION) {
+        if (precision >= PRECISION_LIMIT) {
             return std::nullopt;
         }
 
@@ -144,16 +143,16 @@ namespace scoof::details {
         return raw + (round_up ? 1 : 0);
     }
 
-    // The magnitude of `value` in units of 10^-P, rounding half up; nothing for NaN, negative
-    // values, infinity and anything beyond FixedValue.
+    // The magnitude of `value` in units of 10^-precision, rounding half up; nothing for NaN,
+    // negative values, infinity and anything beyond FixedValue.
     //
     // Rounds the scaled value by its fraction rather than by adding 0.5 and truncating, as
     // the addition rounds too: 0.49999999999999994 + 0.5 is exactly 1 in double, and so is the
     // sum for odd integers from 2^52 up, one too many.
-    template<std::uint8_t P, std::floating_point F>
+    template<std::floating_point F>
     [[nodiscard]]
-    constexpr std::optional<FixedValue> scale_floating(const F value) noexcept {
-        constexpr double scale = pow10(P);
+    constexpr std::optional<FixedValue> scale_floating(const F value, const FixedPrecision precision) noexcept {
+        const double scale = pow10(precision);
         constexpr double integral_from = 0x1p52; // from here on every double is an integer
         constexpr double raw_limit = 0x1p64;
 

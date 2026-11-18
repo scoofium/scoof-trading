@@ -34,8 +34,8 @@ namespace {
     using Milliseconds = std::chrono::sys_time<std::chrono::milliseconds>;
 
     Instrument perpetual() {
-        const auto spec = InstrumentSpec::from(*InstrumentId::from("BTC-USDT-SWAP.OKX"), Price<>(10, 2), Quantity<>(1, 2), Quantity<>(1, 2));
-        return *CryptoPerpetual::from(*spec, *Currency::from(8, "BTC"), *Currency::from(6, "USDT"), *Currency::from(6, "USDT"), Quantity<>(1, 2));
+        const auto spec = InstrumentSpec::from(*InstrumentId::from("BTC-USDT-SWAP.OKX"), Price(10, 2), Quantity(1, 2), Quantity(1, 2));
+        return *CryptoPerpetual::from(*spec, *Currency::from(8, "BTC"), *Currency::from(6, "USDT"), *Currency::from(6, "USDT"), Quantity(1, 2));
     }
 
     const store::ColumnSummary* column(const store::FileSummary& summary, const std::string_view name) {
@@ -57,7 +57,7 @@ TEST(FileSummaryTest, AWrittenFileSaysItsRowsColumnsAndTimes) {
         ASSERT_TRUE(writer) << writer.error().detail;
         // Out of order, so that the least and the greatest are not the first and the last.
         for (const auto at: {61'000ms, 60'000ms, 62'500ms}) {
-            const auto trade = TradeTick::from(spec_of(instrument).id(), Price<>(6700010, 2), Quantity<>(5, 2), AggressorSide::Buyer, "1", at, at + 7ms);
+            const auto trade = TradeTick::from(spec_of(instrument).id(), Price(6700010, 2), Quantity(5, 2), AggressorSide::Buyer, "1", at, at + 7ms);
             ASSERT_TRUE(trade);
             ASSERT_TRUE(writer->write(*trade));
         }

@@ -16,7 +16,7 @@ namespace scoof::adapter::okx {
     // contract size, if it has one. Nothing for a size below zero, or one that does not fit the
     // precision exactly, or overflows.
     [[nodiscard]]
-    inline std::optional<Quantity<>> quantity_of(const Instrument& instrument, const protocol::Decimal size) noexcept {
+    inline std::optional<Quantity> quantity_of(const Instrument& instrument, const protocol::Decimal size) noexcept {
         const auto contract = contract_size_of(instrument);
         if (!contract) {
             return adapter::details::quantity(spec_of(instrument), size);
@@ -31,7 +31,7 @@ namespace scoof::adapter::okx {
     // when the contracts have no exact decimal, as 0.01 BTC of 0.03 BTC contracts; whether OKX
     // takes the size, a multiple of its lot, is OKX's to say.
     [[nodiscard]]
-    inline std::optional<protocol::Decimal> contracts_of(const Instrument& instrument, const Quantity<> quantity) noexcept {
+    inline std::optional<protocol::Decimal> contracts_of(const Instrument& instrument, const Quantity quantity) noexcept {
         const auto size = checked_fixed_cast<protocol::Decimal>(quantity);
         const auto contract = contract_size_of(instrument);
         if (!size || !contract) {

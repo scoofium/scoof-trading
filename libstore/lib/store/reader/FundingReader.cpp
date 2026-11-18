@@ -78,7 +78,7 @@ namespace scoof::store {
         if (!head) {
             return fail(head.error());
         }
-        const auto rate = details::fixed_at<Rate<>>(*_rows, _at.rate, _columns.rate_precision);
+        const auto rate = details::fixed_at<Rate>(*_rows, _at.rate, _columns.rate_precision);
         if (!rate) {
             return fail(rate.error());
         }
@@ -87,14 +87,14 @@ namespace scoof::store {
         if (!funding_time) {
             return fail(funding_time.error());
         }
-        std::optional<Price<>> mark;
+        std::optional<Price> mark;
         if (_at.mark_price != ColumnList::NONE && !_rows->is_null(_at.mark_price)) {
             const auto text = _rows->decimal_text(_at.mark_price);
             if (!text) {
                 return fail(text.error());
             }
             if (!text->empty()) {
-                const auto price = details::fixed_at<Price<>>(*_rows, _at.mark_price, _columns.price_precision);
+                const auto price = details::fixed_at<Price>(*_rows, _at.mark_price, _columns.price_precision);
                 if (!price) {
                     return fail(price.error());
                 }

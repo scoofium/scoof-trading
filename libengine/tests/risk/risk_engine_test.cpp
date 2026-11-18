@@ -47,8 +47,8 @@ namespace {
     class RiskEngineTest: public testing::Test {
     protected:
         void SetUp() override {
-            const auto spec = *scoof::InstrumentSpec::from(*scoof::InstrumentId::from(ETH_PERPETUAL), Price<>(1, 2), Quantity<>(1, 3), Quantity<>(10, 3),
-                                                           Quantity<>(100000, 3), Money<>(5, 0), Quantity<>(50000, 3));
+            const auto spec = *scoof::InstrumentSpec::from(*scoof::InstrumentId::from(ETH_PERPETUAL), Price(1, 2), Quantity(1, 3), Quantity(10, 3),
+                                                           Quantity(100000, 3), Money(5, 0), Quantity(50000, 3));
             instruments.add(scoof::Instrument(*scoof::CryptoPerpetual::from(spec, *scoof::Currency::from(8, "ETH"), usdt(), usdt())));
             auto made = std::make_unique<ScriptedClient>("BYBIT", "BYBIT", log);
             bybit = made.get();
@@ -71,7 +71,7 @@ namespace {
             const auto& spec = scoof::spec_of(*instruments.find(ETH_PERPETUAL));
             return *Order::from(spec,
                                 scoof::OrderParams{.client_order_id = id_of(id), .side = OrderSide::Buy, .type = price ? scoof::OrderType::Limit : scoof::OrderType::Market,
-                                                   .quantity = Quantity<>(quantity, 3), .price = price ? std::optional(Price<>(*price, 2)) : std::nullopt},
+                                                   .quantity = Quantity(quantity, 3), .price = price ? std::optional(Price(*price, 2)) : std::nullopt},
                                 0ms);
         }
 
@@ -106,7 +106,7 @@ namespace {
         ExecutionEngine execution{instruments, clock};
         std::vector<std::string> log;
         ScriptedClient* bybit = nullptr;
-        std::optional<Price<>> reference = Price<>(650000, 1); // 65000.0
+        std::optional<Price> reference = Price(650000, 1); // 65000.0
         std::optional<RiskEngine> risk;                         // after the execution engine: gone first
     };
 }
@@ -119,7 +119,7 @@ namespace {
     protected:
         void SetUp() override {
             RiskEngineTest::SetUp();
-            const auto spec = *scoof::InstrumentSpec::from(*scoof::InstrumentId::from(BTC_SPOT), Price<>(1, 1), Quantity<>(1, 6), Quantity<>(1, 6));
+            const auto spec = *scoof::InstrumentSpec::from(*scoof::InstrumentId::from(BTC_SPOT), Price(1, 1), Quantity(1, 6), Quantity(1, 6));
             instruments.add(scoof::Instrument(*scoof::CurrencyPair::from(spec, btc, usdt())));
             execution.set_reference_prices([this](const scoof::InstrumentId&) { return reference; });
             risk_with();
@@ -130,14 +130,14 @@ namespace {
         Order spot(const std::string_view id, const OrderSide side, const std::uint64_t quantity, const std::optional<std::int64_t> price = std::nullopt) const {
             return *Order::from(scoof::spec_of(*instruments.find(BTC_SPOT)),
                                 scoof::OrderParams{.client_order_id = id_of(id), .side = side, .type = price ? scoof::OrderType::Limit : scoof::OrderType::Market,
-                                                   .quantity = Quantity<>(quantity, 6), .price = price ? std::optional(Price<>(*price, 1)) : std::nullopt,
+                                                   .quantity = Quantity(quantity, 6), .price = price ? std::optional(Price(*price, 1)) : std::nullopt,
                                                    .time_in_force = price ? scoof::TimeInForce::GoodTillCancel : scoof::TimeInForce::ImmediateOrCancel},
                                 clock.now());
         }
 
         // The venue reports `total` of `currency`, `locked` of it in orders, in hundred-millionths.
         void balance(const scoof::Currency& currency, const std::int64_t total, const std::int64_t locked = 0) {
-            const std::vector balances{*scoof::AccountBalance::from_total_locked(currency, Money<>(total, 8), Money<>(locked, 8))};
+            const std::vector balances{*scoof::AccountBalance::from_total_locked(currency, Money(total, 8), Money(locked, 8))};
             ASSERT_TRUE(bybit->report(balances));
         }
 
@@ -155,7 +155,7 @@ TEST_F(SpotRiskTest, ASellOfAPairTakesNoMoreThanIsHeld) {
     // What the open sell may take is not there to sell again.
     EXPECT_EQ(denial(spot("s3", OrderSide::Sell, 4001)), RiskDenial::NotHeld);
     EXPECT_EQ(denial(spot("s4", OrderSide::Sell, 4000)), std::nullopt);
-    EXPECT_EQ(denial({.client_order_id = id_of("s2"), .quantity = Quantity<>(6001, 6)}), RiskDenial::NotHeld);
+    EXPECT_EQ(denial({.client_order_id = id_of("s2"), .quantity = Quantity(6001, 6)}), RiskDenial::NotHeld);
     EXPECT_EQ(risk->stats().denials(RiskDenial::NotHeld), 4u);
 }
 
@@ -179,7 +179,7 @@ TEST_F(SpotRiskTest, ABuyOfAPairCostsNoMoreThanTheFreeBalanceCanPay) {
 }
 
 TEST_F(SpotRiskTest, AReserveOfTheQuoteCurrencyIsNotSpent) {
-    ASSERT_TRUE(execution.set_reserve("BYBIT", "USDT", Money<>(500, 0)));
+    ASSERT_TRUE(execution.set_reserve("BYBIT", "USDT", Money(500, 0)));
     balance(usdt(), 900'00000000); // 400 the strategies'
     EXPECT_EQ(denial(spot("b1", OrderSide::Buy, 10000, 650000)), RiskDenial::NotAffordable);
     EXPECT_EQ(denial(spot("b2", OrderSide::Buy, 6000, 650000)), std::nullopt); // 390
@@ -188,9 +188,9 @@ TEST_F(SpotRiskTest, AReserveOfTheQuoteCurrencyIsNotSpent) {
 TEST_F(SpotRiskTest, AModifyThatMakesABuyCostMoreIsChecked) {
     balance(usdt(), 700'00000000);
     ASSERT_TRUE(submit(spot("b1", OrderSide::Buy, 10000, 650000))); // 650
-    EXPECT_EQ(denial({.client_order_id = id_of("b1"), .price = Price<>(710000, 1)}), RiskDenial::NotAffordable);
-    EXPECT_EQ(denial({.client_order_id = id_of("b1"), .price = Price<>(690000, 1)}), std::nullopt);
-    EXPECT_EQ(denial({.client_order_id = id_of("b1"), .quantity = Quantity<>(11000, 6)}), RiskDenial::NotAffordable);
+    EXPECT_EQ(denial({.client_order_id = id_of("b1"), .price = Price(710000, 1)}), RiskDenial::NotAffordable);
+    EXPECT_EQ(denial({.client_order_id = id_of("b1"), .price = Price(690000, 1)}), std::nullopt);
+    EXPECT_EQ(denial({.client_order_id = id_of("b1"), .quantity = Quantity(11000, 6)}), RiskDenial::NotAffordable);
 }
 
 TEST_F(SpotRiskTest, ABuyWithNoPriceToValueItAtIsDenied) {
@@ -226,7 +226,7 @@ TEST_F(RiskEngineTest, HaltedDeniesEverythingButCancels) {
     checks.set_trading_state(TradingState::Halted);
     EXPECT_EQ(denial(order(instruments, "o2", OrderSide::Sell, 1000)), RiskDenial::Halted);
     EXPECT_EQ(execution.order(id_of("o2")), nullptr); // not kept
-    EXPECT_EQ(denial({.client_order_id = id_of("o1"), .price = Price<>(649000, 1)}), RiskDenial::Halted);
+    EXPECT_EQ(denial({.client_order_id = id_of("o1"), .price = Price(649000, 1)}), RiskDenial::Halted);
     ASSERT_TRUE(execution.cancel(id_of("o1")));
 
     EXPECT_EQ(log, (std::vector<std::string>{"submit o1", "cancel o1"}));
@@ -248,13 +248,13 @@ TEST_F(RiskEngineTest, ReducingLetsThroughOnlyWhatShrinksThePosition) {
     EXPECT_EQ(denial(order(instruments, "s2", OrderSide::Sell, 700)), RiskDenial::NotReducing); // with s1, it would go short
     ASSERT_TRUE(submit(order(instruments, "s2", OrderSide::Sell, 600)));
 
-    EXPECT_EQ(denial({.client_order_id = id_of("s1"), .quantity = Quantity<>(500, 3)}), RiskDenial::NotReducing);
-    EXPECT_EQ(denial({.client_order_id = id_of("s1"), .quantity = Quantity<>(300, 3)}), std::nullopt); // shrinking is fine
+    EXPECT_EQ(denial({.client_order_id = id_of("s1"), .quantity = Quantity(500, 3)}), RiskDenial::NotReducing);
+    EXPECT_EQ(denial({.client_order_id = id_of("s1"), .quantity = Quantity(300, 3)}), std::nullopt); // shrinking is fine
 }
 
 TEST_F(RiskEngineTest, HoldsOrdersToTheInstrumentsOwnLimits) {
     risk_with();
-    reference = Price<>(300000, 2); // 3000.00
+    reference = Price(300000, 2); // 3000.00
     EXPECT_EQ(denial(eth("e1", 9, 300000)), RiskDenial::BelowMinQuantity);
     EXPECT_EQ(denial(eth("e1", 100001, 300000)), RiskDenial::AboveMaxQuantity);
     EXPECT_EQ(denial(eth("e1", 10, 30000)), RiskDenial::BelowMinNotional); // 0.01 at 300.00: 3 USDT
@@ -266,7 +266,7 @@ TEST_F(RiskEngineTest, HoldsOrdersToTheInstrumentsOwnLimits) {
 
 TEST_F(RiskEngineTest, HoldsAMarketOrderToTheInstrumentsLowerMaximumForOne) {
     risk_with();
-    reference = Price<>(300000, 2); // 3000.00
+    reference = Price(300000, 2); // 3000.00
     // An order allowed is submitted, so each is of an id of its own.
     EXPECT_EQ(denial(eth("m1", 50001)), RiskDenial::AboveMaxMarketQuantity);
     EXPECT_EQ(denial(eth("m2", 50000)), std::nullopt);
@@ -277,14 +277,14 @@ TEST_F(RiskEngineTest, HoldsAMarketOrderToTheInstrumentsLowerMaximumForOne) {
     const auto& spec = scoof::spec_of(*instruments.find(ETH_PERPETUAL));
     const auto stop = [&](const std::string_view id, const std::uint64_t quantity) {
         return *Order::from(spec, scoof::OrderParams{.client_order_id = id_of(id), .side = OrderSide::Buy, .type = scoof::OrderType::StopMarket,
-                                                     .quantity = Quantity<>(quantity, 3), .trigger_price = Price<>(310000, 2)}, 0ms);
+                                                     .quantity = Quantity(quantity, 3), .trigger_price = Price(310000, 2)}, 0ms);
     };
     EXPECT_EQ(denial(stop("s1", 50001)), RiskDenial::AboveMaxMarketQuantity);
     EXPECT_EQ(denial(stop("s2", 50000)), std::nullopt);
 }
 
 TEST_F(RiskEngineTest, LimitsTheSizeAndWorthOfAnOrder) {
-    risk_with({.limits = {.max_order_quantity = Quantity<>(2, 0), .max_order_notional = Money<>(100000, 0)}});
+    risk_with({.limits = {.max_order_quantity = Quantity(2, 0), .max_order_notional = Money(100000, 0)}});
     EXPECT_EQ(denial(order(instruments, "o1", OrderSide::Buy, 2000, 400000)), std::nullopt); // 80000
     EXPECT_EQ(denial(order(instruments, "o2", OrderSide::Buy, 2001, 400000)), RiskDenial::OrderQuantityLimit);
     EXPECT_EQ(denial(order(instruments, "o2", OrderSide::Buy, 1600, 650000)), RiskDenial::OrderNotionalLimit); // 104000
@@ -297,7 +297,7 @@ TEST_F(RiskEngineTest, LimitsTheSizeAndWorthOfAnOrder) {
 }
 
 TEST_F(RiskEngineTest, LimitsWhatThePositionCouldComeToWithTheOpenOrdersOnItsSide) {
-    risk_with({.limits = {.max_position_quantity = Quantity<>(2, 0)}});
+    risk_with({.limits = {.max_position_quantity = Quantity(2, 0)}});
     trade("open", OrderSide::Buy, 1000, 650000);
     ASSERT_TRUE(submit(order(instruments, "b1", OrderSide::Buy, 500, 640000)));
     ASSERT_TRUE(submit(order(instruments, "b2", OrderSide::Buy, 500, 640000))); // 2.000 if both fill
@@ -312,10 +312,10 @@ TEST_F(RiskEngineTest, LimitsWhatThePositionCouldComeToWithTheOpenOrdersOnItsSid
 }
 
 TEST_F(RiskEngineTest, AnInstrumentsOwnLimitsReplaceTheDefaults) {
-    RiskConfig config{.limits = {.max_order_quantity = Quantity<>(1, 3)}};
-    config.instrument_limits.emplace(scoof::test::btc_perpetual(), RiskLimits{.max_position_notional = Money<>(130000, 0)});
+    RiskConfig config{.limits = {.max_order_quantity = Quantity(1, 3)}};
+    config.instrument_limits.emplace(scoof::test::btc_perpetual(), RiskLimits{.max_position_notional = Money(130000, 0)});
     risk_with(std::move(config));
-    reference = Price<>(300000, 2);
+    reference = Price(300000, 2);
     EXPECT_EQ(denial(order(instruments, "b1", OrderSide::Buy, 2000, 650000)), std::nullopt); // 130000; no limit on the order
     EXPECT_EQ(denial(order(instruments, "b2", OrderSide::Buy, 1, 650000)), RiskDenial::PositionLimit);
     EXPECT_EQ(denial(eth("e1", 20, 300000)), RiskDenial::OrderQuantityLimit);
@@ -323,7 +323,7 @@ TEST_F(RiskEngineTest, AnInstrumentsOwnLimitsReplaceTheDefaults) {
 
 TEST_F(RiskEngineTest, LimitsTheOpenOrdersOfAnInstrumentAndOfAll) {
     risk_with({.limits = {.max_open_orders = 2}, .max_open_orders = 3});
-    reference = Price<>(300000, 2);
+    reference = Price(300000, 2);
     ASSERT_TRUE(submit(order(instruments, "b1", OrderSide::Buy, 1000, 640000)));
     ASSERT_TRUE(submit(order(instruments, "b2", OrderSide::Buy, 1000, 640000)));
     EXPECT_EQ(denial(order(instruments, "b3", OrderSide::Buy, 1000, 640000)), RiskDenial::OpenOrdersLimit);
@@ -343,8 +343,8 @@ TEST_F(RiskEngineTest, KeepsPricesWithinTheBandAroundTheReference) {
     EXPECT_EQ(denial(order(instruments, "s2", OrderSide::Sell, 1000, 643499)), RiskDenial::PriceBand);
     EXPECT_EQ(denial(order(instruments, "m1", OrderSide::Buy, 1000)), std::nullopt); // no price to bound
 
-    EXPECT_EQ(denial({.client_order_id = id_of("b1"), .price = Price<>(660000, 1)}), RiskDenial::PriceBand);
-    EXPECT_EQ(denial({.client_order_id = id_of("b1"), .price = Price<>(651000, 1)}), std::nullopt);
+    EXPECT_EQ(denial({.client_order_id = id_of("b1"), .price = Price(660000, 1)}), RiskDenial::PriceBand);
+    EXPECT_EQ(denial({.client_order_id = id_of("b1"), .price = Price(651000, 1)}), std::nullopt);
 
     reference.reset();
     EXPECT_EQ(denial(order(instruments, "b3", OrderSide::Buy, 1000, 650000)), RiskDenial::NoReferencePrice);
@@ -380,33 +380,33 @@ TEST_F(RiskEngineTest, LimitsTheRateOfSubmitsAndModifies) {
     EXPECT_EQ(denial(order(instruments, "o4", OrderSide::Buy, 1000, 650000)), std::nullopt);
     EXPECT_EQ(denial(order(instruments, "o5", OrderSide::Buy, 1000, 650000)), RiskDenial::SubmitRate);
 
-    EXPECT_EQ(denial({.client_order_id = id_of("o1"), .price = Price<>(649000, 1)}), std::nullopt);
-    EXPECT_EQ(denial({.client_order_id = id_of("o1"), .price = Price<>(648000, 1)}), RiskDenial::ModifyRate);
+    EXPECT_EQ(denial({.client_order_id = id_of("o1"), .price = Price(649000, 1)}), std::nullopt);
+    EXPECT_EQ(denial({.client_order_id = id_of("o1"), .price = Price(648000, 1)}), RiskDenial::ModifyRate);
     ASSERT_TRUE(execution.cancel(id_of("o1"))); // cancels are never held back
 }
 
 TEST_F(RiskEngineTest, AModifyIsCheckedForWhatItChanges) {
-    RiskEngine& checks = risk_with({.limits = {.max_order_quantity = Quantity<>(1, 0)}});
+    RiskEngine& checks = risk_with({.limits = {.max_order_quantity = Quantity(1, 0)}});
     ASSERT_TRUE(submit(order(instruments, "o1", OrderSide::Buy, 1000, 650000)));
-    EXPECT_EQ(denial({.client_order_id = id_of("o1"), .quantity = Quantity<>(1001, 3)}), RiskDenial::OrderQuantityLimit);
-    EXPECT_EQ(denial({.client_order_id = id_of("o1"), .quantity = Quantity<>(5, 4)}), RiskDenial::InvalidTerms);
-    EXPECT_EQ(denial({.client_order_id = id_of("o1"), .quantity = Quantity<>(9, 1)}), std::nullopt); // taken at the instrument's precision
+    EXPECT_EQ(denial({.client_order_id = id_of("o1"), .quantity = Quantity(1001, 3)}), RiskDenial::OrderQuantityLimit);
+    EXPECT_EQ(denial({.client_order_id = id_of("o1"), .quantity = Quantity(5, 4)}), RiskDenial::InvalidTerms);
+    EXPECT_EQ(denial({.client_order_id = id_of("o1"), .quantity = Quantity(9, 1)}), std::nullopt); // taken at the instrument's precision
 
-    checks.set_config({.limits = {.max_order_quantity = Quantity<>(5, 1)}});
-    EXPECT_EQ(denial({.client_order_id = id_of("o1"), .price = Price<>(649000, 1)}), std::nullopt); // the size is not what changes
-    EXPECT_EQ(denial({.client_order_id = id_of("o1"), .quantity = Quantity<>(900, 3)}), RiskDenial::OrderQuantityLimit);
+    checks.set_config({.limits = {.max_order_quantity = Quantity(5, 1)}});
+    EXPECT_EQ(denial({.client_order_id = id_of("o1"), .price = Price(649000, 1)}), std::nullopt); // the size is not what changes
+    EXPECT_EQ(denial({.client_order_id = id_of("o1"), .quantity = Quantity(900, 3)}), RiskDenial::OrderQuantityLimit);
     EXPECT_EQ(log, (std::vector<std::string>{"submit o1", "modify o1", "modify o1"}));
 }
 
 TEST_F(RiskEngineTest, ALossBeyondTheLimitMovesTradingToReducingUntilReset) {
-    RiskEngine& checks = risk_with({.loss_limits = {{.currency = usdt(), .max_loss = Money<>(100, 0)}}});
+    RiskEngine& checks = risk_with({.loss_limits = {{.currency = usdt(), .max_loss = Money(100, 0)}}});
     std::vector<std::string_view> states;
     checks.set_listener({.on_state = [&](const TradingState state) { states.push_back(to_string(state)); }});
 
     trade("b1", OrderSide::Buy, 1000, 650000, 100000000); // 1 USDT of commission
-    EXPECT_EQ(checks.pnl("USDT"), Money<>(-100000000, 8));
+    EXPECT_EQ(checks.pnl("USDT"), Money(-100000000, 8));
     trade("s1", OrderSide::Sell, 1000, 649100); // 90 lost
-    EXPECT_EQ(checks.pnl("USDT"), Money<>(-9100000000, 8));
+    EXPECT_EQ(checks.pnl("USDT"), Money(-9100000000, 8));
     EXPECT_EQ(checks.trading_state(), TradingState::Active);
 
     trade("b2", OrderSide::Buy, 1000, 650000);
@@ -437,10 +437,10 @@ TEST_F(RiskEngineTest, APositionTheVenueResetsMakesNoProfitOrLoss) {
     RiskEngine& checks = risk_with();
     trade("b1", OrderSide::Buy, 1000, 650000);
     trade("s1", OrderSide::Sell, 500, 649000); // 50 lost
-    EXPECT_EQ(checks.pnl("USDT"), Money<>(-500000, 4));
+    EXPECT_EQ(checks.pnl("USDT"), Money(-500000, 4));
 
-    ASSERT_TRUE(execution.reset_position({.instrument_id = scoof::test::btc_perpetual(), .side = scoof::PositionSide::Long, .quantity = Quantity<>(500, 3),
-                                          .entry_price = Price<>(640000, 1), .ts_venue = 5ms, .ts_local = 5ms}));
+    ASSERT_TRUE(execution.reset_position({.instrument_id = scoof::test::btc_perpetual(), .side = scoof::PositionSide::Long, .quantity = Quantity(500, 3),
+                                          .entry_price = Price(640000, 1), .ts_venue = 5ms, .ts_local = 5ms}));
     trade("s2", OrderSide::Sell, 500, 640000); // even, at the venue's entry price
-    EXPECT_EQ(checks.pnl("USDT"), Money<>(-500000, 4));
+    EXPECT_EQ(checks.pnl("USDT"), Money(-500000, 4));
 }

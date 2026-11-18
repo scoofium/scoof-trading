@@ -131,8 +131,8 @@ TEST_F(BookReaderTest, TheRowsOfAnUpdateComeBackTogether) {
     EXPECT_EQ(updates[0].ts_venue(), 1000ms);
     ASSERT_EQ(updates[0].deltas().size(), 3u);
     EXPECT_EQ(updates[0].deltas()[0].side(), BookSide::Bid);
-    EXPECT_EQ(updates[0].deltas()[0].price(), Price<>(650000, 1));
-    EXPECT_EQ(updates[0].deltas()[0].size(), Quantity<>(1500, 3));
+    EXPECT_EQ(updates[0].deltas()[0].price(), Price(650000, 1));
+    EXPECT_EQ(updates[0].deltas()[0].size(), Quantity(1500, 3));
     EXPECT_EQ(updates[0].deltas()[2].side(), BookSide::Ask);
 
     EXPECT_FALSE(updates[1].is_snapshot());
@@ -159,16 +159,16 @@ TEST_F(BookReaderTest, TheUpdatesBuildTheBookTheyWereRecordedOf) {
 
     OrderBook book(BTC, 1, 3);
     ASSERT_TRUE(book.apply(updates[0]));
-    EXPECT_EQ(book.best_bid()->price, Price<>(650000, 1));
+    EXPECT_EQ(book.best_bid()->price, Price(650000, 1));
     EXPECT_EQ(book.levels(BookSide::Bid), 2u);
 
     ASSERT_TRUE(book.apply(updates[1]));
     EXPECT_EQ(book.levels(BookSide::Bid), 1u);
-    EXPECT_EQ(book.best_bid()->price, Price<>(649995, 1));
-    EXPECT_EQ(book.best_ask()->size, Quantity<>(750, 3));
+    EXPECT_EQ(book.best_bid()->price, Price(649995, 1));
+    EXPECT_EQ(book.best_ask()->size, Quantity(750, 3));
 
     ASSERT_TRUE(book.apply(updates[2]));
-    EXPECT_EQ(book.best_bid()->price, Price<>(650002, 1));
+    EXPECT_EQ(book.best_bid()->price, Price(650002, 1));
     EXPECT_EQ(book.sequence(), 12u);
     // A later snapshot would replace it; an update read again is out of turn.
     EXPECT_FALSE(book.apply(updates[1]));
@@ -227,9 +227,9 @@ TEST_F(BookReaderTest, ABinanceDepthRecordingIsReadWithItsOwnColumns) {
     EXPECT_EQ(updates[0].sequence(), 30277991318u);
     EXPECT_EQ(updates[0].ts_venue(), 1791331199695ms);
     EXPECT_EQ(updates[0].ts_local(), 1791331200000ms);
-    EXPECT_EQ(updates[0].deltas()[0].price(), Price<>(12070, 2));
-    EXPECT_EQ(updates[0].deltas()[0].size(), Quantity<>(297597, 3));
-    EXPECT_EQ(updates[1].deltas()[0].size(), Quantity<>(0, 3));
+    EXPECT_EQ(updates[0].deltas()[0].price(), Price(12070, 2));
+    EXPECT_EQ(updates[0].deltas()[0].size(), Quantity(297597, 3));
+    EXPECT_EQ(updates[1].deltas()[0].size(), Quantity(0, 3));
 }
 
 TEST_F(BookReaderTest, ReadingStopsAtABadRowAndTheUpdateItWasOfIsNotGiven) {

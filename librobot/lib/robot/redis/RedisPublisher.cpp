@@ -89,14 +89,14 @@ namespace scoof::robot {
         // What the positions' profits come to in one currency: realized, unrealized at their
         // marks, funding, and commissions, which pnl() sums.
         struct Totals final {
-            Money<> realized{0, 0};
-            Money<> unrealized{0, 0};
-            Money<> funding{0, 0};
-            Money<> commissions{0, 0};
+            Money realized{0, 0};
+            Money unrealized{0, 0};
+            Money funding{0, 0};
+            Money commissions{0, 0};
             std::size_t unmarked = 0; // open positions without a mark, left out of unrealized
             bool overflowed = false;  // a sum beyond what a Money holds: nothing to show
 
-            void sum(Money<>& into, const Money<> amount) {
+            void sum(Money& into, const Money amount) {
                 if (const auto total = checked_add(into, amount)) {
                     into = *total;
                 } else {
@@ -105,7 +105,7 @@ namespace scoof::robot {
             }
 
             [[nodiscard]]
-            std::optional<Money<>> pnl() const {
+            std::optional<Money> pnl() const {
                 if (overflowed) {
                     return std::nullopt;
                 }
@@ -234,7 +234,7 @@ namespace scoof::robot {
 
     void RedisPublisher::on_trade(const TradeTick& trade) {
         Interval& interval = interval_of(trade.instrument_id());
-        const Price<> price = trade.price();
+        const Price price = trade.price();
         // The prices of one instrument share its precision; one that does not is taken as the
         // close alone, rather than compared with the others.
         if (!interval.open || interval.open->precision() != price.precision()) {
@@ -347,7 +347,7 @@ namespace scoof::robot {
         });
     }
 
-    std::optional<Price<>> RedisPublisher::mark(const Position& position) const {
+    std::optional<Price> RedisPublisher::mark(const Position& position) const {
         const std::string_view key = position.instrument_id().value();
         if (const QuoteTick* quote = _node.data().template last<QuoteTick>(key)) {
             return closing_price(position.side(), *quote);

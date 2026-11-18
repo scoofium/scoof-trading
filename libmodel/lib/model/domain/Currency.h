@@ -4,7 +4,6 @@
 #include <optional>
 #include <string_view>
 
-#include "tools/decimal/DynamicPrecision.h"
 #include "tools/decimal/FixedValue.h"
 #include "tools/str/CString.h"
 
@@ -25,11 +24,11 @@ namespace scoof {
             return _symbol.view();
         }
 
-        // Nothing for an empty symbol, one longer than MAX_SYM_LEN, or the DYNAMIC_PRECISION
+        // Nothing for an empty symbol, one longer than MAX_SYM_LEN, or the PRECISION_LIMIT
         // sentinel as the precision.
         [[nodiscard]]
         static constexpr std::optional<Currency> from(FixedPrecision precision, std::string_view symbol) noexcept {
-            if (symbol.empty() || symbol.size() > MAX_SYM_LEN || precision == DYNAMIC_PRECISION) {
+            if (symbol.empty() || symbol.size() > MAX_SYM_LEN || precision == PRECISION_LIMIT) {
                 return std::nullopt;
             }
 

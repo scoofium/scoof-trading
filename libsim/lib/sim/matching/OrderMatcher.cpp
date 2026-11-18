@@ -83,8 +83,8 @@ namespace scoof::sim {
         return {};
     }
 
-    std::expected<void, MatchRefusal> OrderMatcher::modify(const ClientOrderId& id, const std::optional<Quantity<>> leaves, const std::optional<Price<>> price,
-                                                          const std::optional<Price<>> trigger_price, std::vector<MatchEvent>& out) {
+    std::expected<void, MatchRefusal> OrderMatcher::modify(const ClientOrderId& id, const std::optional<Quantity> leaves, const std::optional<Price> price,
+                                                          const std::optional<Price> trigger_price, std::vector<MatchEvent>& out) {
         const auto it = std::ranges::find(_orders, id, &WorkingOrder::id);
         if (it == _orders.end()) {
             return std::unexpected(MatchRefusal::unknown_order);
@@ -204,14 +204,14 @@ namespace scoof::sim {
         }
     }
 
-    std::optional<Quantity<>> OrderMatcher::resting_fill(WorkingOrder& order, const Tick& tick, FixedValue& given) const {
+    std::optional<Quantity> OrderMatcher::resting_fill(WorkingOrder& order, const Tick& tick, FixedValue& given) const {
         if (!order.price) {
             return std::nullopt; // a triggered stop market order, waiting for a market
         }
-        const Price<> limit = *order.price;
+        const Price limit = *order.price;
         const bool buy = is_buy(order.side);
         if (tick.trade) {
-            const Price<> trade = *tick.trade;
+            const Price trade = *tick.trade;
             if (buy ? trade < limit : trade > limit) {
                 return order.leaves;
             }
@@ -230,7 +230,7 @@ namespace scoof::sim {
                     return std::nullopt;
                 }
                 given += fill;
-                return Quantity<>(fill, order.leaves.precision());
+                return Quantity(fill, order.leaves.precision());
             }
             if (!order.ahead) {
                 return std::nullopt;
@@ -238,14 +238,14 @@ namespace scoof::sim {
             // The trade takes what is ahead first; of what it has left, the orders that came
             // before this one at the price had theirs.
             const FixedValue passed = std::min(order.ahead->raw(), size);
-            order.ahead = Quantity<>(order.ahead->raw() - passed, order.ahead->precision());
+            order.ahead = Quantity(order.ahead->raw() - passed, order.ahead->precision());
             const FixedValue left = size - passed;
             const FixedValue fill = std::min(order.leaves.raw(), left > given ? left - given : 0);
             if (fill == 0) {
                 return std::nullopt;
             }
             given += fill;
-            return Quantity<>(fill, order.leaves.precision());
+            return Quantity(fill, order.leaves.precision());
         }
         const auto other = buy ? _ask : _bid;
         if (other && (buy ? *other <= limit : *other >= limit)) {
@@ -254,11 +254,11 @@ namespace scoof::sim {
         return std::nullopt;
     }
 
-    std::optional<Quantity<>> OrderMatcher::shown_at(const OrderSide side, const Price<> price) const {
+    std::optional<Quantity> OrderMatcher::shown_at(const OrderSide side, const Price price) const {
         const bool buy = is_buy(side);
         if (_book && !_book->empty()) {
             const BookSide resting = buy ? BookSide::Bid : BookSide::Ask;
-            const Quantity<> size = _book->size_at(resting, price);
+            const Quantity size = _book->size_at(resting, price);
             if (size.raw() != 0) {
                 return size;
             }
@@ -281,7 +281,7 @@ namespace scoof::sim {
             return size;
         }
         if (buy ? price > *best : price < *best) {
-            return Quantity<>(0, _spec.size_precision()); // alone at a new best
+            return Quantity(0, _spec.size_precision()); // alone at a new best
         }
         return std::nullopt; // deeper than the quotes tell
     }
@@ -307,7 +307,7 @@ namespace scoof::sim {
     }
 
     bool OrderMatcher::reached(const WorkingOrder& order, const Tick& tick) const {
-        const Price<> trigger = *order.trigger_price;
+        const Price trigger = *order.trigger_price;
         const bool buy = is_buy(order.side);
         if (tick.trade) {
             return buy ? *tick.trade >= trigger : *tick.trade <= trigger;
@@ -316,7 +316,7 @@ namespace scoof::sim {
         return price && (buy ? *price >= trigger : *price <= trigger);
     }
 
-    std::optional<Price<>> OrderMatcher::touch(const OrderSide side, const Tick& tick) const {
+    std::optional<Price> OrderMatcher::touch(const OrderSide side, const Tick& tick) const {
         const bool buy = is_buy(side);
         const auto best = (buy ? _ask : _bid) ? (buy ? _ask : _bid) : _last;
         if (!tick.trade || !best) {
@@ -325,7 +325,7 @@ namespace scoof::sim {
         return buy ? std::max(*best, *tick.trade) : std::min(*best, *tick.trade);
     }
 
-    std::optional<Price<>> OrderMatcher::taker_price(const OrderSide side, const Tick& tick, const std::optional<Price<>> limit) const {
+    std::optional<Price> OrderMatcher::taker_price(const OrderSide side, const Tick& tick, const std::optional<Price> limit) const {
         auto price = touch(side, tick);
         if (!price) {
             return std::nullopt;
@@ -344,12 +344,12 @@ namespace scoof::sim {
         return price;
     }
 
-    bool OrderMatcher::marketable(const OrderSide side, const Price<> price, const Tick& tick) const {
+    bool OrderMatcher::marketable(const OrderSide side, const Price price, const Tick& tick) const {
         const auto best = touch(side, tick);
         return best && (is_buy(side) ? *best <= price : *best >= price);
     }
 
-    std::optional<Price<>> OrderMatcher::at_precision(const Price<> price) const noexcept {
+    std::optional<Price> OrderMatcher::at_precision(const Price price) const noexcept {
         return rescale(price, _spec.price_precision());
     }
 }

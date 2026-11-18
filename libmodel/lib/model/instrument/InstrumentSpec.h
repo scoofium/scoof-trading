@@ -6,7 +6,6 @@
 #include "model/domain/Money.h"
 #include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
-#include "tools/decimal/DynamicPrecision.h"
 #include "tools/decimal/Fixed.h"
 #include "tools/decimal/FixedValue.h"
 
@@ -15,7 +14,7 @@ namespace scoof {
         // `value` at `precision`, exactly: nothing when that would round it, or overflow.
         template<FixedRep Raw, typename Tag>
         [[nodiscard]]
-        constexpr std::optional<Fixed<DYNAMIC_PRECISION, Raw, Tag>> rescale_exactly(const Fixed<DYNAMIC_PRECISION, Raw, Tag> value, const FixedPrecision precision) noexcept {
+        constexpr std::optional<Fixed<Raw, Tag>> rescale_exactly(const Fixed<Raw, Tag> value, const FixedPrecision precision) noexcept {
             const auto scaled = rescale(value, precision);
             if (!scaled || precision >= value.precision()) {
                 return scaled; // finer is exact, or did not fit
@@ -28,7 +27,7 @@ namespace scoof {
         // Whether `a` and `b` are both nothing, or both identical values.
         template<FixedRep Raw, typename Tag>
         [[nodiscard]]
-        constexpr bool identical(const std::optional<Fixed<DYNAMIC_PRECISION, Raw, Tag>> a, const std::optional<Fixed<DYNAMIC_PRECISION, Raw, Tag>> b) noexcept {
+        constexpr bool identical(const std::optional<Fixed<Raw, Tag>> a, const std::optional<Fixed<Raw, Tag>> b) noexcept {
             return a && b ? scoof::identical(*a, *b) : a.has_value() == b.has_value();
         }
     }
@@ -45,8 +44,8 @@ namespace scoof {
         // Nothing unless both steps are above zero, and the minimum quantity is at most each
         // maximum there is.
         [[nodiscard]]
-        static constexpr std::optional<InstrumentSpec> from(const InstrumentId& id, const Price<> price_increment, const Quantity<> size_increment, const Quantity<> min_quantity, const std::optional<Quantity<>> max_quantity = std::nullopt, const std::optional<Money<>> min_notional = std::nullopt,
-                                                            const std::optional<Quantity<>> max_market_quantity = std::nullopt) noexcept {
+        static constexpr std::optional<InstrumentSpec> from(const InstrumentId& id, const Price price_increment, const Quantity size_increment, const Quantity min_quantity, const std::optional<Quantity> max_quantity = std::nullopt, const std::optional<Money> min_notional = std::nullopt,
+                                                            const std::optional<Quantity> max_market_quantity = std::nullopt) noexcept {
             if (price_increment.raw() <= 0 || size_increment.raw() == 0) {
                 return std::nullopt;
             }
@@ -66,13 +65,13 @@ namespace scoof {
 
         // The tick size: every price is a multiple of it.
         [[nodiscard]]
-        constexpr Price<> price_increment() const noexcept {
+        constexpr Price price_increment() const noexcept {
             return _price_increment;
         }
 
         // The lot size: every order size is a multiple of it.
         [[nodiscard]]
-        constexpr Quantity<> size_increment() const noexcept {
+        constexpr Quantity size_increment() const noexcept {
             return _size_increment;
         }
 
@@ -87,27 +86,27 @@ namespace scoof {
         }
 
         [[nodiscard]]
-        constexpr Quantity<> min_quantity() const noexcept {
+        constexpr Quantity min_quantity() const noexcept {
             return _min_quantity;
         }
 
         // Nothing when the venue sets no maximum.
         [[nodiscard]]
-        constexpr std::optional<Quantity<>> max_quantity() const noexcept {
+        constexpr std::optional<Quantity> max_quantity() const noexcept {
             return _max_quantity;
         }
 
         // The most of a market order, a stop-market one's too once it triggers, when the venue
         // sets one of its own, lower than max_quantity(); nothing when it sets none.
         [[nodiscard]]
-        constexpr std::optional<Quantity<>> max_market_quantity() const noexcept {
+        constexpr std::optional<Quantity> max_market_quantity() const noexcept {
             return _max_market_quantity;
         }
 
         // The least value of an order, in the currency it is quoted in; nothing when the venue
         // sets none.
         [[nodiscard]]
-        constexpr std::optional<Money<>> min_notional() const noexcept {
+        constexpr std::optional<Money> min_notional() const noexcept {
             return _min_notional;
         }
 
@@ -115,13 +114,13 @@ namespace scoof {
         // nothing when that would round it, i.e. it is finer than the tick allows, or overflow.
         // It need not be a multiple of the tick.
         [[nodiscard]]
-        constexpr std::optional<Price<>> make_price(const Price<> price) const noexcept {
+        constexpr std::optional<Price> make_price(const Price price) const noexcept {
             return details::rescale_exactly(price, price_precision());
         }
 
         // `size` at this instrument's size precision; as make_price().
         [[nodiscard]]
-        constexpr std::optional<Quantity<>> make_quantity(const Quantity<> size) const noexcept {
+        constexpr std::optional<Quantity> make_quantity(const Quantity size) const noexcept {
             return details::rescale_exactly(size, size_precision());
         }
 
@@ -133,8 +132,8 @@ namespace scoof {
         }
 
     private:
-        constexpr InstrumentSpec(const InstrumentId& id, const Price<> price_increment, const Quantity<> size_increment, const Quantity<> min_quantity, const std::optional<Quantity<>> max_quantity, const std::optional<Money<>> min_notional,
-                                 const std::optional<Quantity<>> max_market_quantity) noexcept:
+        constexpr InstrumentSpec(const InstrumentId& id, const Price price_increment, const Quantity size_increment, const Quantity min_quantity, const std::optional<Quantity> max_quantity, const std::optional<Money> min_notional,
+                                 const std::optional<Quantity> max_market_quantity) noexcept:
             _id(id),
             _price_increment(price_increment),
             _size_increment(size_increment),
@@ -144,11 +143,11 @@ namespace scoof {
             _min_notional(min_notional) {}
 
         InstrumentId _id;
-        Price<> _price_increment;
-        Quantity<> _size_increment;
-        Quantity<> _min_quantity;
-        std::optional<Quantity<>> _max_quantity;
-        std::optional<Quantity<>> _max_market_quantity;
-        std::optional<Money<>> _min_notional;
+        Price _price_increment;
+        Quantity _size_increment;
+        Quantity _min_quantity;
+        std::optional<Quantity> _max_quantity;
+        std::optional<Quantity> _max_market_quantity;
+        std::optional<Money> _min_notional;
     };
 }

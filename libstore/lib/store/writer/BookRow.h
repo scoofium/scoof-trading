@@ -34,7 +34,7 @@ namespace scoof::store {
         BookRow(const OrderBookDeltas& book, const OrderBookDelta& delta) noexcept:
             _instrument(book.instrument_id()),
             _price(delta.price()),
-            _size(delta.action() == BookAction::Delete ? Quantity<>(0, book.size_precision()) : delta.size()),
+            _size(delta.action() == BookAction::Delete ? Quantity(0, book.size_precision()) : delta.size()),
             _ts_venue(book.ts_venue()),
             _ts_local(book.ts_local()),
             _sequence(book.sequence()),
@@ -64,12 +64,12 @@ namespace scoof::store {
         }
 
         [[nodiscard]]
-        Price<> price() const noexcept {
+        Price price() const noexcept {
             return _price;
         }
 
         [[nodiscard]]
-        Quantity<> size() const noexcept {
+        Quantity size() const noexcept {
             return _size;
         }
 
@@ -85,8 +85,8 @@ namespace scoof::store {
 
     private:
         InstrumentId _instrument;
-        Price<> _price;
-        Quantity<> _size;
+        Price _price;
+        Quantity _size;
         VenueTime _ts_venue;
         LocalTime _ts_local;
         std::uint64_t _sequence;

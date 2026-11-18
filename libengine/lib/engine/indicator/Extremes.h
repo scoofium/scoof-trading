@@ -13,20 +13,20 @@ namespace scoof::indicator {
     template<typename Better>
     class Extreme final {
     public:
-        using Input = Price<>;
-        using Output = Price<>;
+        using Input = Price;
+        using Output = Price;
 
         explicit Extreme(const std::size_t period):
             _window(period) {}
 
-        void update(const Price<> input) {
+        void update(const Price input) {
             _window.push(input);
             _value = _window.best();
         }
 
         void reset() noexcept {
             _window.clear();
-            _value = Price<>(0, 0);
+            _value = Price(0, 0);
         }
 
         [[nodiscard]]
@@ -35,13 +35,13 @@ namespace scoof::indicator {
         }
 
         [[nodiscard]]
-        const Price<>& value() const noexcept {
+        const Price& value() const noexcept {
             return _value;
         }
 
     private:
-        details::RollingBest<Price<>, Better> _window;
-        Price<> _value{0, 0}; // a placeholder until the first input
+        details::RollingBest<Price, Better> _window;
+        Price _value{0, 0}; // a placeholder until the first input
     };
 
     // The highest of the last `period` prices, e.g. of input::high_price.

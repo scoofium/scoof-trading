@@ -15,7 +15,7 @@ namespace scoof::adapter::details {
         // Whether `rate` for `funding_time` is news of `symbol`: not what was passed on last.
         // Remembers it as passed on.
         [[nodiscard]]
-        bool changed(const std::string_view symbol, const Rate<> rate, const std::chrono::milliseconds funding_time) {
+        bool changed(const std::string_view symbol, const Rate rate, const std::chrono::milliseconds funding_time) {
             const auto it = _last.find(symbol);
             if (it != _last.end() && it->second.rate.raw() == rate.raw() && it->second.rate.precision() == rate.precision()
                 && it->second.funding_time == funding_time) {
@@ -39,7 +39,7 @@ namespace scoof::adapter::details {
 
     private:
         struct Last final {
-            Rate<> rate;
+            Rate rate;
             std::chrono::milliseconds funding_time;
         };
 

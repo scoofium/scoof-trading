@@ -37,16 +37,16 @@ namespace {
     const auto BTC = *scoof::Currency::from(8, "BTC");
 
     // Prices at 0.01, whole contracts: money at 0.01.
-    constexpr Price<> px(const std::int64_t raw) {
-        return Price<>(raw, 2);
+    constexpr Price px(const std::int64_t raw) {
+        return Price(raw, 2);
     }
 
-    constexpr Quantity<> qty(const std::uint64_t raw) {
-        return Quantity<>(raw, 0);
+    constexpr Quantity qty(const std::uint64_t raw) {
+        return Quantity(raw, 0);
     }
 
-    constexpr Money<> usd(const std::int64_t raw) {
-        return Money<>(raw, 2);
+    constexpr Money usd(const std::int64_t raw) {
+        return Money(raw, 2);
     }
 
     scoof::OrderFilled fill(const OrderSide side, const std::uint64_t quantity, const std::int64_t price, const std::chrono::milliseconds ts = 1ms) {
@@ -99,7 +99,7 @@ TEST(Position, BuysOpenALongAtTheirAveragePrice) {
     EXPECT_EQ(position.quantity(), qty(3));
     EXPECT_EQ(position.cost_basis(), usd(30002));
     EXPECT_EQ(position.average_open_price(), px(10001));
-    EXPECT_EQ(position.average_open_price(4), Price<>(1000067, 4));
+    EXPECT_EQ(position.average_open_price(4), Price(1000067, 4));
     EXPECT_EQ(position.ts_opened(), 5ms);
     EXPECT_EQ(position.ts_last_venue(), scoof::VenueTime(6ms));
     EXPECT_EQ(position.fill_count(), 2u);
@@ -142,7 +142,7 @@ TEST(Position, AShortProfitsAsThePriceFalls) {
     ASSERT_TRUE(position.apply(buy(1, 9900)));
     EXPECT_EQ(position.realized_pnl(), usd(100));
     EXPECT_EQ(position.quantity(), qty(3));
-    EXPECT_EQ(position.unrealized_pnl(Price<>(990, 1)), std::nullopt); // another precision
+    EXPECT_EQ(position.unrealized_pnl(Price(990, 1)), std::nullopt); // another precision
 }
 
 TEST(Position, CommissionsAreKeptPerCurrency) {
@@ -150,16 +150,16 @@ TEST(Position, CommissionsAreKeptPerCurrency) {
     auto first = buy(1, 10000);
     first.commission = usd(5);
     auto second = buy(1, 10000);
-    second.commission = Money<>(-25, 3); // a maker rebate, at a finer precision
+    second.commission = Money(-25, 3); // a maker rebate, at a finer precision
     auto third = sell(1, 10000);
-    third.commission = Money<>(1, 8);
+    third.commission = Money(1, 8);
     third.commission_currency = BTC;
     ASSERT_TRUE(position.apply(first));
     ASSERT_TRUE(position.apply(second));
     ASSERT_TRUE(position.apply(third));
     ASSERT_EQ(position.commissions().size(), 2u);
-    EXPECT_EQ(position.commissions()[0], (Commission{USDT, Money<>(25, 3)})); // 0.050 - 0.025
-    EXPECT_EQ(position.commissions()[1], (Commission{BTC, Money<>(1, 8)}));
+    EXPECT_EQ(position.commissions()[0], (Commission{USDT, Money(25, 3)})); // 0.050 - 0.025
+    EXPECT_EQ(position.commissions()[1], (Commission{BTC, Money(1, 8)}));
 }
 
 TEST(Position, BadFillsAreRefused) {
@@ -169,7 +169,7 @@ TEST(Position, BadFillsAreRefused) {
     EXPECT_EQ(position.apply(other), std::unexpected(PositionError::WrongInstrument));
     EXPECT_EQ(position.apply(buy(0, 10000)), std::unexpected(PositionError::InvalidFill));
     auto finer = buy(1, 10000);
-    finer.last_price = Price<>(100000, 3);
+    finer.last_price = Price(100000, 3);
     EXPECT_EQ(position.apply(finer), std::unexpected(PositionError::InvalidFill));
     EXPECT_EQ(position.fill_count(), 0u);
 }
@@ -233,7 +233,7 @@ TEST(Position, ASnapshotSeedsOne) {
     const auto spec = *scoof::InstrumentSpec::from(BTCUSDT, px(1), qty(1), qty(1));
     // Bybit's entry price is an average, finer than the tick: the cost rounds to 0.01.
     const scoof::PositionSnapshot snapshot{.instrument_id = BTCUSDT, .side = PositionSide::Short, .quantity = qty(3),
-                                           .entry_price = Price<>(1000033, 4), .ts_venue = 7ms};
+                                           .entry_price = Price(1000033, 4), .ts_venue = 7ms};
     const auto position = Position::from(spec, snapshot);
     ASSERT_TRUE(position);
     EXPECT_EQ(position->side(), PositionSide::Short);
@@ -263,13 +263,13 @@ TEST(Position, ASnapshotSeedsOne) {
     no_entry.entry_price.reset();
     EXPECT_FALSE(Position::from(spec, no_entry)) << "open, but at what price?";
     auto finer = snapshot;
-    finer.quantity = Quantity<>(30, 1);
+    finer.quantity = Quantity(30, 1);
     EXPECT_FALSE(Position::from(spec, finer));
 }
 
 namespace {
     scoof::FundingPayment funding(const std::int64_t amount, const scoof::InstrumentId& instrument = BTCUSDT) {
-        return {.instrument_id = instrument, .currency = USDT, .amount = usd(amount), .rate = scoof::Rate<>(1, 4), .mark_price = px(10000), .ts_venue = 8h, .ts_local = 8h};
+        return {.instrument_id = instrument, .currency = USDT, .amount = usd(amount), .rate = scoof::Rate(1, 4), .mark_price = px(10000), .ts_venue = 8h, .ts_local = 8h};
     }
 }
 
@@ -296,18 +296,18 @@ TEST(Position, RefusesFundingOfAnotherInstrument) {
 namespace {
     // A spot pair, at prices of 0.01 and sizes of 0.000001 BTC, whose buys Bybit charges in BTC.
     constexpr auto BTCUSDT_SPOT = *scoof::InstrumentId::from("BTCUSDT-SPOT.BYBIT");
-    const auto SPOT_SPEC = *scoof::InstrumentSpec::from(BTCUSDT_SPOT, px(1), Quantity<>(1, 6), Quantity<>(1, 6));
+    const auto SPOT_SPEC = *scoof::InstrumentSpec::from(BTCUSDT_SPOT, px(1), Quantity(1, 6), Quantity(1, 6));
     const scoof::Instrument SPOT = *scoof::CurrencyPair::from(SPOT_SPEC, BTC, USDT);
 
-    constexpr Quantity<> btc_qty(const std::uint64_t raw) {
-        return Quantity<>(raw, 6);
+    constexpr Quantity btc_qty(const std::uint64_t raw) {
+        return Quantity(raw, 6);
     }
 
-    constexpr Money<> btc(const std::int64_t raw) {
-        return Money<>(raw, 8);
+    constexpr Money btc(const std::int64_t raw) {
+        return Money(raw, 8);
     }
 
-    scoof::OrderFilled spot_fill(const OrderSide side, const std::uint64_t quantity, const std::int64_t price, const Money<> commission, const scoof::Currency& currency) {
+    scoof::OrderFilled spot_fill(const OrderSide side, const std::uint64_t quantity, const std::int64_t price, const Money commission, const scoof::Currency& currency) {
         auto made = fill(side, 1, price);
         made.instrument_id = BTCUSDT_SPOT;
         made.last_quantity = btc_qty(quantity);
@@ -330,9 +330,9 @@ TEST(Position, AFeeInTheCoinHeldComesOutOfTheQuantity) {
     ASSERT_TRUE(position.apply(spot_fill(OrderSide::Buy, 1000000, 10000, btc(100000), BTC))); // 1 BTC at 100.00, 0.001 BTC fee
     EXPECT_EQ(position.quantity(), btc_qty(999000));
     // The fee's share of the cost goes with it, so the price paid for the rest stays 100.00.
-    EXPECT_EQ(position.cost_basis(), Money<>(9990000000, 8));
+    EXPECT_EQ(position.cost_basis(), Money(9990000000, 8));
     EXPECT_EQ(position.average_open_price(), px(10000));
-    EXPECT_EQ(position.realized_pnl(), Money<>(0, 8));
+    EXPECT_EQ(position.realized_pnl(), Money(0, 8));
     EXPECT_EQ(position.dust(), btc(0));
     ASSERT_EQ(position.commissions().size(), 1u);
     EXPECT_EQ(position.commissions()[0], (Commission{BTC, btc(100000)}));
@@ -340,8 +340,8 @@ TEST(Position, AFeeInTheCoinHeldComesOutOfTheQuantity) {
     // A sell's fee is in the quote: what is sold is all of it, and the fee is not a loss again.
     ASSERT_TRUE(position.apply(spot_fill(OrderSide::Sell, 999000, 11000, usd(110), USDT)));
     EXPECT_FALSE(position.is_open());
-    EXPECT_EQ(position.realized_pnl(), Money<>(999000000, 8)); // 9.99
-    EXPECT_EQ(position.cost_basis(), Money<>(0, 8));
+    EXPECT_EQ(position.realized_pnl(), Money(999000000, 8)); // 9.99
+    EXPECT_EQ(position.cost_basis(), Money(0, 8));
 }
 
 TEST(Position, WhatIsFinerThanTheSizeStaysAsDust) {
@@ -350,7 +350,7 @@ TEST(Position, WhatIsFinerThanTheSizeStaysAsDust) {
     ASSERT_TRUE(position.apply(spot_fill(OrderSide::Buy, 12300, 10000, btc(1230), BTC)));
     EXPECT_EQ(position.quantity(), btc_qty(12287));
     EXPECT_EQ(position.dust(), btc(70));
-    EXPECT_EQ(position.cost_basis(), Money<>(122870000, 8));
+    EXPECT_EQ(position.cost_basis(), Money(122870000, 8));
 
     // The dust is held still, and with the next fee's it comes to a whole size unit.
     ASSERT_TRUE(position.apply(spot_fill(OrderSide::Buy, 12300, 10000, btc(1230), BTC)));
@@ -366,7 +366,7 @@ TEST(Position, AFeeOfAllThatWasBoughtLeavesItFlat) {
     Position position = Position::of(SPOT);
     ASSERT_TRUE(position.apply(spot_fill(OrderSide::Buy, 1, 10000, btc(100), BTC)));
     EXPECT_FALSE(position.is_open());
-    EXPECT_EQ(position.cost_basis(), Money<>(0, 8));
+    EXPECT_EQ(position.cost_basis(), Money(0, 8));
     EXPECT_EQ(position.dust(), btc(0));
 }
 
@@ -374,7 +374,7 @@ TEST(Position, ARebateInTheCoinHeldAddsAtNoCost) {
     Position position = Position::of(SPOT);
     ASSERT_TRUE(position.apply(spot_fill(OrderSide::Buy, 1000000, 10000, btc(-100000), BTC)));
     EXPECT_EQ(position.quantity(), btc_qty(1001000));
-    EXPECT_EQ(position.cost_basis(), Money<>(10000000000, 8));
+    EXPECT_EQ(position.cost_basis(), Money(10000000000, 8));
 }
 
 TEST(Position, AContractKeepsAFeeInTheBaseApart) {
@@ -384,7 +384,7 @@ TEST(Position, AContractKeepsAFeeInTheBaseApart) {
     charged.commission_currency = BTC;
     ASSERT_TRUE(position.apply(charged));
     EXPECT_EQ(position.quantity(), qty(2));
-    EXPECT_EQ(position.dust(), Money<>(0, 0));
+    EXPECT_EQ(position.dust(), Money(0, 0));
 }
 
 TEST(Position, ASnapshotOfAPairStillHoldsItsBase) {
@@ -407,15 +407,15 @@ TEST(PositionNames, NameEachValue) {
 }
 
 TEST(ClosingPriceTest, ALongClosesAtTheBidAndAShortAtTheAsk) {
-    const auto quote = scoof::QuoteTick::from(BTCUSDT, px(10000), px(10001), Quantity<>(1, 0), Quantity<>(1, 0), 1ms, 1ms).value();
+    const auto quote = scoof::QuoteTick::from(BTCUSDT, px(10000), px(10001), Quantity(1, 0), Quantity(1, 0), 1ms, 1ms).value();
     EXPECT_EQ(scoof::closing_price(PositionSide::Long, quote), px(10000));
     EXPECT_EQ(scoof::closing_price(PositionSide::Short, quote), px(10001));
     EXPECT_EQ(scoof::closing_price(PositionSide::Flat, quote), px(10000));
 }
 
 TEST(ClosingPriceTest, ABookSideNotKnownGivesNothing) {
-    const std::optional<Price<>> bid = px(10000);
-    const std::optional<Price<>> no_ask;
+    const std::optional<Price> bid = px(10000);
+    const std::optional<Price> no_ask;
     EXPECT_EQ(scoof::closing_price(PositionSide::Long, bid, no_ask), bid);
     EXPECT_FALSE(scoof::closing_price(PositionSide::Short, bid, no_ask));
 }

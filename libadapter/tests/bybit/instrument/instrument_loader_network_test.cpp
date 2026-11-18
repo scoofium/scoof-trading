@@ -49,5 +49,5 @@ TEST(BybitInstrumentLoaderNetworkTest, LoadsLinearInverseAndSpot) {
     ASSERT_NE(btc, nullptr);
     EXPECT_EQ(btc->settlement_currency().symbol(), "USDT");
     EXPECT_NE(instruments.find_as<scoof::CurrencyPair>("BTCUSDT-SPOT.BYBIT"), nullptr);
-    EXPECT_EQ(btc->contract_size(), scoof::Quantity<>(1, 0)); // Bybit sizes linear contracts in the base coin
+    EXPECT_EQ(btc->contract_size(), scoof::Quantity(1, 0)); // Bybit sizes linear contracts in the base coin
 }

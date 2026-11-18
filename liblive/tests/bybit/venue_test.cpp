@@ -66,14 +66,14 @@ TEST(BybitVenueTest, ItsReservesAreTheEnginesOfBybit) {
     EXPECT_EQ(venue.id(), "BYBIT");
     Node node(context);
     VenueSettings settings = DEMO;
-    settings.reserves = {{.currency = "BTC", .amount = scoof::Money<>(5, 1)}};
+    settings.reserves = {{.currency = "BTC", .amount = scoof::Money(5, 1)}};
     const std::array traded{id("BTCUSDT-SPOT.BYBIT")};
     ASSERT_TRUE(attach(venue, node, traded, settings));
-    EXPECT_EQ(node.node().execution().reserve("BYBIT", "BTC"), scoof::Money<>(5, 1));
+    EXPECT_EQ(node.node().execution().reserve("BYBIT", "BTC"), scoof::Money(5, 1));
 
     BybitVenue other(context);
     Node refusing(context);
-    settings.reserves = {{.currency = "BTC", .amount = scoof::Money<>(-5, 1)}};
+    settings.reserves = {{.currency = "BTC", .amount = scoof::Money(-5, 1)}};
     const auto refused = attach(other, refusing, traded, settings);
     ASSERT_FALSE(refused);
     EXPECT_EQ(refused.error().errc, scoof::VenueErrc::unsupported);

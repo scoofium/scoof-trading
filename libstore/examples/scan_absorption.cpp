@@ -158,7 +158,7 @@ namespace {
         }
 
         // A signal of `side`, once for as long as it stands at one price.
-        void tell(const std::string_view name, const std::string_view flow, const int direction, const AbsorptionSide& side, scoof::Price<>& told,
+        void tell(const std::string_view name, const std::string_view flow, const int direction, const AbsorptionSide& side, scoof::Price& told,
                   const std::chrono::milliseconds at) {
             if (!_mid || side.ratio() < _terms.ratio || side.refilled < side.absorbed / 2 || side.level == told) {
                 return;
@@ -193,8 +193,8 @@ namespace {
         scoof::indicator::Absorption _absorption;
         scoof::indicator::LiquidationFlow _liquidations;
         std::optional<double> _mid;
-        scoof::Price<> _told_bid{0, 0};
-        scoof::Price<> _told_ask{0, 0};
+        scoof::Price _told_bid{0, 0};
+        scoof::Price _told_ask{0, 0};
         std::vector<Signal> _signals;
         std::size_t _settled = 0; // of `_signals`, those whose outcome is known: the first
         std::size_t _liquidations_seen = 0;
@@ -238,7 +238,7 @@ namespace {
     // A perpetual of `id`, settled in USDT, at the precisions given: what the scan needs of an
     // instrument it does not trade.
     scoof::Instruments perpetual(const scoof::InstrumentId& id, const scoof::FixedPrecision price, const scoof::FixedPrecision size) {
-        const auto spec = scoof::InstrumentSpec::from(id, scoof::Price<>(1, price), scoof::Quantity<>(1, size), scoof::Quantity<>(1, size));
+        const auto spec = scoof::InstrumentSpec::from(id, scoof::Price(1, price), scoof::Quantity(1, size), scoof::Quantity(1, size));
         const auto usdt = scoof::Currency::from(8, "USDT");
         scoof::Instruments out;
         out.add(scoof::Instrument(*scoof::CryptoPerpetual::from(*spec, *scoof::Currency::from(8, "BASE"), *usdt, *usdt)));
@@ -247,7 +247,7 @@ namespace {
 
     // The spot pair `symbol` on Binance, quoted in USDT, at the precisions the files are read at.
     scoof::Instruments binance_pair(const scoof::InstrumentId& id) {
-        const auto spec = scoof::InstrumentSpec::from(id, scoof::Price<>(1, 2), scoof::Quantity<>(1, 3), scoof::Quantity<>(1, 3));
+        const auto spec = scoof::InstrumentSpec::from(id, scoof::Price(1, 2), scoof::Quantity(1, 3), scoof::Quantity(1, 3));
         const auto base = scoof::Currency::from(8, id.value().substr(0, id.value().find("USDT")));
         const auto quote = scoof::Currency::from(8, "USDT");
         scoof::Instruments out;

@@ -89,17 +89,17 @@ namespace scoof {
 
         // The quantity asked for, as last amended.
         [[nodiscard]]
-        Quantity<> quantity() const noexcept {
+        Quantity quantity() const noexcept {
             return _params.quantity;
         }
 
         [[nodiscard]]
-        const std::optional<Price<>>& price() const noexcept {
+        const std::optional<Price>& price() const noexcept {
             return _params.price;
         }
 
         [[nodiscard]]
-        const std::optional<Price<>>& trigger_price() const noexcept {
+        const std::optional<Price>& trigger_price() const noexcept {
             return _params.trigger_price;
         }
 
@@ -134,32 +134,32 @@ namespace scoof {
         }
 
         [[nodiscard]]
-        Quantity<> filled_quantity() const noexcept {
-            return Quantity<>(_filled, _size_precision);
+        Quantity filled_quantity() const noexcept {
+            return Quantity(_filled, _size_precision);
         }
 
         // What is left to fill: nothing once the order is closed, whatever had filled.
         [[nodiscard]]
-        Quantity<> leaves_quantity() const noexcept {
-            return Quantity<>(is_closed() ? 0 : _params.quantity.raw() - _filled, _size_precision);
+        Quantity leaves_quantity() const noexcept {
+            return Quantity(is_closed() ? 0 : _params.quantity.raw() - _filled, _size_precision);
         }
 
         // The fills' prices times their quantities, exactly: at the sum of the precisions.
         [[nodiscard]]
-        Money<> fill_notional() const noexcept {
-            return Money<>(_notional, static_cast<FixedPrecision>(_price_precision + _size_precision));
+        Money fill_notional() const noexcept {
+            return Money(_notional, static_cast<FixedPrecision>(_price_precision + _size_precision));
         }
 
         // The fills' average price at `precision`, rounded half away from zero; nothing before
         // any fill.
         [[nodiscard]]
-        std::optional<Price<>> average_fill_price(const FixedPrecision precision) const noexcept {
+        std::optional<Price> average_fill_price(const FixedPrecision precision) const noexcept {
             return average_price(fill_notional(), filled_quantity(), precision);
         }
 
         // At the instrument's price precision.
         [[nodiscard]]
-        std::optional<Price<>> average_fill_price() const noexcept {
+        std::optional<Price> average_fill_price() const noexcept {
             return average_fill_price(_price_precision);
         }
 

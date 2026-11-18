@@ -50,9 +50,9 @@ namespace {
         return WorkingOrder{.id = *ClientOrderId::from(id),
                             .side = side,
                             .type = type,
-                            .leaves = Quantity<>(quantity, 3),
-                            .price = price ? std::optional(Price<>(*price, 1)) : std::nullopt,
-                            .trigger_price = trigger ? std::optional(Price<>(*trigger, 1)) : std::nullopt,
+                            .leaves = Quantity(quantity, 3),
+                            .price = price ? std::optional(Price(*price, 1)) : std::nullopt,
+                            .trigger_price = trigger ? std::optional(Price(*trigger, 1)) : std::nullopt,
                             .time_in_force = time_in_force,
                             .post_only = post_only};
     }
@@ -87,7 +87,7 @@ namespace {
         Events on_sale(const std::int64_t price, const std::uint64_t size) {
             static std::uint64_t next = 0;
             std::vector<MatchEvent> out;
-            matcher.on_trade(*scoof::TradeTick::from(scoof::sim::test::btc(), Price<>(price, 1), Quantity<>(size, 3), scoof::AggressorSide::Seller, std::format("s{}", ++next),
+            matcher.on_trade(*scoof::TradeTick::from(scoof::sim::test::btc(), Price(price, 1), Quantity(size, 3), scoof::AggressorSide::Seller, std::format("s{}", ++next),
                                                      std::chrono::milliseconds(0), std::chrono::milliseconds(0)), out);
             return described(out);
         }
@@ -161,7 +161,7 @@ TEST_F(OrderMatcherTest, FillingOnTouchTakesNoMoreThanTheTrade) {
     on_quote(1000, 1005);
     add(limit("b1", OrderSide::Buy, 1000, 995));
     EXPECT_EQ(on_sale(995, 400), Events{"fill b1 400@995 maker"});
-    EXPECT_EQ(matcher.find(*ClientOrderId::from("b1"))->leaves, Quantity<>(600, 3));
+    EXPECT_EQ(matcher.find(*ClientOrderId::from("b1"))->leaves, Quantity(600, 3));
     EXPECT_EQ(on_sale(995, 5000), Events{"fill b1 600@995 maker"});
     EXPECT_EQ(matcher.size(), 0u);
 }
@@ -174,8 +174,8 @@ TEST_F(OrderMatcherTest, OrdersOfOnePriceShareATradeThatTouchesThem) {
     add(limit("b3", OrderSide::Buy, 300, 995));
     // 500 traded, not 500 for each: the first whole, the second what is left, the third nothing.
     EXPECT_EQ(on_sale(995, 500), (Events{"fill b1 300@995 maker", "fill b2 200@995 maker"}));
-    EXPECT_EQ(matcher.find(*ClientOrderId::from("b2"))->leaves, Quantity<>(100, 3));
-    EXPECT_EQ(matcher.find(*ClientOrderId::from("b3"))->leaves, Quantity<>(300, 3));
+    EXPECT_EQ(matcher.find(*ClientOrderId::from("b2"))->leaves, Quantity(100, 3));
+    EXPECT_EQ(matcher.find(*ClientOrderId::from("b3"))->leaves, Quantity(300, 3));
 }
 
 TEST_F(OrderMatcherTest, ATouchFillsOnlyTheSideTheTradeTookFrom) {
@@ -235,13 +235,13 @@ TEST_F(OrderMatcherTest, AModifyMayMoveAnOrderIntoTheMarket) {
     add(limit("p1", OrderSide::Buy, 1000, 990, TimeInForce::GoodTillCancel, true));
     std::vector<MatchEvent> out;
 
-    EXPECT_FALSE(matcher.modify(*ClientOrderId::from("nope"), std::nullopt, Price<>(1000, 1), std::nullopt, out));
-    EXPECT_EQ(matcher.modify(*ClientOrderId::from("p1"), std::nullopt, Price<>(1005, 1), std::nullopt, out).error(), scoof::sim::MatchRefusal::would_take_liquidity);
-    EXPECT_EQ(matcher.find(*ClientOrderId::from("p1"))->price, Price<>(990, 1)); // kept
+    EXPECT_FALSE(matcher.modify(*ClientOrderId::from("nope"), std::nullopt, Price(1000, 1), std::nullopt, out));
+    EXPECT_EQ(matcher.modify(*ClientOrderId::from("p1"), std::nullopt, Price(1005, 1), std::nullopt, out).error(), scoof::sim::MatchRefusal::would_take_liquidity);
+    EXPECT_EQ(matcher.find(*ClientOrderId::from("p1"))->price, Price(990, 1)); // kept
 
-    ASSERT_TRUE(matcher.modify(*ClientOrderId::from("b1"), Quantity<>(500, 3), std::nullopt, std::nullopt, out));
+    ASSERT_TRUE(matcher.modify(*ClientOrderId::from("b1"), Quantity(500, 3), std::nullopt, std::nullopt, out));
     EXPECT_TRUE(out.empty());
-    ASSERT_TRUE(matcher.modify(*ClientOrderId::from("b1"), std::nullopt, Price<>(1010, 1), std::nullopt, out));
+    ASSERT_TRUE(matcher.modify(*ClientOrderId::from("b1"), std::nullopt, Price(1010, 1), std::nullopt, out));
     EXPECT_EQ(described(out), Events{"fill b1 500@1005 taker"});
     EXPECT_EQ(matcher.find(*ClientOrderId::from("b1")), nullptr);
 }

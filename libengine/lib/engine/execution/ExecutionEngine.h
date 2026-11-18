@@ -465,7 +465,7 @@ namespace scoof {
         // outlasts reset(); for the balances reported from then on. False, setting nothing,
         // below zero.
         [[nodiscard]]
-        bool set_reserve(const std::string_view venue, const std::string_view currency, const Money<> amount) {
+        bool set_reserve(const std::string_view venue, const std::string_view currency, const Money amount) {
             if (amount.raw() < 0) {
                 return false;
             }
@@ -475,7 +475,7 @@ namespace scoof {
 
         // The reserve set of `currency` on `venue`; nothing if none was.
         [[nodiscard]]
-        std::optional<Money<>> reserve(const std::string_view venue, const std::string_view currency) const {
+        std::optional<Money> reserve(const std::string_view venue, const std::string_view currency) const {
             const auto account = _accounts.find(venue);
             if (account == _accounts.end()) {
                 return std::nullopt;
@@ -530,7 +530,7 @@ namespace scoof {
         // The balances a venue's client reported, and the reserves set, by currency.
         struct Account final {
             CStringMap<Reported> balances;
-            CStringMap<Money<>> reserves;
+            CStringMap<Money> reserves;
         };
 
         struct Listener final {
@@ -643,8 +643,8 @@ namespace scoof {
         // its position, with no entry price: flat if the reserve is all of it or more. Nothing
         // below zero, which is borrowed, or if it does not fit.
         [[nodiscard]]
-        std::optional<PositionSnapshot> holding(const InstrumentSpec& spec, const AccountBalance& balance, const std::optional<Money<>> reserve) const {
-            const Money<> total = balance.total();
+        std::optional<PositionSnapshot> holding(const InstrumentSpec& spec, const AccountBalance& balance, const std::optional<Money> reserve) const {
+            const Money total = balance.total();
             if (total.raw() < 0) {
                 return std::nullopt;
             }
@@ -663,7 +663,7 @@ namespace scoof {
                 return std::nullopt;
             }
             return PositionSnapshot{.instrument_id = spec.id(), .side = raw == 0 ? PositionSide::Flat : PositionSide::Long,
-                                    .quantity = Quantity<>(raw, to), .ts_local = _clock.now()};
+                                    .quantity = Quantity(raw, to), .ts_local = _clock.now()};
         }
 
         // Seeds the position of `snapshot`, made of a balance, at the reference price if it

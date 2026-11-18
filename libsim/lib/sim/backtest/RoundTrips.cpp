@@ -37,16 +37,16 @@ namespace scoof::sim {
 
         // `amount`, a share `part` of `whole` of it: what of a fill's commission goes with
         // that much of the fill.
-        Money<> share(const Money<> amount, const FixedValue part, const FixedValue whole) noexcept {
+        Money share(const Money amount, const FixedValue part, const FixedValue whole) noexcept {
             if (whole == 0 || part >= whole) {
                 return amount;
             }
             const double shared = static_cast<double>(amount.raw()) * (static_cast<double>(part) / static_cast<double>(whole));
-            return Money<>(static_cast<SignedFixedValue>(shared), amount.precision());
+            return Money(static_cast<SignedFixedValue>(shared), amount.precision());
         }
 
         // `total` plus `amount`, at the precision of `total`; `total` if it does not fit.
-        Money<> plus(const Money<> total, const Money<> amount) noexcept {
+        Money plus(const Money total, const Money amount) noexcept {
             const auto scaled = rescale(amount, total.precision());
             const auto sum = scaled ? checked_add(total, *scaled) : std::nullopt;
             return sum.value_or(total);
@@ -70,7 +70,7 @@ namespace scoof::sim {
 
             const PositionSide side_before = state.position.side();
             const FixedValue held_before = state.position.is_open() ? state.position.quantity().raw() : 0;
-            const Money<> realized_before = state.position.realized_pnl();
+            const Money realized_before = state.position.realized_pnl();
             if (!state.position.apply(fill)) {
                 continue;
             }
@@ -91,7 +91,7 @@ namespace scoof::sim {
                 trip.commission = plus(trip.commission, share(fill.commission, closing, size));
                 trip.closed = fill.ts_venue.since_epoch();
                 ++trip.fills;
-                const double closed_size = number(Quantity<>(closing, fill.last_quantity.precision()));
+                const double closed_size = number(Quantity(closing, fill.last_quantity.precision()));
                 state.left_value += price * closed_size;
                 state.left_size += closed_size;
                 trip.exit_price = state.left_value / state.left_size;
@@ -107,20 +107,20 @@ namespace scoof::sim {
                     state.entered_value = state.entered_size = state.left_value = state.left_size = 0.0;
                     trips.push_back(RoundTrip{.instrument = fill.instrument_id,
                                               .side = buys ? PositionSide::Long : PositionSide::Short,
-                                              .quantity = Quantity<>(0, fill.last_quantity.precision()),
+                                              .quantity = Quantity(0, fill.last_quantity.precision()),
                                               .opened = fill.ts_venue.since_epoch(),
                                               .closed = fill.ts_venue.since_epoch(),
-                                              .profit = Money<>(0, realized_before.precision()),
-                                              .commission = Money<>(0, fill.commission.precision()),
+                                              .profit = Money(0, realized_before.precision()),
+                                              .commission = Money(0, fill.commission.precision()),
                                               .open = true});
                 }
                 RoundTrip& trip = trips[state.trip];
                 // A fill that reversed counted once already, with the trip it closed.
-                trip.commission = plus(trip.commission, closing != 0 ? Money<>(fill.commission.raw() - share(fill.commission, closing, size).raw(), fill.commission.precision())
+                trip.commission = plus(trip.commission, closing != 0 ? Money(fill.commission.raw() - share(fill.commission, closing, size).raw(), fill.commission.precision())
                                                                     : fill.commission);
                 trip.closed = fill.ts_venue.since_epoch();
                 ++trip.fills;
-                const double opened_size = number(Quantity<>(opening, fill.last_quantity.precision()));
+                const double opened_size = number(Quantity(opening, fill.last_quantity.precision()));
                 state.entered_value += price * opened_size;
                 state.entered_size += opened_size;
                 trip.entry_price = state.entered_value / state.entered_size;

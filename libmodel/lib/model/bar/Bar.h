@@ -40,7 +40,7 @@ namespace scoof {
         // Nothing unless the four prices share a precision, and the high and low bound the
         // others, as they would for prices from a real span.
         [[nodiscard]]
-        static std::optional<Bar> from(const BarType& bar_type, const Price<> open, const Price<> high, const Price<> low, const Price<> close, const Quantity<> volume, const VenueTime ts_venue, const LocalTime ts_local) noexcept {
+        static std::optional<Bar> from(const BarType& bar_type, const Price open, const Price high, const Price low, const Price close, const Quantity volume, const VenueTime ts_venue, const LocalTime ts_local) noexcept {
             const auto precision = open.precision();
             if (high.precision() != precision || low.precision() != precision || close.precision() != precision) {
                 return std::nullopt;
@@ -57,32 +57,32 @@ namespace scoof {
         }
 
         [[nodiscard]]
-        Price<> open() const noexcept {
-            return Price<>(_open, _price_precision);
+        Price open() const noexcept {
+            return Price(_open, _price_precision);
         }
 
         [[nodiscard]]
-        Price<> high() const noexcept {
-            return Price<>(_high, _price_precision);
+        Price high() const noexcept {
+            return Price(_high, _price_precision);
         }
 
         [[nodiscard]]
-        Price<> low() const noexcept {
-            return Price<>(_low, _price_precision);
+        Price low() const noexcept {
+            return Price(_low, _price_precision);
         }
 
         [[nodiscard]]
-        Price<> close() const noexcept {
-            return Price<>(_close, _price_precision);
+        Price close() const noexcept {
+            return Price(_close, _price_precision);
         }
 
         [[nodiscard]]
-        Quantity<> volume() const noexcept {
-            return Quantity<>(_volume, _volume_precision);
+        Quantity volume() const noexcept {
+            return Quantity(_volume, _volume_precision);
         }
 
     private:
-        Bar(const BarType& bar_type, const Price<> open, const Price<> high, const Price<> low, const Price<> close, const Quantity<> volume, const VenueTime ts_venue, const LocalTime ts_local) noexcept:
+        Bar(const BarType& bar_type, const Price open, const Price high, const Price low, const Price close, const Quantity volume, const VenueTime ts_venue, const LocalTime ts_local) noexcept:
             Message(ts_venue, ts_local),
             _bar_type(&bar_type),
             _open(open.raw()),
@@ -121,8 +121,8 @@ namespace scoof {
         // A bar refers to its BarType rather than holding one, so the reader's caller gives the
         // type its bars are of, `of`, which must outlive them: a bar written of another is refused.
         [[nodiscard]]
-        static std::expected<Bar, FieldError> make(const BarType& of, const BarType& bar_type, const Price<> open, const Price<> high, const Price<> low, const Price<> close,
-                                                   const Quantity<> volume, const VenueTime ts_venue, const LocalTime ts_local) noexcept {
+        static std::expected<Bar, FieldError> make(const BarType& of, const BarType& bar_type, const Price open, const Price high, const Price low, const Price close,
+                                                   const Quantity volume, const VenueTime ts_venue, const LocalTime ts_local) noexcept {
             if (bar_type != of) {
                 return std::unexpected(FieldError{"bar_type"});
             }

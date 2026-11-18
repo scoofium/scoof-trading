@@ -85,7 +85,7 @@ TEST_F(OkxDataClientNetworkTest, QuotesAndTradesReachTheEngine) {
     const auto& spec = scoof::spec_of(*instruments.find(key.view()));
     EXPECT_EQ(quote->bid().precision(), spec.price_precision());
     EXPECT_EQ(quote->bid_size().precision(), spec.size_precision());
-    EXPECT_EQ(scoof::contract_size_of(*instruments.find(key.view())), scoof::Quantity<>(1, 2));
+    EXPECT_EQ(scoof::contract_size_of(*instruments.find(key.view())), scoof::Quantity(1, 2));
     EXPECT_LT(quote->bid(), quote->ask());
     ASSERT_NE(engine.last<TradeTick>(key.view()), nullptr) << "no trade";
     EXPECT_EQ(feed.stats().unconvertible, 0u);
@@ -237,7 +237,7 @@ TEST(OkxMarketFeedNetworkTest, FundingRatesComeFromTheirChannel) {
     EXPECT_EQ(rate.instrument_id().value(), "BTC-USDT-SWAP.OKX");
     // OKX caps BTC-USDT-SWAP's rate well inside 1%; it is the current period's, charged at the
     // next funding time, within eight hours.
-    const auto cap = rescale(scoof::Rate<>(1, 2), rate.rate().precision()); // 1%, at the rate's precision: Fixed<> compares only at one
+    const auto cap = rescale(scoof::Rate(1, 2), rate.rate().precision()); // 1%, at the rate's precision: Fixed<> compares only at one
     ASSERT_TRUE(cap);
     EXPECT_LT(scoof::abs(rate.rate()), *cap);
     EXPECT_GT(rate.funding_time(), rate.ts_venue());

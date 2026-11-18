@@ -70,9 +70,9 @@ TEST_F(AsyncRecorderTest, WritesWhatIsRecordedToEachWritersFiles) {
     recorder.start();
 
     EXPECT_TRUE(recorder.record(*trade_sink, trade(142500, "1", on_7th(59min))));
-    EXPECT_TRUE(recorder.record(*book_sink, book({OrderBookDelta::add(BookSide::Bid, Price<>(142500, 3), Quantity<>(100, 1))}, true, 10, on_7th(59min))));
+    EXPECT_TRUE(recorder.record(*book_sink, book({OrderBookDelta::add(BookSide::Bid, Price(142500, 3), Quantity(100, 1))}, true, 10, on_7th(59min))));
     EXPECT_TRUE(recorder.record(*trade_sink, trade(142510, "2", on_7th(1h + 1s))));
-    EXPECT_TRUE(recorder.record(*book_sink, book({OrderBookDelta::add(BookSide::Ask, Price<>(142510, 3), Quantity<>(50, 1))}, false, 11, on_7th(1h + 1s))));
+    EXPECT_TRUE(recorder.record(*book_sink, book({OrderBookDelta::add(BookSide::Ask, Price(142510, 3), Quantity(50, 1))}, false, 11, on_7th(1h + 1s))));
     ASSERT_TRUE(recorder.close());
     EXPECT_EQ(recorder.written(), 4u);
     EXPECT_EQ(recorder.dropped(), 0u);
@@ -148,8 +148,8 @@ TEST_F(AsyncRecorderTest, WhatFailsIsKeptForTheCallerAndCounted) {
     // No scales: a rate finer than the first row group's fails its file.
     const auto sink = recorder.add<FundingRate>(*RotatingWriter<FundingRate>::create(rotation("SOLUSDT_funding"), {.row_group_rows = 1}));
     recorder.start();
-    ASSERT_TRUE(recorder.record(*sink, FundingRate(SOL, Rate<>(1, 4), on_7th(8h), Price<>(142, 0), on_7th(1min), on_7th(1min))));
-    ASSERT_TRUE(recorder.record(*sink, FundingRate(SOL, Rate<>(1875391284828, 16), on_7th(8h), Price<>(142500, 3), on_7th(2min), on_7th(2min))));
+    ASSERT_TRUE(recorder.record(*sink, FundingRate(SOL, Rate(1, 4), on_7th(8h), Price(142, 0), on_7th(1min), on_7th(1min))));
+    ASSERT_TRUE(recorder.record(*sink, FundingRate(SOL, Rate(1875391284828, 16), on_7th(8h), Price(142500, 3), on_7th(2min), on_7th(2min))));
     recorder.flush();
     EXPECT_EQ(recorder.written(), 1u);
     EXPECT_EQ(recorder.failed(), 1u);

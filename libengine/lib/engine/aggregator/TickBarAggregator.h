@@ -14,7 +14,7 @@ namespace scoof {
             BarAggregator(bar_type, price_precision, size_precision, std::move(handler)) {}
 
     protected:
-        void apply(const Price<> price, const Quantity<> size, const VenueTime ts_venue, const LocalTime ts_local) noexcept override {
+        void apply(const Price price, const Quantity size, const VenueTime ts_venue, const LocalTime ts_local) noexcept override {
             _builder.update(price, size);
             if (_builder.count() == bar_type().spec().step()) {
                 close_bar(ts_venue, ts_local);

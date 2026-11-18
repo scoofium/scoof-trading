@@ -45,17 +45,17 @@ namespace scoof::indicator::input {
     }
 
     [[nodiscard]]
-    inline Price<> close_price(const Bar& bar) noexcept {
+    inline Price close_price(const Bar& bar) noexcept {
         return bar.close();
     }
 
     [[nodiscard]]
-    inline Price<> high_price(const Bar& bar) noexcept {
+    inline Price high_price(const Bar& bar) noexcept {
         return bar.high();
     }
 
     [[nodiscard]]
-    inline Price<> low_price(const Bar& bar) noexcept {
+    inline Price low_price(const Bar& bar) noexcept {
         return bar.low();
     }
 

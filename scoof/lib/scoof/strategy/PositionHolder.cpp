@@ -15,7 +15,7 @@
 #include "tools/decimal/details/MathUtils.h"
 
 namespace scoof::strategies {
-    PositionHolder::PositionHolder(const std::string_view id, const RobotContext context, Reporter& reporter, const InstrumentId instrument, const Quantity<> qty):
+    PositionHolder::PositionHolder(const std::string_view id, const RobotContext context, Reporter& reporter, const InstrumentId instrument, const Quantity qty):
         RobotStrategy(id, context),
         _reporter(reporter),
         _instrument(instrument),
@@ -54,7 +54,7 @@ namespace scoof::strategies {
             return;
         }
         const auto side = open > 0 ? OrderSide::Sell : OrderSide::Buy;
-        const Quantity<> closing(size, _step.precision());
+        const Quantity closing(size, _step.precision());
         _reporter.info("stopping: {} orders canceled, closing {} {}", canceled, to_string(held->side()), closing);
         // Reduce-only is for contracts: a pair's sell is held to what is held anyway.
         if (!submitted(market(_instrument, side, closing, !_pair))) {
@@ -110,7 +110,7 @@ namespace scoof::strategies {
             return Hold::done;
         }
         const auto side = delta > 0 ? OrderSide::Buy : OrderSide::Sell;
-        const Quantity<> size(static_cast<FixedValue>(delta > 0 ? delta : -delta), _qty.precision());
+        const Quantity size(static_cast<FixedValue>(delta > 0 ? delta : -delta), _qty.precision());
         _reporter.info("  {} {} to go {}", to_string(side), size, direction > 0 ? "long" : direction < 0 ? "short" : "flat");
         return submitted(market(_instrument, side, size, direction == 0 && !_pair)) ? Hold::done : Hold::refused;
     }
@@ -122,7 +122,7 @@ namespace scoof::strategies {
         return position.side() == PositionSide::Short ? -at_step : at_step;
     }
 
-    std::int64_t PositionHolder::in_steps(const Money<> amount) const noexcept {
+    std::int64_t PositionHolder::in_steps(const Money amount) const noexcept {
         // Up, at the step's precision: a fee finer than it still takes a unit of what can be sold.
         const FixedPrecision to = _step.precision();
         if (amount.precision() <= to) {

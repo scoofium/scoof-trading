@@ -30,7 +30,7 @@ namespace scoof::store::test {
     using namespace std::chrono_literals;
 
     inline const InstrumentId SOL = *InstrumentId::from("SOLUSDT-LINEAR.BYBIT");
-    inline const InstrumentSpec SPEC = *InstrumentSpec::from(SOL, Price<>(1, 3), Quantity<>(1, 1), Quantity<>(1, 1)); // prices at 0.001, sizes at 0.1
+    inline const InstrumentSpec SPEC = *InstrumentSpec::from(SOL, Price(1, 3), Quantity(1, 1), Quantity(1, 1)); // prices at 0.001, sizes at 0.1
 
     // 2026-10-07 at `time` past midnight, UTC, in milliseconds since the epoch.
     inline std::chrono::milliseconds on_7th(const std::chrono::milliseconds time) {
@@ -38,7 +38,7 @@ namespace scoof::store::test {
     }
 
     inline TradeTick trade(const std::int64_t price, const std::string_view id, const std::chrono::milliseconds received) {
-        return *TradeTick::from(SOL, Price<>(price, 3), Quantity<>(15, 1), AggressorSide::Buyer, id, received - 2ms, received);
+        return *TradeTick::from(SOL, Price(price, 3), Quantity(15, 1), AggressorSide::Buyer, id, received - 2ms, received);
     }
 
     inline OrderBookDeltas book(std::vector<OrderBookDelta> deltas, const bool snapshot, const std::uint64_t sequence, const std::chrono::milliseconds received) {

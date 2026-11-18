@@ -28,7 +28,7 @@ namespace scoof::strategies {
         }
     }
 
-    EmaCross::EmaCross(const RobotContext context, Reporter& reporter, const InstrumentId instrument, const Quantity<> qty, const std::string_view bars,
+    EmaCross::EmaCross(const RobotContext context, Reporter& reporter, const InstrumentId instrument, const Quantity qty, const std::string_view bars,
                        const std::size_t fast, const std::size_t slow, const AggregationSource source):
         PositionHolder("emacross", context, reporter, instrument, qty),
         _bar_type(std::format("{}-{}-LAST-{}", instrument.value(), bars, to_string(source))),
@@ -107,7 +107,7 @@ namespace scoof::strategies {
         // What an EmaCross is made with, as its options say.
         struct Terms final {
             InstrumentId instrument;
-            Quantity<> qty;
+            Quantity qty;
             std::string bars;
             AggregationSource source = AggregationSource::Internal;
             std::size_t fast = 0;
@@ -141,7 +141,7 @@ namespace scoof::strategies {
             }
             const std::string_view size = text_of(values, "qty");
             const auto parsed = parse_decimal(size);
-            const auto qty = parsed ? checked_fixed_cast<Quantity<>>(*parsed) : std::nullopt;
+            const auto qty = parsed ? checked_fixed_cast<Quantity>(*parsed) : std::nullopt;
             if (!qty || qty->raw() == 0) {
                 return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("{} is no quantity", size)});
             }
