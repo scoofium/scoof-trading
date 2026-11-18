@@ -39,7 +39,7 @@ int main(const int argc, char** argv) {
     auto layout = options->layout ? options->layout : visualizer::default_layout_file();
     if (layout && layout->has_parent_path()) {
         std::error_code error;
-        static_cast<void>(std::filesystem::create_directories(layout->parent_path(), error)); // false for one there already: `error` says what matters
+        std::filesystem::create_directories(layout->parent_path(), error); // false for one there already: `error` says what matters
         if (error) {
             std::println(stderr, "warning: the layout is not kept: {}: {}", layout->parent_path().string(), error.message());
             layout.reset();
