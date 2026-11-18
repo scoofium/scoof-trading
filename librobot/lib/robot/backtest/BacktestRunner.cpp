@@ -26,6 +26,7 @@
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
 #include "tools/decimal/DecimalText.h"
+#include "tools/decimal/FixedCast.h"
 #include "sim/backtest/Backtest.h"
 #include "sim/backtest/EquityStats.h"
 #include "sim/backtest/ResultFiles.h"
@@ -503,7 +504,7 @@ namespace scoof::robot {
         sim::SimulatedExchangeConfig terms{.latency = options.latency,
                                            .matching = {.touch = options.touch, .slippage_ticks = options.slippage_ticks},
                                            .fees = {.maker_ppm = options.maker_fee_ppm, .taker_ppm = options.taker_fee_ppm},
-                                           .deposits = {{.currency = settlement, .amount = Money<>(deposit->raw(), deposit->precision())}}};
+                                           .deposits = {{.currency = settlement, .amount = fixed_cast<Money<>>(*deposit)}}};
         const auto result = run_plan(*plan, std::move(*instruments), std::move(terms), std::move(data), reporter);
         if (!result) {
             reporter.error("error: {}", result.error().detail);

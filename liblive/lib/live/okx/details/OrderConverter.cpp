@@ -5,6 +5,7 @@
 
 #include "adapter/common/details/Decimals.h"
 #include "adapter/okx/instrument/ContractSizing.h"
+#include "tools/decimal/FixedCast.h"
 
 namespace scoof::live::okx::details {
     namespace {
@@ -14,7 +15,7 @@ namespace scoof::live::okx::details {
         constexpr std::size_t MAX_CL_ORD_ID = 32;
 
         Decimal decimal(const Price<>& price) noexcept {
-            return Decimal(price.raw(), price.precision());
+            return fixed_cast<Decimal>(price);
         }
 
         bool is_spot(const Instrument& instrument) noexcept {

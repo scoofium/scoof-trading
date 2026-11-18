@@ -459,7 +459,7 @@ namespace scoof::sim {
         const Currency& spent = buy ? pair.quote_currency() : pair.base_currency();
         const Money<> held = _account.balance(spent.symbol()).value_or(Money<>(0, spent.precision()));
         const auto free = checked_sub(held, locked(spent));
-        std::optional<Money<>> cost = Money<>(static_cast<SignedFixedValue>(order.leaves.raw()), order.leaves.precision());
+        std::optional<Money<>> cost = as_money(order.leaves);
         if (buy) {
             std::optional<Price<>> at = order.price ? order.price : order.trigger_price;
             if (const OrderMatcher* market = matcher(command.instrument); !at && market != nullptr) {
@@ -485,7 +485,7 @@ namespace scoof::sim {
             const auto leaves = checked_sub(placed.quantity, placed.filled);
             std::optional<Money<>> amount;
             if (placed.side == OrderSide::Sell && pair->base_currency().symbol() == currency.symbol() && leaves) {
-                amount = Money<>(static_cast<SignedFixedValue>(leaves->raw()), leaves->precision());
+                amount = as_money(*leaves);
             } else if (placed.side == OrderSide::Buy && pair->quote_currency().symbol() == currency.symbol() && leaves && placed.price) {
                 amount = notional_at(*placed.price, *leaves, currency.precision());
             }

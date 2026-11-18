@@ -1,10 +1,10 @@
 #include "OrderConverter.h"
 
 #include <format>
-#include <limits>
 #include <optional>
 
 #include "adapter/common/details/Decimals.h"
+#include "tools/decimal/FixedCast.h"
 
 namespace scoof::live::bybit::details {
     namespace {
@@ -14,14 +14,11 @@ namespace scoof::live::bybit::details {
         constexpr std::size_t MAX_ORDER_LINK_ID = 36;
 
         Decimal decimal(const Price<>& price) noexcept {
-            return Decimal(price.raw(), price.precision());
+            return fixed_cast<Decimal>(price);
         }
 
         std::optional<Decimal> decimal(const Quantity<> quantity) noexcept {
-            if (quantity.raw() > static_cast<FixedValue>(std::numeric_limits<SignedFixedValue>::max())) {
-                return std::nullopt;
-            }
-            return Decimal(static_cast<SignedFixedValue>(quantity.raw()), quantity.precision());
+            return checked_fixed_cast<Decimal>(quantity);
         }
 
         api::TimeInForce time_in_force(const Order& order) noexcept {

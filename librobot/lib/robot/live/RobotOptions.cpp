@@ -8,6 +8,7 @@
 #include <string_view>
 
 #include "tools/decimal/DecimalText.h"
+#include "tools/decimal/FixedCast.h"
 #include "tools/net/HostPort.h"
 #include "tools/str/WholeNumber.h"
 
@@ -24,7 +25,7 @@ namespace scoof::robot {
             if (!amount || amount->raw() < 0) {
                 return std::nullopt;
             }
-            return live::Reserve{.currency = std::string(text.substr(0, equals)), .amount = Money<>(amount->raw(), amount->precision())};
+            return live::Reserve{.currency = std::string(text.substr(0, equals)), .amount = fixed_cast<Money<>>(*amount)};
         }
     }
 

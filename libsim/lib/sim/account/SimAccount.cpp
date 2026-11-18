@@ -62,7 +62,8 @@ namespace scoof::sim {
         const auto* pair = std::get_if<CurrencyPair>(&instrument);
         if (pair != nullptr) {
             const auto quote = notional_at(fill.last_price, fill.last_quantity, pair->quote_currency().precision());
-            const auto base = rescale(Money<>(static_cast<SignedFixedValue>(fill.last_quantity.raw()), fill.last_quantity.precision()), pair->base_currency().precision());
+            const auto bought = as_money(fill.last_quantity);
+            const auto base = bought ? rescale(*bought, pair->base_currency().precision()) : std::nullopt;
             if (!quote || !base) {
                 return false;
             }
@@ -149,7 +150,8 @@ namespace scoof::sim {
             const bool is_pair = base != _base_of.end();
             if (is_pair && base->second == currency) {
                 // Held in the pair's position, which its quote currency's worth counts.
-                const auto held = signed_by(position, Money<>(static_cast<SignedFixedValue>(position.quantity().raw()), position.quantity().precision()));
+                const auto amount = as_money(position.quantity());
+                const auto held = amount ? signed_by(position, *amount) : std::nullopt;
                 worth = held ? plus(*worth, -*held) : std::nullopt;
                 continue;
             }
@@ -219,7 +221,8 @@ namespace scoof::sim {
             }
             std::optional<Money<>> moved;
             if (base == currency.symbol()) {
-                const auto held = signed_by(position, Money<>(static_cast<SignedFixedValue>(position.quantity().raw()), position.quantity().precision()));
+                const auto amount = as_money(position.quantity());
+                const auto held = amount ? signed_by(position, *amount) : std::nullopt;
                 moved = held ? std::optional(-*held) : std::nullopt;
             } else if (_settled_in.at(instrument) == currency.symbol()) {
                 moved = signed_by(position, position.cost_basis());

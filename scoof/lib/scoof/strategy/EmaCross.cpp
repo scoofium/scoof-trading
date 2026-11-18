@@ -18,6 +18,7 @@
 #include "robot/strategy/StrategyNeeds.h"
 #include "robot/strategy/StrategyValues.h"
 #include "tools/decimal/DecimalText.h"
+#include "tools/decimal/FixedCast.h"
 #include "tools/str/WholeNumber.h"
 
 namespace scoof::strategies {
@@ -139,8 +140,9 @@ namespace scoof::strategies {
                 return std::unexpected(OptionError{OptionErrc::invalid_value, id.empty() ? std::string("\"instrument\": which instrument to trade") : std::format("{} is no instrument id", id)});
             }
             const std::string_view size = text_of(values, "qty");
-            const auto qty = parse_decimal(size);
-            if (!qty || qty->raw() <= 0) {
+            const auto parsed = parse_decimal(size);
+            const auto qty = parsed ? checked_fixed_cast<Quantity<>>(*parsed) : std::nullopt;
+            if (!qty || qty->raw() == 0) {
                 return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("{} is no quantity", size)});
             }
             const auto fast = period_of(values, "fast");
@@ -153,7 +155,7 @@ namespace scoof::strategies {
             }
             return Terms{
                 .instrument = *instrument,
-                .qty = Quantity<>(static_cast<FixedValue>(qty->raw()), qty->precision()),
+                .qty = *qty,
                 .bars = std::string(text_of(values, "bars")),
                 .source = text_of(values, "venue-bars") == "true" ? AggregationSource::External : AggregationSource::Internal,
                 .fast = *fast,
@@ -180,7 +182,7 @@ namespace scoof::strategies {
                 // Held to its size: an order flips the position at most, and a few a minute.
                 return StrategyNeeds{
                     .instruments = {terms->instrument},
-                    .risk = {.limits = {.max_order_quantity = Quantity<>(2 * terms->qty.raw(), terms->qty.precision()), .max_position_quantity = terms->qty,
+                    .risk = {.limits = {.max_order_quantity = terms->qty * 2, .max_position_quantity = terms->qty,
                                         .max_open_orders = 2},
                              .submit_rate = RateLimit{.count = 10, .interval = 1min}},
                     .venue_bars = terms->source == AggregationSource::External,

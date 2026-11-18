@@ -9,6 +9,7 @@
 #include "model/instrument/InstrumentSpec.h"
 #include "protocol/common/DecimalText.h"
 #include "tools/decimal/DynamicPrecision.h"
+#include "tools/decimal/FixedCast.h"
 #include "tools/decimal/FixedValue.h"
 #include "tools/decimal/details/MathUtils.h"
 
@@ -19,26 +20,23 @@ namespace scoof::adapter::details {
 
     [[nodiscard]]
     inline Price<> to_price(const Decimal value) noexcept {
-        return Price<>(value.raw(), value.precision());
+        return fixed_cast<Price<>>(value);
     }
 
     [[nodiscard]]
     inline Money<> to_money(const Decimal value) noexcept {
-        return Money<>(value.raw(), value.precision());
+        return fixed_cast<Money<>>(value);
     }
 
     [[nodiscard]]
     inline Rate<> to_rate(const Decimal value) noexcept {
-        return Rate<>(value.raw(), value.precision());
+        return fixed_cast<Rate<>>(value);
     }
 
     // Nothing for a value below zero, which a quantity cannot be.
     [[nodiscard]]
     inline std::optional<Quantity<>> to_quantity(const Decimal value) noexcept {
-        if (value.raw() < 0) {
-            return std::nullopt;
-        }
-        return Quantity<>(static_cast<FixedValue>(value.raw()), value.precision());
+        return checked_fixed_cast<Quantity<>>(value);
     }
 
     // `value` at `spec`'s price precision; nothing if it is finer than the tick.

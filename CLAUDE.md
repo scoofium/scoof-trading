@@ -89,7 +89,11 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   what strategies, programs and libprotocol's parsers read numbers with; `FixedScaled.h`'s
   `product_at()` (of two or three values) and `quotient_at()`, a value worked out at a
   precision, exact on the way in 256 bits and rounded once, what fees, funding, notionals
-  (libmodel's `notional_at()`) and average prices are worked out with; `FixedDouble.h`'s
+  (libmodel's `notional_at()`) and average prices are worked out with; `FixedCast.h`'s
+  `fixed_cast<To>()` (of one raw type) and `checked_fixed_cast<To>()` (across signedness,
+  nothing where it does not hold), a value as another kind, the same number at the same
+  precision, which a value is never rebuilt of another's `raw()` for (libmodel's
+  `as_money()`, a quantity of a coin as its money); `FixedDouble.h`'s
   `to_double()`, a value as the nearest double, for what is not exact anyway, indicators and
   charts, never to decide an order, a header of its own so that it is not offered at every
   `Fixed`).

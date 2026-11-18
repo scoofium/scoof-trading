@@ -15,6 +15,7 @@
 #include "robot/strategy/StrategyNeeds.h"
 #include "robot/strategy/StrategyValues.h"
 #include "tools/decimal/DecimalText.h"
+#include "tools/decimal/FixedCast.h"
 #include "tools/str/WholeNumber.h"
 
 namespace scoof::strategies {
@@ -224,8 +225,9 @@ namespace scoof::strategies {
                 return std::unexpected(OptionError{OptionErrc::invalid_value, id.empty() ? std::string("\"instrument\": which instrument to trade") : std::format("{} is no instrument id", id)});
             }
             const std::string_view size = text_of(values, "qty");
-            const auto qty = parse_decimal(size);
-            if (!qty || qty->raw() <= 0) {
+            const auto parsed = parse_decimal(size);
+            const auto qty = parsed ? checked_fixed_cast<Quantity<>>(*parsed) : std::nullopt;
+            if (!qty || qty->raw() == 0) {
                 return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("{} is no quantity", size)});
             }
             const std::string_view times = text_of(values, "ratio");
@@ -253,7 +255,7 @@ namespace scoof::strategies {
             }
             return Made{
                 .instrument = *instrument,
-                .qty = Quantity<>(static_cast<FixedValue>(qty->raw()), qty->precision()),
+                .qty = *qty,
                 .terms = {.window = std::chrono::seconds(*window),
                           .ratio = times_shown,
                           .kept = *kept / 100.0,

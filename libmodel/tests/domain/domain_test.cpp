@@ -150,6 +150,12 @@ TEST(Money, CheckedAddAddsAtTheFinerPrecision) {
     EXPECT_FALSE(scoof::checked_add(Money<>(MAX_SIGNED, 2), Money<>(1, 2)));
 }
 
+TEST(Money, AsMoneyIsTheAmountOfACoin) {
+    EXPECT_TRUE(scoof::identical(*scoof::as_money(Quantity<>(99900, 6)), Money<>(99900, 6)));
+    // A quantity past the signed maximum is no amount of money, where a cast of its raw went below zero.
+    EXPECT_FALSE(scoof::as_money(Quantity<>(static_cast<std::uint64_t>(MAX_SIGNED) + 1, 8)));
+}
+
 TEST(Money, AveragePriceIsRoundedOnce) {
     // 0.749 over 3 is 0.24966...: 0.2 at one digit. Rounded first at the 3 digits of the
     // notional, it was 0.250, and then 0.3.

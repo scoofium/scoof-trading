@@ -3,6 +3,7 @@ add_test_executable(fixed_arithmetic_test decimal/fixed_arithmetic_test.cpp LIBS
 add_test_executable(decimal_text_test     decimal/decimal_text_test.cpp     LIBS tools)
 add_test_executable(fixed_double_test     decimal/fixed_double_test.cpp     LIBS tools)
 add_test_executable(fixed_scaled_test     decimal/fixed_scaled_test.cpp     LIBS tools)
+add_test_executable(fixed_cast_test       decimal/fixed_cast_test.cpp       LIBS tools)
 add_test_executable(hive_test             hive/hive_test.cpp                LIBS tools)
 add_test_executable(multi_hive_test       hive/multi_hive_test.cpp          LIBS tools)
 add_test_executable(fixed_cstring_test    str/fixed_cstring_test.cpp        LIBS tools)

@@ -8,6 +8,7 @@
 #include "model/domain/Quantity.h"
 #include "tools/decimal/DynamicPrecision.h"
 #include "tools/decimal/Fixed.h"
+#include "tools/decimal/FixedCast.h"
 #include "tools/decimal/FixedScaled.h"
 #include "tools/decimal/FixedValue.h"
 #include "tools/decimal/details/MathUtils.h"
@@ -58,6 +59,14 @@ namespace scoof {
     [[nodiscard]]
     constexpr Notional<A, B> operator*(const Quantity<B> quantity, const Price<A> price) noexcept {
         return price * quantity;
+    }
+
+    // An amount of a coin as the Money of that coin, as a pair's base currency is both what is
+    // held and traded and a balance: what is bought, held or locked of it. Nothing past the
+    // signed maximum, which a quantity may reach and money may not.
+    [[nodiscard]]
+    constexpr std::optional<Money<>> as_money(const Quantity<> quantity) noexcept {
+        return checked_fixed_cast<Money<>>(quantity);
     }
 
     // What `quantity` at `price` comes to at `precision`, rounded half away from zero once:
