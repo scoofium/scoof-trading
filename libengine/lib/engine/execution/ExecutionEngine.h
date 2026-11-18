@@ -648,7 +648,7 @@ namespace scoof {
             if (total.raw() < 0) {
                 return std::nullopt;
             }
-            const auto held = reserve ? checked_add_finer(total, -*reserve) : std::optional(total);
+            const auto held = reserve ? checked_sub(total, *reserve) : std::optional(total);
             if (!held) {
                 return std::nullopt;
             }

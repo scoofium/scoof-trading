@@ -127,7 +127,7 @@ namespace scoof {
         }
 
         const auto charged = std::ranges::find(_commissions, fill.commission_currency.symbol(), [](const Commission& kept) { return kept.currency.symbol(); });
-        const auto commission = charged == _commissions.end() ? std::optional(fill.commission) : checked_add_finer(charged->amount, fill.commission);
+        const auto commission = charged == _commissions.end() ? std::optional(fill.commission) : checked_add(charged->amount, fill.commission);
         if (!commission) {
             return std::unexpected(PositionError::Overflow);
         }
@@ -152,7 +152,7 @@ namespace scoof {
         if (payment.instrument_id != _instrument_id) {
             return std::unexpected(PositionError::WrongInstrument);
         }
-        const auto funding = checked_add_finer(_funding, payment.amount);
+        const auto funding = checked_add(_funding, payment.amount);
         if (!funding) {
             return std::unexpected(PositionError::Overflow);
         }

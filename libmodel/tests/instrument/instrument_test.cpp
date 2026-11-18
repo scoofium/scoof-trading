@@ -71,6 +71,17 @@ TEST(InstrumentSpec, LimitsKeepTheirOwnPrecision) {
     EXPECT_TRUE(InstrumentSpec::from(id("X.V"), Price<>(1, 2), Quantity<>(1, 1), Quantity<>(20, 1))); // no maximum
 }
 
+TEST(InstrumentSpec, EqualOnlyAtTheSamePrecisions) {
+    // A tick of 0.10 is 0.1 in value, but makes prices of another precision: another spec.
+    const auto spec = linear_spec();
+    EXPECT_EQ(spec, linear_spec());
+    EXPECT_NE(spec, *InstrumentSpec::from(id("BTCUSDT-LINEAR.BYBIT"), Price<>(1, 1), Quantity<>(1, 3), Quantity<>(1, 3), Quantity<>(1190000, 3), Money<>(5, 0)));
+    // So are the limits, which keep the venue's precision.
+    EXPECT_NE(spec, *InstrumentSpec::from(id("BTCUSDT-LINEAR.BYBIT"), Price<>(10, 2), Quantity<>(1, 3), Quantity<>(1, 3), Quantity<>(1190, 0), Money<>(5, 0)));
+    EXPECT_NE(spec, *InstrumentSpec::from(id("BTCUSDT-LINEAR.BYBIT"), Price<>(10, 2), Quantity<>(1, 3), Quantity<>(1, 3), Quantity<>(1190000, 3), Money<>(500, 2)));
+    EXPECT_NE(spec, *InstrumentSpec::from(id("BTCUSDT-LINEAR.BYBIT"), Price<>(10, 2), Quantity<>(1, 3), Quantity<>(1, 3), Quantity<>(1190000, 3)));
+}
+
 TEST(InstrumentSpec, AMarketOrderMayHaveALowerMaximumOfItsOwn) {
     // Bybit's BTCUSDT perpetual: 1500 BTC on a limit order, 150 on a market one.
     const auto spec = InstrumentSpec::from(id("BTCUSDT-LINEAR.BYBIT"), Price<>(10, 2), Quantity<>(1, 3), Quantity<>(1, 3), Quantity<>(1500000, 3), Money<>(5, 0),

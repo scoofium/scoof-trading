@@ -1,6 +1,5 @@
 #pragma once
 
-#include <algorithm>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
@@ -85,15 +84,5 @@ namespace scoof {
             return std::nullopt;
         }
         return Price<>(*raw, precision);
-    }
-
-    // `a` plus `b`, at the finer of their precisions, as venues send fees at varying ones;
-    // nothing when it does not fit.
-    [[nodiscard]]
-    constexpr std::optional<Money<>> checked_add_finer(const Money<> a, const Money<> b) noexcept {
-        const FixedPrecision precision = std::max(a.precision(), b.precision());
-        const auto finer_a = rescale(a, precision);
-        const auto finer_b = rescale(b, precision);
-        return finer_a && finer_b ? checked_add(*finer_a, *finer_b) : std::nullopt;
     }
 }

@@ -44,6 +44,12 @@ static_assert(fixed<2>(103) / 2 == fixed<2>(52));
 static_assert(fixed<2>(100) < fixed<2>(101));
 static_assert(scoof::rescale<4>(fixed<2>(150))->raw() == 15000);
 static_assert(!scoof::checked_sub(fixed<2>(1), fixed<2>(2)).has_value());
+static_assert(dynamic(15, 1) == dynamic(150, 2));
+static_assert(scoof::checked_add(dynamic(1, 2), dynamic(2, 3))->raw() == 12);
+
+// At one static precision, values order strongly; carrying it, weakly, as 1.5 is not 1.50.
+static_assert(std::is_same_v<decltype(fixed<2>(1) <=> fixed<2>(1)), std::strong_ordering>);
+static_assert(std::is_same_v<decltype(dynamic(1, 2) <=> dynamic(1, 2)), std::weak_ordering>);
 static_assert(fixed<2>(150).precision() == 2);
 static_assert(dynamic(150, 3).precision() == 3);
 
@@ -213,10 +219,43 @@ TEST(FixedArithmeticDynamic, AddsSubtractsAndOrdersAtTheSamePrecision) {
     EXPECT_EQ((dynamic(100, 3) + dynamic(1, 3)).precision(), 3);
 }
 
-TEST(FixedArithmeticDynamic, EqualityIncludesThePrecision) {
-    // 1.5 and 1.50 are equal in value, but not as Fixed values: equality never asserts.
-    EXPECT_NE(dynamic(15, 1), dynamic(150, 2));
-    EXPECT_EQ(dynamic(15, 1), dynamic(15, 1));
+TEST(FixedArithmeticDynamic, ComparesByValueAtAnyPrecision) {
+    // 1.5 and 1.50 are equal, and order as equivalent, but are not identical.
+    EXPECT_EQ(dynamic(15, 1), dynamic(150, 2));
+    EXPECT_EQ(dynamic(15, 1) <=> dynamic(150, 2), std::weak_ordering::equivalent);
+    EXPECT_FALSE(scoof::identical(dynamic(15, 1), dynamic(150, 2)));
+    EXPECT_TRUE(scoof::identical(dynamic(15, 1), dynamic(15, 1)));
+    EXPECT_NE(dynamic(15, 1), dynamic(151, 2));
+    EXPECT_LT(dynamic(15, 1), dynamic(151, 2));
+    EXPECT_GT(dynamic(16, 1), dynamic(159, 2));
+    EXPECT_LT(dynamic(159, 2), dynamic(16, 1));
+    // Zero is zero at any precision, however far apart.
+    EXPECT_EQ(dynamic(0, 0), dynamic(0, 200));
+    EXPECT_LT(dynamic(0, 200), dynamic(1, 254));
+}
+
+TEST(FixedArithmeticDynamic, ComparesExactlyBeyondTheRawRange) {
+    // MAX_RAW at precision 0 is MAX_RAW * 10^19 raw units at 19: 128 bits, yet compared exactly.
+    EXPECT_GT(dynamic(MAX_RAW, 0), dynamic(MAX_RAW, 19));
+    EXPECT_LT(dynamic(MAX_RAW, 19), dynamic(MAX_RAW, 0));
+    // 1 at precision 0 is 10^19 at 19, which fits; one raw unit more is above it.
+    EXPECT_EQ(dynamic(1, 0), dynamic(10'000'000'000'000'000'000u, 19));
+    EXPECT_LT(dynamic(1, 0), dynamic(10'000'000'000'000'000'001u, 19));
+    // At 20 digits or more apart, any value but zero outweighs the finer one.
+    EXPECT_GT(dynamic(1, 0), dynamic(MAX_RAW, 20));
+    EXPECT_GT(dynamic(1, 0), dynamic(MAX_RAW, 254));
+    EXPECT_LT(dynamic(MAX_RAW, 254), dynamic(1, 0));
+}
+
+TEST(SignedFixedDynamic, ComparesByValueAcrossSignsAndPrecisions) {
+    EXPECT_EQ(SignedFixed<>(-15, 1), SignedFixed<>(-150, 2));
+    EXPECT_LT(SignedFixed<>(-16, 1), SignedFixed<>(-159, 2));
+    EXPECT_GT(SignedFixed<>(-159, 2), SignedFixed<>(-16, 1));
+    EXPECT_LT(SignedFixed<>(-1, 19), SignedFixed<>(0, 0));
+    EXPECT_GT(SignedFixed<>(1, 19), SignedFixed<>(-1, 0));
+    EXPECT_LT(SignedFixed<>(MIN_SIGNED, 0), SignedFixed<>(MIN_SIGNED, 1));
+    EXPECT_LT(SignedFixed<>(MIN_SIGNED, 0), SignedFixed<>(MIN_SIGNED, 254));
+    EXPECT_GT(SignedFixed<>(MAX_SIGNED, 0), SignedFixed<>(MAX_SIGNED, 18));
 }
 
 TEST(FixedArithmeticDynamic, MultipliesAddingPrecisions) {
@@ -226,11 +265,17 @@ TEST(FixedArithmeticDynamic, MultipliesAddingPrecisions) {
     EXPECT_EQ(dynamic(1000, 8) * 3u, dynamic(3000, 8));
 }
 
-TEST(FixedArithmeticDynamic, CheckedOperationsRejectMixedPrecisions) {
-    EXPECT_EQ(scoof::checked_add(dynamic(1, 2), dynamic(2, 2)), dynamic(3, 2));
-    EXPECT_FALSE(scoof::checked_add(dynamic(1, 2), dynamic(2, 3)).has_value());
-    EXPECT_FALSE(scoof::checked_sub(dynamic(5, 2), dynamic(1, 3)).has_value());
+TEST(FixedArithmeticDynamic, CheckedOperationsWorkAtTheFinerPrecision) {
+    EXPECT_TRUE(scoof::identical(*scoof::checked_add(dynamic(1, 2), dynamic(2, 2)), dynamic(3, 2)));
+    // 0.01 + 0.002 is 0.012, and 0.05 - 0.001 is 0.049, whichever value is the finer.
+    EXPECT_TRUE(scoof::identical(*scoof::checked_add(dynamic(1, 2), dynamic(2, 3)), dynamic(12, 3)));
+    EXPECT_TRUE(scoof::identical(*scoof::checked_add(dynamic(2, 3), dynamic(1, 2)), dynamic(12, 3)));
+    EXPECT_TRUE(scoof::identical(*scoof::checked_sub(dynamic(5, 2), dynamic(1, 3)), dynamic(49, 3)));
+    EXPECT_FALSE(scoof::checked_sub(dynamic(1, 3), dynamic(1, 2)).has_value()); // below zero
     EXPECT_FALSE(scoof::checked_add(dynamic(MAX_RAW, 2), dynamic(1, 2)).has_value());
+    // The coarser value no longer fits at the finer precision.
+    EXPECT_FALSE(scoof::checked_add(dynamic(MAX_RAW / 10 + 1, 0), dynamic(0, 1)).has_value());
+    EXPECT_FALSE(scoof::checked_sub(dynamic(MAX_RAW / 10 + 1, 0), dynamic(0, 1)).has_value());
 }
 
 TEST(FixedArithmeticDynamic, CheckedMulRejectsAnOutOfRangePrecision) {
@@ -323,7 +368,11 @@ TEST(SignedFixed, CheckedOperationsReportOverflow) {
     EXPECT_EQ(scoof::checked_mul(signed_fixed<0>(-4), 3), signed_fixed<0>(-12));
     EXPECT_FALSE(scoof::checked_mul(signed_fixed<0>(MAX_SIGNED), 2).has_value());
     EXPECT_FALSE(scoof::checked_mul(signed_fixed<0>(MIN_SIGNED), -1).has_value());
-    EXPECT_FALSE(scoof::checked_add(SignedFixed<>(1, 2), SignedFixed<>(1, 3)).has_value());
+    // At the finer precision: 0.01 + 0.001 is 0.011, and -0.01 - 0.001 is -0.011.
+    EXPECT_TRUE(scoof::identical(*scoof::checked_add(SignedFixed<>(1, 2), SignedFixed<>(1, 3)), SignedFixed<>(11, 3)));
+    EXPECT_TRUE(scoof::identical(*scoof::checked_sub(SignedFixed<>(-1, 2), SignedFixed<>(1, 3)), SignedFixed<>(-11, 3)));
+    // MIN_SIGNED at precision 0 does not fit at precision 1.
+    EXPECT_FALSE(scoof::checked_sub(SignedFixed<>(MIN_SIGNED, 0), SignedFixed<>(0, 1)).has_value());
 }
 
 TEST(SignedFixed, Rescales) {
@@ -377,7 +426,6 @@ TEST(FixedArithmeticDeathTest, UncheckedOperatorsAssertTheirPreconditions) {
     EXPECT_DEATH((void)(fixed<0>(MAX_RAW) * fixed<0>(2)), "overflowed");
     EXPECT_DEATH((void)(fixed<0>(1) / 0), "division by zero");
     EXPECT_DEATH((void)(dynamic(1, 2) + dynamic(1, 3)), "different precisions");
-    EXPECT_DEATH((void)(dynamic(1, 2) < dynamic(1, 3)), "different precisions");
     EXPECT_DEATH((void)(signed_fixed<0>(MAX_SIGNED) + signed_fixed<0>(1)), "overflowed");
     EXPECT_DEATH((void)(signed_fixed<0>(MIN_SIGNED) - signed_fixed<0>(1)), "overflowed");
     EXPECT_DEATH((void)(-signed_fixed<0>(MIN_SIGNED)), "negation overflowed");

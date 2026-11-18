@@ -97,7 +97,7 @@ namespace scoof::robot {
             bool overflowed = false;  // a sum beyond what a Money holds: nothing to show
 
             void sum(Money<>& into, const Money<> amount) {
-                if (const auto total = checked_add_finer(into, amount)) {
+                if (const auto total = checked_add(into, amount)) {
                     into = *total;
                 } else {
                     overflowed = true;
@@ -109,9 +109,9 @@ namespace scoof::robot {
                 if (overflowed) {
                     return std::nullopt;
                 }
-                auto total = checked_add_finer(realized, unrealized);
-                total = total ? checked_add_finer(*total, funding) : std::nullopt;
-                return total ? checked_add_finer(*total, -commissions) : std::nullopt;
+                auto total = checked_add(realized, unrealized);
+                total = total ? checked_add(*total, funding) : std::nullopt;
+                return total ? checked_sub(*total, commissions) : std::nullopt;
             }
         };
 

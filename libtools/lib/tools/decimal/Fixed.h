@@ -13,6 +13,7 @@
 #include <optional>
 #include <string_view>
 #include <system_error>
+#include <type_traits>
 #include <utility>
 
 #include "tools/decimal/DynamicPrecision.h"
@@ -91,30 +92,48 @@ namespace scoof {
 
     // Arithmetic
     //
-    // Values of one type and precision add, subtract and compare; a Fixed<P> never mixes with
-    // a Fixed<Q>, nor a signed one with an unsigned one: rescale() first. A Fixed<> carries its
-    // precision at run time, so for it equal precisions are a precondition instead, checked by
-    // assert. Multiplying two untagged values is exact and adds their precisions: price (2)
-    // times quantity (8) is a notional at 10.
+    // Values of one type add, subtract and compare; a Fixed<P> never mixes with a Fixed<Q>, nor
+    // a signed one with an unsigned one: rescale() first. A Fixed<> carries its precision at run
+    // time, and venues give values of one kind at varying ones (fees, limits finer than a
+    // step), so its values compare by value at any precisions, exactly, and checked_add() and
+    // checked_sub() work at the finer of the two; the operators + and - take values of one
+    // precision, a precondition checked by assert, as their result would otherwise change
+    // precision unseen. Multiplying two untagged values is exact and adds their precisions:
+    // price (2) times quantity (8) is a notional at 10.
     //
     // The operators are unchecked, like the built-in ones: a result outside the range (for an
     // unsigned Fixed, below zero), or a count the raw type cannot hold, such as a negative one
     // for an unsigned Fixed, is a precondition violation, caught by assert in debug builds. The
     // checked_ functions report it instead, as from() does, for values from outside.
 
-    // Equal when both the raw value and the precision are: 1.5 at precision 1 is not 1.50 at
-    // precision 2. Unlike ordering, this never asserts, so mixed Fixed<> values can be searched.
+    // How Fixed<P> values order: strongly at one static precision, where equal values are the
+    // same digits; weakly for a Fixed<>, where 1.5 and 1.50 are equal but write apart.
+    template<std::uint8_t P>
+    using FixedOrdering = std::conditional_t<P == DYNAMIC_PRECISION, std::weak_ordering, std::strong_ordering>;
+
+    // Equal when the values are, whatever the precisions: 1.5 at precision 1 is 1.50 at
+    // precision 2. identical() tells them apart.
     template<std::uint8_t P, FixedRep Raw, typename Tag>
     [[nodiscard]]
     constexpr bool operator==(const Fixed<P, Raw, Tag> a, const Fixed<P, Raw, Tag> b) noexcept {
-        return a.raw() == b.raw() && a.precision() == b.precision();
+        return details::compare_values(a.raw(), a.precision(), b.raw(), b.precision()) == 0;
     }
 
+    // By value, exactly, at any precisions; at one, as cheap as comparing the raw values.
     template<std::uint8_t P, FixedRep Raw, typename Tag>
     [[nodiscard]]
-    constexpr std::strong_ordering operator<=>(const Fixed<P, Raw, Tag> a, const Fixed<P, Raw, Tag> b) noexcept {
-        assert(a.precision() == b.precision() && "ordering Fixed values of different precisions");
-        return a.raw() <=> b.raw();
+    constexpr FixedOrdering<P> operator<=>(const Fixed<P, Raw, Tag> a, const Fixed<P, Raw, Tag> b) noexcept {
+        return details::compare_values(a.raw(), a.precision(), b.raw(), b.precision());
+    }
+
+    // Whether `a` and `b` are the same digits: the same value at the same precision, which
+    // to_chars() writes alike. 1.5 equals 1.50, but is not identical to it. For what the
+    // precision itself means, such as an instrument's steps, whose precisions are its prices'
+    // and sizes'.
+    template<std::uint8_t P, FixedRep Raw, typename Tag>
+    [[nodiscard]]
+    constexpr bool identical(const Fixed<P, Raw, Tag> a, const Fixed<P, Raw, Tag> b) noexcept {
+        return a.raw() == b.raw() && a.precision() == b.precision();
     }
 
     template<std::uint8_t P, FixedRep Raw, typename Tag>
@@ -202,25 +221,34 @@ namespace scoof {
         return Fixed<P, Raw, Tag>(*quotient, a.precision());
     }
 
+    // At the finer of the two precisions, exactly: 1.50 plus 0.025 is 1.525. Nothing when the
+    // result, or either value at that precision, is out of range.
     template<std::uint8_t P, FixedRep Raw, typename Tag>
     [[nodiscard]]
     constexpr std::optional<Fixed<P, Raw, Tag>> checked_add(const Fixed<P, Raw, Tag> a, const Fixed<P, Raw, Tag> b) noexcept {
+        const FixedPrecision precision = std::max(a.precision(), b.precision());
+        Raw x = a.raw();
+        Raw y = b.raw();
         Raw raw = 0;
-        if (a.precision() != b.precision() || !details::checked_add(a.raw(), b.raw(), raw)) {
+        if (!details::rescale_value(x, a.precision(), precision) || !details::rescale_value(y, b.precision(), precision) || !details::checked_add(x, y, raw)) {
             return std::nullopt;
         }
-        return Fixed<P, Raw, Tag>(raw, a.precision());
+        return Fixed<P, Raw, Tag>(raw, precision);
     }
 
-    // Nothing when the result is out of range; for an unsigned Fixed, when `b` is greater than `a`.
+    // At the finer of the two precisions, as checked_add(). Nothing when out of range; for an
+    // unsigned Fixed, when `b` is greater than `a`.
     template<std::uint8_t P, FixedRep Raw, typename Tag>
     [[nodiscard]]
     constexpr std::optional<Fixed<P, Raw, Tag>> checked_sub(const Fixed<P, Raw, Tag> a, const Fixed<P, Raw, Tag> b) noexcept {
+        const FixedPrecision precision = std::max(a.precision(), b.precision());
+        Raw x = a.raw();
+        Raw y = b.raw();
         Raw raw = 0;
-        if (a.precision() != b.precision() || !details::checked_sub(a.raw(), b.raw(), raw)) {
+        if (!details::rescale_value(x, a.precision(), precision) || !details::rescale_value(y, b.precision(), precision) || !details::checked_sub(x, y, raw)) {
             return std::nullopt;
         }
-        return Fixed<P, Raw, Tag>(raw, a.precision());
+        return Fixed<P, Raw, Tag>(raw, precision);
     }
 
     template<std::uint8_t A, std::uint8_t B, FixedRep Raw> requires details::FixedMultipliable<A, B>

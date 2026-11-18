@@ -369,7 +369,7 @@ namespace scoof::sim {
 
     bool SimulatedExchange::reduces(const InstrumentId& instrument, const OrderSide side, const Quantity<> quantity) const {
         const Position* position = _account.position(instrument);
-        return position != nullptr && position->reduced_by(side) && details::at_most(quantity, position->quantity());
+        return position != nullptr && position->reduced_by(side) && quantity <= position->quantity();
     }
 
     const Fees& SimulatedExchange::fees_of(const InstrumentId& instrument) const {
@@ -501,7 +501,7 @@ namespace scoof::sim {
             const auto paid = checked_mul(*at, order.leaves);
             cost = paid ? std::optional(*paid) : std::nullopt;
         }
-        return free && cost && details::at_most(*cost, *free);
+        return free && cost && *cost <= *free;
     }
 
     Money<> SimulatedExchange::locked(const Currency& currency) const {

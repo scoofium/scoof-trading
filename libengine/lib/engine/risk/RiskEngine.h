@@ -258,7 +258,7 @@ namespace scoof {
                 const Quantity<> quantity = *normalized;
                 // At or below what has filled, the venue refuses it, and nothing more may fill.
                 leaves = checked_sub(quantity, order.filled_quantity()).value_or(Quantity<>(0, quantity.precision()));
-                const bool grows = !details::at_most(quantity, order.quantity());
+                const bool grows = quantity > order.quantity();
                 if (_state == TradingState::Reducing && grows && !reduces(order, leaves)) {
                     return RiskDenial::NotReducing;
                 }
@@ -280,29 +280,29 @@ namespace scoof {
         // The quantity of `order`, `leaves` of which may still fill, valued at `value_at`.
         Denial check_size(const InstrumentSpec& spec, const RiskLimits& limits, const Order& order, const Quantity<> quantity, const Quantity<> leaves,
                           const std::optional<Price<>> value_at) const {
-            if (!details::at_most(spec.min_quantity(), quantity)) {
+            if (spec.min_quantity() > quantity) {
                 return RiskDenial::BelowMinQuantity;
             }
-            if (spec.max_quantity() && !details::at_most(quantity, *spec.max_quantity())) {
+            if (spec.max_quantity() && quantity > *spec.max_quantity()) {
                 return RiskDenial::AboveMaxQuantity;
             }
             // A stop-market order trades as a market one once triggered, when it is too late to say.
             const bool market = order.type() == OrderType::Market || order.type() == OrderType::StopMarket;
-            if (market && spec.max_market_quantity() && !details::at_most(quantity, *spec.max_market_quantity())) {
+            if (market && spec.max_market_quantity() && quantity > *spec.max_market_quantity()) {
                 return RiskDenial::AboveMaxMarketQuantity;
             }
-            if (limits.max_order_quantity && !details::at_most(quantity, *limits.max_order_quantity)) {
+            if (limits.max_order_quantity && quantity > *limits.max_order_quantity) {
                 return RiskDenial::OrderQuantityLimit;
             }
             const auto value = value_at ? notional(*value_at, quantity) : std::nullopt;
-            if (spec.min_notional() && value && !details::at_most(*spec.min_notional(), *value)) {
+            if (spec.min_notional() && value && *spec.min_notional() > *value) {
                 return RiskDenial::BelowMinNotional;
             }
             if (limits.max_order_notional) {
                 if (!value) {
                     return value_at ? RiskDenial::OrderNotionalLimit : RiskDenial::NoReferencePrice; // or too large to hold
                 }
-                if (!details::at_most(*value, *limits.max_order_notional)) {
+                if (*value > *limits.max_order_notional) {
                     return RiskDenial::OrderNotionalLimit;
                 }
             }
@@ -310,7 +310,7 @@ namespace scoof {
                 return std::nullopt;
             }
             const auto exposure = exposure_after(order, leaves);
-            if (!exposure || (limits.max_position_quantity && !details::at_most(*exposure, *limits.max_position_quantity))) {
+            if (!exposure || (limits.max_position_quantity && *exposure > *limits.max_position_quantity)) {
                 return RiskDenial::PositionLimit;
             }
             if (limits.max_position_notional) {
@@ -318,7 +318,7 @@ namespace scoof {
                     return RiskDenial::NoReferencePrice;
                 }
                 const auto worth = notional(*value_at, *exposure);
-                if (!worth || !details::at_most(*worth, *limits.max_position_notional)) {
+                if (!worth || *worth > *limits.max_position_notional) {
                     return RiskDenial::PositionLimit;
                 }
             }
@@ -340,7 +340,7 @@ namespace scoof {
             if (order.side() == OrderSide::Sell) {
                 const Position* position = _execution.position(order.instrument_id());
                 const auto pending = pending_on_side(order, leaves);
-                const bool held = position != nullptr && position->side() == PositionSide::Long && pending && details::at_most(*pending, position->quantity());
+                const bool held = position != nullptr && position->side() == PositionSide::Long && pending && *pending <= position->quantity();
                 return held ? std::nullopt : Denial(RiskDenial::NotHeld);
             }
 
@@ -369,11 +369,11 @@ namespace scoof {
                 }
                 const auto at = valuation(open->instrument_id(), open->price(), open->trigger_price());
                 const auto more = at ? notional(*at, open->leaves_quantity()) : std::nullopt;
-                cost = more ? checked_add_finer(*cost, *more) : std::nullopt;
+                cost = more ? checked_add(*cost, *more) : std::nullopt;
             }
             const auto reserve = _execution.reserve(venue, quote);
-            const auto available = reserve ? checked_add_finer(balance->free(), -*reserve) : std::optional(balance->free());
-            return cost && available && details::at_most(*cost, *available) ? std::nullopt : Denial(RiskDenial::NotAffordable);
+            const auto available = reserve ? checked_sub(balance->free(), *reserve) : std::optional(balance->free());
+            return cost && available && *cost <= *available ? std::nullopt : Denial(RiskDenial::NotAffordable);
         }
 
         // The prices given, against the reference price.
@@ -484,7 +484,7 @@ namespace scoof {
                 return false;
             }
             const auto pending = pending_on_side(order, leaves);
-            return pending && details::at_most(*pending, position->quantity());
+            return pending && *pending <= position->quantity();
         }
 
         // What the position could come to on the side of `order` if all on that side filled,
@@ -502,7 +502,7 @@ namespace scoof {
             if (!total) {
                 return std::nullopt;
             }
-            return details::at_most(*total, opposite) ? zero : *total - opposite;
+            return *total <= opposite ? zero : *total - opposite;
         }
 
         // What `quantity` is worth at `price`, whichever its sign; nothing if too much to hold.
@@ -550,14 +550,14 @@ namespace scoof {
         // Adds `gain` and `adjustment` to the profit in `currency`; an amount too large to hold
         // leaves it as it was.
         void add_pnl(const std::string_view currency, const Money<> gain, const Money<> adjustment) {
-            const auto delta = checked_add_finer(gain, adjustment);
+            const auto delta = checked_add(gain, adjustment);
             if (!delta || delta->raw() == 0) {
                 return;
             }
             const auto it = _pnl.find(currency);
             if (it == _pnl.end()) {
                 _pnl.emplace(std::string(currency), *delta);
-            } else if (const auto sum = checked_add_finer(it->second, *delta)) {
+            } else if (const auto sum = checked_add(it->second, *delta)) {
                 it->second = *sum;
             }
         }
@@ -565,7 +565,7 @@ namespace scoof {
         void check_loss() {
             for (const LossLimit& limit: _config.loss_limits) {
                 const auto it = _pnl.find(limit.currency.symbol());
-                if (it != _pnl.end() && !details::at_most(-it->second, limit.max_loss)) {
+                if (it != _pnl.end() && -it->second > limit.max_loss) {
                     if (_config.on_loss_limit > _state) {
                         ++_stats.loss_trips;
                         set_trading_state(_config.on_loss_limit);

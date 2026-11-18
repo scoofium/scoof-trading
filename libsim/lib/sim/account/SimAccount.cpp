@@ -35,7 +35,7 @@ namespace scoof::sim {
                 changes.push_back(Change{.currency = &currency, .amount = amount});
                 return true;
             }
-            const auto sum = checked_add_finer(it->amount, amount);
+            const auto sum = checked_add(it->amount, amount);
             if (!sum) {
                 return false;
             }
@@ -108,7 +108,7 @@ namespace scoof::sim {
         // The position, the balance and the total, all worked out before any changes.
         Position position = kept->second;
         const auto it = _funding.find(payment.currency.symbol());
-        const auto total = it == _funding.end() ? std::optional(payment.amount) : checked_add_finer(it->second, payment.amount);
+        const auto total = it == _funding.end() ? std::optional(payment.amount) : checked_add(it->second, payment.amount);
         const auto settled = plus(balance(payment.currency.symbol()).value_or(Money<>(0, payment.currency.precision())), payment.amount);
         if (!position.apply(payment) || !total || !settled) {
             return false;

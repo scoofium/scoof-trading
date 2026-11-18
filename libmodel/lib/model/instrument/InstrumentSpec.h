@@ -25,15 +25,11 @@ namespace scoof {
             return back && back->raw() == value.raw() ? scaled : std::nullopt;
         }
 
-        // Whether a <= b, whatever their precisions; false when they cannot be compared at the
-        // finer one, which takes a value beyond the raw range.
+        // Whether `a` and `b` are both nothing, or both identical values.
         template<FixedRep Raw, typename Tag>
         [[nodiscard]]
-        constexpr bool at_most(const Fixed<DYNAMIC_PRECISION, Raw, Tag> a, const Fixed<DYNAMIC_PRECISION, Raw, Tag> b) noexcept {
-            const FixedPrecision precision = a.precision() > b.precision() ? a.precision() : b.precision();
-            const auto fine_a = rescale(a, precision);
-            const auto fine_b = rescale(b, precision);
-            return fine_a && fine_b && fine_a->raw() <= fine_b->raw();
+        constexpr bool identical(const std::optional<Fixed<DYNAMIC_PRECISION, Raw, Tag>> a, const std::optional<Fixed<DYNAMIC_PRECISION, Raw, Tag>> b) noexcept {
+            return a && b ? scoof::identical(*a, *b) : a.has_value() == b.has_value();
         }
     }
 
@@ -54,10 +50,10 @@ namespace scoof {
             if (price_increment.raw() <= 0 || size_increment.raw() == 0) {
                 return std::nullopt;
             }
-            if (max_quantity && !details::at_most(min_quantity, *max_quantity)) {
+            if (max_quantity && min_quantity > *max_quantity) {
                 return std::nullopt;
             }
-            if (max_market_quantity && !details::at_most(min_quantity, *max_market_quantity)) {
+            if (max_market_quantity && min_quantity > *max_market_quantity) {
                 return std::nullopt;
             }
             return InstrumentSpec(id, price_increment, size_increment, min_quantity, max_quantity, min_notional, max_market_quantity);
@@ -129,7 +125,12 @@ namespace scoof {
             return details::rescale_exactly(size, size_precision());
         }
 
-        friend constexpr bool operator==(const InstrumentSpec&, const InstrumentSpec&) noexcept = default;
+        // Identical, not only equal in value: the steps' precisions are the instrument's, and the
+        // limits keep the venue's, so an instrument listed again at another precision is another.
+        friend constexpr bool operator==(const InstrumentSpec& a, const InstrumentSpec& b) noexcept {
+            return a._id == b._id && identical(a._price_increment, b._price_increment) && identical(a._size_increment, b._size_increment) && identical(a._min_quantity, b._min_quantity)
+                && details::identical(a._max_quantity, b._max_quantity) && details::identical(a._min_notional, b._min_notional) && details::identical(a._max_market_quantity, b._max_market_quantity);
+        }
 
     private:
         constexpr InstrumentSpec(const InstrumentId& id, const Price<> price_increment, const Quantity<> size_increment, const Quantity<> min_quantity, const std::optional<Quantity<>> max_quantity, const std::optional<Money<>> min_notional,

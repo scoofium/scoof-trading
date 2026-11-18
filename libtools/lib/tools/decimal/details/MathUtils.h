@@ -1,5 +1,6 @@
 #pragma once
 
+#include <compare>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
@@ -211,25 +212,35 @@ namespace scoof::details {
         }
     }
 
-    // `value * multiplier / divisor`, rounded half up, with the product kept in 128 bits so that
-    // it cannot overflow: a share of an amount, such as the cost of part of a position. Returns
-    // false when the quotient does not fit, leaving `out` untouched. `divisor` must not be zero.
-    // Portable rather than fast: 64-bit halves and long division, as MSVC has no __int128.
+    // The 128-bit product of `a` and `b`, as its high and low halves, from 32-bit halves:
+    // portable rather than fast, as MSVC has no __int128.
+    struct WideProduct {
+        FixedValue hi;
+        FixedValue lo;
+    };
+
     [[nodiscard]]
-    constexpr bool mul_div_half_up(const FixedValue value, const FixedValue multiplier, const FixedValue divisor, FixedValue& out) noexcept {
-        // The product as hi:lo, from 32-bit halves.
+    constexpr WideProduct multiply_wide(const FixedValue a, const FixedValue b) noexcept {
         constexpr FixedValue LOW = 0xFFFF'FFFF;
-        const FixedValue a_lo = value & LOW;
-        const FixedValue a_hi = value >> 32;
-        const FixedValue b_lo = multiplier & LOW;
-        const FixedValue b_hi = multiplier >> 32;
+        const FixedValue a_lo = a & LOW;
+        const FixedValue a_hi = a >> 32;
+        const FixedValue b_lo = b & LOW;
+        const FixedValue b_hi = b >> 32;
         const FixedValue p0 = a_lo * b_lo;
         const FixedValue p1 = a_lo * b_hi;
         const FixedValue p2 = a_hi * b_lo;
         const FixedValue p3 = a_hi * b_hi;
         const FixedValue mid = (p0 >> 32) + (p1 & LOW) + (p2 & LOW);
-        const FixedValue lo = (p0 & LOW) | (mid << 32);
-        const FixedValue hi = p3 + (p1 >> 32) + (p2 >> 32) + (mid >> 32);
+        return {.hi = p3 + (p1 >> 32) + (p2 >> 32) + (mid >> 32), .lo = (p0 & LOW) | (mid << 32)};
+    }
+
+    // `value * multiplier / divisor`, rounded half up, with the product kept in 128 bits so that
+    // it cannot overflow: a share of an amount, such as the cost of part of a position. Returns
+    // false when the quotient does not fit, leaving `out` untouched. `divisor` must not be zero.
+    // Portable rather than fast: long division, as MSVC has no __int128.
+    [[nodiscard]]
+    constexpr bool mul_div_half_up(const FixedValue value, const FixedValue multiplier, const FixedValue divisor, FixedValue& out) noexcept {
+        const auto [hi, lo] = multiply_wide(value, multiplier);
         if (hi >= divisor) {
             return false; // the quotient needs more than 64 bits
         }
@@ -303,6 +314,9 @@ namespace scoof::details {
     template<FixedRep Raw>
     [[nodiscard]]
     constexpr bool rescale_value(Raw& value, const FixedPrecision from, const FixedPrecision to) noexcept {
+        if (from == to) {
+            return true;
+        }
         FixedValue raw = magnitude(value);
         if (to >= from) {
             if (!scale_by_pow10(raw, to - from)) {
@@ -317,5 +331,51 @@ namespace scoof::details {
         }
         value = *result;
         return true;
+    }
+
+    // Whether `value` is below zero; never for an unsigned Raw, which a plain `value < 0` would
+    // be warned of.
+    template<FixedRep Raw>
+    [[nodiscard]]
+    constexpr bool is_negative(const Raw value) noexcept {
+        if constexpr (std::signed_integral<Raw>) {
+            return value < 0;
+        } else {
+            return false;
+        }
+    }
+
+    // How `value * 10^exp` compares with `other`, exactly, whatever the exponent: the product
+    // is kept in 128 bits, and from 10^20 on is beyond any FixedValue.
+    [[nodiscard]]
+    constexpr std::strong_ordering compare_scaled(const FixedValue value, const std::size_t exp, const FixedValue other) noexcept {
+        if (value == 0) {
+            return FixedValue{0} <=> other;
+        }
+        if (exp >= std::size(POW10_U64)) {
+            return std::strong_ordering::greater;
+        }
+        const auto [hi, lo] = multiply_wide(value, POW10_U64[exp]);
+        return hi != 0 ? std::strong_ordering::greater : lo <=> other;
+    }
+
+    // How `a` at precision `a_precision` compares in value with `b` at `b_precision`, exactly:
+    // 1.5 at precision 1 is equal to 1.50 at precision 2. At one precision, the raw values do.
+    template<FixedRep Raw>
+    [[nodiscard]]
+    constexpr std::strong_ordering compare_values(const Raw a, const FixedPrecision a_precision, const Raw b, const FixedPrecision b_precision) noexcept {
+        if (a_precision == b_precision) {
+            return a <=> b;
+        }
+        // Of different signs, the sign decides; of one, the magnitudes do, the other way round
+        // below zero. The coarser one is scaled to the finer, which may take 128 bits.
+        const bool negative = is_negative(a);
+        if (negative != is_negative(b)) {
+            return negative ? std::strong_ordering::less : std::strong_ordering::greater;
+        }
+        const std::strong_ordering magnitudes = a_precision < b_precision
+            ? compare_scaled(magnitude(a), static_cast<std::size_t>(b_precision - a_precision), magnitude(b))
+            : 0 <=> compare_scaled(magnitude(b), static_cast<std::size_t>(a_precision - b_precision), magnitude(a));
+        return negative ? 0 <=> magnitudes : magnitudes;
     }
 }

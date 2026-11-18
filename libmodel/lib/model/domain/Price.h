@@ -1,8 +1,6 @@
 #pragma once
 
-#include <algorithm>
 #include <cstdint>
-#include <optional>
 
 #include "tools/decimal/DynamicPrecision.h"
 #include "tools/decimal/Fixed.h"
@@ -19,20 +17,17 @@ namespace scoof {
     using Price = Fixed<P, SignedFixedValue, PriceTag>;
 
     // Whether `price` is within `bps` basis points of `reference`: |price - reference| <=
-    // |reference| * bps / 10000, exactly, at the finer of their precisions. False when that is
-    // out of range.
+    // |reference| * bps / 10000, exactly, whatever their precisions. False when that is out of
+    // range.
     [[nodiscard]]
     constexpr bool within_bps(const Price<> price, const Price<> reference, const std::uint32_t bps) noexcept {
-        const FixedPrecision precision = std::max(price.precision(), reference.precision());
-        const auto at = rescale(price, precision);
-        const auto from = rescale(reference, precision);
-        const auto difference = at && from ? checked_sub(*at, *from) : std::nullopt;
+        const auto difference = checked_sub(price, reference);
         if (!difference) {
             return false;
         }
-        
+
         const auto deviation = checked_mul(abs(*difference), 10'000);
-        const auto allowed = checked_mul(abs(*from), bps);
+        const auto allowed = checked_mul(abs(reference), bps);
         return deviation && allowed && *deviation <= *allowed;
     }
 }

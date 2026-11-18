@@ -142,12 +142,12 @@ TEST(Money, AddsAndSubtracts) {
     EXPECT_EQ(pnl / 2, money<2>(-125));
 }
 
-TEST(Money, CheckedAddFinerAddsAtTheFinerPrecision) {
-    EXPECT_EQ(scoof::checked_add_finer(Money<>(150, 2), Money<>(-25, 3)), Money<>(1475, 3));
-    EXPECT_EQ(scoof::checked_add_finer(Money<>(-1, 8), Money<>(1, 0)), Money<>(99999999, 8));
+TEST(Money, CheckedAddAddsAtTheFinerPrecision) {
+    EXPECT_TRUE(scoof::identical(*scoof::checked_add(Money<>(150, 2), Money<>(-25, 3)), Money<>(1475, 3)));
+    EXPECT_TRUE(scoof::identical(*scoof::checked_add(Money<>(-1, 8), Money<>(1, 0)), Money<>(99999999, 8)));
     // Rescaled finer, the coarser one no longer fits; and the sum may not either.
-    EXPECT_FALSE(scoof::checked_add_finer(Money<>(MAX_SIGNED / 10 + 1, 0), Money<>(1, 1)));
-    EXPECT_FALSE(scoof::checked_add_finer(Money<>(MAX_SIGNED, 2), Money<>(1, 2)));
+    EXPECT_FALSE(scoof::checked_add(Money<>(MAX_SIGNED / 10 + 1, 0), Money<>(1, 1)));
+    EXPECT_FALSE(scoof::checked_add(Money<>(MAX_SIGNED, 2), Money<>(1, 2)));
 }
 
 TEST(Price, WithinBpsBoundsTheDeviationExactly) {
