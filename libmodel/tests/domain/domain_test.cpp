@@ -150,6 +150,23 @@ TEST(Money, CheckedAddAddsAtTheFinerPrecision) {
     EXPECT_FALSE(scoof::checked_add(Money<>(MAX_SIGNED, 2), Money<>(1, 2)));
 }
 
+TEST(Money, AveragePriceIsRoundedOnce) {
+    // 0.749 over 3 is 0.24966...: 0.2 at one digit. Rounded first at the 3 digits of the
+    // notional, it was 0.250, and then 0.3.
+    EXPECT_TRUE(scoof::identical(*scoof::average_price(Money<>(749, 3), Quantity<>(3, 0), 1), Price<>(2, 1)));
+    // A notional coarser than the quantity is no matter: 1 over 0.00000003.
+    EXPECT_TRUE(scoof::identical(*scoof::average_price(Money<>(1, 0), Quantity<>(3, 8), 2), Price<>(3333333333, 2)));
+    EXPECT_FALSE(scoof::average_price(Money<>(1, 0), Quantity<>(0, 8), 2));
+}
+
+TEST(Money, NotionalAtIsRoundedOnceAndNeverOverflowsOnTheWay) {
+    // 65000.5 times 0.100, at the cents of USDT.
+    EXPECT_TRUE(scoof::identical(*scoof::notional_at(Price<>(650005, 1), Quantity<>(100, 3), 2), Money<>(650005, 2)));
+    // 92233720368547758.07 times 0.00000010 is beyond the raw at precision 10, not at 2.
+    EXPECT_FALSE(scoof::checked_mul(Price<>(MAX_SIGNED, 2), Quantity<>(10, 8)));
+    EXPECT_TRUE(scoof::identical(*scoof::notional_at(Price<>(MAX_SIGNED, 2), Quantity<>(10, 8), 2), Money<>(922337203685, 2)));
+}
+
 TEST(Price, WithinBpsBoundsTheDeviationExactly) {
     const Price<> reference(10000, 2); // 100.00
     // 50 bps of 100.00 is 0.50, either way, at any precision.

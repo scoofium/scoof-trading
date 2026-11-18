@@ -37,8 +37,9 @@ namespace scoof {
         if (!snapshot.entry_price) {
             return std::nullopt;
         }
-        const auto value = checked_mul(*snapshot.entry_price, snapshot.quantity);
-        const auto cost = value ? rescale(*value, position.money_precision()) : std::nullopt;
+        // An entry price finer than the instrument's, an average as venues give it, is rounded
+        // once to the position's money.
+        const auto cost = notional_at(*snapshot.entry_price, snapshot.quantity, position.money_precision());
         const auto quantity = details::with_sign<SignedFixedValue>(snapshot.quantity.raw(), snapshot.side == PositionSide::Short);
         if (!cost || !quantity) {
             return std::nullopt;

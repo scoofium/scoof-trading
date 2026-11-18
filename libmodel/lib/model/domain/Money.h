@@ -1,15 +1,14 @@
 #pragma once
 
 #include <cassert>
-#include <cstddef>
 #include <cstdint>
-#include <iterator>
 #include <optional>
 
 #include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
 #include "tools/decimal/DynamicPrecision.h"
 #include "tools/decimal/Fixed.h"
+#include "tools/decimal/FixedScaled.h"
 #include "tools/decimal/FixedValue.h"
 #include "tools/decimal/details/MathUtils.h"
 
@@ -61,28 +60,19 @@ namespace scoof {
         return price * quantity;
     }
 
+    // What `quantity` at `price` comes to at `precision`, rounded half away from zero once:
+    // a notional in its currency's precision, exact on the way, where Price * Quantity at the
+    // sum of their precisions may overflow before it is rescaled. Nothing out of range.
+    [[nodiscard]]
+    constexpr std::optional<Money<>> notional_at(const Price<> price, const Quantity<> quantity, const FixedPrecision precision) noexcept {
+        return product_at<Money<>>(precision, price, quantity);
+    }
+
     // The price at which `quantity` makes `notional`, the inverse of the product above: the
-    // average price of fills, at `precision`, rounded half away from zero. Nothing for a zero
-    // quantity, a notional coarser than the quantity, or a result out of range.
+    // average price of fills, at `precision`, rounded half away from zero once, whatever the
+    // precisions of the two. Nothing for a zero quantity, or a result out of range.
     [[nodiscard]]
     constexpr std::optional<Price<>> average_price(const Money<> notional, const Quantity<> quantity, const FixedPrecision precision) noexcept {
-        if (quantity.raw() == 0 || notional.precision() < quantity.precision() || precision >= DYNAMIC_PRECISION) {
-            return std::nullopt;
-        }
-        // notional / quantity is at the difference of their precisions; more digits scale it up.
-        const auto base = static_cast<FixedPrecision>(notional.precision() - quantity.precision());
-        if (precision < base) {
-            const auto exact = average_price(notional, quantity, base);
-            return exact ? rescale(*exact, precision) : std::nullopt;
-        }
-        const std::size_t extra = precision - base;
-        if (extra >= std::size(details::POW10_U64)) {
-            return std::nullopt;
-        }
-        const auto raw = details::mul_div_rounded(notional.raw(), details::POW10_U64[extra], quantity.raw());
-        if (!raw) {
-            return std::nullopt;
-        }
-        return Price<>(*raw, precision);
+        return quotient_at<Price<>>(precision, notional, quantity);
     }
 }

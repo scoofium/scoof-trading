@@ -61,8 +61,7 @@ namespace scoof::sim {
         std::vector<Change> changes;
         const auto* pair = std::get_if<CurrencyPair>(&instrument);
         if (pair != nullptr) {
-            const auto paid = checked_mul(fill.last_price, fill.last_quantity);
-            const auto quote = paid ? rescale(*paid, pair->quote_currency().precision()) : std::nullopt;
+            const auto quote = notional_at(fill.last_price, fill.last_quantity, pair->quote_currency().precision());
             const auto base = rescale(Money<>(static_cast<SignedFixedValue>(fill.last_quantity.raw()), fill.last_quantity.precision()), pair->base_currency().precision());
             if (!quote || !base) {
                 return false;

@@ -83,8 +83,13 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   `tools/net/HostPort.h` (a `HOST[:PORT]` option, which the robot and the collector take),
   `tools/time/DayText.h` (`parse_day()`, a day as 2026-10-01, for the programs' `--from` and
   `--to`, refusing one no month has, which `std::chrono::parse` into `sys_days` does not with
-  MSVC), and `tools/decimal/` (`Fixed`, and `DecimalText.h`, which reads decimals from their text exactly:
-  what strategies, programs and libprotocol's parsers read numbers with; `FixedDouble.h`'s
+  MSVC), and `tools/decimal/` (`Fixed`, whose values of a precision carried at run time
+  compare by value at any precisions, `identical()` telling 1.5 from 1.50, and whose
+  `checked_add()` / `checked_sub()` work at the finer of two; `DecimalText.h`, which reads decimals from their text exactly:
+  what strategies, programs and libprotocol's parsers read numbers with; `FixedScaled.h`'s
+  `product_at()` (of two or three values) and `quotient_at()`, a value worked out at a
+  precision, exact on the way in 256 bits and rounded once, what fees, funding, notionals
+  (libmodel's `notional_at()`) and average prices are worked out with; `FixedDouble.h`'s
   `to_double()`, a value as the nearest double, for what is not exact anyway, indicators and
   charts, never to decide an order, a header of its own so that it is not offered at every
   `Fixed`).

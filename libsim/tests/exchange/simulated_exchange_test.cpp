@@ -119,6 +119,27 @@ namespace {
     };
 }
 
+TEST_F(SimulatedExchangeTest, AFeeIsRoundedOnceToItsCurrency) {
+    // A contract of prices at 0.01 and sizes at 0.00000001, settled in cents. 4999.99999960
+    // at 1.00 is a notional of 10 digits, and a millionth of it 0.0049999999996: no cent. Rounded
+    // at the notional's digits first, it was 0.0050000000, and then a cent.
+    const auto cents = *scoof::Currency::from(2, "USD");
+    const auto id = *scoof::InstrumentId::from("XUSD-LINEAR.BYBIT");
+    const auto spec = *scoof::InstrumentSpec::from(id, Price<>(1, 2), Quantity<>(1, 8), Quantity<>(1, 8));
+    instruments.add(scoof::Instrument(*scoof::CryptoPerpetual::from(spec, *scoof::Currency::from(8, "X"), cents, cents)));
+    venue_with({.fees = {.maker_ppm = 0, .taker_ppm = 1}, .deposits = {{.currency = cents, .amount = Money<>(100000, 0)}}});
+    venue->process(scoof::QuoteTick::from(id, Price<>(99, 2), Price<>(100, 2), Quantity<>(1'000'000'000'000, 8), Quantity<>(1'000'000'000'000, 8), 0ms, 0ms).value());
+    submit(*Order::from(spec,
+                        scoof::OrderParams{.client_order_id = *ClientOrderId::from("b1"),
+                                           .side = OrderSide::Buy,
+                                           .type = OrderType::Market,
+                                           .quantity = Quantity<>(499'999'999'960, 8),
+                                           .time_in_force = TimeInForce::ImmediateOrCancel},
+                        clock.now()));
+    ASSERT_EQ(fills.size(), 1u);
+    EXPECT_TRUE(scoof::identical(fills[0].commission, Money<>(0, 2))) << std::format("{}", fills[0].commission);
+}
+
 TEST_F(SimulatedExchangeTest, FillsReachTheEngineChargedTheirFeesAndMoveTheAccount) {
     venue_with({.fees = {.maker_ppm = 200, .taker_ppm = 500}, .deposits = {{.currency = usdt(), .amount = Money<>(10000, 0)}}});
     venue->process(quote(650000, 650005)); // 65000.0 / 65000.5

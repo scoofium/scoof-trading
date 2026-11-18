@@ -9,12 +9,13 @@
 
 #include "model/funding/FundingPayment.h"
 #include "model/account/AccountBalance.h"
+#include "model/domain/Rate.h"
 #include "model/instrument/CurrencyPair.h"
 #include "model/instrument/Instrument.h"
 #include "model/instrument/InstrumentSpec.h"
 #include "model/position/ClosingPrice.h"
 #include "model/position/PositionSide.h"
-#include "tools/decimal/details/MathUtils.h"
+#include "tools/decimal/FixedScaled.h"
 
 namespace scoof::sim {
     const Currency& settlement_of(const Instrument& instrument) {
@@ -34,63 +35,32 @@ namespace scoof::sim {
             return now.since_epoch();
         }
 
+        // A fee of `ppm` millionths, as a Rate.
+        [[nodiscard]]
+        Rate<> per_million(const std::int64_t ppm) noexcept {
+            return Rate<>(ppm, 6);
+        }
+
         // `ppm` millionths of `price` times `quantity`, at `currency`'s precision, rounded half
-        // away from zero; zero if it does not fit.
+        // away from zero once; zero if it does not fit.
         Money<> commission(const Price<> price, const Quantity<> quantity, const std::int64_t ppm, const Currency& currency) {
-            const Money<> zero(0, currency.precision());
-            const auto product = checked_mul(price, quantity);
-            // At the finer of the two precisions, so that the fee is rounded once, to the currency's.
-            const auto notional = product ? rescale(*product, std::max(product->precision(), currency.precision())) : std::nullopt;
-            if (!notional || ppm == 0) {
-                return zero;
-            }
-            const auto raw = details::mul_div_rounded(notional->raw(), details::magnitude(ppm), 1'000'000);
-            if (!raw) {
-                return zero;
-            }
-            const auto charged = rescale(Money<>(ppm < 0 ? -*raw : *raw, notional->precision()), currency.precision());
-            return charged.value_or(zero);
+            return product_at<Money<>>(currency.precision(), price, quantity, per_million(ppm)).value_or(Money<>(0, currency.precision()));
         }
 
         // `ppm` millionths of `quantity` of the base currency a pair's buy receives, at
-        // `currency`'s precision, rounded half away from zero; zero if it does not fit.
+        // `currency`'s precision, rounded half away from zero once; zero if it does not fit.
         Money<> commission(const Quantity<> quantity, const std::int64_t ppm, const Currency& currency) {
-            const Money<> zero(0, currency.precision());
-            const auto amount = rescale(Money<>(static_cast<SignedFixedValue>(quantity.raw()), quantity.precision()),
-                                        std::max(quantity.precision(), currency.precision()));
-            if (!amount || ppm == 0) {
-                return zero;
-            }
-            const auto raw = details::mul_div_rounded(amount->raw(), details::magnitude(ppm), 1'000'000);
-            const auto charged = raw ? rescale(Money<>(ppm < 0 ? -*raw : *raw, amount->precision()), currency.precision()) : std::nullopt;
-            return charged.value_or(zero);
+            return product_at<Money<>>(currency.precision(), quantity, per_million(ppm)).value_or(Money<>(0, currency.precision()));
         }
 
         // What `position` receives of funding at `rate` with the price at `mark`, at `currency`'s
         // precision, rounded half away from zero, once: below zero when it pays. Nothing if it
         // does not fit.
         std::optional<Money<>> funding_due(const Position& position, const Rate<> rate, const Price<> mark, const Currency& currency) {
-            const auto product = checked_mul(mark, position.quantity());
-            if (!product) {
-                return std::nullopt;
-            }
-            // The value times the rate is at the sum of their precisions. Coarser than the
-            // currency's, the value is made finer first, exactly; then the product is divided
-            // down to the currency's precision, which is the one rounding.
-            const int exact = product->precision() + rate.precision();
-            const int lift = std::max(0, currency.precision() - exact);
-            const auto value = rescale(*product, static_cast<FixedPrecision>(product->precision() + lift));
-            const auto down = static_cast<std::size_t>(exact + lift - currency.precision());
-            if (!value || down >= std::size(details::POW10_U64)) {
-                return std::nullopt;
-            }
-            const auto raw = details::mul_div_rounded(value->raw(), details::magnitude(rate.raw()), details::POW10_U64[down]);
-            if (!raw) {
-                return std::nullopt;
-            }
-            // Longs pay when the rate is above zero, shorts when it is below.
-            const bool pays = (position.side() == PositionSide::Long) == (rate.raw() > 0);
-            return Money<>(pays ? -*raw : *raw, currency.precision());
+            // Longs pay when the rate is above zero, shorts when it is below: a short receives
+            // the value times the rate, and a long its opposite.
+            const auto received = product_at<Money<>>(currency.precision(), mark, position.quantity(), rate);
+            return received && position.side() == PositionSide::Long ? checked_sub(Money<>(0, currency.precision()), *received) : received;
         }
 
         // Halfway between `bid` and `ask`, exactly, at one more digit; nothing out of range.
@@ -517,7 +487,7 @@ namespace scoof::sim {
             if (placed.side == OrderSide::Sell && pair->base_currency().symbol() == currency.symbol() && leaves) {
                 amount = Money<>(static_cast<SignedFixedValue>(leaves->raw()), leaves->precision());
             } else if (placed.side == OrderSide::Buy && pair->quote_currency().symbol() == currency.symbol() && leaves && placed.price) {
-                amount = checked_mul(*placed.price, *leaves);
+                amount = notional_at(*placed.price, *leaves, currency.precision());
             }
             // At the currency's precision, rounded half away from zero, as the venue's figures are.
             const auto at_precision = amount ? rescale(*amount, currency.precision()) : std::nullopt;
