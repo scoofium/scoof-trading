@@ -44,6 +44,24 @@ target_link_libraries(robot_live PUBLIC robot live_common)
 
 strict_build_mode(robot_live)
 
+# Writing what it sees and does to QuestDB, an addon a live program gives the runner: a library of
+# its own, so that a program that writes nothing there links nothing of it.
+file(GLOB QUEST_HEADERS CONFIGURE_DEPENDS lib/robot/quest/*.h)
+
+add_library(robot_quest STATIC
+        lib/robot/quest/QuestAddon.cpp
+        lib/robot/quest/QuestWriter.cpp
+        lib/robot/quest/TableSetup.cpp
+)
+target_sources(robot_quest PUBLIC
+        FILE_SET HEADERS
+        BASE_DIRS lib
+        FILES ${QUEST_HEADERS}
+)
+target_link_libraries(robot_quest PUBLIC robot quest connect)
+
+strict_build_mode(robot_quest)
+
 # Running it in a backtest: over files of past trades, on a simulated venue. libstore is public:
 # a program says how its files are laid out in libstore's terms.
 file(GLOB BACKTEST_HEADERS CONFIGURE_DEPENDS lib/robot/backtest/*.h)

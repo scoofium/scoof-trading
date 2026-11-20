@@ -27,6 +27,11 @@ namespace scoof::robot {
         std::chrono::seconds duration{0}; // until stopped if zero
         bool quiet = false;               // without the details: each bar the strategy takes
         std::string log{};                // a file to append the report to; the console's if empty
+        // The QuestDB to write the market data, orders and positions to, none if the host is
+        // empty; see robot/quest/QuestWriter.h.
+        std::string questdb_host{};
+        std::string questdb_port = "9000";
+        std::string questdb_prefix{}; // before each table's name: name each robot sharing a server
         bool help = false;
     };
 
@@ -35,12 +40,15 @@ namespace scoof::robot {
     inline constexpr std::string_view USAGE =
         "  [--venue NAME] [--env demo|testnet|mainnet] [--confirm-mainnet] [--cancel-foreign-orders]\n"
         "  [--config FILE] [--seconds N] [--quiet] [--log FILE] [--reserve COIN=AMOUNT ...]\n"
+        "  [--questdb HOST[:PORT]] [--questdb-prefix NAME]\n"
         "  --config: the strategy and its parameters, a JSON file; without it, the first strategy at its fallbacks\n"
         "  defaults: --venue bybit --env demo, until stopped\n"
         "  --quiet leaves out what happens all the time, each bar a strategy takes\n"
         "  --log appends the report to FILE instead, each line with its UTC time; errors still show on the console\n"
         "  --reserve keeps AMOUNT of COIN out of what the strategy takes for its own, as BTC=0.5: the account's\n"
-        "            balance of a pair's base coin is its position, which the strategy closes when it stops";
+        "            balance of a pair's base coin is its position, which the strategy closes when it stops\n"
+        "  --questdb writes the market data, orders and positions to QuestDB over HTTP (port 9000 by default),\n"
+        "            to tables it makes, each named after --questdb-prefix if given, as demo_trades";
 
     // The options `args` give, the program's name not among them, the strategy and its
     // parameters as the file --config names has them: what they are worth is told when the

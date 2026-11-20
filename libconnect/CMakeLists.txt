@@ -27,6 +27,7 @@ add_library(connect STATIC
         lib/connect/https/error/HttpsError.cpp
         lib/connect/https/message/HttpsResponse.cpp
         lib/connect/https/details/Session.cpp
+        lib/connect/ilp/IlpAuthorization.cpp
         lib/connect/ilp/IlpBuffer.cpp
         lib/connect/ilp/IlpClient.cpp
         lib/connect/ilp/error/IlpErrc.cpp

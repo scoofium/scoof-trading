@@ -6,12 +6,11 @@
 
 #include <boost/asio/post.hpp>
 
-#include <openssl/base64.h>
-
 #include "connect/https/HttpsConnection.h"
 #include "connect/https/error/HttpsError.h"
 #include "connect/https/message/HttpMethod.h"
 #include "connect/https/message/HttpsRequest.h"
+#include "connect/ilp/IlpAuthorization.h"
 #include "connect/ilp/details/ServerReplies.h"
 
 namespace scoof::ilp::detail {
@@ -29,28 +28,6 @@ namespace scoof::ilp::detail {
         bool retriable_status(const unsigned status) noexcept {
             constexpr std::array<unsigned, 9> RETRIABLE{500, 503, 504, 507, 509, 523, 524, 529, 599};
             return std::ranges::contains(RETRIABLE, status);
-        }
-
-        [[nodiscard]]
-        std::string base64(const std::string_view text) {
-            std::size_t size = 0;
-            static_cast<void>(EVP_EncodedLength(&size, text.size())); // false only past SIZE_MAX
-            std::string encoded(size, '\0');
-            const auto written = EVP_EncodeBlock(reinterpret_cast<std::uint8_t*>(encoded.data()),
-                                                 reinterpret_cast<const std::uint8_t*>(text.data()), text.size());
-            encoded.resize(written); // without the terminating null EVP_EncodedLength counts
-            return encoded;
-        }
-
-        [[nodiscard]]
-        std::string authorization_of(const IlpOptions& options) {
-            if (!options.token.empty()) {
-                return "Bearer " + options.token;
-            }
-            if (!options.username.empty()) {
-                return "Basic " + base64(options.username + ":" + options.password);
-            }
-            return {};
         }
 
         // A request that got no answer: whether it may get one if sent again.
@@ -91,7 +68,7 @@ namespace scoof::ilp::detail {
         _io(context.io),
         _http(std::move(http)),
         _options(std::move(options)),
-        _authorization(authorization_of(_options)),
+        _authorization(ilp_authorization(_options)),
         _retry_timer(_io) {}
 
     void Sender::on_loop(std::move_only_function<void(Sender&)> work) {

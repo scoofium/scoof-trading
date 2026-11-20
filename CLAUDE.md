@@ -148,7 +148,8 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   to `max_request_bytes`, past `max_pending_bytes` dropped and counted (`IlpStats`), the
   server's `/settings` asked first for the versions it takes, a batch it could not be reached
   for or was busy for sent again until `retry_timeout`, one it refused lost and told to
-  `on_failure` (`IlpFailure`, with what QuestDB said). Its tests run against
+  `on_failure` (`IlpFailure`, with what QuestDB said); `ilp_authorization()`, the header
+  of its credentials, for QuestDB's other endpoints too. Its tests run against
   `connect_test_support`'s `HttpTestServer`. `connect_redis` is its Redis client (`RedisClient`, over Boost.Redis, RESP3), a target
   of its own so that programs without one don't build Boost.Redis: pipelined requests with a
   timeout each, replies viewed in place (`RedisReplies`), and subscriptions sent again on each
@@ -246,7 +247,7 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   from a thread of its own, so that trading never waits for the console or a log file; it
   drops and counts what the writer has no room for, and writes errors to the standard error at
   once.
-- **librobot** (`robot`, `robot_live`, `robot_backtest`, namespace
+- **librobot** (`robot`, `robot_live`, `robot_quest`, `robot_backtest`, namespace
   `scoof::robot`): what runs strategies, knowing no strategy and no venue; a program gives it
   both. Separate libraries, so that a live program never links the simulation, nor a backtest
   the venues.
@@ -275,7 +276,18 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   - `robot/live/` (`robot_live`): options (`--reserve COIN=AMOUNT` for the coins of the account
     that are not the strategy's, which it would otherwise hold as its position and close), API key, shutdown, on a `LiveNode` through a
     `live::Venue` the program gives (`RobotVenue`: its name and default instrument), and the
-    program's addon, if it gives one.
+    program's addon, if it gives one (`--questdb HOST[:PORT]`, `--questdb-prefix` are the
+    options of the program's QuestDB addon).
+  - `robot/quest/` (`robot_quest`): `quest_addon()`, the addon that writes to QuestDB. Its
+    `TableSetup` makes the tables through `/exec` on the node's loop (each a `CREATE TABLE IF NOT
+    EXISTS`, tried again every `setup_retry` until made); its `QuestWriter`, on the node's
+    thread, writes libquest's lines of the market the strategies take (from the bus, after
+    them), each order after every event, each fill, and each position when it moves and every
+    `positions_every`, valued at its closing price, keeping them until the tables are made and
+    handing them to an `IlpClient` on a loop and a thread of the addon's own every
+    `flush_every`; what the client fails at it hands back through `IlpFailures`, reported from
+    the node's thread, once until lines are taken again. On stopping, the positions once more,
+    and a few seconds for what is still to go.
   - `robot/backtest/` (`robot_backtest`): `run_plan()` over any data sources on a `SimVenue`,
     which the tests use, `report()` for the summary, with libsim's statistics of it,
     `write_results()` for `--out DIR`, and `run_backtest()`, which reads
@@ -303,8 +315,9 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   and added there, and nowhere else. `scoof/config/` has a strategy file of each, which a
   test keeps runnable. The
   programs are all that know the venues: `app/main.cpp` links `live_bybit` and `live_okx` and
-  gives each its name and default instrument, and `--log FILE` for the report in a file, each
-  line stamped; `app/backtest_main.cpp` links the adapters, reads
+  gives each its name and default instrument, `--log FILE` for the report in a file, each
+  line stamped, and `--questdb` the QuestDB addon, its credentials from `SCOOF_QUESTDB_TOKEN`
+  or `SCOOF_QUESTDB_USER` and `SCOOF_QUESTDB_PASSWORD`; `app/backtest_main.cpp` links the adapters, reads
   saved instrument lists with the venues' `InstrumentLoader::read_saved()`, and knows the
   layout of the recordings in `data/`.
 - **cli** (in `apps/common/`: `cli`, namespace `scoof::cli`, on libtools alone): what the

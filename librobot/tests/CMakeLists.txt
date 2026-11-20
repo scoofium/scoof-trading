@@ -8,3 +8,5 @@ add_test_executable(robot_backtest_options_test     backtest/options_test.cpp   
 add_test_executable(robot_backtest_instruments_test backtest/instruments_test.cpp LIBS robot_backtest)
 add_test_executable(robot_backtest_runner_test      backtest/runner_test.cpp      LIBS robot_backtest)
 add_test_executable(robot_backtest_recording_test   backtest/recording_test.cpp   LIBS robot_backtest)
+# Against a local server that answers as QuestDB does.
+add_test_executable(robot_quest_test                quest/quest_writer_test.cpp   LIBS robot_quest connect_test_support TIMEOUT 60)

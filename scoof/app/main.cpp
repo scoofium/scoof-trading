@@ -5,7 +5,10 @@
 // The API key is read from the environment, never the command line, which other users see:
 //   bybit: BYBIT_API_KEY, BYBIT_API_SECRET
 //   okx:   OKX_API_KEY, OKX_API_SECRET, OKX_API_PASSPHRASE
+// and so are the credentials of the QuestDB --questdb names, if it asks for any:
+//   SCOOF_QUESTDB_TOKEN, or SCOOF_QUESTDB_USER and SCOOF_QUESTDB_PASSWORD
 
+#include <cstdlib>
 #include <expected>
 #include <format>
 #include <memory>
@@ -28,6 +31,7 @@
 #include "robot/live/RobotOptions.h"
 #include "robot/live/RobotRunner.h"
 #include "robot/live/RobotVenue.h"
+#include "robot/quest/QuestAddon.h"
 #include "robot/setup/OptionErrc.h"
 #include "robot/setup/OptionError.h"
 #include "robot/strategy/StrategyRegistry.h"
@@ -64,6 +68,24 @@ namespace {
         }
         return std::make_unique<AsyncReporter>(std::move(*file),
                                                AsyncReporter::Options{.least = least, .errors = AsyncReporter::Errors::stderr_and_sink, .stamped = true});
+    }
+
+    // The value of the environment variable `name`, or empty when it is not set.
+    std::string from_environment(const char* name) {
+        const char* value = std::getenv(name);
+        return value != nullptr ? std::string(value) : std::string();
+    }
+
+    // What writes to the QuestDB --questdb names, if it names one.
+    scoof::robot::RobotAddonFactory quest_addon(const scoof::robot::RobotOptions& options, const scoof::io::IOContext& context) {
+        if (options.questdb_host.empty()) {
+            return {};
+        }
+        scoof::ilp::IlpOptions quest;
+        quest.username = from_environment("SCOOF_QUESTDB_USER");
+        quest.password = from_environment("SCOOF_QUESTDB_PASSWORD");
+        quest.token = from_environment("SCOOF_QUESTDB_TOKEN");
+        return scoof::robot::quest_addon(context, {.host = options.questdb_host, .port = options.questdb_port}, std::move(quest), {.table_prefix = options.questdb_prefix});
     }
 }
 
@@ -104,5 +126,5 @@ int main(const int argc, char** argv) {
         std::println(stderr, "error: no venue {}: bybit or okx\n{}", options->venue, usage());
         return 2;
     }
-    return scoof::robot::run_robot(context, *venue, *options, **reporter, strategies);
+    return scoof::robot::run_robot(context, *venue, *options, **reporter, strategies, quest_addon(*options, context));
 }

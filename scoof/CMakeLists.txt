@@ -26,7 +26,7 @@ strict_build_mode(scoof)
 if (SCOOF_BUILD_EXAMPLES)
     add_executable(scoof_robot app/main.cpp)
     strict_build_mode(scoof_robot)
-    target_link_libraries(scoof_robot PRIVATE scoof robot_live live_bybit live_okx)
+    target_link_libraries(scoof_robot PRIVATE scoof robot_live robot_quest live_bybit live_okx)
 
     add_executable(scoof_backtest app/backtest_main.cpp)
     strict_build_mode(scoof_backtest)
