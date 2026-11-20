@@ -7,7 +7,7 @@
 
 #include "connect/ilp/error/IlpFailure.h"
 
-namespace scoof::robot {
+namespace scoof::quest {
     // What an IlpClient tells of failing, from its own thread, kept for the node's thread to
     // report: the latest failure and how many batches failed since taken.
     //

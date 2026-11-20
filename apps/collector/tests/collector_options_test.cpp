@@ -91,6 +91,20 @@ TEST(CollectorOptionsTest, RedisIsWrittenToWhenNamed) {
     EXPECT_EQ(scoof::collector::parse_collector_options(prefix_alone).error().errc, OptionErrc::conflict);
 }
 
+TEST(CollectorOptionsTest, QuestDbIsWrittenToWhenNamed) {
+    const auto options = parse({"--questdb", "quest.local:9100", "--questdb-prefix", "rec_"});
+    ASSERT_TRUE(options) << options.error().detail;
+    EXPECT_EQ(options->questdb_host, "quest.local");
+    EXPECT_EQ(options->questdb_port, "9100");
+    EXPECT_EQ(options->questdb_prefix, "rec_");
+    EXPECT_EQ(parse({"--questdb", "localhost"})->questdb_port, "9000");
+    EXPECT_EQ(parse({})->questdb_host, ""); // none by default
+
+    EXPECT_EQ(parse({"--questdb", "localhost:0"}).error().detail, "--questdb localhost:0: a host, and perhaps :port");
+    EXPECT_EQ(parse({"--questdb", "localhost", "--questdb-prefix", ""}).error().errc, OptionErrc::invalid_value);
+    EXPECT_EQ(parse({"--questdb-prefix", "rec_"}).error().errc, OptionErrc::conflict);
+}
+
 TEST(CollectorOptionsTest, RefusesAVenueOrValueThatIsNone) {
     const auto venue = parse({"--venue", "binance"});
     ASSERT_FALSE(venue);

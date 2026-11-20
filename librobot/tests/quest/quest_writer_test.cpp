@@ -1,6 +1,6 @@
-// Tests for QuestWriter, TableSetup and the addon, against a local server that answers as
-// QuestDB does: what the robot writes of the market, its orders and positions, when, and what it
-// says when QuestDB is not there or refuses.
+// Tests for QuestWriter and the addon, against a local server that answers as QuestDB does:
+// what the robot writes of the market, its orders and positions, and when. libquest's tests test
+// the sink it writes through.
 
 #include <atomic>
 #include <chrono>
@@ -17,9 +17,6 @@
 
 #include <gtest/gtest.h>
 
-#include "HttpTestServer.h"
-#include "connect/https/HttpsClient.h"
-#include "connect/ilp/IlpClient.h"
 #include "connect/io/IOContext.h"
 #include "engine/execution/ExecutionClient.h"
 #include "engine/time/ManualClock.h"
@@ -43,24 +40,24 @@
 #include "model/tick/TradeTick.h"
 #include "output/report/RecordingReporter.h"
 #include "robot/Robot.h"
-#include "robot/quest/IlpFailures.h"
+#include "quest/sink/QuestSink.h"
 #include "robot/quest/QuestAddon.h"
 #include "robot/quest/QuestWriter.h"
-#include "robot/quest/TableSetup.h"
 #include "robot/setup/RobotRun.h"
 #include "robot/setup/TradingPlan.h"
+#include "support/QuestTestServer.h"
 
 namespace {
     using namespace std::chrono_literals;
     using namespace scoof;
     using output::RecordingReporter;
     using output::ReportLevel;
-    using robot::IlpFailures;
+    using Node = robot::Node;
+    using quest::QuestSink;
+    using quest::QuestSinkConfig;
+    using quest::test::QuestTestServer;
     using robot::QuestWriter;
     using robot::QuestWriterConfig;
-    using Node = robot::Node;
-    using test::HttpReceived;
-    using test::HttpTestServer;
 
     constexpr std::string_view BTC = "BTCUSDT-LINEAR.BYBIT"; // prices at 0.1, sizes at 0.001
 
@@ -90,99 +87,43 @@ namespace {
         void cancel(const Order&) override {}
     };
 
-    // QuestDB as the tests need it: its settings, its /exec, and its /write, which takes what
-    // it is sent, or refuses it while `refusing`.
-    class Quest final {
-    public:
-        Quest():
-            server([this](const HttpReceived& request) -> HttpTestServer::Reply {
-                if (request.target == "/settings") {
-                    return HttpTestServer::Respond{.body = R"({"config":{"line.proto.support.versions":[1,2,3]}})"};
-                }
-                if (request.target.starts_with("/exec")) {
-                    if (refusing_exec.load()) {
-                        return HttpTestServer::Respond{.status = 400, .body = R"({"error":"no"})"};
-                    }
-                    return HttpTestServer::Respond{.body = R"({"ddl":"OK"})"};
-                }
-                if (refusing.load()) {
-                    return HttpTestServer::Respond{.status = 400, .body = R"({"message":"bad line","line":1})", .headers = {{"Content-Type", "application/json"}}};
-                }
-                return HttpTestServer::Respond{.status = 204};
-            }) {}
-
-        // The lines written so far, every body of /write one after the other.
-        [[nodiscard]]
-        std::string lines() const {
-            std::string all;
-            for (const auto& request: server.received()) {
-                if (request.target.starts_with("/write") && !refusing.load()) {
-                    all += request.body;
-                }
-            }
-            return all;
-        }
-
-        [[nodiscard]]
-        std::vector<std::string> statements() const {
-            std::vector<std::string> made;
-            for (const auto& request: server.received()) {
-                if (request.target.starts_with("/exec?query=")) {
-                    made.push_back(request.target.substr(std::string_view("/exec?query=").size()));
-                }
-            }
-            return made;
-        }
-
-        std::atomic<bool> refusing{false};
-        std::atomic<bool> refusing_exec{false};
-        HttpTestServer server;
-    };
-
-    // How many times `text` holds `part`.
     std::size_t count_of(const std::string_view text, const std::string_view part) {
-        std::size_t count = 0;
-        for (auto at = text.find(part); at != std::string_view::npos; at = text.find(part, at + part.size())) {
-            ++count;
-        }
-        return count;
+        return QuestTestServer::count_of(text, part);
     }
 
     class QuestWriterTest: public ::testing::Test {
     protected:
         QuestWriterTest():
-            _client(make_client()),
             _node(_clock, {}, instruments()) {
             if (!_node.execution().register_client(std::make_unique<SilentClient>()) || !_node.execution().start()) {
                 throw std::logic_error("the execution engine would not start");
             }
         }
 
-        ilp::IlpClient make_client() {
-            auto client = ilp::IlpClient::create(_context, {.host = "localhost", .port = quest.server.port()},
-                                                 {.retry_timeout = 0ms, .on_failure = [this](const ilp::IlpFailure& failure) { failures.add(failure); }});
-            if (!client) {
-                throw std::system_error(client.error());
+        // A writer through a sink of its own, whose tables are made before it returns.
+        QuestWriter& writer(QuestSinkConfig sink = {}, QuestWriterConfig config = {}) {
+            sink.flush_every = 0ms; // the tests flush
+            auto made = QuestSink::create(_context, {.host = "localhost", .port = quest.port()}, {.retry_timeout = 0ms}, reporter, std::move(sink));
+            if (!made) {
+                throw std::system_error(made.error());
             }
-            return std::move(*client);
-        }
-
-        QuestWriter& writer(QuestWriterConfig config = {}) {
-            _writer = std::make_unique<QuestWriter>(_node, _client, failures, reporter, std::move(config));
-            return *_writer;
-        }
-
-        // Runs the client's loop until everything handed to it is done with.
-        void drain() {
-            bool done = false;
-            _client.flush([&] { done = true; });
+            _sink = std::move(*made);
+            _writer = std::make_unique<QuestWriter>(_node, *_sink, config);
             const auto end = std::chrono::steady_clock::now() + 5s;
-            while (!done && std::chrono::steady_clock::now() < end) {
+            while (!_sink->ready() && std::chrono::steady_clock::now() < end) {
                 if (_context.poll() == 0) {
                     std::this_thread::sleep_for(1ms);
                 }
             }
-            ASSERT_TRUE(done) << "the client did not finish sending";
+            if (!_sink->ready()) {
+                throw std::runtime_error("the tables were not made");
+            }
+            return *_writer;
+        }
+
+        // Sends all that was written, and waits for it.
+        void drain() {
+            ASSERT_TRUE(_sink->flush_and_wait(5s)) << "the client did not finish sending";
         }
 
         void advance(const std::chrono::milliseconds by) {
@@ -234,38 +175,22 @@ namespace {
             return _context;
         }
 
-        Quest quest;
-        IlpFailures failures;
+        QuestTestServer quest;
         RecordingReporter reporter;
 
     private:
-        io::IOContext _context; // before the client, which runs on it
-        ilp::IlpClient _client;
+        io::IOContext _context; // before the sink, which is at home on it
         ManualClock _clock;
         Node _node;
-        std::unique_ptr<QuestWriter> _writer; // last, as it listens to the node
+        std::unique_ptr<QuestSink> _sink;
+        std::unique_ptr<QuestWriter> _writer; // last, as it listens to the node and writes to the sink
     };
 }
 
-TEST_F(QuestWriterTest, NothingGoesBeforeTheTablesAreMade) {
-    auto& quest_writer = writer();
-    trade(670000);
-    advance(1s);
-    drain();
-    EXPECT_EQ(quest.lines(), "");
-
-    quest_writer.tables_ready();
-    drain();
-    EXPECT_TRUE(quest.lines().starts_with("trades,instrument=BTCUSDT-LINEAR.BYBIT,aggressor=buyer ")) << quest.lines();
-    EXPECT_EQ(quest_writer.stats().rows_written, 1u);
-}
-
 TEST_F(QuestWriterTest, TheMarketTheStrategiesTakeIsWrittenAsItComes) {
-    auto& quest_writer = writer();
-    quest_writer.tables_ready();
+    writer();
     trade(670000);
     quote(669990, 670010);
-    advance(250ms); // the next flush
     drain();
 
     const auto lines = quest.lines();
@@ -273,39 +198,10 @@ TEST_F(QuestWriterTest, TheMarketTheStrategiesTakeIsWrittenAsItComes) {
     EXPECT_EQ(count_of(lines, "quotes,"), 1u) << lines;
 }
 
-TEST_F(QuestWriterTest, ABookIsWrittenFromItsFirstSnapshot) {
-    auto& quest_writer = writer({.book_depth = 2});
-    quest_writer.tables_ready();
-    book({OrderBookDelta::update(BookSide::Bid, Price(670000, 1), Quantity(1, 3))}, false, 1);
-    book({OrderBookDelta::update(BookSide::Bid, Price(670000, 1), Quantity(1, 3)), OrderBookDelta::update(BookSide::Ask, Price(670010, 1), Quantity(2, 3))}, true, 2);
-    // Stale: the book waits for the next snapshot.
-    book({OrderBookDelta::update(BookSide::Bid, Price(670005, 1), Quantity(1, 3))}, false, 1);
-    book({OrderBookDelta::update(BookSide::Bid, Price(670005, 1), Quantity(1, 3))}, false, 3);
-    quest_writer.flush();
-    drain();
-
-    EXPECT_EQ(count_of(quest.lines(), "books,instrument=BTCUSDT-LINEAR.BYBIT bids=="), 1u) << quest.lines();
-    EXPECT_EQ(quest_writer.stats().books_refused, 1u);
-}
-
-TEST_F(QuestWriterTest, NoBooksAreWrittenOfNoDepth) {
-    auto& quest_writer = writer({.book_depth = 0});
-    quest_writer.tables_ready();
-    book({OrderBookDelta::update(BookSide::Bid, Price(670000, 1), Quantity(1, 3))}, true, 1);
-    quest_writer.flush();
-    drain();
-    EXPECT_EQ(quest.lines(), "");
-    for (const auto& statement: quest_writer.create_tables()) {
-        EXPECT_EQ(statement.find("books"), std::string::npos) << statement;
-    }
-}
-
 TEST_F(QuestWriterTest, EachEventOfAnOrderWritesItAndAFillItsPosition) {
-    auto& quest_writer = writer();
-    quest_writer.tables_ready();
+    writer();
     quote(670100, 670200);
     buy("o-1", 2, 670000);
-    quest_writer.flush();
     drain();
 
     const auto lines = quest.lines();
@@ -317,19 +213,16 @@ TEST_F(QuestWriterTest, EachEventOfAnOrderWritesItAndAFillItsPosition) {
 }
 
 TEST_F(QuestWriterTest, PositionsAreWrittenAgainEveryWhile) {
-    auto& quest_writer = writer({.positions_every = 5s});
-    quest_writer.tables_ready();
+    writer({}, {.positions_every = 5s});
     buy("o-1", 2, 670000);
     advance(5s);
     advance(5s);
-    quest_writer.flush();
     drain();
     EXPECT_EQ(count_of(quest.lines(), "positions,"), 3u) << quest.lines();
 }
 
 TEST_F(QuestWriterTest, FinishWritesThePositionsOnceMore) {
-    auto& quest_writer = writer({.positions_every = 0ms});
-    quest_writer.tables_ready();
+    auto& quest_writer = writer({}, {.positions_every = 0ms});
     buy("o-1", 2, 670000);
     quest_writer.finish();
     drain();
@@ -338,9 +231,7 @@ TEST_F(QuestWriterTest, FinishWritesThePositionsOnceMore) {
 
 TEST_F(QuestWriterTest, TheTablesArePrefixed) {
     auto& quest_writer = writer({.table_prefix = "demo_"});
-    quest_writer.tables_ready();
     trade(670000);
-    quest_writer.flush();
     drain();
     EXPECT_TRUE(quest.lines().starts_with("demo_trades,")) << quest.lines();
     const auto statements = quest_writer.create_tables();
@@ -350,111 +241,26 @@ TEST_F(QuestWriterTest, TheTablesArePrefixed) {
     }
 }
 
-TEST_F(QuestWriterTest, LostBatchesAreToldOnceUntilLinesAreTakenAgain) {
-    auto& quest_writer = writer();
-    quest_writer.tables_ready();
-    quest.refusing = true;
-    trade(670000);
-    quest_writer.flush();
-    drain();
-    trade(670001);
-    quest_writer.flush();
-    drain();
-    quest_writer.flush(); // reports what the second batch's failure was
-    ASSERT_EQ(reporter.lines(ReportLevel::error).size(), 1u);
-    EXPECT_NE(reporter.lines(ReportLevel::error)[0].find("the server refused the lines: bad line"), std::string::npos) << reporter.lines(ReportLevel::error)[0];
-
-    quest.refusing = false;
-    trade(670002);
-    quest_writer.flush();
-    drain();
-    quest_writer.flush();
-    EXPECT_EQ(reporter.lines(ReportLevel::error).size(), 1u);
-    const auto infos = reporter.lines(ReportLevel::info);
-    ASSERT_FALSE(infos.empty());
-    EXPECT_EQ(infos.back(), "questdb: lines taken again");
-}
-
-TEST_F(QuestWriterTest, LinesBeyondTheLargestBufferAreDroppedWhileTheTablesAreNotMade) {
-    auto& quest_writer = writer({.max_buffer_bytes = 100});
-    for (int i = 0; i < 10; ++i) {
-        trade(670000 + i);
-    }
-    EXPECT_GT(quest_writer.stats().rows_dropped, 0u);
-    ASSERT_EQ(reporter.lines(ReportLevel::error).size(), 1u);
-    EXPECT_EQ(reporter.lines(ReportLevel::error)[0], "questdb: the tables are not made yet; dropping lines meanwhile");
-}
-
-TEST(TableSetupTest, QueriesAreUrlEncoded) {
-    EXPECT_EQ(robot::url_encoded(R"(CREATE TABLE "a b" (x LONG);)"), "CREATE%20TABLE%20%22a%20b%22%20%28x%20LONG%29%3B");
-    EXPECT_EQ(robot::url_encoded("ok-_.~09AZaz"), "ok-_.~09AZaz");
-    EXPECT_EQ(robot::url_encoded("ü"), "%C3%BC");
-}
-
-TEST(TableSetupTest, MakesEachTableThenSaysItIsReady) {
-    Quest quest;
-    const io::IOContext context;
-    RecordingReporter reporter;
-    auto client = https::HttpsClient::create(context, {.host = "localhost", .port = quest.server.port()}, {.tls = false});
-    ASSERT_TRUE(client);
-    bool ready = false;
-    const robot::TableSetup setup(context, std::move(*client), "Bearer secret", {"CREATE A;", "CREATE B;"}, reporter, 50ms, [&] {
-        ready = true;
-        context.stop();
-    });
-    const auto stop = context.after(5s, [&] { context.stop(); });
-    context.run();
-
-    EXPECT_TRUE(ready);
-    EXPECT_TRUE(setup.done());
-    EXPECT_EQ(quest.statements(), (std::vector<std::string>{"CREATE%20A%3B", "CREATE%20B%3B"}));
-    for (const auto& request: quest.server.received()) {
-        EXPECT_EQ(request.header("Authorization"), "Bearer secret");
-    }
-}
-
-TEST(TableSetupTest, ATableRefusedIsToldOnceAndTriedAgain) {
-    Quest quest;
-    quest.refusing_exec = true;
-    const io::IOContext context;
-    RecordingReporter reporter;
-    auto client = https::HttpsClient::create(context, {.host = "localhost", .port = quest.server.port()}, {.tls = false});
-    ASSERT_TRUE(client);
-    bool ready = false;
-    const robot::TableSetup setup(context, std::move(*client), "", {"CREATE A;"}, reporter, 20ms, [&] {
-        ready = true;
-        context.stop();
-    });
-    const auto heal = context.after(150ms, [&] { quest.refusing_exec = false; });
-    const auto stop = context.after(5s, [&] { context.stop(); });
-    context.run();
-
-    EXPECT_TRUE(ready);
-    EXPECT_GT(quest.statements().size(), 2u);
-    ASSERT_EQ(reporter.lines(ReportLevel::error).size(), 1u);
-    EXPECT_NE(reporter.lines(ReportLevel::error)[0].find(R"(400 {"error":"no"})"), std::string::npos) << reporter.lines(ReportLevel::error)[0];
-    EXPECT_EQ(reporter.lines(ReportLevel::info).back(), "questdb: tables made");
-}
-
 TEST_F(QuestWriterTest, TheAddonMakesTheTablesThenWritesUntilItIsDestroyed) {
-    const auto factory = robot::quest_addon(context(), {.host = "localhost", .port = quest.server.port()}, {}, {.table_prefix = "t_"});
+    const auto factory = robot::quest_addon(context(), {.host = "localhost", .port = quest.port()}, {}, {.table_prefix = "t_"});
     const robot::TradingPlan plan{};
     const robot::RobotRun run{.plan = plan, .venue = "bybit", .environment = "demo"};
     auto addon = factory(node(), run, reporter);
     ASSERT_NE(addon, nullptr);
 
-    // The tables are made on the node's loop, this test's.
+    // The tables are made on the node's loop, this test's; the trade written before goes once
+    // they are, and not before: its line reaching the server is what says they are made. (The
+    // server having all nine statements does not: the last answer may not have come back yet.)
+    trade(670000);
     const auto end = std::chrono::steady_clock::now() + 5s;
-    while (quest.statements().size() < 9 && std::chrono::steady_clock::now() < end) {
+    while (quest.lines().empty() && std::chrono::steady_clock::now() < end) {
         if (context().poll() == 0) {
             std::this_thread::sleep_for(1ms);
         }
     }
     ASSERT_EQ(quest.statements().size(), 9u);
-    for (int i = 0; i < 10 && context().poll() > 0; ++i) {
-    }
+    ASSERT_FALSE(quest.lines().empty()) << "the tables were not made";
 
-    trade(670000);
     buy("o-1", 2, 670000);
     addon.reset(); // writes the positions once more, and waits for the lines to go
 

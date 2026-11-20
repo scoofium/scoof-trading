@@ -21,6 +21,7 @@
 #include "collector/CollectorErrc.h"
 #include "collector/CollectorError.h"
 #include "collector/MarketCollector.h"
+#include "collector/MarketTap.h"
 #include "connect/io/IOContext.h"
 #include "connect/io/Timer.h"
 #include "model/domain/InstrumentId.h"
@@ -63,20 +64,27 @@ namespace scoof::collector {
     // instrument is in.
     using SaveInstruments = std::function<std::expected<void, CollectorError>(const InstrumentId& instrument, const std::filesystem::path& directory)>;
 
-    // The callbacks of a venue's MarketFeed that record what it hands on to `collector`, and say
-    // what goes wrong to `reporter`: outages above all, as what a stream carried while it was down
-    // is missing from the files. `LoadError` is the venue's InstrumentLoadError. Both must
-    // outlive the feed.
+    // The callbacks of a venue's MarketFeed that record what it hands on to `collector`, and to
+    // `tap` after, if given, and say what goes wrong to `reporter`: outages above all, as what a
+    // stream carried while it was down is missing from the files. `LoadError` is the venue's
+    // InstrumentLoadError. All three must outlive the feed.
     template<typename LoadError>
     [[nodiscard]]
-    adapter::MarketFeedCallbacks<LoadError> recording_callbacks(MarketCollector& collector, output::Reporter& reporter) {
+    adapter::MarketFeedCallbacks<LoadError> recording_callbacks(MarketCollector& collector, output::Reporter& reporter, MarketTap* tap = nullptr) {
+        // Recorded, then tapped, if there is a tap.
+        const auto both = [&collector, tap](const auto& item) {
+            collector.record(item);
+            if (tap != nullptr) {
+                tap->take(item);
+            }
+        };
         return adapter::MarketFeedCallbacks<LoadError>{
-            .on_quote = [&collector](const QuoteTick& quote) { collector.record(quote); },
-            .on_trade = [&collector](const TradeTick& trade) { collector.record(trade); },
+            .on_quote = [both](const QuoteTick& quote) { both(quote); },
+            .on_trade = [both](const TradeTick& trade) { both(trade); },
             .on_bar = {},
-            .on_book = [&collector](const OrderBookDeltas& book) { collector.record(book); },
-            .on_funding = [&collector](const FundingRate& funding) { collector.record(funding); },
-            .on_liquidation = [&collector](const Liquidation& liquidation) { collector.record(liquidation); },
+            .on_book = [both](const OrderBookDeltas& book) { both(book); },
+            .on_funding = [both](const FundingRate& funding) { both(funding); },
+            .on_liquidation = [both](const Liquidation& liquidation) { both(liquidation); },
             .on_refused = [&reporter](const std::string_view topic) { reporter.error("the venue has no {}: not recorded", topic); },
             .on_instrument_error = [&reporter](const LoadError& error) {
                 reporter.error("loading the instruments failed, trying again: {}", error.detail);

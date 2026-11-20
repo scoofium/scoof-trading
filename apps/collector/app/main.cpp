@@ -9,7 +9,8 @@
 //
 // The password of the Redis server --redis names, if it asks for one, comes from the
 // environment, never the command line: SCOOF_REDIS_PASSWORD, and SCOOF_REDIS_USER for a user
-// other than "default", as scoof_robot takes them.
+// other than "default"; so do the credentials of the QuestDB --questdb names, as scoof_robot
+// takes them: SCOOF_QUESTDB_TOKEN, or SCOOF_QUESTDB_USER and SCOOF_QUESTDB_PASSWORD.
 
 #include <chrono>
 #include <cstdio>
@@ -42,10 +43,13 @@
 #include "collector/CollectorOptions.h"
 #include "collector/InstrumentPages.h"
 #include "collector/MarketCollector.h"
+#include "collector/MarketTap.h"
 #include "collector/Recording.h"
+#include "collector/quest/QuestTap.h"
 #include "collector/redis/CollectorPublisher.h"
 #include "collector/redis/CollectorPublisherConfig.h"
 #include "connect/https/HttpsClient.h"
+#include "connect/ilp/IlpOptions.h"
 #include "connect/io/IOContext.h"
 #include "connect/redis/RedisClient.h"
 #include "connect/redis/RedisOptions.h"
@@ -55,6 +59,7 @@
 #include "output/report/ConsoleReporter.h"
 #include "output/report/ReportLevel.h"
 #include "output/report/Reporter.h"
+#include "quest/sink/QuestSink.h"
 #include "store/recording/RecordingLayout.h"
 
 namespace {
@@ -90,7 +95,7 @@ namespace {
     constexpr std::string_view OKX_INSTRUMENTS_PATH = "/api/v5/public/instruments";
 
     int record_bybit(const scoof::io::IOContext& context, collector::MarketCollector& market, const collector::RecordingPlan& plan, scoof::output::Reporter& reporter,
-                     const Monitoring& monitoring) {
+                     const Monitoring& monitoring, collector::MarketTap* tap) {
         // The feed loads the lists of the categories recorded only: each is a request or more.
         std::set<scoof::bybit::Category> categories;
         for (const std::string& id: plan.instruments) {
@@ -120,13 +125,13 @@ namespace {
         scoof::Currencies currencies;
         scoof::adapter::bybit::MarketFeed feed(context, pages.keeping(scoof::adapter::fetch_with(*http), std::string(BYBIT_INSTRUMENTS_PATH)), instruments, currencies,
                                                {.categories = std::vector(categories.begin(), categories.end())},
-                                               collector::recording_callbacks<scoof::adapter::bybit::InstrumentLoadError>(market, reporter));
+                                               collector::recording_callbacks<scoof::adapter::bybit::InstrumentLoadError>(market, reporter, tap));
         const auto publisher = publishing(monitoring, context, market, [&feed] { return feed.stats(); }, reporter);
         return collector::run_recording(context, feed, instruments, market, plan, reporter, save);
     }
 
     int record_okx(const scoof::io::IOContext& context, collector::MarketCollector& market, const collector::RecordingPlan& plan, scoof::output::Reporter& reporter,
-                   const Monitoring& monitoring) {
+                   const Monitoring& monitoring, collector::MarketTap* tap) {
         auto http = scoof::https::HttpsClient::create(context, {.host = std::string(scoof::okx::REST_HOST)});
         if (!http) {
             std::println(stderr, "error: {}", http.error().message());
@@ -140,7 +145,7 @@ namespace {
         scoof::Instruments instruments;
         scoof::Currencies currencies;
         scoof::adapter::okx::MarketFeed feed(context, pages.keeping(scoof::adapter::fetch_with(*http), std::string(OKX_INSTRUMENTS_PATH)), instruments, currencies, {},
-                                             collector::recording_callbacks<scoof::adapter::okx::InstrumentLoadError>(market, reporter));
+                                             collector::recording_callbacks<scoof::adapter::okx::InstrumentLoadError>(market, reporter, tap));
         const auto publisher = publishing(monitoring, context, market, [&feed] { return feed.stats(); }, reporter);
         return collector::run_recording(context, feed, instruments, market, plan, reporter, save);
     }
@@ -208,9 +213,34 @@ int main(const int argc, char** argv) {
         reporter.info("writing how the recording goes to Redis at {}:{}, under {}:", options->redis_host, options->redis_port, options->redis_prefix);
     }
     collector::MarketCollector market({.directory = options->out, .period = options->period});
-    switch (options->venue) {
-        case cli::Venue::bybit: return record_bybit(context, market, plan, reporter, monitoring);
-        case cli::Venue::okx:   return record_okx(context, market, plan, reporter, monitoring);
+    // The QuestDB --questdb names, if it names one: before the feed, whose callbacks write to it,
+    // and closed, what is left sent, once the recording is over.
+    std::unique_ptr<scoof::quest::QuestSink> sink;
+    std::unique_ptr<collector::QuestTap> tap;
+    if (!options->questdb_host.empty()) {
+        const cli::EnvLookup env = cli::process_environment();
+        scoof::ilp::IlpOptions quest;
+        quest.username = cli::environment_value(env, "SCOOF_QUESTDB_USER").value_or("");
+        quest.password = cli::environment_value(env, "SCOOF_QUESTDB_PASSWORD").value_or("");
+        quest.token = cli::environment_value(env, "SCOOF_QUESTDB_TOKEN").value_or("");
+        auto made = scoof::quest::QuestSink::create(context, {.host = options->questdb_host, .port = options->questdb_port}, quest, reporter,
+                                                    {.table_prefix = options->questdb_prefix});
+        if (!made) {
+            std::println(stderr, "error: no QuestDB client of {}:{}: {}", options->questdb_host, options->questdb_port, made.error().message());
+            return 1;
+        }
+        sink = std::move(*made);
+        tap = std::make_unique<collector::QuestTap>(*sink, plan.data);
+        reporter.info("writing the recording to QuestDB at {}:{} too{}", options->questdb_host, options->questdb_port,
+                      options->questdb_prefix.empty() ? std::string() : ", tables named " + options->questdb_prefix + "...");
     }
-    return 2;
+    int code = 2;
+    switch (options->venue) {
+        case cli::Venue::bybit: code = record_bybit(context, market, plan, reporter, monitoring, tap.get()); break;
+        case cli::Venue::okx:   code = record_okx(context, market, plan, reporter, monitoring, tap.get()); break;
+    }
+    if (sink) {
+        sink->close();
+    }
+    return code;
 }

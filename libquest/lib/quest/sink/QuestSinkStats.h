@@ -2,10 +2,10 @@
 
 #include <cstddef>
 
-namespace scoof::robot {
-    // What a QuestWriter has done, besides what its client counts of sending.
-    struct QuestWriterStats final {
-        // Lines written to the buffer, and handed to the client.
+namespace scoof::quest {
+    // What a QuestSink has done, besides what its client counts of sending.
+    struct QuestSinkStats final {
+        // Lines written to the buffer, and so handed to the client but for those dropped.
         std::size_t rows_written{0};
         // Items written as no line: refused by the buffer, as of a count beyond a LONG, or book
         // updates the book would not take, after which it waits for a snapshot.

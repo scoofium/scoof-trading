@@ -51,14 +51,13 @@ file(GLOB QUEST_HEADERS CONFIGURE_DEPENDS lib/robot/quest/*.h)
 add_library(robot_quest STATIC
         lib/robot/quest/QuestAddon.cpp
         lib/robot/quest/QuestWriter.cpp
-        lib/robot/quest/TableSetup.cpp
 )
 target_sources(robot_quest PUBLIC
         FILE_SET HEADERS
         BASE_DIRS lib
         FILES ${QUEST_HEADERS}
 )
-target_link_libraries(robot_quest PUBLIC robot quest connect)
+target_link_libraries(robot_quest PUBLIC robot quest)
 
 strict_build_mode(robot_quest)
 

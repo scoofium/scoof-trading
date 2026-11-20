@@ -53,9 +53,10 @@ namespace scoof::collector {
         // past about 292 years.
         constexpr auto LONGEST = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::nanoseconds::max());
         constexpr auto DAY = std::chrono::minutes(std::chrono::days(1));
-        constexpr std::string_view VALUED[] = {"--venue", "--instrument", "--data", "--out", "--period", "--stats", "--seconds", "--redis", "--redis-prefix"};
+        constexpr std::string_view VALUED[] = {"--venue", "--instrument", "--data", "--out", "--period", "--stats", "--seconds", "--redis", "--redis-prefix", "--questdb", "--questdb-prefix"};
         CollectorOptions options;
-        bool prefixed = false; // --redis-prefix given
+        bool prefixed = false;       // --redis-prefix given
+        bool quest_prefixed = false; // --questdb-prefix given
         cli::ArgScanner scanner(args);
         while (const auto arg = scanner.next()) {
             if (*arg == "--help" || *arg == "-h") {
@@ -104,6 +105,21 @@ namespace scoof::collector {
                         options.redis_port = address->port;
                     }
                 }
+            } else if (*arg == "--questdb") {
+                const auto address = parse_host_port(*value);
+                if (!address) {
+                    read = std::unexpected(cli::invalid(*arg, *value, "a host, and perhaps :port"));
+                } else {
+                    options.questdb_host = address->host;
+                    if (!address->port.empty()) {
+                        options.questdb_port = address->port;
+                    }
+                }
+            } else if (*arg == "--questdb-prefix") {
+                read = cli::non_empty(*arg, *value, "a name").transform([&](const std::string_view prefix) {
+                    options.questdb_prefix = prefix;
+                    quest_prefixed = true;
+                });
             } else {
                 read = cli::non_empty(*arg, *value, "a name").transform([&](const std::string_view prefix) {
                     options.redis_prefix = prefix;
@@ -119,6 +135,9 @@ namespace scoof::collector {
         }
         if (prefixed && options.redis_host.empty()) {
             return std::unexpected(cli::OptionError{cli::OptionErrc::conflict, "--redis-prefix names Redis keys, but no --redis says where to write them"});
+        }
+        if (quest_prefixed && options.questdb_host.empty()) {
+            return std::unexpected(cli::OptionError{cli::OptionErrc::conflict, "--questdb-prefix names QuestDB tables, but no --questdb says where to write them"});
         }
         return options;
     }

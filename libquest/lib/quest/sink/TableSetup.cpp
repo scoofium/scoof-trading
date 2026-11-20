@@ -1,4 +1,4 @@
-#include "robot/quest/TableSetup.h"
+#include "quest/sink/TableSetup.h"
 
 #include <array>
 #include <format>
@@ -8,7 +8,7 @@
 #include "connect/https/HttpsConnection.h"
 #include "connect/https/message/HttpsRequest.h"
 
-namespace scoof::robot {
+namespace scoof::quest {
     namespace {
         // As much of an answer as an error tells: QuestDB's are short JSON.
         constexpr std::size_t MAX_TOLD = 300;

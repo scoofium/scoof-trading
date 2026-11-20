@@ -12,7 +12,7 @@
 #include "connect/io/Timer.h"
 #include "output/report/Reporter.h"
 
-namespace scoof::robot {
+namespace scoof::quest {
     // Makes QuestDB's tables, through its /exec, a statement at a time, each CREATE TABLE IF NOT
     // EXISTS: a table already there is kept as it is. Once all are made, `on_ready` is called,
     // once. A statement refused, or a server not there, is told to the reporter, once, and all

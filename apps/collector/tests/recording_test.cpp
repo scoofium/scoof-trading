@@ -21,6 +21,7 @@
 #include "collector/CollectorErrc.h"
 #include "collector/CollectorError.h"
 #include "collector/MarketCollector.h"
+#include "collector/MarketTap.h"
 #include "collector/Recording.h"
 #include "connect/io/IOContext.h"
 #include "model/instrument/Instruments.h"
@@ -245,4 +246,44 @@ TEST_F(RecordingTest, WhatTheFeedLosesIsSaid) {
     EXPECT_TRUE(said(infos(), "stream linear back at 4500 ms: 3500 ms missing from its recordings"));
     EXPECT_TRUE(said(errors(), "the venue has no orderbook.50.SOLUSDT: not recorded"));
     EXPECT_TRUE(said(errors(), "loading the instruments failed, trying again: timed out"));
+}
+
+namespace {
+    // A tap that counts what it is handed, of each type.
+    class CountingTap final: public collector::MarketTap {
+    public:
+        void take(const TradeTick&) override {
+            ++trades;
+        }
+        void take(const QuoteTick&) override {
+            ++quotes;
+        }
+        void take(const OrderBookDeltas&) override {
+            ++books;
+        }
+        void take(const FundingRate&) override {
+            ++funding;
+        }
+        void take(const Liquidation&) override {
+            ++liquidations;
+        }
+
+        int trades = 0;
+        int quotes = 0;
+        int books = 0;
+        int funding = 0;
+        int liquidations = 0;
+    };
+}
+
+TEST_F(RecordingTest, ATapIsHandedWhatIsRecordedToo) {
+    const io::IOContext context;
+    MarketCollector market({.directory = directory});
+    CountingTap tap;
+    FakeFeed feed(context, collector::recording_callbacks<LoadError>(market, reporter, &tap));
+    const auto code = collector::run_recording(context, feed, instruments, market, plan({"SOLUSDT-LINEAR.BYBIT", "BTCUSDT-SPOT.BYBIT"}, {FeedData::Trades}), reporter);
+    EXPECT_EQ(code, 0) << (errors().empty() ? "" : errors().front());
+    EXPECT_EQ(market.stats().written, 2u);
+    EXPECT_EQ(tap.trades, 2);
+    EXPECT_EQ(tap.quotes + tap.books + tap.funding + tap.liquidations, 0);
 }
