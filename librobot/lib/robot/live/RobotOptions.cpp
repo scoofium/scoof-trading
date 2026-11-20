@@ -9,7 +9,6 @@
 
 #include "tools/decimal/DecimalText.h"
 #include "tools/decimal/FixedCast.h"
-#include "tools/net/HostPort.h"
 #include "tools/str/WholeNumber.h"
 
 namespace scoof::robot {
@@ -34,7 +33,6 @@ namespace scoof::robot {
         // past about 292 years.
         constexpr auto LONGEST = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::nanoseconds::max());
         RobotOptions options;
-        bool prefixed = false; // --redis-prefix given
         for (std::size_t i = 0; i < args.size(); ++i) {
             const std::string_view arg = args[i];
             if (arg == "--help" || arg == "-h") {
@@ -78,15 +76,6 @@ namespace scoof::robot {
                     return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("--seconds {}: a number of seconds", value)});
                 }
                 options.duration = std::chrono::seconds(*seconds);
-            } else if (arg == "--redis") {
-                const auto address = parse_host_port(value);
-                if (!address) {
-                    return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("--redis {}: a host, and perhaps :port", value)});
-                }
-                options.redis_host = address->host;
-                if (!address->port.empty()) {
-                    options.redis_port = address->port;
-                }
             } else if (arg == "--log") {
                 if (value.empty()) {
                     return std::unexpected(OptionError{OptionErrc::invalid_value, "--log: a file, not nothing"});
@@ -101,18 +90,9 @@ namespace scoof::robot {
                     return std::unexpected(OptionError{OptionErrc::conflict, std::format("--reserve {}: {} is reserved already", value, reserve->currency)});
                 }
                 options.reserves.push_back(*reserve);
-            } else if (arg == "--redis-prefix") {
-                if (value.empty()) {
-                    return std::unexpected(OptionError{OptionErrc::invalid_value, "--redis-prefix: a name, not nothing"});
-                }
-                options.redis_prefix = value;
-                prefixed = true;
             } else {
                 return std::unexpected(OptionError{OptionErrc::unknown_option, std::format("{}: no such option", arg)});
             }
-        }
-        if (prefixed && options.redis_host.empty()) {
-            return std::unexpected(OptionError{OptionErrc::conflict, "--redis-prefix names Redis keys, but no --redis says where to write them"});
         }
         return options;
     }

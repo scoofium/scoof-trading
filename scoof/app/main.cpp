@@ -5,10 +5,7 @@
 // The API key is read from the environment, never the command line, which other users see:
 //   bybit: BYBIT_API_KEY, BYBIT_API_SECRET
 //   okx:   OKX_API_KEY, OKX_API_SECRET, OKX_API_PASSPHRASE
-// and so is the password of the Redis server --redis names, if it asks for one:
-//   SCOOF_REDIS_PASSWORD, and SCOOF_REDIS_USER for a user other than "default"
 
-#include <cstdlib>
 #include <expected>
 #include <format>
 #include <memory>
@@ -31,7 +28,6 @@
 #include "robot/live/RobotOptions.h"
 #include "robot/live/RobotRunner.h"
 #include "robot/live/RobotVenue.h"
-#include "robot/redis/RedisAddon.h"
 #include "robot/setup/OptionErrc.h"
 #include "robot/setup/OptionError.h"
 #include "robot/strategy/StrategyRegistry.h"
@@ -68,24 +64,6 @@ namespace {
         }
         return std::make_unique<AsyncReporter>(std::move(*file),
                                                AsyncReporter::Options{.least = least, .errors = AsyncReporter::Errors::stderr_and_sink, .stamped = true});
-    }
-
-    // The value of the environment variable `name`, or `fallback` when it is not set.
-    std::string from_environment(const char* name, std::string fallback) {
-        const char* value = std::getenv(name);
-        return value != nullptr && *value != '\0' ? std::string(value) : std::move(fallback);
-    }
-
-    // What publishes to the Redis server --redis names, if it names one.
-    scoof::robot::RobotAddonFactory redis_addon(const scoof::robot::RobotOptions& options, const scoof::io::IOContext& context) {
-        if (options.redis_host.empty()) {
-            return {};
-        }
-        scoof::redis::RedisOptions redis;
-        redis.client_name = "scoof_robot";
-        redis.username = from_environment("SCOOF_REDIS_USER", redis.username);
-        redis.password = from_environment("SCOOF_REDIS_PASSWORD", "");
-        return scoof::robot::redis_addon(context, {.host = options.redis_host, .port = options.redis_port}, std::move(redis), {.prefix = options.redis_prefix});
     }
 }
 
@@ -126,5 +104,5 @@ int main(const int argc, char** argv) {
         std::println(stderr, "error: no venue {}: bybit or okx\n{}", options->venue, usage());
         return 2;
     }
-    return scoof::robot::run_robot(context, *venue, *options, **reporter, strategies, redis_addon(*options, context));
+    return scoof::robot::run_robot(context, *venue, *options, **reporter, strategies);
 }

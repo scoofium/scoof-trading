@@ -145,8 +145,8 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   new connection. Its `stream/` reads Redis Streams: `RedisStreamEntry` and the parsers of
   `RedisStreams.h`, and `RedisStreamReader`, on a client of its own, which reads a stream's
   history in pages of XRANGE, then follows it with XREAD BLOCK, carrying on after the last entry
-  it handed on when a read fails. Its `publish/` has `RedisPublishQueue`, what the robot's and
-  the collector's publishers send through: it never waits, dropping and counting
+  it handed on when a read fails. Its `publish/` has `RedisPublishQueue`, what the collector's
+  publisher sends through: it never waits, dropping and counting
   (`RedisPublishStats`) past `max_pending` unanswered, and tells liboutput's `Reporter` once of
   dropping and once of failing, until requests go and succeed again. Its `codec/` (namespace
   `scoof::redis`) is the model's records in Redis: `Codec.h`'s
@@ -227,10 +227,10 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   from a thread of its own, so that trading never waits for the console or a log file; it
   drops and counts what the writer has no room for, and writes errors to the standard error at
   once.
-- **librobot** (`robot`, `robot_live`, `robot_backtest`, `robot_redis`, namespace
+- **librobot** (`robot`, `robot_live`, `robot_backtest`, namespace
   `scoof::robot`): what runs strategies, knowing no strategy and no venue; a program gives it
   both. Separate libraries, so that a live program never links the simulation, nor a backtest
-  the venues, nor a program without a dashboard Boost.Redis.
+  the venues.
   - `robot/Robot.h`: the market data the robot's strategies take, quotes, trades, bars, order
     book updates, funding rates and liquidations (`on_liquidation()`), written once as `RobotTypes` (a `TypeList`, from
     `tools/TypePack.h`), of which every template of them is made with `RobotTypes::apply`:
@@ -257,17 +257,6 @@ a folder named for the library with its sources and headers), `tests/`, and opti
     that are not the strategy's, which it would otherwise hold as its position and close), API key, shutdown, on a `LiveNode` through a
     `live::Venue` the program gives (`RobotVenue`: its name and default instrument), and the
     program's addon, if it gives one.
-  - `robot/redis/` (`robot_redis`): Redis is the robot's way out to a dashboard of what it
-    does, not a source of its market data. `RedisPublisher` listens to the execution engine
-    and writes, under a prefix, each fill to a stream as it comes, and every
-    `RedisPublisherConfig::every` each position to a hash and a history stream, the positions'
-    profits per currency to an equity stream, valued at the data engine's last quotes, each
-    instrument's trades of the interval as a `Bar` and its last `QuoteTick` to bars and quotes
-    streams, and what strategies show (`publish_value()`); and what the run is to a meta hash.
-    Every value goes through libconnect's Redis codec (records by their schemas, `EquitySample`'s too;
-    other values by `field_text()`), so that all of it reads the same. It never waits, sending
-    through libconnect's `RedisPublishQueue`.
-    `redis_addon()` makes it, with a client of its own, as the `RobotAddon` of `--redis`.
   - `robot/backtest/` (`robot_backtest`): `run_plan()` over any data sources on a `SimVenue`,
     which the tests use, `report()` for the summary, with libsim's statistics of it,
     `write_results()` for `--out DIR`, and `run_backtest()`, which reads
@@ -295,9 +284,8 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   and added there, and nowhere else. `scoof/config/` has a strategy file of each, which a
   test keeps runnable. The
   programs are all that know the venues: `app/main.cpp` links `live_bybit` and `live_okx` and
-  gives each its name and default instrument, `--log FILE` for the report in a file, each line
-  stamped, and `robot_redis` for `--redis HOST[:PORT]`
-  (`--redis-prefix`; the password from `SCOOF_REDIS_PASSWORD`); `app/backtest_main.cpp` links the adapters, reads
+  gives each its name and default instrument, and `--log FILE` for the report in a file, each
+  line stamped; `app/backtest_main.cpp` links the adapters, reads
   saved instrument lists with the venues' `InstrumentLoader::read_saved()`, and knows the
   layout of the recordings in `data/`.
 - **cli** (in `apps/common/`: `cli`, namespace `scoof::cli`, on libtools alone): what the
@@ -335,7 +323,7 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   heartbeat hash that expires, with the counters (`CollectorCounters`, also a stream), and
   each instrument's and kind's `DataFreshness`, from what `MarketCollector::each_seen()` says
   it was given (`DataSeen`); no market data, and it never waits, sending through libconnect's
-  `RedisPublishQueue` as librobot's publisher does. `CollectorOptions.h` parses the
+  `RedisPublishQueue`. `CollectorOptions.h` parses the
   command line. `app/main.cpp` is all that knows the venues: Bybit's feed loads only the
   categories of the instruments asked for.
 - **downloader** (in `apps/downloader/`: `downloader`, program `scoof_downloader`, namespace

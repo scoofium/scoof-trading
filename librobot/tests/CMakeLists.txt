@@ -8,5 +8,3 @@ add_test_executable(robot_backtest_options_test     backtest/options_test.cpp   
 add_test_executable(robot_backtest_instruments_test backtest/instruments_test.cpp LIBS robot_backtest)
 add_test_executable(robot_backtest_runner_test      backtest/runner_test.cpp      LIBS robot_backtest)
 add_test_executable(robot_backtest_recording_test   backtest/recording_test.cpp   LIBS robot_backtest)
-# Against a local Redis-speaking server (connect_test_support's RedisTestServer).
-add_test_executable(robot_redis_publisher_test      redis/publisher_test.cpp      LIBS robot_redis connect_test_support TIMEOUT 60)

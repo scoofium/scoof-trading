@@ -10,7 +10,7 @@ namespace scoof::collector {
     // What a CollectorPublisher writes where, how often, and how much it lets wait.
     struct CollectorPublisherConfig final {
         // Every key starts with it and a ':', so that collectors sharing a Redis keep apart: name
-        // each one's, as the robots' are named.
+        // each one's.
         std::string prefix = "collector";
         // How often everything is written.
         std::chrono::milliseconds every{5000};
