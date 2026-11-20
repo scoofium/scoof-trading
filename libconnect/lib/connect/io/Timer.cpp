@@ -2,7 +2,7 @@
 
 #include <utility>
 
-#include "io/details/TimerState.h"
+#include "connect/io/details/TimerState.h"
 
 namespace scoof::io {
     Timer::Timer(std::shared_ptr<detail::TimerState> state) noexcept:

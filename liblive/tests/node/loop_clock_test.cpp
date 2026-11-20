@@ -3,7 +3,7 @@
 #include <chrono>
 #include <vector>
 
-#include "io/IOContext.h"
+#include "connect/io/IOContext.h"
 #include "live/node/LoopClock.h"
 #include "support/adapter_test_utils.h"
 

@@ -6,10 +6,10 @@
 #include <utility>
 #include <vector>
 
+#include "connect/io/Timer.h"
 #include "connect/redis/RedisClient.h"
 #include "connect/redis/message/RedisRequest.h"
 #include "connect/redis/stream/RedisStreams.h"
-#include "io/Timer.h"
 
 namespace scoof::redis {
     struct RedisStreamReader::State final {

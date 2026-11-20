@@ -14,9 +14,9 @@
 #include "model/instrument/Instruments.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
+#include "output/report/RecordingReporter.h"
+#include "output/report/ReportLevel.h"
 #include "robot/backtest/BacktestTypes.h"
-#include "robot/report/RecordingReporter.h"
-#include "robot/report/ReportLevel.h"
 #include "scoof/strategy/EmaCross.h"
 #include "sim/backtest/Backtest.h"
 
@@ -26,8 +26,8 @@ namespace {
     using scoof::Quantity;
     using scoof::QuoteTick;
     using scoof::TradeTick;
-    using scoof::robot::RecordingReporter;
-    using scoof::robot::ReportLevel;
+    using scoof::output::RecordingReporter;
+    using scoof::output::ReportLevel;
     using Backtest = scoof::robot::Backtest;
     using namespace std::chrono_literals;
 

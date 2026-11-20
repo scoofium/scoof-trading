@@ -1,8 +1,9 @@
-// Tests for the reporters: that a line is formatted only when wanted, and kept or printed by
-// its level.
+// Tests for the reporters: that a line is formatted only when wanted, kept or printed by its
+// level, and stamped when asked.
 
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <format>
 #include <memory>
 #include <mutex>
@@ -11,19 +12,20 @@
 #include <string_view>
 #include <vector>
 
+#include "output/report/AsyncReporter.h"
+#include "output/report/ConsoleReporter.h"
+#include "output/report/RecordingReporter.h"
+#include "output/report/ReportLevel.h"
+#include "output/report/Reporter.h"
+#include "output/report/StampedLine.h"
 #include "output/sink/Sink.h"
-#include "robot/report/AsyncReporter.h"
-#include "robot/report/ConsoleReporter.h"
-#include "robot/report/RecordingReporter.h"
-#include "robot/report/ReportLevel.h"
-#include "robot/report/Reporter.h"
 
 namespace {
-    using scoof::robot::AsyncReporter;
-    using scoof::robot::ConsoleReporter;
-    using scoof::robot::RecordingReporter;
-    using scoof::robot::ReportLevel;
-    using scoof::robot::Reporter;
+    using scoof::output::AsyncReporter;
+    using scoof::output::ConsoleReporter;
+    using scoof::output::RecordingReporter;
+    using scoof::output::ReportLevel;
+    using scoof::output::Reporter;
 
     // Wants only what is at least `least`, and keeps what it is given to write.
     class Counting final: public Reporter {
@@ -94,6 +96,12 @@ TEST(ReporterTest, TheConsoleOneWantsItsLevelAndAbove) {
 
     const ConsoleReporter all(ReportLevel::detail);
     EXPECT_TRUE(all.wants(ReportLevel::detail));
+}
+
+TEST(ReporterTest, StampedConsoleLinesAreStampedToTheSecondUtc) {
+    using namespace std::chrono;
+    const auto now = sys_days(2026y / November / 1d) + 10h + 2min + 3s + 999ms;
+    EXPECT_EQ(scoof::output::stamped_line(now, "recording trades"), "2026-11-01 10:02:03 recording trades");
 }
 
 TEST(ReportLevelTest, NamesEachLevel) {

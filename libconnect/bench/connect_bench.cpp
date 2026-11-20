@@ -23,8 +23,8 @@
 #include <boost/beast/websocket.hpp>
 
 #include "connect/https/HttpsClient.h"
+#include "connect/io/IOContext.h"
 #include "connect/ws/WSClient.h"
-#include "io/IOContext.h"
 #include "tls_test_utils.h"
 
 namespace {

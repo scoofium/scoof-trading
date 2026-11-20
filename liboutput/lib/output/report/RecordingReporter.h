@@ -5,10 +5,10 @@
 #include <string_view>
 #include <vector>
 
-#include "robot/report/ReportLevel.h"
-#include "robot/report/Reporter.h"
+#include "output/report/ReportLevel.h"
+#include "output/report/Reporter.h"
 
-namespace scoof::robot {
+namespace scoof::output {
     // Keeps every line it is given, in order, for a test to read.
     class RecordingReporter final: public Reporter {
     public:

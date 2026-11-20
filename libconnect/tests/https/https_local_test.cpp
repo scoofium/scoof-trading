@@ -32,8 +32,8 @@
 #include "connect/https/HttpsClient.h"
 #include "connect/https/error/HttpsStage.h"
 #include "connect/https/message/HttpMethod.h"
-#include "io/IOContext.h"
-#include "io/Timer.h"
+#include "connect/io/IOContext.h"
+#include "connect/io/Timer.h"
 #include "tls_test_utils.h"
 
 namespace {

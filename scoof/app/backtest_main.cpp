@@ -21,13 +21,13 @@
 #include "adapter/okx/instrument/Symbology.h"
 #include "model/domain/Currencies.h"
 #include "model/instrument/InstrumentSpec.h"
+#include "output/report/ConsoleReporter.h"
+#include "output/report/ReportLevel.h"
 #include "robot/backtest/BacktestInputs.h"
 #include "robot/backtest/BacktestOptions.h"
 #include "robot/backtest/BacktestRunner.h"
 #include "robot/backtest/BacktestVenue.h"
 #include "robot/backtest/InstrumentsError.h"
-#include "robot/report/ConsoleReporter.h"
-#include "robot/report/ReportLevel.h"
 #include "robot/strategy/StrategyRegistry.h"
 #include "scoof/strategy/BuiltinStrategies.h"
 #include "store/columns/BookColumns.h"
@@ -165,6 +165,6 @@ int main(const int argc, char** argv) {
     const scoof::robot::BacktestInputs inputs{.default_instrument = DEFAULT_INSTRUMENT, .trade_columns = recorded_trades, .book_columns = recorded_books,
                                                   .funding_columns = recorded_funding, .liquidation_columns = recorded_liquidations, .venues = venues};
     // What the backtest and its strategy say goes to the console: every bar only with --verbose.
-    scoof::robot::ConsoleReporter reporter(options->verbose ? scoof::robot::ReportLevel::detail : scoof::robot::ReportLevel::info);
+    scoof::output::ConsoleReporter reporter(options->verbose ? scoof::output::ReportLevel::detail : scoof::output::ReportLevel::info);
     return scoof::robot::run_backtest(*options, inputs, reporter, strategies);
 }

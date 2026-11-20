@@ -16,9 +16,9 @@ target_sources(collector PUBLIC
 )
 target_compile_features(collector PUBLIC cxx_std_23)
 target_include_directories(collector PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib)
-# cli for the command line and the log, adapter_common for what a feed hands on, and libio for
-# the loop the recording runs.
-target_link_libraries(collector PUBLIC cli store adapter_common io)
+# cli for the command line, liboutput for the log, and adapter_common for what a feed hands on
+# and, through libconnect, the loop the recording runs on.
+target_link_libraries(collector PUBLIC cli output store adapter_common)
 
 strict_build_mode(collector)
 

@@ -14,9 +14,9 @@
 #include "model/domain/Quantity.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
+#include "output/report/RecordingReporter.h"
+#include "output/report/ReportLevel.h"
 #include "robot/backtest/BacktestTypes.h"
-#include "robot/report/RecordingReporter.h"
-#include "robot/report/ReportLevel.h"
 #include "robot/setup/OptionErrc.h"
 #include "robot/setup/Setup.h"
 #include "robot/setup/StrategyFile.h"
@@ -30,8 +30,8 @@ namespace {
     using scoof::Quantity;
     using scoof::robot::OptionErrc;
     using scoof::robot::plan_of;
-    using scoof::robot::RecordingReporter;
-    using scoof::robot::ReportLevel;
+    using scoof::output::RecordingReporter;
+    using scoof::output::ReportLevel;
     using scoof::robot::StrategyOptions;
     using scoof::robot::StrategyRegistry;
     using scoof::robot::test::PERP;

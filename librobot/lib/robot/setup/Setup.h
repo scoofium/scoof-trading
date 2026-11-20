@@ -4,8 +4,8 @@
 #include <string_view>
 
 #include "engine/node/VenueError.h"
+#include "output/report/Reporter.h"
 #include "robot/Robot.h"
-#include "robot/report/Reporter.h"
 #include "robot/setup/OptionError.h"
 #include "robot/setup/StrategyOptions.h"
 #include "robot/setup/TradingPlan.h"
@@ -24,5 +24,5 @@ namespace scoof::robot {
     // which says what it does to `reporter`: that must outlive the node. `node` should have
     // been made with the plan's risk limits. Why not, if the venue refuses.
     [[nodiscard]]
-    std::expected<void, VenueError> set_up(Node& node, Venue& venue, const TradingPlan& plan, Reporter& reporter);
+    std::expected<void, VenueError> set_up(Node& node, Venue& venue, const TradingPlan& plan, output::Reporter& reporter);
 }

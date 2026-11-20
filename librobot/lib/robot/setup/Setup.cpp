@@ -37,7 +37,7 @@ namespace scoof::robot {
         };
     }
 
-    std::expected<void, VenueError> set_up(Node& node, Venue& venue, const TradingPlan& plan, Reporter& reporter) {
+    std::expected<void, VenueError> set_up(Node& node, Venue& venue, const TradingPlan& plan, output::Reporter& reporter) {
         if (const auto attached = venue.attach(node, plan.instruments); !attached) {
             return attached;
         }

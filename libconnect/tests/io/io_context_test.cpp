@@ -8,7 +8,7 @@
 
 #include <gtest/gtest.h>
 
-#include "io/IOContext.h"
+#include "connect/io/IOContext.h"
 
 namespace {
     using scoof::io::IOContext;

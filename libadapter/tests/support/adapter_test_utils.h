@@ -4,7 +4,7 @@
 #include <functional>
 #include <thread>
 
-#include "io/IOContext.h"
+#include "connect/io/IOContext.h"
 
 namespace scoof::adapter::test {
     // Polls `context` until `done()` or `timeout`; whether `done()`.

@@ -24,14 +24,13 @@
 #include "adapter/common/history/HistoryError.h"
 #include "adapter/common/history/HistoryOutcome.h"
 #include "adapter/common/history/HistoryQuery.h"
-#include "cli/Log.h"
+#include "connect/io/IOContext.h"
 #include "downloader/BarsInADay.h"
 #include "downloader/Download.h"
 #include "downloader/DownloadConfig.h"
 #include "downloader/DownloadPlan.h"
 #include "downloader/DownloadResult.h"
 #include "downloader/DownloaderOptions.h"
-#include "io/IOContext.h"
 #include "model/bar/Bar.h"
 #include "model/bar/BarSpecification.h"
 #include "model/bar/BarType.h"
@@ -42,6 +41,8 @@
 #include "model/instrument/CryptoPerpetual.h"
 #include "model/instrument/InstrumentSpec.h"
 #include "model/instrument/Instruments.h"
+#include "output/report/RecordingReporter.h"
+#include "output/report/ReportLevel.h"
 
 namespace {
     using namespace std::chrono;
@@ -182,7 +183,7 @@ namespace {
         DownloadResult download(const DownloaderOptions& asked) {
             const auto plan = plan_download(asked, BTC_ID, TODAY);
             EXPECT_TRUE(plan) << plan.error().detail;
-            return run_download(context, feed, instruments, *plan, config, log);
+            return run_download(context, feed, instruments, *plan, config, reporter);
         }
 
         // The file of the hourly bars of BTC of `day`.
@@ -201,12 +202,17 @@ namespace {
         Instruments instruments;
         std::filesystem::path root;
         DownloadConfig config{.retries = 2, .retry_wait = 1ms, .longest_wait = 4ms, .give_up_after = 3, .ready_poll = 1ms};
-        std::vector<std::string> infos;
-        std::vector<std::string> errors;
-        cli::Log log{
-            .info = [this](const std::string_view line) { infos.emplace_back(line); },
-            .error = [this](const std::string_view line) { errors.emplace_back(line); },
-        };
+        output::RecordingReporter reporter;
+
+        [[nodiscard]]
+        std::vector<std::string> infos() const {
+            return reporter.lines(output::ReportLevel::info);
+        }
+
+        [[nodiscard]]
+        std::vector<std::string> errors() const {
+            return reporter.lines(output::ReportLevel::error);
+        }
     };
 }
 
@@ -217,9 +223,9 @@ TEST_F(DownloadTest, EachDayIsFetchedIntoItsFile) {
     EXPECT_EQ(result.fetched, 2u);
     EXPECT_TRUE(std::filesystem::exists(file_of(FIRST)));
     EXPECT_TRUE(std::filesystem::exists(file_of(SECOND)));
-    EXPECT_TRUE(errors.empty());
-    EXPECT_TRUE(said(infos, "[1/2] BTCUSDT-LINEAR.BYBIT 1-HOUR-LAST 2026-10-01: 24 bars"));
-    EXPECT_TRUE(said(infos, "[2/2] BTCUSDT-LINEAR.BYBIT 1-HOUR-LAST 2026-10-02: 24 bars"));
+    EXPECT_TRUE(errors().empty());
+    EXPECT_TRUE(said(infos(), "[1/2] BTCUSDT-LINEAR.BYBIT 1-HOUR-LAST 2026-10-01: 24 bars"));
+    EXPECT_TRUE(said(infos(), "[2/2] BTCUSDT-LINEAR.BYBIT 1-HOUR-LAST 2026-10-02: 24 bars"));
     EXPECT_EQ(feed.resets, 1);
 }
 
@@ -251,7 +257,7 @@ TEST_F(DownloadTest, ThereBeingNothingToFetchLeavesTheFeedAlone) {
     EXPECT_EQ(again.fetched, 0u);
     EXPECT_EQ(feed.started, 0);
     EXPECT_TRUE(feed.asked.empty());
-    EXPECT_TRUE(said(infos, "nothing to fetch: the 1 days asked for are all there"));
+    EXPECT_TRUE(said(infos(), "nothing to fetch: the 1 days asked for are all there"));
 }
 
 TEST_F(DownloadTest, ARequestThatFailsIsTriedAgain) {
@@ -268,8 +274,8 @@ TEST_F(DownloadTest, ARequestThatFailsIsTriedAgain) {
     EXPECT_EQ(result.fetched, 1u);
     EXPECT_EQ(feed.asked.size(), 3u);
     EXPECT_TRUE(std::filesystem::exists(file_of(FIRST)));
-    EXPECT_TRUE(said(infos, "HTTP error: status 503: trying again in 1ms, 1 of 2"));
-    EXPECT_TRUE(said(infos, "HTTP error: status 503: trying again in 2ms, 2 of 2"));
+    EXPECT_TRUE(said(infos(), "HTTP error: status 503: trying again in 1ms, 1 of 2"));
+    EXPECT_TRUE(said(infos(), "HTTP error: status 503: trying again in 2ms, 2 of 2"));
 }
 
 TEST_F(DownloadTest, EachWaitIsTwiceTheLastUpToTheLongest) {
@@ -298,7 +304,7 @@ TEST_F(DownloadTest, ADayThatKeepsFailingIsGivenUpAndTheNextFetched) {
     EXPECT_EQ(feed.asked.size(), 4u) << "the first and its two tries again, then the next day";
     EXPECT_FALSE(std::filesystem::exists(file_of(FIRST)));
     EXPECT_TRUE(std::filesystem::exists(file_of(SECOND)));
-    EXPECT_TRUE(said(errors, "[1/2] BTCUSDT-LINEAR.BYBIT 1-HOUR-LAST 2026-10-01: failed: HTTP error: status 503"));
+    EXPECT_TRUE(said(errors(), "[1/2] BTCUSDT-LINEAR.BYBIT 1-HOUR-LAST 2026-10-01: failed: HTTP error: status 503"));
 }
 
 TEST_F(DownloadTest, TooManyDaysFailingInARowEndIt) {
@@ -311,8 +317,8 @@ TEST_F(DownloadTest, TooManyDaysFailingInARowEndIt) {
     EXPECT_EQ(result.failed, 2u);
     EXPECT_EQ(result.left, 2u);
     EXPECT_EQ(feed.asked.size(), 2u);
-    EXPECT_TRUE(said(errors, "2 days in a row failed: stopping"));
-    EXPECT_TRUE(said(infos, "run it again to go on"));
+    EXPECT_TRUE(said(errors(), "2 days in a row failed: stopping"));
+    EXPECT_TRUE(said(infos(), "run it again to go on"));
 }
 
 TEST_F(DownloadTest, ADayFetchedStartsTheCountOfThoseFailingAgain) {
@@ -359,8 +365,8 @@ TEST_F(DownloadTest, AnInstrumentTheVenueDoesNotListIsPassedOver) {
     EXPECT_EQ(result.fetched, 2u);
     EXPECT_EQ(result.failed, 0u);
     EXPECT_EQ(feed.asked.size(), 2u) << "of the other alone";
-    ASSERT_EQ(errors.size(), 1u) << "said once, not for each day";
-    EXPECT_EQ(errors[0], "NOSUCH-LINEAR.BYBIT 1-HOUR-LAST: the venue lists no such instrument");
+    ASSERT_EQ(errors().size(), 1u) << "said once, not for each day";
+    EXPECT_EQ(errors()[0], "NOSUCH-LINEAR.BYBIT 1-HOUR-LAST: the venue lists no such instrument");
 }
 
 TEST_F(DownloadTest, BarsTheVenueDoesNotHaveArePassedOver) {
@@ -371,8 +377,8 @@ TEST_F(DownloadTest, BarsTheVenueDoesNotHaveArePassedOver) {
     const auto result = download(asked);
     EXPECT_EQ(result.refused, 2u);
     EXPECT_EQ(result.fetched, 2u);
-    ASSERT_EQ(errors.size(), 1u);
-    EXPECT_EQ(errors[0], "BTCUSDT-LINEAR.BYBIT 7-MINUTE-LAST: the venue has no such bars");
+    ASSERT_EQ(errors().size(), 1u);
+    EXPECT_EQ(errors()[0], "BTCUSDT-LINEAR.BYBIT 7-MINUTE-LAST: the venue has no such bars");
 }
 
 TEST_F(DownloadTest, AnInstrumentTheHistoryDoesNotKnowIsNotAskedForAgain) {
@@ -394,7 +400,7 @@ TEST_F(DownloadTest, ADayShortOfBarsIsWrittenAndSaid) {
     EXPECT_EQ(result.short_days, 1u);
     EXPECT_EQ(result.fetched, 1u);
     EXPECT_TRUE(std::filesystem::exists(file_of(FIRST)));
-    EXPECT_TRUE(said(errors, "[1/1] BTCUSDT-LINEAR.BYBIT 1-HOUR-LAST 2026-10-01: only 23 of 24 bars"));
+    EXPECT_TRUE(said(errors(), "[1/1] BTCUSDT-LINEAR.BYBIT 1-HOUR-LAST 2026-10-01: only 23 of 24 bars"));
 }
 
 TEST_F(DownloadTest, ADayOfNoBarsIsWrittenAndSaid) {
@@ -405,7 +411,7 @@ TEST_F(DownloadTest, ADayOfNoBarsIsWrittenAndSaid) {
     EXPECT_EQ(result.no_bars, 1u);
     EXPECT_EQ(result.short_days, 0u);
     EXPECT_TRUE(std::filesystem::exists(file_of(FIRST)));
-    EXPECT_TRUE(said(errors, "no bars: delete its file if the venue should have them"));
+    EXPECT_TRUE(said(errors(), "no bars: delete its file if the venue should have them"));
 
     feed.asked.clear();
     EXPECT_TRUE(download(options(FIRST, FIRST)).complete());
@@ -420,7 +426,7 @@ TEST_F(DownloadTest, MoreBarsThanADayHasAreNotWritten) {
     EXPECT_EQ(result.failed, 1u);
     EXPECT_EQ(feed.asked.size(), 1u) << "it would come the same";
     EXPECT_FALSE(std::filesystem::exists(file_of(FIRST)));
-    EXPECT_TRUE(said(errors, "25 bars, more than the 24 a day has"));
+    EXPECT_TRUE(said(errors(), "25 bars, more than the 24 a day has"));
 }
 
 TEST_F(DownloadTest, BarsLongerThanADayMayHaveNoneOnADay) {
@@ -431,7 +437,7 @@ TEST_F(DownloadTest, BarsLongerThanADayMayHaveNoneOnADay) {
     const auto result = download(asked);
     EXPECT_TRUE(result.complete());
     EXPECT_EQ(result.no_bars, 0u);
-    EXPECT_TRUE(errors.empty());
+    EXPECT_TRUE(errors().empty());
 }
 
 TEST_F(DownloadTest, AFileThatCannotBeWrittenIsNotFetchedAgainAtOnce) {
@@ -459,7 +465,7 @@ TEST_F(DownloadTest, ASignalStopsItKeepingWhatIsWritten) {
     EXPECT_EQ(result.fetched + result.left, 4u);
     EXPECT_EQ(result.failed, 0u);
     EXPECT_TRUE(std::filesystem::exists(file_of(FIRST)));
-    EXPECT_TRUE(said(infos, "stopped: what is written so far is kept"));
+    EXPECT_TRUE(said(infos(), "stopped: what is written so far is kept"));
     EXPECT_EQ(feed.resets, 1);
 }
 
@@ -483,12 +489,11 @@ TEST(DownloadCallbacksTest, ALoadThatFailsIsSaid) {
     struct LoadError final {
         std::string detail;
     };
-    std::vector<std::string> lines;
-    const cli::Log log{.error = [&](const std::string_view line) { lines.emplace_back(line); }};
+    output::RecordingReporter said;
 
-    const auto callbacks = downloader::download_callbacks<LoadError>(log);
+    const auto callbacks = downloader::download_callbacks<LoadError>(said);
     callbacks.on_instrument_error(LoadError{"status 403"});
-    EXPECT_EQ(lines, std::vector<std::string>{"loading the instruments failed, trying again: status 403"});
+    EXPECT_EQ(said.lines(output::ReportLevel::error), std::vector<std::string>{"loading the instruments failed, trying again: status 403"});
 }
 
 TEST(DayQueryTest, IsOfTheBarsThatOpenOnTheDay) {

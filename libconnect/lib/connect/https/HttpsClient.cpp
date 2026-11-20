@@ -6,9 +6,9 @@
 
 #include "connect/https/details/Session.h"
 #include "connect/https/error/HttpsError.h"
+#include "connect/io/details/ContextImpl.h"
 #include "connect/tls/TlsCache.h"
 #include "connect/tls/TlsSetupError.h"
-#include "io/details/ContextImpl.h"
 
 namespace scoof::https {
     namespace asio = boost::asio;

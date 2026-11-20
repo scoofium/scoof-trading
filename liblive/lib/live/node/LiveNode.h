@@ -7,6 +7,8 @@
 #include <memory>
 #include <utility>
 
+#include "connect/io/IOContext.h"
+#include "connect/io/Timer.h"
 #include "engine/data/DataClient.h"
 #include "engine/data/DataEngine.h"
 #include "engine/execution/ExecutionEngine.h"
@@ -14,8 +16,6 @@
 #include "engine/risk/RiskEngine.h"
 #include "engine/strategy/Strategy.h"
 #include "engine/strategy/StrategyContext.h"
-#include "io/IOContext.h"
-#include "io/Timer.h"
 #include "live/node/LiveNodeConfig.h"
 #include "live/node/LoopClock.h"
 #include "model/DataTraits.h"

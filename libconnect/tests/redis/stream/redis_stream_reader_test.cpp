@@ -16,10 +16,10 @@
 #include <gtest/gtest.h>
 
 #include "RedisTestServer.h"
+#include "connect/io/IOContext.h"
 #include "connect/redis/RedisClient.h"
 #include "connect/redis/error/RedisError.h"
 #include "connect/redis/stream/RedisStreamReader.h"
-#include "io/IOContext.h"
 
 namespace {
     using scoof::io::IOContext;

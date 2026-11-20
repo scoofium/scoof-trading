@@ -10,12 +10,12 @@
 #include "model/order/Order.h"
 #include "model/order/event/OrderEvent.h"
 #include "model/position/Position.h"
+#include "output/report/Reporter.h"
 #include "robot/Robot.h"
-#include "robot/report/Reporter.h"
 
 namespace scoof::strategies {
     // What the robot gives a strategy to work with; see librobot.
-    using robot::Reporter;
+    using scoof::output::Reporter;
     using robot::RobotContext;
     using robot::RobotStrategy;
 

@@ -1,4 +1,4 @@
-#include "robot/report/AsyncReporter.h"
+#include "output/report/AsyncReporter.h"
 
 #include <array>
 #include <chrono>
@@ -7,8 +7,8 @@
 #include <print>
 #include <utility>
 
-namespace scoof::robot {
-    AsyncReporter::AsyncReporter(std::unique_ptr<output::Sink> sink, Options options):
+namespace scoof::output {
+    AsyncReporter::AsyncReporter(std::unique_ptr<Sink> sink, Options options):
         _options(std::move(options)),
         _writer(std::move(sink), _options.writer) {
         _writer.prepare();

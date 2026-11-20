@@ -23,17 +23,18 @@
 #include "adapter/common/rest/RestFetch.h"
 #include "adapter/okx/feed/MarketFeed.h"
 #include "adapter/okx/instrument/InstrumentLoadError.h"
-#include "cli/Log.h"
 #include "connect/https/HttpsClient.h"
+#include "connect/io/IOContext.h"
 #include "downloader/Download.h"
 #include "downloader/DownloadConfig.h"
 #include "downloader/DownloadPlan.h"
 #include "downloader/DownloaderOptions.h"
 #include "downloader/PacedFetch.h"
-#include "io/IOContext.h"
 #include "model/domain/Currencies.h"
 #include "model/instrument/Instrument.h"
 #include "model/instrument/Instruments.h"
+#include "output/report/RecordingReporter.h"
+#include "output/report/ReportLevel.h"
 #include "protocol/bybit/Endpoints.h"
 #include "protocol/bybit/enums/Category.h"
 #include "protocol/okx/Endpoints.h"
@@ -108,15 +109,15 @@ namespace {
         // of the two days once, with the columns at the instrument's precisions.
         template<typename Feed>
         void downloads_every_minute(const io::IOContext& context, Feed& feed, const Instruments& instruments, const std::string_view instrument) {
-            const cli::Log log{
-                .info = [](const std::string_view) {},
-                .error = [](const std::string_view line) { ADD_FAILURE() << line; },
-            };
+            output::RecordingReporter said;
             const auto plan = downloader::plan_download(two_days(), instrument, TODAY);
             ASSERT_TRUE(plan) << plan.error().detail;
             ASSERT_EQ(plan->days.size(), 2u);
 
-            const auto result = downloader::run_download(context, feed, instruments, *plan, downloader::DownloadConfig{}, log);
+            const auto result = downloader::run_download(context, feed, instruments, *plan, downloader::DownloadConfig{}, said);
+            for (const std::string& error: said.lines(output::ReportLevel::error)) {
+                ADD_FAILURE() << error;
+            }
             ASSERT_TRUE(result.complete());
             ASSERT_EQ(result.fetched, 2u);
 
@@ -150,7 +151,7 @@ TEST_F(DownloadNetworkTest, BybitsBarsOfTwoDaysMeetAtTheirEnd) {
     ASSERT_TRUE(http) << http.error().message();
     Instruments instruments;
     Currencies currencies;
-    const cli::Log silent;
+    output::RecordingReporter silent;
     adapter::bybit::MarketFeed feed(context, downloader::paced_fetch(context, adapter::fetch_with(*http), 100ms), instruments, currencies, {.categories = {bybit::Category::Linear}},
                                     downloader::download_callbacks<adapter::bybit::InstrumentLoadError>(silent));
     downloads_every_minute(context, feed, instruments, "BTCUSDT-LINEAR.BYBIT");
@@ -162,7 +163,7 @@ TEST_F(DownloadNetworkTest, OkxsBarsOfTwoDaysMeetAtTheirEnd) {
     ASSERT_TRUE(http) << http.error().message();
     Instruments instruments;
     Currencies currencies;
-    const cli::Log silent;
+    output::RecordingReporter silent;
     adapter::okx::MarketFeed feed(context, downloader::paced_fetch(context, adapter::fetch_with(*http), 100ms), instruments, currencies, {},
                                   downloader::download_callbacks<adapter::okx::InstrumentLoadError>(silent));
     downloads_every_minute(context, feed, instruments, "BTC-USDT-SWAP.OKX");

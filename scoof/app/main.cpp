@@ -19,9 +19,11 @@
 #include <utility>
 #include <vector>
 
-#include "io/IOContext.h"
+#include "connect/io/IOContext.h"
 #include "live/bybit/BybitVenue.h"
 #include "live/okx/OkxVenue.h"
+#include "output/report/AsyncReporter.h"
+#include "output/report/ReportLevel.h"
 #include "output/sink/FileMode.h"
 #include "output/sink/FileSink.h"
 #include "output/sink/StdoutSink.h"
@@ -30,8 +32,6 @@
 #include "robot/live/RobotRunner.h"
 #include "robot/live/RobotVenue.h"
 #include "robot/redis/RedisAddon.h"
-#include "robot/report/AsyncReporter.h"
-#include "robot/report/ReportLevel.h"
 #include "robot/setup/OptionErrc.h"
 #include "robot/setup/OptionError.h"
 #include "robot/strategy/StrategyRegistry.h"
@@ -56,9 +56,9 @@ namespace {
 
     // The reporter of the options: to the file --log names, each line stamped with its time and
     // errors in it too, else to the standard output. Why not, if the file cannot be opened.
-    std::expected<std::unique_ptr<scoof::robot::AsyncReporter>, scoof::robot::OptionError> make_reporter(const scoof::robot::RobotOptions& options) {
-        using scoof::robot::AsyncReporter;
-        const auto least = options.quiet ? scoof::robot::ReportLevel::info : scoof::robot::ReportLevel::detail;
+    std::expected<std::unique_ptr<scoof::output::AsyncReporter>, scoof::robot::OptionError> make_reporter(const scoof::robot::RobotOptions& options) {
+        using scoof::output::AsyncReporter;
+        const auto least = options.quiet ? scoof::output::ReportLevel::info : scoof::output::ReportLevel::detail;
         if (options.log.empty()) {
             return std::make_unique<AsyncReporter>(std::make_unique<scoof::output::StdoutSink>(), AsyncReporter::Options{.least = least});
         }

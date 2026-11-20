@@ -18,12 +18,11 @@
 #include "adapter/common/feed/FeedOutage.h"
 #include "adapter/common/feed/MarketFeedCallbacks.h"
 #include "adapter/common/feed/MarketFeedStats.h"
-#include "cli/Log.h"
 #include "collector/CollectorErrc.h"
 #include "collector/CollectorError.h"
 #include "collector/MarketCollector.h"
-#include "io/IOContext.h"
-#include "io/Timer.h"
+#include "connect/io/IOContext.h"
+#include "connect/io/Timer.h"
 #include "model/domain/InstrumentId.h"
 #include "model/instrument/CryptoPerpetual.h"
 #include "model/instrument/CurrencyPair.h"
@@ -31,6 +30,7 @@
 #include "model/instrument/InstrumentSpec.h"
 #include "model/instrument/Instruments.h"
 #include "model/liquidation/Liquidation.h"
+#include "output/report/Reporter.h"
 
 namespace scoof::collector {
     // A venue's MarketFeed, as the recording uses it: Bybit's and OKX's alike.
@@ -64,12 +64,12 @@ namespace scoof::collector {
     using SaveInstruments = std::function<std::expected<void, CollectorError>(const InstrumentId& instrument, const std::filesystem::path& directory)>;
 
     // The callbacks of a venue's MarketFeed that record what it hands on to `collector`, and say
-    // what goes wrong to `log`: outages above all, as what a stream carried while it was down
+    // what goes wrong to `reporter`: outages above all, as what a stream carried while it was down
     // is missing from the files. `LoadError` is the venue's InstrumentLoadError. Both must
     // outlive the feed.
     template<typename LoadError>
     [[nodiscard]]
-    adapter::MarketFeedCallbacks<LoadError> recording_callbacks(MarketCollector& collector, const cli::Log& log) {
+    adapter::MarketFeedCallbacks<LoadError> recording_callbacks(MarketCollector& collector, output::Reporter& reporter) {
         return adapter::MarketFeedCallbacks<LoadError>{
             .on_quote = [&collector](const QuoteTick& quote) { collector.record(quote); },
             .on_trade = [&collector](const TradeTick& trade) { collector.record(trade); },
@@ -77,17 +77,17 @@ namespace scoof::collector {
             .on_book = [&collector](const OrderBookDeltas& book) { collector.record(book); },
             .on_funding = [&collector](const FundingRate& funding) { collector.record(funding); },
             .on_liquidation = [&collector](const Liquidation& liquidation) { collector.record(liquidation); },
-            .on_refused = [&log](const std::string_view topic) { log.error_line(std::format("the venue has no {}: not recorded", topic)); },
-            .on_instrument_error = [&log](const LoadError& error) {
-                log.error_line(std::format("loading the instruments failed, trying again: {}", error.detail));
+            .on_refused = [&reporter](const std::string_view topic) { reporter.error("the venue has no {}: not recorded", topic); },
+            .on_instrument_error = [&reporter](const LoadError& error) {
+                reporter.error("loading the instruments failed, trying again: {}", error.detail);
             },
-            .on_disconnected = [&log](const adapter::FeedOutage& outage) {
-                log.error_line(std::format("stream {} lost at {} ms: its {} subscriptions record nothing until it is back", outage.stream, outage.since.count(),
-                                           outage.subscriptions.size()));
+            .on_disconnected = [&reporter](const adapter::FeedOutage& outage) {
+                reporter.error("stream {} lost at {} ms: its {} subscriptions record nothing until it is back", outage.stream, outage.since.count(),
+                               outage.subscriptions.size());
             },
-            .on_reconnected = [&log](const adapter::FeedOutage& outage) {
+            .on_reconnected = [&reporter](const adapter::FeedOutage& outage) {
                 const auto until = outage.until.value_or(outage.since);
-                log.info_line(std::format("stream {} back at {} ms: {} ms missing from its recordings", outage.stream, until.count(), (until - outage.since).count()));
+                reporter.info("stream {} back at {} ms: {} ms missing from its recordings", outage.stream, until.count(), (until - outage.since).count());
             },
         };
     }
@@ -105,9 +105,9 @@ namespace scoof::collector {
     // failed to be written, or was dropped as the writer fell behind. Runs `context` on the calling thread.
     template<RecordableFeed Feed>
     int run_recording(const io::IOContext& context, Feed& feed, const Instruments& instruments, MarketCollector& collector, const RecordingPlan& plan,
-                      const cli::Log& log, const SaveInstruments& save = {}) {
-        const auto info = [&log](const std::string_view line) { log.info_line(line); };
-        const auto error = [&log](const std::string_view line) { log.error_line(line); };
+                      output::Reporter& reporter, const SaveInstruments& save = {}) {
+        const auto info = [&reporter](const std::string_view line) { reporter.info("{}", line); };
+        const auto error = [&reporter](const std::string_view line) { reporter.error("{}", line); };
         bool failed = false;
         io::Timer waiting;
         io::Timer reporting;

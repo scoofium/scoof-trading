@@ -133,16 +133,19 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   `sim::Backtest` are both drivers of a `Node`, so wiring that should be the same live and in a
   backtest goes there, not in either. `Venue<Ts...>` (`engine/node/Venue.h`) is what connects a `Node`
   to a venue, real or simulated: `attach(node, instruments)` adds the venue's clients.
-- **libio** (`io`): the event loop and timers over Asio's `io_context`, kept private
-  (`io/details/`) so Asio does not leak into users' headers.
-- **libconnect** (`connect`): TLS, WebSocket and HTTPS clients over Boost.Beast and BoringSSL, on
-  libio. `connect_redis` is its Redis client (`RedisClient`, over Boost.Redis, RESP3), a target
+- **libconnect** (`connect`): `connect/io/` (namespace `scoof::io`), the event loop, timers and
+  signals over Asio's `io_context`, behind types of its own (`IOContext`, `Timer`,
+  `SignalWatch`; Asio only in `io/details/`), so that Asio does not leak into users' headers;
+  and on it, TLS, WebSocket and HTTPS clients over Boost.Beast and BoringSSL. `connect_redis` is its Redis client (`RedisClient`, over Boost.Redis, RESP3), a target
   of its own so that programs without one don't build Boost.Redis: pipelined requests with a
   timeout each, replies viewed in place (`RedisReplies`), and subscriptions sent again on each
   new connection. Its `stream/` reads Redis Streams: `RedisStreamEntry` and the parsers of
   `RedisStreams.h`, and `RedisStreamReader`, on a client of its own, which reads a stream's
   history in pages of XRANGE, then follows it with XREAD BLOCK, carrying on after the last entry
-  it handed on when a read fails. `connect_test_support` provides a loopback WebSocket server, a loopback Redis
+  it handed on when a read fails. Its `publish/` has `RedisPublishQueue`, what the robot's and
+  the collector's publishers send through: it never waits, dropping and counting
+  (`RedisPublishStats`) past `max_pending` unanswered, and tells liboutput's `Reporter` once of
+  dropping and once of failing, until requests go and succeed again. `connect_test_support` provides a loopback WebSocket server, a loopback Redis
   server (`RedisTestServer`) and localhost certificate for tests of this and higher libraries.
 - **libprotocol** (`protocol`): per-venue parsers (simdjson) and request builders (HMAC
   signing), with no IO: bytes in, messages out. `protocol_redis` (`protocol/redis/`, namespace
@@ -208,8 +211,16 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   when it came to rest, which the matcher knows for every price once given the book). `SimVenue` is the engine's `Venue`
   for a simulated one, attached to a backtest's `node()` as a real venue is to a live one. Kept
   separate so live builds never link it.
-- **liboutput** (`output`, standard library only): asynchronous writers on their own thread, and
-  record files that strategies dump for replay.
+- **liboutput** (`output`, on libtools alone): asynchronous writers on their own thread
+  (`writer/`, `sink/`), and `report/`: the `Reporter` that the robot, its strategies, the
+  collector and the downloader speak through, at three levels (`detail` for what happens all
+  the time, such as each bar; `info`; `error`). Nothing in librobot, in a strategy or in the
+  collector's and downloader's libraries prints: a program gives a `ConsoleReporter` (the
+  collector and the downloader one whose lines are stamped, `stamped_line()`), a test a
+  `RecordingReporter`, the live robot an `AsyncReporter`, which writes through `AsyncWriter`
+  from a thread of its own, so that trading never waits for the console or a log file; it
+  drops and counts what the writer has no room for, and writes errors to the standard error at
+  once.
 - **librobot** (`robot`, `robot_live`, `robot_backtest`, `robot_redis`, namespace
   `scoof::robot`): what runs strategies, knowing no strategy and no venue; a program gives it
   both. Separate libraries, so that a live program never links the simulation, nor a backtest
@@ -236,12 +247,6 @@ a folder named for the library with its sources and headers), `tests/`, and opti
     `RobotAddon.h`: what a program adds to the node besides the venue and the strategy, made
     by its `RobotAddonFactory` once the node is set up, told what the run is (`RobotRun`: the
     plan, the venue, the environment, the start), and destroyed before the node.
-  - `robot/report/`: the `Reporter` everything speaks through, at three levels (`detail` for
-    what happens all the time, such as each bar; `info`; `error`). Nothing in librobot or in
-    a strategy prints: a program gives a `ConsoleReporter`, a test a `RecordingReporter`, the
-    live robot an `AsyncReporter`, which writes through liboutput's `AsyncWriter` from a thread
-    of its own, so that trading never waits for the console or a log file; it drops and counts
-    what the writer has no room for, and writes errors to the standard error at once.
   - `robot/live/` (`robot_live`): options (`--reserve COIN=AMOUNT` for the coins of the account
     that are not the strategy's, which it would otherwise hold as its position and close), API key, shutdown, on a `LiveNode` through a
     `live::Venue` the program gives (`RobotVenue`: its name and default instrument), and the
@@ -254,8 +259,8 @@ a folder named for the library with its sources and headers), `tests/`, and opti
     instrument's trades of the interval as a `Bar` and its last `QuoteTick` to bars and quotes
     streams, and what strategies show (`publish_value()`); and what the run is to a meta hash.
     Every value goes through `protocol_redis` (records by their schemas, `EquitySample`'s too;
-    other values by `field_text()`), so that all of it reads the same. It never waits:
-    past `max_pending` requests it drops and counts, and tells the reporter of a failure once.
+    other values by `field_text()`), so that all of it reads the same. It never waits, sending
+    through libconnect's `RedisPublishQueue`.
     `redis_addon()` makes it, with a client of its own, as the `RobotAddon` of `--redis`.
   - `robot/backtest/` (`robot_backtest`): `run_plan()` over any data sources on a `SimVenue`,
     which the tests use, `report()` for the summary, with libsim's statistics of it,
@@ -297,9 +302,8 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   `OptionValues.h` reads the values (`non_empty()`, `whole()` within a range, `day()`,
   `list()` of comma separated parts, `add_once()` for an option given again), each error an
   `OptionError` (`OptionErrc`) naming the option: every program's parser fails with it, and its
-  own error type is of what it does once running. `Log` (`info`, `error`, null-safe
-  `info_line()` / `error_line()`) is where a run speaks, `console_log()` one of the standard
-  output and error, each line stamped (`stamped_line()`). `Venue` names the venues the
+  own error type is of what it does once running; what a run says goes through liboutput's
+  `Reporter`. `Venue` names the venues the
   collector and the downloader can be told, each with its `default_instrument()`;
   `Environment.h` reads the environment through an `EnvLookup` a test can give. A program's
   options take --help over anything else they find amiss once read.
@@ -313,8 +317,8 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   record, and log outages; `run_recording()` runs any `RecordableFeed` (Bybit's and OKX's
   `MarketFeed`) into it: once the feed is ready, adds each instrument's data (funding of
   perpetuals only, liquidations of contracts only), starts the collector, subscribes, says the counts every `--stats`, and on
-  SIGINT/SIGTERM or `--seconds` writes and closes every file. Its log is the program's `cli::Log`,
-  not librobot's `Reporter`, as it links no robot. `InstrumentPages` keeps the venue's
+  SIGINT/SIGTERM or `--seconds` writes and closes every file, saying it all to liboutput's
+  `Reporter`. `InstrumentPages` keeps the venue's
   instruments responses as the feed fetched them (through the `RestFetch` it wraps), and
   `run_recording()`'s `SaveInstruments` writes them beside each instrument's files as
   `instruments_<YYYYMMDD_HHMM>_<n>.json` (`save_instruments()`, each page through a `.part`,
@@ -324,8 +328,8 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   (`--redis HOST[:PORT]`, `--redis-prefix`), every `CollectorPublisherConfig::every`: a
   heartbeat hash that expires, with the counters (`CollectorCounters`, also a stream), and
   each instrument's and kind's `DataFreshness`, from what `MarketCollector::each_seen()` says
-  it was given (`DataSeen`); no market data, and it never waits, dropping past `max_pending`
-  as librobot's publisher does. `CollectorOptions.h` parses the
+  it was given (`DataSeen`); no market data, and it never waits, sending through libconnect's
+  `RedisPublishQueue` as librobot's publisher does. `CollectorOptions.h` parses the
   command line. `app/main.cpp` is all that knows the venues: Bybit's feed loads only the
   categories of the instruments asked for.
 - **downloader** (in `apps/downloader/`: `downloader`, program `scoof_downloader`, namespace
@@ -511,17 +515,17 @@ Conventions visible across the code:
   `"model/order/Order.h"`, `"tools/str/CString.h"`, `"protocol/bybit/msg/Kline.h"`,
   `"adapter/bybit/feed/MarketFeed.h"`, `"connect/ws/WSClient.h"`, `"robot/setup/Setup.h"`,
   `"scoof/strategy/EmaCross.h"`; and
-  `io/`, `live/`, `sim/`, `store/`, `output/` likewise. A source includes its own header that
+  `live/`, `sim/`, `store/`, `output/` likewise. A source includes its own header that
   way too. Namespaces are not the prefixes: libprotocol's venues are `scoof::bybit`.
 - Under that, sources are grouped in folders by what they are about:
   - model: `tick/`, `bar/`, `book/`, `order/` (its events in `order/event/`), `position/`,
     `funding/`, `liquidation/`, `instrument/`, `domain/`, `account/`, `schema/`.
-  - connect: `https/` (`message/`, `error/`), `ws/` (`error/`), `redis/` (`message/`, `error/`, `stream/`), `tls/`.
+  - connect: `io/`, `https/` (`message/`, `error/`), `ws/` (`error/`), `redis/` (`message/`, `error/`, `stream/`, `publish/`), `tls/`.
   - protocol, per venue: `enums/`, `msg/`, `parser/`, `trade/` (the order requests).
   - adapter: `common/` (`stream/`, `feed/`, `history/`, `instrument/`, `execution/`, `rest/`),
     and per venue `feed/`, `instrument/`, `execution/`, `rest/`.
   - live: `node/`, `venue/`, `execution/`, `data/`, then the venues.
-  - output: `writer/`, `sink/`, `record/`. store: `columns/`, `writer/`, `reader/`, `recording/`. sim: see libsim above.
+  - output: `writer/`, `sink/`, `report/`. store: `columns/`, `writer/`, `reader/`, `recording/`. sim: see libsim above.
 - Tests mirror the folders of what they test (`tests/feed/market_feed_test.cpp` for
   `lib/.../feed/MarketFeed.h`), with the helpers they share in `tests/support/`, included as
   `"support/<helper>.h"`. libadapter's are shared with liblive's tests through

@@ -3,7 +3,7 @@
 #include <chrono>
 
 #include "adapter/common/rest/RestFetch.h"
-#include "io/IOContext.h"
+#include "connect/io/IOContext.h"
 
 namespace scoof::downloader {
     // `fetch`, with at least `gap` between the requests it sends, in the order they were asked

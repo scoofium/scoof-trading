@@ -29,11 +29,11 @@
 #include "model/funding/FundingRate.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
+#include "output/report/RecordingReporter.h"
+#include "output/report/ReportLevel.h"
 #include "robot/Robot.h"
 #include "robot/backtest/BacktestRunner.h"
 #include "robot/backtest/BacktestTypes.h"
-#include "robot/report/RecordingReporter.h"
-#include "robot/report/ReportLevel.h"
 #include "robot/setup/Setup.h"
 #include "robot/setup/StrategyOptions.h"
 #include "robot/setup/TradingPlan.h"
@@ -48,8 +48,8 @@ namespace {
     using scoof::Money;
     using scoof::Quantity;
     using scoof::robot::BacktestData;
-    using scoof::robot::RecordingReporter;
-    using scoof::robot::ReportLevel;
+    using scoof::output::RecordingReporter;
+    using scoof::output::ReportLevel;
     using scoof::robot::StrategyOptions;
     using scoof::robot::StrategyRegistry;
     using scoof::robot::TradingPlan;
@@ -298,7 +298,7 @@ TEST(BacktestRunnerTest, AStrategyIsGivenTheBookAndTheQuotesMadeOfIt) {
         .needs = [](const scoof::robot::StrategyValues&) -> std::expected<scoof::robot::StrategyNeeds, scoof::robot::OptionError> {
             return scoof::robot::StrategyNeeds{.instruments = {*scoof::InstrumentId::from(PERP)}};
         },
-        .make = [&](const scoof::robot::RobotContext context, const scoof::robot::StrategyValues&, scoof::robot::Reporter&) -> std::unique_ptr<scoof::robot::RobotStrategy> {
+        .make = [&](const scoof::robot::RobotContext context, const scoof::robot::StrategyValues&, scoof::output::Reporter&) -> std::unique_ptr<scoof::robot::RobotStrategy> {
             return std::make_unique<BookWatcher>(context, books, quotes);
         },
     }));

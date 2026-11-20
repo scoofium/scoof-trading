@@ -6,13 +6,13 @@
 #include <system_error>
 #include <vector>
 
+#include "connect/io/IOContext.h"
+#include "connect/io/details/SessionHandle.h"
 #include "connect/redis/RedisEndpoint.h"
 #include "connect/redis/RedisHandler.h"
 #include "connect/redis/RedisMessageHandler.h"
 #include "connect/redis/RedisOptions.h"
 #include "connect/redis/message/RedisRequest.h"
-#include "io/IOContext.h"
-#include "io/details/SessionHandle.h"
 
 namespace scoof::redis {
     namespace detail {

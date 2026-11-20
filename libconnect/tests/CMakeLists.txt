@@ -1,3 +1,7 @@
+# The event loop, its timers and signals.
+add_test_executable(io_context_test   io/io_context_test.cpp   LIBS connect TIMEOUT 60)
+add_test_executable(signal_watch_test io/signal_watch_test.cpp LIBS connect TIMEOUT 60)
+
 # Against servers on the loopback addresses.
 add_test_executable(ws_local_test    ws/ws_local_test.cpp       LIBS connect_test_support TIMEOUT 60)
 add_test_executable(https_local_test https/https_local_test.cpp LIBS connect_test_support TIMEOUT 60)

@@ -5,7 +5,7 @@
 #include <string>
 #include <utility>
 
-#include "io/Timer.h"
+#include "connect/io/Timer.h"
 
 namespace scoof::downloader {
     namespace {

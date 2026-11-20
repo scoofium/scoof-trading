@@ -14,6 +14,7 @@
 #include <boost/beast/ssl.hpp>
 #include <boost/beast/websocket.hpp>
 
+#include "connect/io/details/ContextImpl.h"
 #include "connect/tls/TlsContext.h"
 #include "connect/ws/WSCallbacks.h"
 #include "connect/ws/WSEndpoint.h"
@@ -22,7 +23,6 @@
 #include "connect/ws/details/StagingQueue.h"
 #include "connect/ws/error/WSCloseInfo.h"
 #include "connect/ws/error/WSStage.h"
-#include "io/details/ContextImpl.h"
 
 namespace scoof::ws::detail {
     // One connection. Its handlers each hold a reference to it, so that it stays alive until the

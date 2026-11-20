@@ -12,8 +12,8 @@
 
 #include "adapter/common/rest/RestFetch.h"
 #include "connect/https/error/HttpsFailure.h"
+#include "connect/io/IOContext.h"
 #include "downloader/PacedFetch.h"
-#include "io/IOContext.h"
 
 namespace {
     using namespace std::chrono_literals;

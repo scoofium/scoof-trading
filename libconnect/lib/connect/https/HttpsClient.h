@@ -10,8 +10,8 @@
 #include "connect/https/HttpsOptions.h"
 #include "connect/https/message/HttpsRequest.h"
 #include "connect/https/message/HttpsResult.h"
-#include "io/IOContext.h"
-#include "io/details/SessionHandle.h"
+#include "connect/io/IOContext.h"
+#include "connect/io/details/SessionHandle.h"
 
 namespace scoof::https {
     namespace detail {

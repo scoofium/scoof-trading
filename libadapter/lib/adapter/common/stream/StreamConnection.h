@@ -15,10 +15,10 @@
 #include "adapter/common/stream/StreamCallbacks.h"
 #include "adapter/common/stream/StreamOptions.h"
 #include "adapter/common/stream/StreamProtocol.h"
+#include "connect/io/IOContext.h"
+#include "connect/io/Timer.h"
 #include "connect/ws/WSClient.h"
 #include "connect/ws/WSEndpoint.h"
-#include "io/IOContext.h"
-#include "io/Timer.h"
 
 namespace scoof::adapter {
     // One stream of a venue, kept connected: it reconnects whenever the connection ends, with

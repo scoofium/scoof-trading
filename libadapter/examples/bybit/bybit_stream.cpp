@@ -23,7 +23,7 @@
 
 #include "adapter/bybit/feed/Streams.h"
 #include "adapter/common/stream/StreamConnection.h"
-#include "io/IOContext.h"
+#include "connect/io/IOContext.h"
 #include "protocol/bybit/Topics.h"
 #include "protocol/bybit/parser/WSParser.h"
 

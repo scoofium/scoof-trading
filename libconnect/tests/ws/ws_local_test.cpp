@@ -38,11 +38,11 @@
 #include <openssl/x509.h>
 
 #include "connect/https/HttpsClient.h"
+#include "connect/io/IOContext.h"
 #include "connect/tls/CaBundle.h"
 #include "connect/tls/TlsCache.h"
 #include "connect/ws/WSClient.h"
 #include "connect/ws/error/WSStage.h"
-#include "io/IOContext.h"
 #include "tls_test_utils.h"
 #include "ws_test_utils.h"
 

@@ -21,13 +21,14 @@
 #include "RedisTestServer.h"
 #include "adapter/common/feed/FeedData.h"
 #include "adapter/common/feed/MarketFeedStats.h"
-#include "cli/Log.h"
 #include "collector/MarketCollector.h"
 #include "collector/redis/CollectorPublisher.h"
 #include "collector/redis/CollectorPublisherConfig.h"
+#include "connect/io/IOContext.h"
 #include "connect/redis/RedisClient.h"
-#include "io/IOContext.h"
 #include "model/tick/QuoteTick.h"
+#include "output/report/RecordingReporter.h"
+#include "output/report/ReportLevel.h"
 #include "support/collector_test_support.h"
 
 namespace {
@@ -91,7 +92,7 @@ namespace {
 
         CollectorPublisher& publisher(CollectorPublisherConfig config = {}) {
             _publisher = std::make_unique<CollectorPublisher>(
-                _context, _client, market, [this] { return feed; }, log, std::move(config), [this] { return now; });
+                _context, _client, market, [this] { return feed; }, reporter, std::move(config), [this] { return now; });
             return *_publisher;
         }
 
@@ -130,12 +131,17 @@ namespace {
         MarketCollector market{{.directory = directory}};
         adapter::MarketFeedStats feed{.quotes = 7, .trades = 3, .books = 0, .disconnects = 1};
         std::chrono::milliseconds now = STARTED;
-        std::vector<std::string> infos;
-        std::vector<std::string> errors;
-        cli::Log log{
-            .info = [this](const std::string_view line) { infos.emplace_back(line); },
-            .error = [this](const std::string_view line) { errors.emplace_back(line); },
-        };
+        output::RecordingReporter reporter;
+
+        [[nodiscard]]
+        std::vector<std::string> infos() const {
+            return reporter.lines(output::ReportLevel::info);
+        }
+
+        [[nodiscard]]
+        std::vector<std::string> errors() const {
+            return reporter.lines(output::ReportLevel::error);
+        }
 
     private:
         redis::RedisClient make_client() {
@@ -172,7 +178,7 @@ TEST_F(CollectorPublisherTest, TheHeartbeatSaysWhatTheRecordingIsAndExpires) {
     ASSERT_EQ(counters.size(), 1u);
     EXPECT_EQ(counters[0].args[2], "MAXLEN");
     EXPECT_EQ(field(counters[0], "trades"), "3");
-    EXPECT_TRUE(errors.empty());
+    EXPECT_TRUE(errors().empty());
 }
 
 TEST_F(CollectorPublisherTest, EachKindOfDataSaysHowFreshItIs) {
@@ -226,8 +232,8 @@ TEST_F(CollectorPublisherTest, ARedisThatDoesNotAnswerIsNotWaitedFor) {
     }
     EXPECT_EQ(published.stats().sent, 2u);
     EXPECT_EQ(published.stats().dropped, 3u);
-    ASSERT_EQ(errors.size(), 1u); // told once
-    EXPECT_EQ(errors[0], "redis: 2 requests unanswered; dropping what comes until they are");
+    ASSERT_EQ(errors().size(), 1u); // told once
+    EXPECT_EQ(errors()[0], "redis: 2 requests unanswered; dropping what comes until they are");
 }
 
 TEST_F(CollectorPublisherTest, ARefusalIsToldOnce) {
@@ -236,11 +242,11 @@ TEST_F(CollectorPublisherTest, ARefusalIsToldOnce) {
     published.publish();
     published.publish();
     ASSERT_TRUE(poll_until([&] { return published.stats().failed == 2; }));
-    ASSERT_EQ(errors.size(), 1u);
-    EXPECT_TRUE(errors[0].starts_with("redis: a command was refused: WRONGTYPE")) << errors[0];
+    ASSERT_EQ(errors().size(), 1u);
+    EXPECT_TRUE(errors()[0].starts_with("redis: a command was refused: WRONGTYPE")) << errors()[0];
 
     mode = Mode::answer;
     published.publish();
-    ASSERT_TRUE(poll_until([&] { return !infos.empty(); }));
-    EXPECT_EQ(infos.back(), "redis: publishing again");
+    ASSERT_TRUE(poll_until([&] { return !infos().empty(); }));
+    EXPECT_EQ(infos().back(), "redis: publishing again");
 }

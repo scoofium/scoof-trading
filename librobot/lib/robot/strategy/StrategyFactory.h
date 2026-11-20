@@ -6,8 +6,8 @@
 #include <string_view>
 #include <vector>
 
+#include "output/report/Reporter.h"
 #include "robot/Robot.h"
-#include "robot/report/Reporter.h"
 #include "robot/setup/OptionError.h"
 #include "robot/strategy/StrategyNeeds.h"
 #include "robot/strategy/StrategyParam.h"
@@ -31,7 +31,7 @@ namespace scoof::robot {
 
         // The strategy, of resolved `values` that needs() let pass; it says what it does to
         // `reporter`, which must outlive it.
-        std::function<std::unique_ptr<RobotStrategy>(RobotContext context, const StrategyValues& values, Reporter& reporter)> make;
+        std::function<std::unique_ptr<RobotStrategy>(RobotContext context, const StrategyValues& values, output::Reporter& reporter)> make;
 
         // Its option `name`; null if it has none.
         [[nodiscard]]

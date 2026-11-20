@@ -28,24 +28,12 @@
 #include "adapter/bybit/feed/MarketFeed.h"
 #include "adapter/bybit/instrument/InstrumentLoadError.h"
 #include "adapter/bybit/instrument/Symbology.h"
+#include "adapter/common/feed/FeedData.h"
 #include "adapter/common/rest/RestFetch.h"
 #include "adapter/okx/feed/MarketFeed.h"
 #include "adapter/okx/instrument/InstrumentLoadError.h"
-#include "adapter/common/feed/FeedData.h"
-#include "cli/ConsoleLog.h"
 #include "cli/Environment.h"
-#include "cli/Log.h"
 #include "cli/Venue.h"
-#include "connect/https/HttpsClient.h"
-#include "connect/redis/RedisClient.h"
-#include "connect/redis/RedisOptions.h"
-#include "io/IOContext.h"
-#include "model/domain/Currencies.h"
-#include "model/domain/InstrumentId.h"
-#include "model/instrument/Instruments.h"
-#include "protocol/bybit/Endpoints.h"
-#include "protocol/bybit/enums/Category.h"
-#include "protocol/okx/Endpoints.h"
 #include "collector/CollectorErrc.h"
 #include "collector/CollectorError.h"
 #include "collector/CollectorOptions.h"
@@ -54,6 +42,19 @@
 #include "collector/Recording.h"
 #include "collector/redis/CollectorPublisher.h"
 #include "collector/redis/CollectorPublisherConfig.h"
+#include "connect/https/HttpsClient.h"
+#include "connect/io/IOContext.h"
+#include "connect/redis/RedisClient.h"
+#include "connect/redis/RedisOptions.h"
+#include "model/domain/Currencies.h"
+#include "model/domain/InstrumentId.h"
+#include "model/instrument/Instruments.h"
+#include "output/report/ConsoleReporter.h"
+#include "output/report/ReportLevel.h"
+#include "output/report/Reporter.h"
+#include "protocol/bybit/Endpoints.h"
+#include "protocol/bybit/enums/Category.h"
+#include "protocol/okx/Endpoints.h"
 #include "store/recording/RecordingLayout.h"
 
 namespace {
@@ -69,11 +70,11 @@ namespace {
     // What writes how the recording of `market` goes to Redis, started, with the feed's counters
     // as `feed` reads them; none without --redis.
     std::unique_ptr<collector::CollectorPublisher> publishing(const Monitoring& monitoring, const scoof::io::IOContext& context, const collector::MarketCollector& market,
-                                                            collector::CollectorPublisher::FeedStats feed, const cli::Log& log) {
+                                                            collector::CollectorPublisher::FeedStats feed, scoof::output::Reporter& reporter) {
         if (!monitoring.client) {
             return nullptr;
         }
-        auto publisher = std::make_unique<collector::CollectorPublisher>(context, *monitoring.client, market, std::move(feed), log, monitoring.config);
+        auto publisher = std::make_unique<collector::CollectorPublisher>(context, *monitoring.client, market, std::move(feed), reporter, monitoring.config);
         publisher->start();
         return publisher;
     }
@@ -88,7 +89,7 @@ namespace {
     // OKX's.
     constexpr std::string_view OKX_INSTRUMENTS_PATH = "/api/v5/public/instruments";
 
-    int record_bybit(const scoof::io::IOContext& context, collector::MarketCollector& market, const collector::RecordingPlan& plan, const cli::Log& log,
+    int record_bybit(const scoof::io::IOContext& context, collector::MarketCollector& market, const collector::RecordingPlan& plan, scoof::output::Reporter& reporter,
                      const Monitoring& monitoring) {
         // The feed loads the lists of the categories recorded only: each is a request or more.
         std::set<scoof::bybit::Category> categories;
@@ -119,12 +120,12 @@ namespace {
         scoof::Currencies currencies;
         scoof::adapter::bybit::MarketFeed feed(context, pages.keeping(scoof::adapter::fetch_with(*http), std::string(BYBIT_INSTRUMENTS_PATH)), instruments, currencies,
                                                {.categories = std::vector(categories.begin(), categories.end())},
-                                               collector::recording_callbacks<scoof::adapter::bybit::InstrumentLoadError>(market, log));
-        const auto publisher = publishing(monitoring, context, market, [&feed] { return feed.stats(); }, log);
-        return collector::run_recording(context, feed, instruments, market, plan, log, save);
+                                               collector::recording_callbacks<scoof::adapter::bybit::InstrumentLoadError>(market, reporter));
+        const auto publisher = publishing(monitoring, context, market, [&feed] { return feed.stats(); }, reporter);
+        return collector::run_recording(context, feed, instruments, market, plan, reporter, save);
     }
 
-    int record_okx(const scoof::io::IOContext& context, collector::MarketCollector& market, const collector::RecordingPlan& plan, const cli::Log& log,
+    int record_okx(const scoof::io::IOContext& context, collector::MarketCollector& market, const collector::RecordingPlan& plan, scoof::output::Reporter& reporter,
                    const Monitoring& monitoring) {
         auto http = scoof::https::HttpsClient::create(context, {.host = std::string(scoof::okx::REST_HOST)});
         if (!http) {
@@ -139,9 +140,9 @@ namespace {
         scoof::Instruments instruments;
         scoof::Currencies currencies;
         scoof::adapter::okx::MarketFeed feed(context, pages.keeping(scoof::adapter::fetch_with(*http), std::string(OKX_INSTRUMENTS_PATH)), instruments, currencies, {},
-                                             collector::recording_callbacks<scoof::adapter::okx::InstrumentLoadError>(market, log));
-        const auto publisher = publishing(monitoring, context, market, [&feed] { return feed.stats(); }, log);
-        return collector::run_recording(context, feed, instruments, market, plan, log, save);
+                                             collector::recording_callbacks<scoof::adapter::okx::InstrumentLoadError>(market, reporter));
+        const auto publisher = publishing(monitoring, context, market, [&feed] { return feed.stats(); }, reporter);
+        return collector::run_recording(context, feed, instruments, market, plan, reporter, save);
     }
 }
 
@@ -166,7 +167,8 @@ int main(const int argc, char** argv) {
     if (plan.instruments.empty()) {
         plan.instruments.emplace_back(cli::default_instrument(options->venue));
     }
-    const cli::Log log = cli::console_log();
+    // Each line stamped, as the log of a recording is read once it is over.
+    scoof::output::ConsoleReporter reporter(scoof::output::ReportLevel::info, scoof::output::ConsoleReporter::Stamps::stamped);
 
     // The loop first, so that it outlives the feed, whose streams run on it; the collector
     // before the feed too, as the feed's callbacks record to it; the Redis client before
@@ -203,12 +205,12 @@ int main(const int argc, char** argv) {
             {"out", options->out.string()},
             {"period_minutes", std::to_string(options->period.count())},
         };
-        log.info(std::format("writing how the recording goes to Redis at {}:{}, under {}:", options->redis_host, options->redis_port, options->redis_prefix));
+        reporter.info("writing how the recording goes to Redis at {}:{}, under {}:", options->redis_host, options->redis_port, options->redis_prefix);
     }
     collector::MarketCollector market({.directory = options->out, .period = options->period});
     switch (options->venue) {
-        case cli::Venue::bybit: return record_bybit(context, market, plan, log, monitoring);
-        case cli::Venue::okx:   return record_okx(context, market, plan, log, monitoring);
+        case cli::Venue::bybit: return record_bybit(context, market, plan, reporter, monitoring);
+        case cli::Venue::okx:   return record_okx(context, market, plan, reporter, monitoring);
     }
     return 2;
 }

@@ -14,9 +14,9 @@
 #include "engine/time/ManualClock.h"
 #include "model/instrument/CurrencyPair.h"
 #include "model/instrument/Instruments.h"
+#include "output/report/RecordingReporter.h"
+#include "output/report/ReportLevel.h"
 #include "robot/Robot.h"
-#include "robot/report/RecordingReporter.h"
-#include "robot/report/ReportLevel.h"
 #include "scoof/strategy/PositionHolder.h"
 
 namespace {
@@ -25,8 +25,8 @@ namespace {
     using scoof::OrderSide;
     using scoof::Price;
     using scoof::Quantity;
-    using scoof::robot::RecordingReporter;
-    using scoof::robot::ReportLevel;
+    using scoof::output::RecordingReporter;
+    using scoof::output::ReportLevel;
     using namespace std::chrono_literals;
 
     // A pair of no real venue: prices at 0.1, sizes in steps of 0.000005 BTC, the least order one.

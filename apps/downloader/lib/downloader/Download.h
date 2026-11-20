@@ -13,22 +13,22 @@
 #include <utility>
 
 #include "adapter/common/feed/MarketFeedCallbacks.h"
-#include "cli/Log.h"
 #include "adapter/common/history/HistoryErrc.h"
 #include "adapter/common/history/HistoryOutcome.h"
 #include "adapter/common/history/HistoryQuery.h"
+#include "connect/io/IOContext.h"
+#include "connect/io/Timer.h"
 #include "downloader/BarsFile.h"
 #include "downloader/BarsInADay.h"
 #include "downloader/DayDownload.h"
 #include "downloader/DownloadConfig.h"
 #include "downloader/DownloadPlan.h"
 #include "downloader/DownloadResult.h"
-#include "io/IOContext.h"
-#include "io/Timer.h"
 #include "model/bar/Bar.h"
 #include "model/bar/BarType.h"
 #include "model/instrument/Instrument.h"
 #include "model/instrument/Instruments.h"
+#include "output/report/Reporter.h"
 
 namespace scoof::downloader {
     // A venue's MarketFeed, as a download uses it: Bybit's and OKX's alike.
@@ -43,12 +43,12 @@ namespace scoof::downloader {
     // The callbacks of a venue's MarketFeed for a download, which subscribes to nothing, so
     // that all there is to hear of is loading its instruments, which it tries until it can. So
     // a venue out of reach is said here, while the download waits for it. `LoadError` is the
-    // venue's InstrumentLoadError. `log` must outlive the feed.
+    // venue's InstrumentLoadError. `reporter` must outlive the feed.
     template<typename LoadError>
     [[nodiscard]]
-    adapter::MarketFeedCallbacks<LoadError> download_callbacks(const cli::Log& log) {
+    adapter::MarketFeedCallbacks<LoadError> download_callbacks(output::Reporter& reporter) {
         return adapter::MarketFeedCallbacks<LoadError>{
-            .on_instrument_error = [&log](const LoadError& error) { log.error_line(std::format("loading the instruments failed, trying again: {}", error.detail)); },
+            .on_instrument_error = [&reporter](const LoadError& error) { reporter.error("loading the instruments failed, trying again: {}", error.detail); },
         };
     }
 
@@ -77,37 +77,37 @@ namespace scoof::downloader {
         template<BarHistoryFeed Feed>
         class DownloadRun final {
         public:
-            DownloadRun(const io::IOContext& context, Feed& feed, const Instruments& instruments, const DownloadPlan& plan, const DownloadConfig& config, const cli::Log& log):
+            DownloadRun(const io::IOContext& context, Feed& feed, const Instruments& instruments, const DownloadPlan& plan, const DownloadConfig& config, output::Reporter& reporter):
                 _context(context),
                 _feed(feed),
                 _instruments(instruments),
                 _plan(plan),
                 _config(config),
-                _log(log) {}
+                _reporter(reporter) {}
 
             DownloadResult run() {
                 if (_plan.days.empty()) {
-                    _log.info_line(std::format("nothing to fetch: the {} days asked for are all there", _plan.already));
+                    _reporter.info("nothing to fetch: the {} days asked for are all there", _plan.already);
                     return _result;
                 }
                 auto signals = _context.on_signals({SIGINT, SIGTERM}, [this](int) {
-                    _log.info_line("stopped: what is written so far is kept");
+                    _reporter.info("stopped: what is written so far is kept");
                     finish();
                 });
                 if (!signals) {
-                    _log.error_line(std::format("catching SIGINT and SIGTERM: {}", signals.error().message()));
+                    _reporter.error("catching SIGINT and SIGTERM: {}", signals.error().message());
                     _result.left = _plan.days.size();
                     return _result;
                 }
-                _log.info_line(std::format("{} days to fetch, {} there already", _plan.days.size(), _plan.already));
+                _reporter.info("{} days to fetch, {} there already", _plan.days.size(), _plan.already);
                 _feed.start();
                 _timer = _context.after(std::chrono::milliseconds(0), [this] { check_ready(); });
                 _context.run();
 
-                _log.info_line(std::format("{} days fetched, {} with no bars, {} short of bars; {} failed, {} refused, {} not reached", _result.fetched, _result.no_bars,
-                                           _result.short_days, _result.failed, _result.refused, _result.left));
+                _reporter.info("{} days fetched, {} with no bars, {} short of bars; {} failed, {} refused, {} not reached", _result.fetched, _result.no_bars,
+                               _result.short_days, _result.failed, _result.refused, _result.left);
                 if (_result.failed != 0 || _result.left != 0) {
-                    _log.info_line("run it again to go on: the days with their files are not fetched again");
+                    _reporter.info("run it again to go on: the days with their files are not fetched again");
                 }
                 return _result;
             }
@@ -191,7 +191,7 @@ namespace scoof::downloader {
                 }
                 ++_attempts;
                 const auto wait = retry_wait(_config, _attempts);
-                _log.info_line(std::format("{}: {}: {}: trying again in {}, {} of {}", named(), to_string(error.errc), error.detail, wait, _attempts, _config.retries));
+                _reporter.info("{}: {}: {}: trying again in {}, {} of {}", named(), to_string(error.errc), error.detail, wait, _attempts, _config.retries);
                 _timer = _context.after(wait, [this] { next(); });
             }
 
@@ -199,12 +199,12 @@ namespace scoof::downloader {
                 ++_result.fetched;
                 if (expected && bars == 0) {
                     ++_result.no_bars;
-                    _log.error_line(std::format("{}: no bars: delete its file if the venue should have them", named()));
+                    _reporter.error("{}: no bars: delete its file if the venue should have them", named());
                 } else if (expected && bars < *expected) {
                     ++_result.short_days;
-                    _log.error_line(std::format("{}: only {} of {} bars: delete its file if the venue should have them", named(), bars, *expected));
+                    _reporter.error("{}: only {} of {} bars: delete its file if the venue should have them", named(), bars, *expected);
                 } else {
-                    _log.info_line(std::format("{}: {} bars", named(), bars));
+                    _reporter.info("{}: {} bars", named(), bars);
                 }
                 _days_failing = 0;
                 move_on();
@@ -212,12 +212,12 @@ namespace scoof::downloader {
 
             // Gives the day up, and the whole download once too many have been in a row.
             void give_up(const std::string& why) {
-                _log.error_line(std::format("{}: failed: {}", named(), why));
+                _reporter.error("{}: failed: {}", named(), why);
                 ++_result.failed;
                 ++_days_failing;
                 if (_days_failing >= _config.give_up_after) {
                     ++_next;
-                    _log.error_line(std::format("{} days in a row failed: stopping", _days_failing));
+                    _reporter.error("{} days in a row failed: stopping", _days_failing);
                     // From a timer, as finish() resets the feed, which may be what called here.
                     _timer = _context.after(std::chrono::milliseconds(0), [this] { finish(); });
                     return;
@@ -230,7 +230,7 @@ namespace scoof::downloader {
             // the venue. The plan keeps their days together.
             void refuse(const std::string_view why) {
                 const BarType refused = day().bar_type;
-                _log.error_line(std::format("{} {}: {}", refused.instrument_id().value(), refused.spec().to_string(), why));
+                _reporter.error("{} {}: {}", refused.instrument_id().value(), refused.spec().to_string(), why);
                 for (; _next < _plan.days.size() && _plan.days[_next].bar_type == refused; ++_next) {
                     ++_result.refused;
                 }
@@ -259,7 +259,7 @@ namespace scoof::downloader {
             const Instruments& _instruments;
             const DownloadPlan& _plan;
             const DownloadConfig& _config;
-            const cli::Log& _log;
+            output::Reporter& _reporter;
             DownloadResult _result;
             io::Timer _timer;
             std::size_t _next = 0;      // the day being fetched
@@ -277,15 +277,15 @@ namespace scoof::downloader {
     // A request that fails is tried again as `config` says, then the day is given up on and the
     // next asked for, until too many have failed in a row. An instrument or bars the venue does
     // not have are passed over, all their days. A day with fewer bars than it should have is
-    // written, and said to `log`.
+    // written, and said to `reporter`.
     //
     // Goes on until every day has been tried, or SIGINT or SIGTERM. Nothing is asked of the feed
     // for a plan with no days. Runs `context` on the calling thread, and the feed is reset
     // before it returns.
     template<BarHistoryFeed Feed>
     [[nodiscard]]
-    DownloadResult run_download(const io::IOContext& context, Feed& feed, const Instruments& instruments, const DownloadPlan& plan, const DownloadConfig& config, const cli::Log& log) {
-        details::DownloadRun<Feed> run(context, feed, instruments, plan, config, log);
+    DownloadResult run_download(const io::IOContext& context, Feed& feed, const Instruments& instruments, const DownloadPlan& plan, const DownloadConfig& config, output::Reporter& reporter) {
+        details::DownloadRun<Feed> run(context, feed, instruments, plan, config, reporter);
         return run.run();
     }
 }

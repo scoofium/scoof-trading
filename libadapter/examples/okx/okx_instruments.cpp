@@ -20,7 +20,7 @@
 #include "adapter/okx/instrument/InstrumentLoader.h"
 #include "adapter/okx/instrument/Symbology.h"
 #include "connect/https/HttpsClient.h"
-#include "io/IOContext.h"
+#include "connect/io/IOContext.h"
 #include "protocol/okx/Endpoints.h"
 
 namespace {

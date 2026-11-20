@@ -18,7 +18,7 @@
 #include "adapter/okx/feed/StreamKind.h"
 #include "adapter/okx/instrument/InstrumentLoadError.h"
 #include "adapter/okx/instrument/InstrumentLoader.h"
-#include "io/IOContext.h"
+#include "connect/io/IOContext.h"
 #include "model/bar/Bar.h"
 #include "model/bar/BarType.h"
 #include "model/domain/Currencies.h"

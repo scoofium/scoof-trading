@@ -1,9 +1,9 @@
 #pragma once
 
-#include "io/IOContext.h"
+#include "connect/io/IOContext.h"
+#include "output/report/Reporter.h"
 #include "robot/live/RobotOptions.h"
 #include "robot/live/RobotVenue.h"
-#include "robot/report/Reporter.h"
 #include "robot/setup/RobotAddon.h"
 #include "robot/strategy/StrategyRegistry.h"
 
@@ -21,6 +21,6 @@ namespace scoof::robot {
     // if given, is made once the node is set up, and kept until the node stops; when it makes
     // none, the robot does not run, and 1 is returned.
     [[nodiscard]]
-    int run_robot(const io::IOContext& context, const RobotVenue& venue, const RobotOptions& options, Reporter& reporter, const StrategyRegistry& strategies,
+    int run_robot(const io::IOContext& context, const RobotVenue& venue, const RobotOptions& options, output::Reporter& reporter, const StrategyRegistry& strategies,
                   const RobotAddonFactory& addon = {});
 }

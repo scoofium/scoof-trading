@@ -18,7 +18,7 @@
 #include "adapter/bybit/instrument/InstrumentLoader.h"
 #include "adapter/bybit/instrument/Symbology.h"
 #include "connect/https/HttpsClient.h"
-#include "io/IOContext.h"
+#include "connect/io/IOContext.h"
 #include "protocol/bybit/Endpoints.h"
 
 namespace {

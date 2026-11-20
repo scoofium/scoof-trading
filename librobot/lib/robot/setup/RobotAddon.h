@@ -3,8 +3,8 @@
 #include <functional>
 #include <memory>
 
+#include "output/report/Reporter.h"
 #include "robot/Robot.h"
-#include "robot/report/Reporter.h"
 #include "robot/setup/RobotRun.h"
 
 namespace scoof::robot {
@@ -19,5 +19,5 @@ namespace scoof::robot {
 
     // Makes a program's addon for `node`, of the run `run`; null, having told `reporter` why,
     // when it cannot, and the robot does not run then. All three outlive the addon.
-    using RobotAddonFactory = std::function<std::unique_ptr<RobotAddon>(Node& node, const RobotRun& run, Reporter& reporter)>;
+    using RobotAddonFactory = std::function<std::unique_ptr<RobotAddon>(Node& node, const RobotRun& run, output::Reporter& reporter)>;
 }

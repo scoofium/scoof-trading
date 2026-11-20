@@ -8,7 +8,7 @@
 #include "adapter/common/feed/PrivateFeedCallbacks.h"
 #include "adapter/common/feed/PrivateFeedStats.h"
 #include "adapter/common/stream/StreamConnection.h"
-#include "io/IOContext.h"
+#include "connect/io/IOContext.h"
 #include "model/domain/Currencies.h"
 #include "model/instrument/Instruments.h"
 #include "protocol/bybit/OpResponse.h"

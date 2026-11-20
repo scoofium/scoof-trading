@@ -4,12 +4,13 @@
 #include <string_view>
 #include <utility>
 
-#include "robot/report/ReportLevel.h"
+#include "output/report/ReportLevel.h"
 
-namespace scoof::robot {
-    // Where the robot and its strategies say what they do: to the console when a program runs
-    // them, to a list when a test does, nowhere when no one reads. They never print themselves,
-    // so that what runs them decides what is shown, and a test can read what was said.
+namespace scoof::output {
+    // Where a program and what it runs say what they do (the robot and its strategies, the
+    // collector, the downloader): to the console when a program runs them, to a list when a test
+    // does, nowhere when no one reads. They never print themselves, so that what runs them
+    // decides what is shown, and a test can read what was said.
     //
     // detail(), info() and error() take a format string, which is formatted only if the line
     // is wanted: a line no one reads costs a call.

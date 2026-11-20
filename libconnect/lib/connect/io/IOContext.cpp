@@ -5,9 +5,9 @@
 
 #include <boost/asio/post.hpp>
 
-#include "io/details/ContextImpl.h"
-#include "io/details/SignalState.h"
-#include "io/details/TimerState.h"
+#include "connect/io/details/ContextImpl.h"
+#include "connect/io/details/SignalState.h"
+#include "connect/io/details/TimerState.h"
 
 namespace scoof::io {
     namespace asio = boost::asio;

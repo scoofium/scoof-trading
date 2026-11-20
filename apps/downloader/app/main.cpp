@@ -22,20 +22,21 @@
 #include "adapter/okx/feed/MarketFeed.h"
 #include "adapter/okx/instrument/InstrumentLoadError.h"
 #include "adapter/okx/instrument/Symbology.h"
-#include "cli/ConsoleLog.h"
-#include "cli/Log.h"
 #include "cli/Venue.h"
 #include "connect/https/HttpsClient.h"
+#include "connect/io/IOContext.h"
 #include "downloader/Download.h"
 #include "downloader/DownloadConfig.h"
-#include "downloader/DownloaderOptions.h"
 #include "downloader/DownloadPlan.h"
 #include "downloader/DownloadResult.h"
+#include "downloader/DownloaderOptions.h"
 #include "downloader/PacedFetch.h"
-#include "io/IOContext.h"
 #include "model/domain/Currencies.h"
 #include "model/domain/InstrumentId.h"
 #include "model/instrument/Instruments.h"
+#include "output/report/ConsoleReporter.h"
+#include "output/report/ReportLevel.h"
+#include "output/report/Reporter.h"
 #include "protocol/bybit/Endpoints.h"
 #include "protocol/bybit/enums/Category.h"
 #include "protocol/okx/Endpoints.h"
@@ -50,7 +51,7 @@ namespace {
     }
 
     int download_bybit(const scoof::io::IOContext& context, const downloader::DownloaderOptions& options, const downloader::DownloadPlan& plan, const downloader::DownloadConfig& config,
-                       const cli::Log& log) {
+                       scoof::output::Reporter& reporter) {
         // The feed loads the lists of the categories asked for only: each is a request or more.
         std::set<scoof::bybit::Category> categories;
         for (const scoof::InstrumentId& instrument: plan.instruments) {
@@ -70,12 +71,12 @@ namespace {
         scoof::Currencies currencies;
         scoof::adapter::bybit::MarketFeed feed(context, downloader::paced_fetch(context, scoof::adapter::fetch_with(*http), options.pace), instruments, currencies,
                                                {.categories = std::vector(categories.begin(), categories.end())},
-                                               downloader::download_callbacks<scoof::adapter::bybit::InstrumentLoadError>(log));
-        return exit_code(downloader::run_download(context, feed, instruments, plan, config, log));
+                                               downloader::download_callbacks<scoof::adapter::bybit::InstrumentLoadError>(reporter));
+        return exit_code(downloader::run_download(context, feed, instruments, plan, config, reporter));
     }
 
     int download_okx(const scoof::io::IOContext& context, const downloader::DownloaderOptions& options, const downloader::DownloadPlan& plan, const downloader::DownloadConfig& config,
-                     const cli::Log& log) {
+                     scoof::output::Reporter& reporter) {
         for (const scoof::InstrumentId& instrument: plan.instruments) {
             if (!scoof::adapter::okx::inst_id(instrument)) {
                 std::println(stderr, "error: {} is no OKX instrument id, as {}", instrument.value(), cli::default_instrument(cli::Venue::okx));
@@ -90,8 +91,8 @@ namespace {
         scoof::Instruments instruments;
         scoof::Currencies currencies;
         scoof::adapter::okx::MarketFeed feed(context, downloader::paced_fetch(context, scoof::adapter::fetch_with(*http), options.pace), instruments, currencies, {},
-                                             downloader::download_callbacks<scoof::adapter::okx::InstrumentLoadError>(log));
-        return exit_code(downloader::run_download(context, feed, instruments, plan, config, log));
+                                             downloader::download_callbacks<scoof::adapter::okx::InstrumentLoadError>(reporter));
+        return exit_code(downloader::run_download(context, feed, instruments, plan, config, reporter));
     }
 }
 
@@ -114,14 +115,15 @@ int main(const int argc, char** argv) {
         std::println(stderr, "error: {}\n{}", plan.error().detail, usage());
         return 2;
     }
-    const cli::Log log = cli::console_log();
+    // Each line stamped, as the log of a download is read once it is over.
+    scoof::output::ConsoleReporter reporter(scoof::output::ReportLevel::info, scoof::output::ConsoleReporter::Stamps::stamped);
     const downloader::DownloadConfig config{.retries = options->retries};
 
     // The loop first, so that it outlives the feed, whose requests run on it.
     const scoof::io::IOContext context;
     switch (options->venue) {
-        case cli::Venue::bybit: return download_bybit(context, *options, *plan, config, log);
-        case cli::Venue::okx:   return download_okx(context, *options, *plan, config, log);
+        case cli::Venue::bybit: return download_bybit(context, *options, *plan, config, reporter);
+        case cli::Venue::okx:   return download_okx(context, *options, *plan, config, reporter);
     }
     return 2;
 }

@@ -1,11 +1,10 @@
 # What the programs under apps/ share of being command line programs: their options read alike
-# (ArgScanner, OptionValues.h, OptionError), their logs written alike (Log, console_log()),
-# the venues they can be told, and the environment. Nothing of any venue's, the model's or
+# (ArgScanner, OptionValues.h, OptionError), the venues they can be told, and the environment;
+# what they say goes through liboutput's Reporter. Nothing of any venue's, the model's or
 # Arrow's, so that a program that links it links nothing more.
 file(GLOB CLI_HEADERS CONFIGURE_DEPENDS lib/cli/*.h)
 
 add_library(cli STATIC
-        lib/cli/ConsoleLog.cpp
         lib/cli/Environment.cpp
 )
 target_sources(cli PUBLIC

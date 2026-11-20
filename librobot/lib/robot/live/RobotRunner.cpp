@@ -10,7 +10,7 @@
 #include <string>
 #include <utility>
 
-#include "io/Timer.h"
+#include "connect/io/Timer.h"
 #include "robot/setup/Setup.h"
 
 namespace scoof::robot {
@@ -55,7 +55,7 @@ namespace scoof::robot {
         }
 
         // What the venue's clients tell, said to `reporter`, which must outlive them.
-        VenueEvents reported_events(const RobotVenue& venue, const Environment environment, Reporter& reporter, std::function<void()> on_login_failed) {
+        VenueEvents reported_events(const RobotVenue& venue, const Environment environment, output::Reporter& reporter, std::function<void()> on_login_failed) {
             return {
                 .on_logged_in = [&reporter] { reporter.info("private stream: logged in"); },
                 .on_login_failed = [&reporter, hint = std::format("is the key one of {}'s {}?", venue.name, to_string(environment)),
@@ -84,7 +84,7 @@ namespace scoof::robot {
         }
     }
 
-    int run_robot(const io::IOContext& context, const RobotVenue& venue, const RobotOptions& options, Reporter& reporter, const StrategyRegistry& strategies,
+    int run_robot(const io::IOContext& context, const RobotVenue& venue, const RobotOptions& options, output::Reporter& reporter, const StrategyRegistry& strategies,
                   const RobotAddonFactory& addon) {
         if (!venue.venue->supports(options.environment)) {
             reporter.error("error: {} has no {} environment", venue.name, to_string(options.environment));

@@ -9,7 +9,7 @@
 #include <optional>
 
 #include "adapter/bybit/instrument/InstrumentLoader.h"
-#include "io/IOContext.h"
+#include "connect/io/IOContext.h"
 #include "protocol/bybit/Endpoints.h"
 
 namespace {

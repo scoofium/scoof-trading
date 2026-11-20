@@ -1,8 +1,8 @@
 #pragma once
 
+#include "connect/io/IOContext.h"
 #include "connect/redis/RedisEndpoint.h"
 #include "connect/redis/RedisOptions.h"
-#include "io/IOContext.h"
 #include "robot/redis/RedisPublisherConfig.h"
 #include "robot/setup/RobotAddon.h"
 

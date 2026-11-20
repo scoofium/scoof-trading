@@ -1,13 +1,14 @@
 #pragma once
 
 #include <chrono>
-#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include "connect/redis/RedisClient.h"
 #include "connect/redis/message/RedisRequest.h"
+#include "connect/redis/publish/RedisPublishQueue.h"
+#include "connect/redis/publish/RedisPublishStats.h"
 #include "engine/execution/ExecutionEngine.h"
 #include "engine/strategy/StrategyValue.h"
 #include "engine/time/ClockTimer.h"
@@ -21,8 +22,7 @@
 #include "model/position/Position.h"
 #include "robot/Robot.h"
 #include "robot/redis/RedisPublisherConfig.h"
-#include "robot/redis/RedisPublisherStats.h"
-#include "robot/report/Reporter.h"
+#include "output/report/Reporter.h"
 #include "tools/str/CStringMap.h"
 
 namespace scoof::robot {
@@ -74,9 +74,7 @@ namespace scoof::robot {
     // it. The client's handlers do not use the publisher, so either may go first.
     class RedisPublisher final {
     public:
-        RedisPublisher(Node& node, const redis::RedisClient& client, Reporter& reporter, RedisPublisherConfig config = {});
-        ~RedisPublisher();
-
+        RedisPublisher(Node& node, const redis::RedisClient& client, output::Reporter& reporter, RedisPublisherConfig config = {});
         RedisPublisher(const RedisPublisher&) = delete;
         RedisPublisher& operator=(const RedisPublisher&) = delete;
         RedisPublisher(RedisPublisher&&) = delete;
@@ -86,11 +84,9 @@ namespace scoof::robot {
         void publish();
 
         [[nodiscard]]
-        const RedisPublisherStats& stats() const noexcept;
+        const redis::RedisPublishStats& stats() const noexcept;
 
     private:
-        struct Shared;
-
         // A position known, and whether a fill or the venue moved it since written.
         struct Known final {
             InstrumentId id;
@@ -156,12 +152,10 @@ namespace scoof::robot {
         void schedule();
         [[nodiscard]]
         std::optional<Price> mark(const Position& position) const;
-        void send(redis::RedisRequest request);
 
         Node& _node;
-        const redis::RedisClient& _client;
         RedisPublisherConfig _config;
-        std::shared_ptr<Shared> _shared; // with the client's handlers, which may outlive the publisher
+        redis::RedisPublishQueue _queue;
 
         std::string _fills_key;
         std::string _equity_key;

@@ -9,7 +9,7 @@
 #include "adapter/common/stream/StreamConnection.h"
 #include "adapter/okx/execution/ExecutionTracker.h"
 #include "adapter/okx/feed/PrivateFeedConfig.h"
-#include "io/IOContext.h"
+#include "connect/io/IOContext.h"
 #include "model/domain/Currencies.h"
 #include "model/instrument/Instruments.h"
 #include "protocol/okx/msg/Account.h"

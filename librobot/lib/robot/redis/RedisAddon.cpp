@@ -14,7 +14,7 @@ namespace scoof::robot {
         // The client first, so that the publisher, which sends through it, goes before it.
         class RedisAddon final: public RobotAddon {
         public:
-            RedisAddon(redis::RedisClient client, Node& node, Reporter& reporter, RedisPublisherConfig config):
+            RedisAddon(redis::RedisClient client, Node& node, output::Reporter& reporter, RedisPublisherConfig config):
                 _client(std::move(client)),
                 _publisher(node, _client, reporter, std::move(config)) {}
 
@@ -47,7 +47,7 @@ namespace scoof::robot {
 
     RobotAddonFactory redis_addon(const io::IOContext& context, redis::RedisEndpoint endpoint, redis::RedisOptions options, RedisPublisherConfig config) {
         return [&context, endpoint = std::move(endpoint), options = std::move(options), config = std::move(config)](Node& node, const RobotRun& run,
-                                                                                                                    Reporter& reporter) -> std::unique_ptr<RobotAddon> {
+                                                                                                                    output::Reporter& reporter) -> std::unique_ptr<RobotAddon> {
             redis::RedisOptions with_log = options;
             if (!with_log.log) {
                 with_log.log = [&reporter](const std::string_view line) { reporter.detail("redis: {}", line); };

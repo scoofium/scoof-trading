@@ -6,8 +6,8 @@
 #include <print>
 #include <string>
 
+#include "connect/io/IOContext.h"
 #include "connect/ws/WSClient.h"
-#include "io/IOContext.h"
 
 int main(const int argc, char** argv) {
     scoof::ws::WSEndpoint endpoint{

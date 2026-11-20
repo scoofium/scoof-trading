@@ -23,14 +23,14 @@
 #include "model/liquidation/Liquidation.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
+#include "output/report/RecordingReporter.h"
+#include "output/report/ReportLevel.h"
 #include "robot/backtest/BacktestInputs.h"
 #include "robot/backtest/BacktestOptions.h"
 #include "robot/backtest/BacktestRunner.h"
 #include "robot/backtest/BacktestVenue.h"
 #include "robot/backtest/InstrumentsErrc.h"
 #include "robot/backtest/InstrumentsError.h"
-#include "robot/report/RecordingReporter.h"
-#include "robot/report/ReportLevel.h"
 #include "robot/strategy/StrategyRegistry.h"
 #include "store/recording/RecordedData.h"
 #include "store/recording/RecordingLayout.h"
@@ -42,8 +42,8 @@ namespace {
     using namespace std::chrono_literals;
     using namespace scoof;
     using robot::BacktestOptions;
-    using robot::RecordingReporter;
-    using robot::ReportLevel;
+    using scoof::output::RecordingReporter;
+    using scoof::output::ReportLevel;
     using robot::test::PERP;
 
     const InstrumentId& perp() {

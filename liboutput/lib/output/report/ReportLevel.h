@@ -5,7 +5,7 @@
 
 #include "tools/str/NameFormatter.h"
 
-namespace scoof::robot {
+namespace scoof::output {
     // How much a line of a run's report matters, least first.
     enum class ReportLevel: std::uint8_t {
         detail, // what happens all the time: each bar a strategy takes
@@ -26,4 +26,4 @@ namespace scoof::robot {
 }
 
 template<>
-struct std::formatter<scoof::robot::ReportLevel>: scoof::NameFormatter<scoof::robot::ReportLevel> {};
+struct std::formatter<scoof::output::ReportLevel>: scoof::NameFormatter<scoof::output::ReportLevel> {};

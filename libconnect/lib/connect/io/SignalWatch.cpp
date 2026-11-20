@@ -2,7 +2,7 @@
 
 #include <utility>
 
-#include "io/details/SignalState.h"
+#include "connect/io/details/SignalState.h"
 
 namespace scoof::io {
     namespace detail {

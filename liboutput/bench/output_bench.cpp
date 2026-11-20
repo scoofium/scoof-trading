@@ -14,7 +14,6 @@
 #include <thread>
 #include <vector>
 
-#include "output/record/RecordWriter.h"
 #include "output/sink/FileSink.h"
 #include "output/writer/AsyncWriter.h"
 
@@ -22,7 +21,6 @@ namespace {
     using Clock = std::chrono::steady_clock;
     using namespace std::chrono_literals;
     using scoof::output::AsyncWriter;
-    using scoof::output::RecordWriter;
 
     class NullSink final: public scoof::output::Sink {
     public:
@@ -71,14 +69,6 @@ namespace {
         report(name, samples, writer.dropped());
     }
 
-    void bench_record(const std::string_view name, const std::filesystem::path& path) {
-        auto writer = std::move(*RecordWriter::create(path));
-        writer->prepare();
-        const std::string payload(64, 'x');
-        auto samples = time_calls(500'000, [&](int) { static_cast<void>(writer->write(payload)); });
-        report(name, samples, writer->dropped());
-    }
-
     void bench_clock() {
         auto samples = time_calls(500'000, [](int) {});
         report("(timing overhead, empty call)", samples, 0);
@@ -102,9 +92,6 @@ int main(const int argc, char** argv) {
     }
     if (selected("write slow")) {
         bench_write("write 64B, sink stalling 20ms", std::make_unique<SlowSink>());
-    }
-    if (selected("record file")) {
-        bench_record("record 64B, record file", path);
     }
     std::filesystem::remove(path);
 }

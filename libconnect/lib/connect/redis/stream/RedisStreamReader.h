@@ -6,11 +6,11 @@
 #include <string_view>
 #include <system_error>
 
+#include "connect/io/IOContext.h"
 #include "connect/redis/RedisEndpoint.h"
 #include "connect/redis/RedisOptions.h"
 #include "connect/redis/stream/RedisStreamCallbacks.h"
 #include "connect/redis/stream/RedisStreamReaderOptions.h"
-#include "io/IOContext.h"
 
 namespace scoof::redis {
     // Reads a Redis stream from where it is told to start, its whole history by default, and

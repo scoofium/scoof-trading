@@ -21,9 +21,9 @@
 #include <boost/asio/ip/tcp.hpp>
 
 #include "RedisTestServer.h"
+#include "connect/io/IOContext.h"
 #include "connect/redis/RedisClient.h"
 #include "connect/redis/error/RedisError.h"
-#include "io/IOContext.h"
 #include "tls_test_utils.h"
 
 namespace {

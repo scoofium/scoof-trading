@@ -1,3 +1,6 @@
+# The event loop and its timers (io/, over Asio's io_context), which every client here and anything
+# else asynchronous runs on, kept behind types of its own so that Asio stays out of the headers of
+# what uses it; and on it, the TLS, WebSocket and HTTPS clients, and the Redis client below.
 include(CaBundle)
 
 file(GLOB_RECURSE HEADERS CONFIGURE_DEPENDS lib/*.h)
@@ -6,6 +9,9 @@ list(FILTER HEADERS EXCLUDE REGEX "/lib/connect/redis/")
 ca_bundle_source(CA_BUNDLE_SOURCE lib/connect/tls/NoCaBundle.cpp)
 
 add_library(connect STATIC
+        lib/connect/io/IOContext.cpp
+        lib/connect/io/SignalWatch.cpp
+        lib/connect/io/Timer.cpp
         lib/connect/tls/TlsCache.cpp
         lib/connect/tls/TlsContext.cpp
         lib/connect/ws/WSClient.cpp
@@ -30,7 +36,11 @@ target_sources(connect PUBLIC
 )
 target_compile_features(connect PUBLIC cxx_std_23)
 target_include_directories(connect PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib)
-target_link_libraries(connect PUBLIC io PRIVATE Boost::beast ssl crypto)
+target_link_libraries(connect PRIVATE Boost::asio Boost::beast ssl crypto)
+if (WIN32)
+    # Target Windows 10+ for Asio: public, as all that includes Asio must agree on it.
+    target_compile_definitions(connect PUBLIC _WIN32_WINNT=0x0A00)
+endif ()
 
 strict_build_mode(connect)
 
@@ -43,6 +53,7 @@ add_library(connect_redis STATIC
         lib/connect/redis/error/RedisError.cpp
         lib/connect/redis/message/RedisReplies.cpp
         lib/connect/redis/message/RedisReply.cpp
+        lib/connect/redis/publish/RedisPublishQueue.cpp
         lib/connect/redis/stream/RedisStreamEntry.cpp
         lib/connect/redis/stream/RedisStreamReader.cpp
         lib/connect/redis/stream/RedisStreams.cpp
@@ -57,7 +68,8 @@ target_sources(connect_redis PUBLIC
         FILES ${REDIS_HEADERS}
 )
 target_compile_features(connect_redis PUBLIC cxx_std_23)
-target_link_libraries(connect_redis PUBLIC connect PRIVATE Boost::redis Boost::beast ssl crypto)
+# liboutput's Reporter is what a RedisPublishQueue tells of failures through.
+target_link_libraries(connect_redis PUBLIC connect output PRIVATE Boost::redis Boost::beast ssl crypto)
 
 strict_build_mode(connect_redis)
 

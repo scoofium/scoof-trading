@@ -21,7 +21,7 @@
 #include "connect/https/message/HttpMethod.h"
 #include "connect/https/message/HttpsRequest.h"
 #include "connect/https/message/HttpsResult.h"
-#include "io/details/ContextImpl.h"
+#include "connect/io/details/ContextImpl.h"
 
 namespace scoof::https::detail {
     // The connection and the queue of requests. Its handlers each hold a reference to it, so

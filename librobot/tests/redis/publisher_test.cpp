@@ -19,11 +19,11 @@
 #include <gtest/gtest.h>
 
 #include "RedisTestServer.h"
+#include "connect/io/IOContext.h"
 #include "connect/redis/RedisClient.h"
 #include "engine/execution/ExecutionClient.h"
 #include "engine/strategy/StrategyValue.h"
 #include "engine/time/ManualClock.h"
-#include "io/IOContext.h"
 #include "model/domain/Currency.h"
 #include "model/domain/Identifier.h"
 #include "model/domain/InstrumentId.h"
@@ -41,21 +41,21 @@
 #include "model/tick/AggressorSide.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
+#include "output/report/RecordingReporter.h"
 #include "robot/Robot.h"
 #include "robot/redis/RedisAddon.h"
 #include "robot/redis/RedisPublisher.h"
 #include "robot/setup/RobotRun.h"
 #include "robot/setup/TradingPlan.h"
 #include "robot/strategy/StrategyFactory.h"
-#include "robot/report/RecordingReporter.h"
 
 namespace {
     using namespace std::chrono_literals;
     using namespace scoof;
-    using robot::RecordingReporter;
+    using scoof::output::RecordingReporter;
     using robot::RedisPublisher;
     using robot::RedisPublisherConfig;
-    using robot::ReportLevel;
+    using scoof::output::ReportLevel;
     using scoof::StrategyValue;
     using test::RedisTestServer;
 

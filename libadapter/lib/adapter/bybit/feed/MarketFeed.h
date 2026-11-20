@@ -18,7 +18,7 @@
 #include "adapter/common/history/HistoryOutcome.h"
 #include "adapter/common/history/HistoryQuery.h"
 #include "adapter/common/rest/RestFetch.h"
-#include "io/IOContext.h"
+#include "connect/io/IOContext.h"
 #include "model/bar/Bar.h"
 #include "model/bar/BarType.h"
 #include "model/domain/Currencies.h"

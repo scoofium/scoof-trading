@@ -269,7 +269,7 @@ namespace scoof::robot {
     }
 
     std::expected<sim::BacktestResult, VenueError> run_plan(const TradingPlan& plan, Instruments instruments, sim::SimulatedExchangeConfig terms,
-                                                            std::vector<std::unique_ptr<BacktestData>> data, Reporter& reporter) {
+                                                            std::vector<std::unique_ptr<BacktestData>> data, output::Reporter& reporter) {
         if (plan.instruments.empty()) {
             return std::unexpected(VenueError{VenueErrc::unknown_instrument, "the strategy trades no instrument, so there is no venue to simulate"});
         }
@@ -288,7 +288,7 @@ namespace scoof::robot {
         return backtest.run();
     }
 
-    void report(const sim::BacktestResult& result, const TradingPlan& plan, Reporter& reporter) {
+    void report(const sim::BacktestResult& result, const TradingPlan& plan, output::Reporter& reporter) {
         reporter.info("backtest of {}: {} items replayed, {} to {}", traded(plan), result.items, timestamp(result.start), timestamp(result.end));
         reporter.info("orders: {} submitted, {} fills", result.execution.orders, result.fills.size());
         if (result.risk) {
@@ -340,7 +340,7 @@ namespace scoof::robot {
         }
     }
 
-    int run_backtest(const BacktestOptions& options, const BacktestInputs& inputs, Reporter& reporter, const StrategyRegistry& strategies) {
+    int run_backtest(const BacktestOptions& options, const BacktestInputs& inputs, output::Reporter& reporter, const StrategyRegistry& strategies) {
         // A recording is of the instrument its directory is named for, the one traded unless the
         // strategy names another, which the recording cannot be of.
         std::optional<InstrumentId> recorded;

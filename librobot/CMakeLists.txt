@@ -1,18 +1,16 @@
 # What runs strategies, whatever they are and whatever trades them: the registry that offers
 # strategies by name, each with parameters of its own; the plan made of a strategy file, and what
-# sets a Node up to run it on a Venue, the same live and in a backtest; and the Reporter all of
-# it speaks through, so that nothing here prints. It knows no strategy and no venue: a program
+# sets a Node up to run it on a Venue, the same live and in a backtest. All of it speaks through
+# liboutput's Reporter, so that nothing here prints. It knows no strategy and no venue: a program
 # gives it both.
 #
 # Three libraries, so that a live program never links the simulation, nor a backtest the venues;
 # and a fourth for Redis, so that a program without a dashboard never builds Boost.Redis.
 
-# The robot itself: reporting, the strategies' registry, and the setup.
-file(GLOB ROBOT_HEADERS CONFIGURE_DEPENDS lib/robot/*.h lib/robot/report/*.h lib/robot/setup/*.h lib/robot/strategy/*.h)
+# The robot itself: the strategies' registry, and the setup.
+file(GLOB ROBOT_HEADERS CONFIGURE_DEPENDS lib/robot/*.h lib/robot/setup/*.h lib/robot/strategy/*.h)
 
 add_library(robot STATIC
-        lib/robot/report/AsyncReporter.cpp
-        lib/robot/report/ConsoleReporter.cpp
         lib/robot/setup/Setup.cpp
         lib/robot/setup/StrategyFile.cpp
         lib/robot/setup/StrategyOptions.cpp
@@ -25,8 +23,8 @@ target_sources(robot PUBLIC
 )
 target_compile_features(robot PUBLIC cxx_std_23)
 target_include_directories(robot PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/lib)
-# simdjson reads the strategy file, and stays out of the headers. liboutput writes the
-# AsyncReporter's lines; it uses only the standard library.
+# simdjson reads the strategy file, and stays out of the headers. liboutput is the Reporter
+# everything here speaks through.
 target_link_libraries(robot PUBLIC engine model output PRIVATE simdjson)
 
 strict_build_mode(robot)

@@ -11,8 +11,8 @@
 
 #include "adapter/bybit/feed/PrivateFeed.h"
 #include "adapter/common/rest/RestFetch.h"
-#include "io/IOContext.h"
-#include "io/Timer.h"
+#include "connect/io/IOContext.h"
+#include "connect/io/Timer.h"
 #include "live/bybit/ExecutionClientConfig.h"
 #include "live/bybit/QueryError.h"
 #include "live/execution/RestExecutionClient.h"

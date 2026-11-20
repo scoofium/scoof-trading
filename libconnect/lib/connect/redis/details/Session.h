@@ -17,6 +17,7 @@
 #include <boost/redis/request.hpp>
 #include <boost/redis/resp3/flat_tree.hpp>
 
+#include "connect/io/details/ContextImpl.h"
 #include "connect/redis/RedisEndpoint.h"
 #include "connect/redis/RedisHandler.h"
 #include "connect/redis/RedisMessageHandler.h"
@@ -25,7 +26,6 @@
 #include "connect/redis/message/RedisNode.h"
 #include "connect/redis/message/RedisReply.h"
 #include "connect/redis/message/RedisRequest.h"
-#include "io/details/ContextImpl.h"
 
 namespace scoof::redis::detail {
     // The Boost.Redis connection, the requests waiting for their replies, and the subscriptions'

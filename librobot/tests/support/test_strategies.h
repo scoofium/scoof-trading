@@ -22,8 +22,8 @@
 #include "model/tick/AggressorSide.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
+#include "output/report/Reporter.h"
 #include "robot/Robot.h"
-#include "robot/report/Reporter.h"
 #include "robot/setup/OptionError.h"
 #include "robot/strategy/StrategyFactory.h"
 #include "robot/strategy/StrategyNeeds.h"
@@ -58,7 +58,7 @@ namespace scoof::robot::test {
     // says each liquidation of its instrument it is given.
     class BuyAndHold final: public RobotStrategy {
     public:
-        BuyAndHold(const RobotContext context, const InstrumentId instrument, const Quantity qty, std::string label, Reporter& reporter):
+        BuyAndHold(const RobotContext context, const InstrumentId instrument, const Quantity qty, std::string label, output::Reporter& reporter):
             RobotStrategy("buyandhold", context),
             _instrument(instrument),
             _qty(qty),
@@ -91,7 +91,7 @@ namespace scoof::robot::test {
         InstrumentId _instrument;
         Quantity _qty;
         std::string _label;
-        Reporter& _reporter;
+        output::Reporter& _reporter;
         bool _bought = false;
     };
 
@@ -119,7 +119,7 @@ namespace scoof::robot::test {
                                      .risk = {.limits = {.max_order_quantity = Quantity(*lots, 3), .max_position_quantity = Quantity(*lots, 3)}},
                                      .venue_bars = *values.find("venue-bars") == "true"};
             },
-            .make = [](const RobotContext context, const StrategyValues& values, Reporter& reporter) -> std::unique_ptr<RobotStrategy> {
+            .make = [](const RobotContext context, const StrategyValues& values, output::Reporter& reporter) -> std::unique_ptr<RobotStrategy> {
                 return std::make_unique<BuyAndHold>(context, *InstrumentId::from(*values.find("instrument")),
                                                     Quantity(*whole_number<std::uint64_t>(*values.find("lots")), 3), *values.find("label"), reporter);
             },
@@ -140,7 +140,7 @@ namespace scoof::robot::test {
             .about = "does nothing",
             .params = {{.name = "pause", .fallback = "0", .help = "seconds it does nothing for"}},
             .needs = [](const StrategyValues&) -> std::expected<StrategyNeeds, OptionError> { return StrategyNeeds{}; },
-            .make = [](const RobotContext context, const StrategyValues&, Reporter&) -> std::unique_ptr<RobotStrategy> { return std::make_unique<Idle>(context); },
+            .make = [](const RobotContext context, const StrategyValues&, output::Reporter&) -> std::unique_ptr<RobotStrategy> { return std::make_unique<Idle>(context); },
         };
     }
 

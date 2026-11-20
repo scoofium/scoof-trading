@@ -14,7 +14,7 @@
 #include "adapter/bybit/instrument/Symbology.h"
 #include "adapter/common/rest/RestFetch.h"
 #include "connect/https/HttpsClient.h"
-#include "io/IOContext.h"
+#include "connect/io/IOContext.h"
 #include "live/bybit/BybitDataClient.h"
 #include "live/bybit/BybitExecutionClient.h"
 #include "live/venue/Venue.h"

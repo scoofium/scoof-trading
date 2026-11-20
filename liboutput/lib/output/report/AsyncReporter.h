@@ -4,13 +4,13 @@
 #include <memory>
 #include <string_view>
 
+#include "output/report/ReportLevel.h"
+#include "output/report/Reporter.h"
 #include "output/sink/Sink.h"
 #include "output/writer/AsyncWriter.h"
 #include "output/writer/AsyncWriterOptions.h"
-#include "robot/report/ReportLevel.h"
-#include "robot/report/Reporter.h"
 
-namespace scoof::robot {
+namespace scoof::output {
     // Writes the lines of `least` and above to a sink from a thread of its own, so that the
     // thread that reports, the event loop's live, never waits for a terminal, a pipe or a disk:
     // it copies the line and goes on. A line that finds the writer too far behind is dropped
@@ -35,12 +35,12 @@ namespace scoof::robot {
             // Each line in the sink after the UTC time it was written at and its level, as a
             // log has them; the lines alone if not.
             bool stamped = false;
-            output::AsyncWriterOptions writer{};
+            AsyncWriterOptions writer{};
         };
 
         // Writes to `sink`. The thread that makes it is ready to report without allocating:
         // make it on the thread that reports.
-        AsyncReporter(std::unique_ptr<output::Sink> sink, Options options);
+        AsyncReporter(std::unique_ptr<Sink> sink, Options options);
 
         // Writes what is left, and says on the standard error how many lines were dropped, if any.
         ~AsyncReporter() override;
@@ -67,6 +67,6 @@ namespace scoof::robot {
 
     private:
         Options _options;
-        output::AsyncWriter _writer;
+        AsyncWriter _writer;
     };
 }

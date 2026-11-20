@@ -7,8 +7,8 @@
 
 #include "adapter/common/instrument/InstrumentLoadSummary.h"
 #include "adapter/common/stream/Backoff.h"
-#include "io/IOContext.h"
-#include "io/Timer.h"
+#include "connect/io/IOContext.h"
+#include "connect/io/Timer.h"
 
 namespace scoof::adapter::details {
     // When a market feed's streams may connect: once its instrument lists are loaded, as the
