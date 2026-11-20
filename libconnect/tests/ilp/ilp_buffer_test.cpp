@@ -356,6 +356,19 @@ TEST(IlpBufferTest, ClearTakesEverything) {
     EXPECT_EQ(buffer.data(), "u x=3i\n");
 }
 
+TEST(IlpBufferTest, DiscardLineTakesOutTheLineBegunAlone) {
+    IlpBuffer buffer(IlpVersion::v1);
+    ASSERT_TRUE(buffer.table("t").int64("x", 1).at_now());
+    buffer.table("t").int64("bad.name", 2);
+    buffer.discard_line();
+    EXPECT_EQ(buffer.data(), "t x=1i\n");
+    // Nothing of it is left to refuse the next.
+    ASSERT_TRUE(buffer.table("u").int64("y", 3).at_now());
+    EXPECT_EQ(buffer.data(), "t x=1i\nu y=3i\n");
+    buffer.discard_line(); // with none begun, nothing
+    EXPECT_EQ(buffer.rows(), 2u);
+}
+
 TEST(IlpErrcTest, EveryCodeHasAMessage) {
     for (auto e = static_cast<int>(errc::invalid_table_name); e <= static_cast<int>(errc::protocol_error); ++e) {
         const std::error_code code = static_cast<errc>(e);

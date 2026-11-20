@@ -18,7 +18,9 @@ namespace scoof::quest {
     //   sent again after its answer was lost is not kept twice (QuestDB's DEDUP UPSERT KEYS);
     //   none where nothing does, as of quotes, which two may share with the same time;
     // - `symbols`, fields of text written as SYMBOL, as values few and repeated are; instrument
-    //   ids, bar types and enums are anyway.
+    //   ids, bar types and enums are anyway;
+    // - `omitted`, fields not written, as lists that another table holds the items of: named, so
+    //   that a field of a kind ILP has no column for is left out only when said, never by itself.
     template<typename T>
     struct QuestTable;
 
@@ -29,6 +31,7 @@ namespace scoof::quest {
         { QuestTable<T>::designated } -> std::convertible_to<std::string_view>;
         QuestTable<T>::dedup_keys.size();
         QuestTable<T>::symbols.size();
+        QuestTable<T>::omitted.size();
     };
 
     // No names, for a QuestTable's lists that have none.

@@ -90,6 +90,10 @@ namespace scoof::ilp {
         [[nodiscard]]
         std::string release();
 
+        // Takes out the line begun, if any, and whatever it was refused for, leaving the whole
+        // lines before: for a writer that finds, midway, that it cannot write the line.
+        void discard_line() noexcept;
+
         // Takes everything out, a line begun too.
         void clear() noexcept;
 

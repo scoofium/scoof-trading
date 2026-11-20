@@ -8,6 +8,7 @@
 
 #include "model/domain/Money.h"
 #include "model/domain/Price.h"
+#include "model/domain/Timestamp.h"
 #include "model/position/Commission.h"
 #include "model/position/Position.h"
 #include "model/position/PositionSide.h"
@@ -16,15 +17,17 @@
 #include "model/schema/Schema.h"
 
 namespace scoof {
-    // A position valued at `mark`, the price it would close at now, such as the bid for a long:
-    // what is shown of a position, as a dashboard does. A mark it cannot be valued at, of another
-    // precision than its instrument's, is no mark of it. It views `position`, which must outlive it.
+    // A position valued at `mark`, the price it would close at now, such as the bid for a long,
+    // at `ts_local`, when it was valued here: what is shown of a position, as a dashboard does,
+    // or kept of it, a row each time. A mark it cannot be valued at, of another precision than
+    // its instrument's, is no mark of it. It views `position`, which must outlive it.
     class MarkedPosition final {
     public:
-        MarkedPosition(const Position& position, const std::optional<Price> mark) noexcept:
+        MarkedPosition(const Position& position, const std::optional<Price> mark, const LocalTime ts_local) noexcept:
             _position(&position),
             _unrealized(mark ? position.unrealized_pnl(*mark) : std::nullopt),
-            _mark(_unrealized ? mark : std::nullopt) {}
+            _mark(_unrealized ? mark : std::nullopt),
+            _ts_local(ts_local) {}
 
         [[nodiscard]]
         const Position& position() const noexcept {
@@ -44,10 +47,16 @@ namespace scoof {
             return _unrealized;
         }
 
+        [[nodiscard]]
+        LocalTime ts_local() const noexcept {
+            return _ts_local;
+        }
+
     private:
         const Position* _position; // not owned, never null
         std::optional<Money> _unrealized;
         std::optional<Price> _mark;
+        LocalTime _ts_local;
     };
 
     // Written only: a position is made of fills, not of what it shows.
@@ -70,6 +79,7 @@ namespace scoof {
             Field{"ts_opened", [](const MarkedPosition& marked) { return marked.position().ts_opened(); }},
             Field{"ts_last_venue", [](const MarkedPosition& marked) { return marked.position().ts_last_venue(); }},
             Field{"ts_last_local", [](const MarkedPosition& marked) { return marked.position().ts_last_local(); }},
+            Field{"ts_local", [](const MarkedPosition& marked) { return marked.ts_local(); }},
         };
     };
 }

@@ -110,8 +110,8 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   quote currency and sized in the base currency: a venue that sizes them in contracts converts
   by the instrument's `contract_size()` (OKX's, in `adapter/okx/instrument/ContractSizing.h`).
   Inverse ones are not modelled, and the adapters skip them. `schema/`: a type's `Schema<T>`, kept with the type (TradeTick, QuoteTick,
-  Bar, OrderBookDeltas, FundingRate, OrderFilled, and `MarkedPosition`, a position valued at a
-  mark): its fields' names and getters (`Field`, `EnumField`) and, for types that can be built
+  Bar, OrderBookDeltas, FundingRate, OrderFilled, `Order`, its state after an event, and
+  `MarkedPosition`, a position valued at a mark at its `ts_local`): its fields' names and getters (`Field`, `EnumField`) and, for types that can be built
   back, `make()` through the type's own checks, given first what an item needs besides its
   fields (a bar, its `BarType`), refusing with a `FieldError`. Lists are shown as spans and
   built of vectors (`ReadValue`). It writes nothing: each format (libstore's Parquet) walks the fields, so
@@ -163,11 +163,14 @@ a folder named for the library with its sources and headers), `tests/`, and opti
 - **libquest** (`quest`, namespace `scoof::quest`, on libmodel and libconnect): the model's
   values as lines of libconnect's `IlpBuffer`, for QuestDB; lines only, `IlpClient` sends them.
   `table/`: `QuestTable<T>` (of the model's types in `QuestTables.h`), a type's table, its
-  designated field (ts_venue), its dedup keys and the text it keeps as symbols.
+  designated field (ts_venue; an order's ts_last_local, a position's ts_local), its dedup keys,
+  the text it keeps as symbols, and the fields it omits, named (a position's commissions, a
+  list, as the fills hold them): `orders` is an order after each event, `positions` a position
+  each time it is valued.
   `row/RowWriter.h`'s `write_row()` walks the type's model `Schema`, so that a column is named
   as in Parquet: instrument ids, bar types and enums as symbols first, prices, sizes and money
   as decimals at their own precisions (protocol v3), text, whole numbers, flags and times, a
-  field of no value left out. `book/BookRows` keeps each instrument's `OrderBook` and writes
+  field of no value left out, a count beyond a LONG refusing the line (`IlpBuffer::discard_line()`). `book/BookRows` keeps each instrument's `OrderBook` and writes
   it after every update, from its first snapshot on: `bids` and `asks` as DOUBLE[2][n] of the
   top levels' prices then sizes, best first (doubles, for reading). `ddl/CreateTable.h`:
   `create_table<T>()` and `create_book_table()`, made before the first line, as ILP's own

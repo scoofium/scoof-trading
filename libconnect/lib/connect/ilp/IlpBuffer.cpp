@@ -432,6 +432,13 @@ namespace scoof::ilp {
         return lines;
     }
 
+    void IlpBuffer::discard_line() noexcept {
+        _bytes.resize(_line_start);
+        _stage = Stage::idle;
+        _line_columns = 0;
+        _refused.reset();
+    }
+
     void IlpBuffer::clear() noexcept {
         _bytes.clear();
         _line_start = 0;

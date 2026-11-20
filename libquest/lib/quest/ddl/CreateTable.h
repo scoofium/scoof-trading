@@ -5,6 +5,7 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <type_traits>
 #include <utility>
 
 #include "model/schema/Schema.h"
@@ -25,6 +26,15 @@ namespace scoof::quest {
                 case ColumnType::time:    return "TIMESTAMP";
             }
             return "?";
+        }
+
+        // Adds `T`'s field `I` to the columns, unless its table omits it.
+        template<HasQuestTable T, std::size_t I>
+        void add_column(std::string& sql, bool& first, const TableOptions& options) {
+            constexpr auto& field = std::get<I>(Schema<T>::fields);
+            if constexpr (written<T>(field)) {
+                sql += std::format("{}\"{}\" {}", std::exchange(first, false) ? "" : ", ", field.name, sql_type(column_type<T>(field), options));
+            }
         }
 
         // The end of a CREATE TABLE after its columns: its designated timestamp, partitions,
@@ -51,10 +61,10 @@ namespace scoof::quest {
     [[nodiscard]]
     std::string create_table(const std::string_view table, const TableOptions& options = {}) {
         auto sql = std::format("CREATE TABLE IF NOT EXISTS \"{}\" (", table);
-        std::apply([&]<typename... F>(const F&... field) {
-            bool first = true;
-            ((sql += std::format("{}\"{}\" {}", std::exchange(first, false) ? "" : ", ", field.name, details::sql_type(details::column_type<T>(field), options))), ...);
-        }, Schema<T>::fields);
+        bool first = true;
+        [&]<std::size_t... I>(std::index_sequence<I...>) {
+            (details::add_column<T, I>(sql, first, options), ...);
+        }(std::make_index_sequence<std::tuple_size_v<std::remove_cvref_t<decltype(Schema<T>::fields)>>>{});
         return sql + details::table_end(QuestTable<T>::designated, QuestTable<T>::dedup_keys, options);
     }
 

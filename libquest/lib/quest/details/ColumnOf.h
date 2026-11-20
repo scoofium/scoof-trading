@@ -39,13 +39,18 @@ namespace scoof::quest::details {
         } else if constexpr (std::is_same_v<V, bool>) {
             return ColumnType::flag;
         } else if constexpr (std::is_integral_v<V>) {
-            // ILP's whole numbers are signed 64-bit: a count of more is no count of the model's.
-            static_assert(std::is_signed_v<V> || sizeof(V) < sizeof(std::int64_t), "an unsigned 64-bit value, which a LONG column may not hold");
+            // ILP's whole numbers are signed 64-bit: an unsigned one beyond is refused as written.
             return ColumnType::integer;
         } else {
             static_assert(std::is_same_v<V, std::string_view>, "a value of a kind ILP is not written of: lists are written by their own writers");
             return named_symbol ? ColumnType::symbol : ColumnType::text;
         }
+    }
+
+    // Whether `T`'s `field` is written at all.
+    template<HasQuestTable T, typename F>
+    constexpr bool written(const F& field) {
+        return !std::ranges::contains(QuestTable<T>::omitted, field.name);
     }
 
     // The column `T`'s `field` is written as.

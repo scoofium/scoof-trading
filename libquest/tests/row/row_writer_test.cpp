@@ -4,6 +4,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <string>
 
@@ -23,11 +24,43 @@
 #include "model/domain/Rate.h"
 #include "model/funding/FundingRate.h"
 #include "model/liquidation/Liquidation.h"
+#include "model/instrument/InstrumentSpec.h"
+#include "model/order/Order.h"
+#include "model/order/event/OrderAccepted.h"
 #include "model/order/event/OrderFilled.h"
+#include "model/order/event/OrderSubmitted.h"
+#include "model/position/MarkedPosition.h"
+#include "model/position/Position.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
 #include "quest/row/RowWriter.h"
 #include "quest/table/QuestTables.h"
+
+// A type of the test's own, of a count no LONG holds.
+namespace scoof::test_types {
+    struct Counted final {
+        std::uint64_t count;
+        LocalTime ts_local;
+    };
+}
+
+template<>
+struct scoof::Schema<scoof::test_types::Counted> {
+    static constexpr std::string_view name = "counted";
+    static constexpr std::tuple fields{
+        Field{"count", [](const test_types::Counted& counted) { return counted.count; }},
+        Field{"ts_local", [](const test_types::Counted& counted) { return counted.ts_local; }},
+    };
+};
+
+template<>
+struct scoof::quest::QuestTable<scoof::test_types::Counted> {
+    static constexpr std::string_view table = "counted";
+    static constexpr std::string_view designated = "ts_local";
+    static constexpr auto dedup_keys = NO_NAMES;
+    static constexpr auto symbols = NO_NAMES;
+    static constexpr auto omitted = NO_NAMES;
+};
 
 namespace {
     using namespace std::chrono_literals;
@@ -191,4 +224,95 @@ TEST(RowWriterTest, DecimalsNeedABufferOfV3) {
     const auto refused = write_row(buffer, trade);
     ASSERT_FALSE(refused);
     EXPECT_EQ(refused.error().detail, "a column the protocol version cannot write: price");
+}
+
+namespace {
+    OrderFilled fill_of(const ClientOrderId& id, const OrderSide side, const std::uint64_t quantity, const std::int64_t price, const std::chrono::milliseconds at) {
+        return {.client_order_id = id,
+                .venue_order_id = *VenueOrderId::from("v-1"),
+                .instrument_id = BTC,
+                .trade_id = *TradeId::from("t-1"),
+                .side = side,
+                .last_quantity = Quantity(quantity, 3),
+                .last_price = Price(price, 1),
+                .commission = Money(0, 8),
+                .commission_currency = *Currency::from(8, "USDT"),
+                .ts_venue = at,
+                .ts_local = at + 1ms};
+    }
+}
+
+TEST(RowWriterTest, AnOrderIsItsStateAtItsLastEvent) {
+    const auto spec = *InstrumentSpec::from(BTC, Price(1, 1), Quantity(1, 3), Quantity(1, 3));
+    auto order = *Order::from(spec, {.client_order_id = *ClientOrderId::from("o-1"), .side = OrderSide::Buy, .type = OrderType::Limit, .quantity = Quantity(2000, 3),
+                                     .price = Price(670000, 1)},
+                              1ms);
+    ASSERT_TRUE(order.apply(OrderSubmitted{.client_order_id = order.client_order_id(), .ts_local = 2ms}));
+    ASSERT_TRUE(order.apply(OrderAccepted{.client_order_id = order.client_order_id(), .venue_order_id = *VenueOrderId::from("v-1"), .ts_venue = 3ms, .ts_local = 4ms}));
+    ASSERT_TRUE(order.apply(fill_of(order.client_order_id(), OrderSide::Buy, 500, 670000, 5ms)));
+
+    EXPECT_EQ(line_of(order), expected("orders", [](IlpBuffer& line) {
+        line.symbol("instrument", "BTCUSDT-LINEAR.BYBIT")
+            .symbol("side", "buy")
+            .symbol("type", "limit")
+            .symbol("time_in_force", "GTC")
+            .symbol("status", "partially filled")
+            .string("client_order_id", "o-1")
+            .string("venue_order_id", "v-1")
+            .decimal("quantity", udec(2000, 3))
+            .decimal("price", dec(670000, 1))
+            .boolean("post_only", false)
+            .boolean("reduce_only", false)
+            .decimal("filled_quantity", udec(500, 3))
+            .decimal("average_fill_price", dec(670000, 1))
+            .int64("events", 3)
+            .timestamp("ts_created", at(1ms))
+            .timestamp("ts_last_venue", at(5ms));
+    }, 6ms));
+}
+
+TEST(RowWriterTest, AnOrderNotYetSentHasNothingOfTheVenue) {
+    const auto spec = *InstrumentSpec::from(BTC, Price(1, 1), Quantity(1, 3), Quantity(1, 3));
+    const auto order = *Order::from(spec, {.client_order_id = *ClientOrderId::from("o-1"), .quantity = Quantity(1000, 3)}, 1ms);
+    EXPECT_EQ(line_of(order), expected("orders", [](IlpBuffer& line) {
+        line.symbol("instrument", "BTCUSDT-LINEAR.BYBIT")
+            .symbol("side", "buy")
+            .symbol("type", "market")
+            .symbol("time_in_force", "GTC")
+            .symbol("status", "initialized")
+            .string("client_order_id", "o-1")
+            .decimal("quantity", udec(1000, 3))
+            .boolean("post_only", false)
+            .boolean("reduce_only", false)
+            .decimal("filled_quantity", udec(0, 3))
+            .int64("events", 0)
+            .timestamp("ts_created", at(1ms));
+    }, 1ms));
+}
+
+TEST(RowWriterTest, APositionIsWrittenAtWhenItWasValued) {
+    Position position(BTC, 1, 3);
+    ASSERT_TRUE(position.apply(fill_of(*ClientOrderId::from("o-1"), OrderSide::Buy, 2000, 670000, 5ms)));
+    const MarkedPosition marked(position, Price(671000, 1), 9ms);
+    const auto line = line_of(marked);
+    EXPECT_TRUE(line.starts_with("positions,instrument=BTCUSDT-LINEAR.BYBIT,side=long ")) << line;
+    EXPECT_TRUE(line.ends_with(" 9000000n\n")) << line;
+    // Valued at the mark, what it would make closed there.
+    ASSERT_TRUE(marked.unrealized_pnl());
+    IlpBuffer pnl(IlpVersion::v3);
+    ASSERT_TRUE(pnl.table("x").decimal("unrealized_pnl", dec(marked.unrealized_pnl()->raw(), marked.unrealized_pnl()->precision())).at_now());
+    const auto column = std::string(pnl.data()).substr(2, pnl.size() - 3); // "unrealized_pnl==..." alone
+    EXPECT_NE(line.find(column), std::string::npos);
+}
+
+TEST(RowWriterTest, ACountNoLongHoldsRefusesTheLine) {
+    IlpBuffer buffer(IlpVersion::v3);
+    ASSERT_TRUE(write_row(buffer, test_types::Counted{.count = 7, .ts_local = 1ms}));
+    const auto refused = write_row(buffer, test_types::Counted{.count = std::numeric_limits<std::uint64_t>::max(), .ts_local = 2ms});
+    ASSERT_FALSE(refused);
+    EXPECT_EQ(refused.error().errc, QuestErrc::out_of_range);
+    EXPECT_EQ(refused.error().detail, "count");
+    // The line is taken out whole, and the next is written as if it never was.
+    ASSERT_TRUE(write_row(buffer, test_types::Counted{.count = 8, .ts_local = 3ms}));
+    EXPECT_EQ(buffer.data(), "counted count=7i 1000000n\ncounted count=8i 3000000n\n");
 }

@@ -1,12 +1,14 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <expected>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -25,6 +27,9 @@
 #include "model/order/OrderType.h"
 #include "model/order/TimeInForce.h"
 #include "model/order/event/OrderEvent.h"
+#include "model/schema/EnumField.h"
+#include "model/schema/Field.h"
+#include "model/schema/Schema.h"
 #include "tools/decimal/FixedValue.h"
 
 namespace scoof {
@@ -225,5 +230,43 @@ namespace scoof {
         std::optional<VenueTime> _ts_last_venue{};
         LocalTime _ts_last_local;
         std::uint64_t _events = 0;
+    };
+
+    // An order as it is after an event: its terms, where it is in its life and what has filled,
+    // a row each time it moves on, so that an order's life is its rows. Written only: an order
+    // is made of its events, and its trade ids are its fills'.
+    template<>
+    struct Schema<Order> {
+        static constexpr std::string_view name = "order";
+
+        static constexpr std::tuple fields{
+            Field{"client_order_id", [](const Order& order) { return order.client_order_id().value(); }},
+            Field{"venue_order_id", [](const Order& order) {
+                return order.venue_order_id() ? std::optional(order.venue_order_id()->value()) : std::optional<std::string_view>();
+            }},
+            Field{"instrument", [](const Order& order) { return order.instrument_id(); }},
+            EnumField{"side", [](const Order& order) { return order.side(); }, std::array{OrderSide::Buy, OrderSide::Sell}},
+            EnumField{"type", [](const Order& order) { return order.type(); },
+                      std::array{OrderType::Market, OrderType::Limit, OrderType::StopMarket, OrderType::StopLimit}},
+            EnumField{"time_in_force", [](const Order& order) { return order.time_in_force(); },
+                      std::array{TimeInForce::GoodTillCancel, TimeInForce::ImmediateOrCancel, TimeInForce::FillOrKill}},
+            EnumField{"status", [](const Order& order) { return order.status(); },
+                      std::array{OrderStatus::Initialized, OrderStatus::Submitted, OrderStatus::Accepted, OrderStatus::Triggered, OrderStatus::PartiallyFilled,
+                                 OrderStatus::Filled, OrderStatus::Canceled, OrderStatus::Expired, OrderStatus::Rejected}},
+            Field{"quantity", [](const Order& order) { return order.quantity(); }},
+            Field{"price", [](const Order& order) { return order.price(); }},
+            Field{"trigger_price", [](const Order& order) { return order.trigger_price(); }},
+            Field{"post_only", [](const Order& order) { return order.post_only(); }},
+            Field{"reduce_only", [](const Order& order) { return order.reduce_only(); }},
+            Field{"filled_quantity", [](const Order& order) { return order.filled_quantity(); }},
+            Field{"average_fill_price", [](const Order& order) { return order.average_fill_price(); }},
+            Field{"reject_reason", [](const Order& order) {
+                return order.reject_reason().empty() ? std::optional<std::string_view>() : std::optional(order.reject_reason());
+            }},
+            Field{"events", [](const Order& order) { return order.event_count(); }},
+            Field{"ts_created", [](const Order& order) { return order.ts_local(); }},
+            Field{"ts_last_venue", [](const Order& order) { return order.ts_last_venue(); }},
+            Field{"ts_last_local", [](const Order& order) { return order.ts_last_local(); }},
+        };
     };
 }

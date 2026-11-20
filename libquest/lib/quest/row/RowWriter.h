@@ -3,6 +3,8 @@
 #include <chrono>
 #include <cstddef>
 #include <expected>
+#include <limits>
+#include <string>
 #include <system_error>
 #include <string_view>
 #include <tuple>
@@ -60,11 +62,12 @@ namespace scoof::quest {
             }
         }
 
-        template<typename V>
-        void put_column(ilp::IlpBuffer& buffer, const std::string_view name, const V& value) {
+        // Writes a column, telling `out_of_range` of one it cannot.
+        template<typename V, typename OutOfRange>
+        void put_column(ilp::IlpBuffer& buffer, const std::string_view name, const V& value, OutOfRange& out_of_range) {
             if constexpr (OptionalValue<V>::value) {
                 if (value) {
-                    put_column(buffer, name, *value); // none is null: the column is left out
+                    put_column(buffer, name, *value, out_of_range); // none is null: the column is left out
                 }
             } else if constexpr (AnyTimestamp<V> || std::is_same_v<V, std::chrono::milliseconds>) {
                 buffer.timestamp(name, ilp_time(value));
@@ -73,6 +76,11 @@ namespace scoof::quest {
             } else if constexpr (std::is_same_v<V, bool>) {
                 buffer.boolean(name, value);
             } else if constexpr (std::is_integral_v<V>) {
+                if constexpr (std::is_unsigned_v<V> && sizeof(V) >= sizeof(std::int64_t)) {
+                    if (value > static_cast<V>(std::numeric_limits<std::int64_t>::max())) {
+                        return out_of_range(name);
+                    }
+                }
                 buffer.int64(name, static_cast<std::int64_t>(value));
             } else {
                 buffer.string(name, value);
@@ -94,16 +102,20 @@ namespace scoof::quest {
         template<HasQuestTable T, std::size_t I>
         void put_symbol_field(ilp::IlpBuffer& buffer, const T& item) {
             constexpr auto& field = std::get<I>(Schema<T>::fields);
-            if constexpr (column_type<T>(field) == ColumnType::symbol) {
+            if constexpr (!written<T>(field)) {
+                return;
+            } else if constexpr (column_type<T>(field) == ColumnType::symbol) {
                 put_symbol(buffer, field.name, field.get(item));
             }
         }
 
-        template<HasQuestTable T, std::size_t I>
-        void put_column_field(ilp::IlpBuffer& buffer, const T& item) {
+        template<HasQuestTable T, std::size_t I, typename OutOfRange>
+        void put_column_field(ilp::IlpBuffer& buffer, const T& item, OutOfRange& out_of_range) {
             constexpr auto& field = std::get<I>(Schema<T>::fields);
-            if constexpr (column_type<T>(field) != ColumnType::symbol && I != field_index<T>(QuestTable<T>::designated)) {
-                put_column(buffer, field.name, field.get(item));
+            if constexpr (!written<T>(field)) {
+                return;
+            } else if constexpr (column_type<T>(field) != ColumnType::symbol && I != field_index<T>(QuestTable<T>::designated)) {
+                put_column(buffer, field.name, field.get(item), out_of_range);
             }
         }
     }
@@ -116,7 +128,7 @@ namespace scoof::quest {
     // - prices, sizes, rates and money as decimals, exact, at their own precisions;
     // - other text as strings, whole numbers as longs, flags as booleans, times as timestamps;
     // - its QuestTable's designated field as the line's time; a field with no value is left
-    //   out, null.
+    //   out, null; one its QuestTable omits, not written.
     //
     // The buffer must be of protocol v3, for the decimals. A line it refuses, as for a table's
     // name QuestDB does not take, is refused whole, with why.
@@ -128,11 +140,21 @@ namespace scoof::quest {
         static_assert(AnyTimestamp<FieldValue<T, std::remove_cvref_t<decltype(designated)>>>, "the designated field is a time every item has");
 
         buffer.table(table);
+        std::string_view beyond; // the first field out of range, if any
+        auto out_of_range = [&beyond](const std::string_view name) {
+            if (beyond.empty()) {
+                beyond = name;
+            }
+        };
         // Symbols first, as ILP has them.
         [&]<std::size_t... I>(std::index_sequence<I...>) {
             (details::put_symbol_field<T, I>(buffer, item), ...);
-            (details::put_column_field<T, I>(buffer, item), ...);
+            (details::put_column_field<T, I>(buffer, item, out_of_range), ...);
         }(std::make_index_sequence<FIELDS>{});
+        if (!beyond.empty()) {
+            buffer.discard_line();
+            return std::unexpected(QuestError{.errc = QuestErrc::out_of_range, .detail = std::string(beyond)});
+        }
 
         if (const auto written = buffer.at(details::ilp_time(designated.get(item))); !written) {
             const auto& error = written.error();

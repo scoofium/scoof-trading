@@ -4,13 +4,17 @@
 #include <gtest/gtest.h>
 
 #include "model/bar/Bar.h"
+#include "model/order/Order.h"
 #include "model/order/event/OrderFilled.h"
+#include "model/position/MarkedPosition.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
 #include "quest/ddl/CreateTable.h"
 #include "quest/table/QuestTables.h"
 
 using scoof::Bar;
+using scoof::MarkedPosition;
+using scoof::Order;
 using scoof::OrderFilled;
 using scoof::QuoteTick;
 using scoof::TradeTick;
@@ -49,4 +53,19 @@ TEST(CreateTableTest, BooksAreArraysOfDoubles) {
     EXPECT_EQ(create_book_table("books"),
               R"(CREATE TABLE IF NOT EXISTS "books" ("instrument" SYMBOL, "bids" DOUBLE[][], "asks" DOUBLE[][], "sequence" LONG, )"
               R"("ts_local" TIMESTAMP, "ts_venue" TIMESTAMP) TIMESTAMP("ts_venue") PARTITION BY DAY WAL;)");
+}
+
+TEST(CreateTableTest, OrdersAreKeptOnceByIdAndEventCount) {
+    const auto sql = create_table<Order>();
+    EXPECT_TRUE(sql.starts_with(R"(CREATE TABLE IF NOT EXISTS "orders" ("client_order_id" VARCHAR, "venue_order_id" VARCHAR, "instrument" SYMBOL, )")) << sql;
+    EXPECT_NE(sql.find(R"("post_only" BOOLEAN)"), std::string::npos) << sql;
+    EXPECT_NE(sql.find(R"("events" LONG)"), std::string::npos) << sql;
+    EXPECT_TRUE(sql.ends_with(R"(TIMESTAMP("ts_last_local") PARTITION BY DAY WAL DEDUP UPSERT KEYS("ts_last_local", "client_order_id", "events");)")) << sql;
+}
+
+TEST(CreateTableTest, PositionsAreTimedWhenValued) {
+    const auto sql = create_table<MarkedPosition>();
+    EXPECT_NE(sql.find(R"("fills" LONG)"), std::string::npos) << sql;
+    EXPECT_NE(sql.find(R"("ts_opened" TIMESTAMP)"), std::string::npos) << sql;
+    EXPECT_TRUE(sql.ends_with(R"(TIMESTAMP("ts_local") PARTITION BY DAY WAL DEDUP UPSERT KEYS("ts_local", "instrument");)")) << sql;
 }
