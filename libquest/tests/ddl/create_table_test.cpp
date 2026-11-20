@@ -1,0 +1,52 @@
+// Tests for the CREATE TABLE statements: each column of the type that write_row() writes, of
+// the type it writes it as, with the table's designated timestamp and keys.
+
+#include <gtest/gtest.h>
+
+#include "model/bar/Bar.h"
+#include "model/order/event/OrderFilled.h"
+#include "model/tick/QuoteTick.h"
+#include "model/tick/TradeTick.h"
+#include "quest/ddl/CreateTable.h"
+#include "quest/table/QuestTables.h"
+
+using scoof::Bar;
+using scoof::OrderFilled;
+using scoof::QuoteTick;
+using scoof::TradeTick;
+using scoof::quest::Partition;
+using scoof::quest::create_book_table;
+using scoof::quest::create_table;
+
+TEST(CreateTableTest, TradesAreKeptOnceByInstrumentAndTradeId) {
+    EXPECT_EQ(create_table<TradeTick>(),
+              R"(CREATE TABLE IF NOT EXISTS "trades" ("instrument" SYMBOL, "price" DECIMAL(38, 18), "size" DECIMAL(38, 18), "aggressor" SYMBOL, )"
+              R"("trade_id" VARCHAR, "ts_venue" TIMESTAMP, "ts_local" TIMESTAMP) TIMESTAMP("ts_venue") PARTITION BY DAY WAL )"
+              R"(DEDUP UPSERT KEYS("ts_venue", "instrument", "trade_id");)");
+}
+
+TEST(CreateTableTest, QuotesHaveNoKeys) {
+    EXPECT_EQ(create_table<QuoteTick>(),
+              R"(CREATE TABLE IF NOT EXISTS "quotes" ("instrument" SYMBOL, "bid" DECIMAL(38, 18), "ask" DECIMAL(38, 18), "bid_size" DECIMAL(38, 18), )"
+              R"("ask_size" DECIMAL(38, 18), "ts_venue" TIMESTAMP, "ts_local" TIMESTAMP) TIMESTAMP("ts_venue") PARTITION BY DAY WAL;)");
+}
+
+TEST(CreateTableTest, TextATableNamesASymbolIsOne) {
+    const auto sql = create_table<OrderFilled>();
+    EXPECT_NE(sql.find(R"("commission_currency" SYMBOL)"), std::string::npos) << sql;
+    EXPECT_NE(sql.find(R"("client_order_id" VARCHAR)"), std::string::npos) << sql;
+    EXPECT_NE(sql.find(R"("side" SYMBOL)"), std::string::npos) << sql;
+}
+
+TEST(CreateTableTest, OptionsAndANameMayBeGiven) {
+    EXPECT_EQ(create_table<Bar>("bars_1m", {.decimal_precision = 18, .decimal_scale = 8, .partition = Partition::month, .dedup = false}),
+              R"(CREATE TABLE IF NOT EXISTS "bars_1m" ("bar_type" SYMBOL, "open" DECIMAL(18, 8), "high" DECIMAL(18, 8), "low" DECIMAL(18, 8), )"
+              R"("close" DECIMAL(18, 8), "volume" DECIMAL(18, 8), "ts_venue" TIMESTAMP, "ts_local" TIMESTAMP) TIMESTAMP("ts_venue") )"
+              R"(PARTITION BY MONTH WAL;)");
+}
+
+TEST(CreateTableTest, BooksAreArraysOfDoubles) {
+    EXPECT_EQ(create_book_table("books"),
+              R"(CREATE TABLE IF NOT EXISTS "books" ("instrument" SYMBOL, "bids" DOUBLE[][], "asks" DOUBLE[][], "sequence" LONG, )"
+              R"("ts_local" TIMESTAMP, "ts_venue" TIMESTAMP) TIMESTAMP("ts_venue") PARTITION BY DAY WAL;)");
+}

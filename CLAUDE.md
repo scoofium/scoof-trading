@@ -160,6 +160,19 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   (`RedisPublishStats`) past `max_pending` unanswered, and tells liboutput's `Reporter` once of
   dropping and once of failing, until requests go and succeed again. `connect_test_support` provides a loopback WebSocket server, a loopback Redis
   server (`RedisTestServer`) and localhost certificate for tests of this and higher libraries.
+- **libquest** (`quest`, namespace `scoof::quest`, on libmodel and libconnect): the model's
+  values as lines of libconnect's `IlpBuffer`, for QuestDB; lines only, `IlpClient` sends them.
+  `table/`: `QuestTable<T>` (of the model's types in `QuestTables.h`), a type's table, its
+  designated field (ts_venue), its dedup keys and the text it keeps as symbols.
+  `row/RowWriter.h`'s `write_row()` walks the type's model `Schema`, so that a column is named
+  as in Parquet: instrument ids, bar types and enums as symbols first, prices, sizes and money
+  as decimals at their own precisions (protocol v3), text, whole numbers, flags and times, a
+  field of no value left out. `book/BookRows` keeps each instrument's `OrderBook` and writes
+  it after every update, from its first snapshot on: `bids` and `asks` as DOUBLE[2][n] of the
+  top levels' prices then sizes, best first (doubles, for reading). `ddl/CreateTable.h`:
+  `create_table<T>()` and `create_book_table()`, made before the first line, as ILP's own
+  tables would have decimals of 3 places: each decimal column of one scale (`TableOptions`,
+  38 digits, 18 places), partitioned, WAL, DEDUP UPSERT KEYS where the table has keys.
 - **libadapter** (`adapter_common`, `adapter_bybit`, `adapter_okx`): a venue's all, below the
   engine, in one directory, `adapter/<venue>/`. Its `protocol/` (namespace `scoof::<venue>`)
   is the venue's messages, parsers (simdjson) and request builders (HMAC signing), with no IO:
@@ -523,7 +536,7 @@ Conventions visible across the code:
     `protocol/`), and per venue `protocol/` (`enums/`, `msg/`, `parser/`, `trade/`, the order
     requests), `feed/`, `instrument/`, `execution/`, `rest/`.
   - live: `node/`, `venue/`, `execution/`, `data/`, then the venues.
-  - output: `writer/`, `sink/`, `report/`. store: `columns/`, `writer/`, `reader/`, `recording/`. sim: see libsim above.
+  - output: `writer/`, `sink/`, `report/`. store: `columns/`, `writer/`, `reader/`, `recording/`. quest: `table/`, `row/`, `book/`, `ddl/`, `error/`. sim: see libsim above.
 - Tests mirror the folders of what they test (`tests/feed/market_feed_test.cpp` for
   `lib/.../feed/MarketFeed.h`), with the helpers they share in `tests/support/`, included as
   `"support/<helper>.h"`. libadapter's are shared with liblive's tests through
