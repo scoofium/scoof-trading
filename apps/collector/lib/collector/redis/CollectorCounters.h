@@ -2,13 +2,11 @@
 
 #include <chrono>
 #include <cstdint>
-#include <string_view>
-#include <tuple>
+#include <string>
+#include <vector>
 
 #include "adapter/common/feed/MarketFeedStats.h"
 #include "collector/MarketCollectorStats.h"
-#include "model/schema/Field.h"
-#include "model/schema/Schema.h"
 
 namespace scoof::collector {
     // What a recording has come to at one time, since it started: what the feed received, what
@@ -48,29 +46,28 @@ namespace scoof::collector {
                 .failed = collector.failed,
             };
         }
-    };
-}
 
-namespace scoof {
-    // Written only: it is what the collector counts, not what it reads.
-    template<>
-    struct Schema<collector::CollectorCounters> {
-        static constexpr std::string_view name = "collector_counters";
-
-        static constexpr std::tuple fields{
-            Field{"ts", [](const collector::CollectorCounters& counters) { return counters.ts; }},
-            Field{"trades", [](const collector::CollectorCounters& counters) { return counters.trades; }},
-            Field{"quotes", [](const collector::CollectorCounters& counters) { return counters.quotes; }},
-            Field{"book_updates", [](const collector::CollectorCounters& counters) { return counters.book_updates; }},
-            Field{"funding_rates", [](const collector::CollectorCounters& counters) { return counters.funding_rates; }},
-            Field{"liquidations", [](const collector::CollectorCounters& counters) { return counters.liquidations; }},
-            Field{"disconnects", [](const collector::CollectorCounters& counters) { return counters.disconnects; }},
-            Field{"book_resyncs", [](const collector::CollectorCounters& counters) { return counters.book_resyncs; }},
-            Field{"recorded", [](const collector::CollectorCounters& counters) { return counters.recorded; }},
-            Field{"unrecorded", [](const collector::CollectorCounters& counters) { return counters.unrecorded; }},
-            Field{"dropped", [](const collector::CollectorCounters& counters) { return counters.dropped; }},
-            Field{"written", [](const collector::CollectorCounters& counters) { return counters.written; }},
-            Field{"failed", [](const collector::CollectorCounters& counters) { return counters.failed; }},
-        };
+        // Appends each counter's name and value, as a stream entry or a hash has them: `ts` in
+        // milliseconds since the epoch, the counts in decimal.
+        void add_fields(std::vector<std::string>& fields) const {
+            const auto add = [&fields](const char* name, const std::uint64_t value) {
+                fields.emplace_back(name);
+                fields.push_back(std::to_string(value));
+            };
+            fields.emplace_back("ts");
+            fields.push_back(std::to_string(ts.count()));
+            add("trades", trades);
+            add("quotes", quotes);
+            add("book_updates", book_updates);
+            add("funding_rates", funding_rates);
+            add("liquidations", liquidations);
+            add("disconnects", disconnects);
+            add("book_resyncs", book_resyncs);
+            add("recorded", recorded);
+            add("unrecorded", unrecorded);
+            add("dropped", dropped);
+            add("written", written);
+            add("failed", failed);
+        }
     };
 }

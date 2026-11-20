@@ -26,8 +26,8 @@ namespace scoof::collector {
     //
     // - `p:heartbeat`, a hash that expires CollectorPublisherConfig::heartbeat_ttl after it was
     //   last written: the meta, `started`, the start in milliseconds since the epoch, and the
-    //   counters, a CollectorCounters as connect/redis/codec's encode() writes it. Gone, the collector
-    //   is too, or it cannot reach Redis.
+    //   counters, as CollectorCounters::add_fields() writes them. Gone, the collector is too,
+    //   or it cannot reach Redis.
     // - `p:counters`, a stream of the counters, for charts of the rates.
     // - `p:freshness:<instrument id>:<data>`, a hash of each kind of each instrument's data
     //   recorded, a DataFreshness: its items, when the last was received, how long ago, and

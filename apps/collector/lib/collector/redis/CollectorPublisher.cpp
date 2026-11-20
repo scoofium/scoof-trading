@@ -2,14 +2,13 @@
 
 #include <cstddef>
 #include <format>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
 #include "collector/redis/CollectorCounters.h"
 #include "collector/redis/DataFreshness.h"
-#include "connect/redis/codec/Absent.h"
-#include "connect/redis/codec/Codec.h"
 #include "store/recording/RecordedData.h"
 
 namespace scoof::collector {
@@ -72,13 +71,13 @@ namespace scoof::collector {
             fields.push_back(value);
         }
         fields.emplace_back("started");
-        fields.push_back(redis::field_text(_started));
-        redis::encode(counters, fields);
+        fields.push_back(std::to_string(_started.count()));
+        counters.add_fields(fields);
         request.push_range("HSET", _heartbeat_key, fields);
         request.push("PEXPIRE", _heartbeat_key, _config.heartbeat_ttl.count());
 
         std::vector<std::string> entry{"MAXLEN", "~", std::to_string(_config.max_len), "*"};
-        redis::encode(counters, entry);
+        counters.add_fields(entry);
         request.push_range("XADD", _counters_key, entry);
     }
 
@@ -98,7 +97,7 @@ namespace scoof::collector {
             const std::string member = std::format("{}:{}", instrument, fresh.data);
             // Every field, "" for none, so that the hash keeps nothing of its writing before.
             fields.clear();
-            redis::encode(fresh, fields, redis::Absent::empty);
+            fresh.add_fields(fields);
             request.push_range("HSET", std::format("{}:{}", _freshness_key, member), fields);
             request.push("SADD", _freshness_key, member);
         });

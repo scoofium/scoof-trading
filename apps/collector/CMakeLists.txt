@@ -24,7 +24,7 @@ strict_build_mode(collector)
 
 # How a recording is going, written to Redis for a dashboard: a heartbeat, the freshness of each
 # instrument's data, and the counters. A target of its own, so that the collector alone does not
-# build Boost.Redis; connect_redis's codec writes the entries.
+# build Boost.Redis; each record writes its own fields.
 file(GLOB COLLECTOR_REDIS_HEADERS CONFIGURE_DEPENDS lib/collector/redis/*.h)
 
 add_library(collector_redis STATIC

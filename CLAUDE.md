@@ -85,8 +85,7 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   `--to`, refusing one no month has, which `std::chrono::parse` into `sys_days` does not with
   MSVC), `tools/protocol/` (namespace `scoof::protocol`: `ParseError` of a `ParseErrc` and
   the field at fault, `NamedEnum`'s `parse()` and `to_string()` of the names a venue writes,
-  and `protocol::Decimal`, what the venues' parsers and the Redis codec share of reading
-  text), and `tools/decimal/` (`Fixed<Raw, Tag>`, a raw value with the precision it carries,
+  and `protocol::Decimal`, what the venues' parsers share of reading text), and `tools/decimal/` (`Fixed<Raw, Tag>`, a raw value with the precision it carries,
   of which libmodel's `Price`, `Quantity`, `Money` and `Rate` are kinds, `SignedFixed` the
   untagged signed one, a precision always below `PRECISION_LIMIT`; whose values
   compare by value at any precisions, `identical()` telling 1.5 from 1.50, and whose
@@ -115,7 +114,7 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   mark): its fields' names and getters (`Field`, `EnumField`) and, for types that can be built
   back, `make()` through the type's own checks, given first what an item needs besides its
   fields (a bar, its `BarType`), refusing with a `FieldError`. Lists are shown as spans and
-  built of vectors (`ReadValue`). It writes nothing: each format (Redis now, Parquet next) walks the fields, so
+  built of vectors (`ReadValue`). It writes nothing: each format (libstore's Parquet) walks the fields, so
   that the same type has the same fields everywhere. Mostly in headers; the larger methods of `Order`, `Position`,
   `OrderBook`, `OrderBookDeltas::from` and `Instruments::add` are compiled in their `.cpp`s.
 - **libengine** (`engine`, mostly templated over the market-data types, in its headers; what
@@ -148,14 +147,7 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   it handed on when a read fails. Its `publish/` has `RedisPublishQueue`, what the collector's
   publisher sends through: it never waits, dropping and counting
   (`RedisPublishStats`) past `max_pending` unanswered, and tells liboutput's `Reporter` once of
-  dropping and once of failing, until requests go and succeed again. Its `codec/` (namespace
-  `scoof::redis`) is the model's records in Redis: `Codec.h`'s
-  `encode()` writes any type with a model `Schema` as the fields of a Redis stream entry or
-  hash, as text (`details/TextValues.h`), an optional field without a value left out or ""
-  as `Absent` says (a hash written over needs ""); `decode<T>(fields, context...)` reads back
-  any its schema can build, from anything with an entry's fields (`EntryFields`, so
-  `RedisStreamEntry`, or a `FieldList`, with no client). `field_text()` gives the text of
-  a value that is in no record, as the codec writes its kind. `connect_test_support` provides a loopback WebSocket server, a loopback Redis
+  dropping and once of failing, until requests go and succeed again. `connect_test_support` provides a loopback WebSocket server, a loopback Redis
   server (`RedisTestServer`) and localhost certificate for tests of this and higher libraries.
 - **libadapter** (`adapter_common`, `adapter_bybit`, `adapter_okx`): a venue's all, below the
   engine, in one directory, `adapter/<venue>/`. Its `protocol/` (namespace `scoof::<venue>`)
@@ -321,7 +313,7 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   Boost.Redis): `CollectorPublisher` writes how the recording goes to Redis for a dashboard
   (`--redis HOST[:PORT]`, `--redis-prefix`), every `CollectorPublisherConfig::every`: a
   heartbeat hash that expires, with the counters (`CollectorCounters`, also a stream), and
-  each instrument's and kind's `DataFreshness`, from what `MarketCollector::each_seen()` says
+  each instrument's and kind's `DataFreshness`, each written by its own `add_fields()`, from what `MarketCollector::each_seen()` says
   it was given (`DataSeen`); no market data, and it never waits, sending through libconnect's
   `RedisPublishQueue`. `CollectorOptions.h` parses the
   command line. `app/main.cpp` is all that knows the venues: Bybit's feed loads only the
@@ -515,7 +507,7 @@ Conventions visible across the code:
 - Under that, sources are grouped in folders by what they are about:
   - model: `tick/`, `bar/`, `book/`, `order/` (its events in `order/event/`), `position/`,
     `funding/`, `liquidation/`, `instrument/`, `domain/`, `account/`, `schema/`.
-  - connect: `io/`, `https/` (`message/`, `error/`), `ws/` (`error/`), `redis/` (`message/`, `error/`, `stream/`, `publish/`, `codec/`), `tls/`.
+  - connect: `io/`, `https/` (`message/`, `error/`), `ws/` (`error/`), `redis/` (`message/`, `error/`, `stream/`, `publish/`), `tls/`.
   - adapter: `common/` (`stream/`, `feed/`, `history/`, `instrument/`, `execution/`, `rest/`,
     `protocol/`), and per venue `protocol/` (`enums/`, `msg/`, `parser/`, `trade/`, the order
     requests), `feed/`, `instrument/`, `execution/`, `rest/`.

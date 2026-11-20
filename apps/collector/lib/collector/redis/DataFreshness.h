@@ -5,10 +5,8 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <tuple>
-
-#include "model/schema/Field.h"
-#include "model/schema/Schema.h"
+#include <utility>
+#include <vector>
 
 namespace scoof::collector {
     // How fresh one kind of an instrument's recorded data is at one time: when its last item
@@ -24,23 +22,22 @@ namespace scoof::collector {
         std::optional<std::chrono::milliseconds> last{};
         std::chrono::milliseconds age{};
         std::optional<bool> stale{};
-    };
-}
 
-namespace scoof {
-    // Written only.
-    template<>
-    struct Schema<collector::DataFreshness> {
-        static constexpr std::string_view name = "data_freshness";
-
-        static constexpr std::tuple fields{
-            Field{"ts", [](const collector::DataFreshness& fresh) { return fresh.ts; }},
-            Field{"instrument", [](const collector::DataFreshness& fresh) { return std::string_view(fresh.instrument); }},
-            Field{"data", [](const collector::DataFreshness& fresh) { return fresh.data; }},
-            Field{"items", [](const collector::DataFreshness& fresh) { return fresh.items; }},
-            Field{"last", [](const collector::DataFreshness& fresh) { return fresh.last; }},
-            Field{"age_ms", [](const collector::DataFreshness& fresh) { return fresh.age; }},
-            Field{"stale", [](const collector::DataFreshness& fresh) { return fresh.stale; }},
-        };
+        // Appends each field's name and value, as a hash has them: times in milliseconds since
+        // the epoch, `age_ms` in milliseconds, `stale` as "1" or "0", and "" for what is none,
+        // so that a hash written over keeps nothing of what it held before.
+        void add_fields(std::vector<std::string>& fields) const {
+            const auto add = [&fields](const char* name, std::string value) {
+                fields.emplace_back(name);
+                fields.push_back(std::move(value));
+            };
+            add("ts", std::to_string(ts.count()));
+            add("instrument", instrument);
+            add("data", std::string(data));
+            add("items", std::to_string(items));
+            add("last", last ? std::to_string(last->count()) : std::string());
+            add("age_ms", std::to_string(age.count()));
+            add("stale", stale ? std::string(*stale ? "1" : "0") : std::string());
+        }
     };
 }
