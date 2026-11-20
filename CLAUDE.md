@@ -138,7 +138,18 @@ a folder named for the library with its sources and headers), `tests/`, and opti
 - **libconnect** (`connect`): `connect/io/` (namespace `scoof::io`), the event loop, timers and
   signals over Asio's `io_context`, behind types of its own (`IOContext`, `Timer`,
   `SignalWatch`; Asio only in `io/details/`), so that Asio does not leak into users' headers;
-  and on it, TLS, WebSocket and HTTPS clients over Boost.Beast and BoringSSL. `connect_redis` is its Redis client (`RedisClient`, over Boost.Redis, RESP3), a target
+  and on it, TLS, WebSocket and HTTPS clients over Boost.Beast and BoringSSL (the HTTPS one
+  also of plain HTTP, `HttpsOptions::tls` off, for a server beside the program). `ilp/`
+  (namespace `scoof::ilp`) writes InfluxDB Line Protocol to QuestDB, knowing nothing of the
+  model: `IlpBuffer`, lines of a table, its symbols, its columns (doubles, and their arrays, in
+  binary from protocol v2; `IlpDecimal`s, exact, from v3) and a designated timestamp, bytes
+  alone, a line refused (`IlpError`) leaving nothing of it; and `IlpClient`, which sends
+  buffers over HTTP to `/write` from any thread, never waiting: those waiting go together up
+  to `max_request_bytes`, past `max_pending_bytes` dropped and counted (`IlpStats`), the
+  server's `/settings` asked first for the versions it takes, a batch it could not be reached
+  for or was busy for sent again until `retry_timeout`, one it refused lost and told to
+  `on_failure` (`IlpFailure`, with what QuestDB said). Its tests run against
+  `connect_test_support`'s `HttpTestServer`. `connect_redis` is its Redis client (`RedisClient`, over Boost.Redis, RESP3), a target
   of its own so that programs without one don't build Boost.Redis: pipelined requests with a
   timeout each, replies viewed in place (`RedisReplies`), and subscriptions sent again on each
   new connection. Its `stream/` reads Redis Streams: `RedisStreamEntry` and the parsers of
@@ -507,7 +518,7 @@ Conventions visible across the code:
 - Under that, sources are grouped in folders by what they are about:
   - model: `tick/`, `bar/`, `book/`, `order/` (its events in `order/event/`), `position/`,
     `funding/`, `liquidation/`, `instrument/`, `domain/`, `account/`, `schema/`.
-  - connect: `io/`, `https/` (`message/`, `error/`), `ws/` (`error/`), `redis/` (`message/`, `error/`, `stream/`, `publish/`), `tls/`.
+  - connect: `io/`, `https/` (`message/`, `error/`), `ilp/` (`error/`), `ws/` (`error/`), `redis/` (`message/`, `error/`, `stream/`, `publish/`), `tls/`.
   - adapter: `common/` (`stream/`, `feed/`, `history/`, `instrument/`, `execution/`, `rest/`,
     `protocol/`), and per venue `protocol/` (`enums/`, `msg/`, `parser/`, `trade/`, the order
     requests), `feed/`, `instrument/`, `execution/`, `rest/`.

@@ -19,7 +19,8 @@ namespace scoof::https {
     }
 
 
-    // Asynchronous HTTPS client for one server (Boost.Beast + BoringSSL), over HTTP/1.1.
+    // Asynchronous HTTPS client for one server (Boost.Beast + BoringSSL), over HTTP/1.1; or of
+    // plain HTTP, with HttpsOptions::tls off.
     //
     // The client runs on the IOContext it was made on, which it shares with other clients and
     // timers: nothing happens, and no handler runs, until the context's run() or poll() is
@@ -39,7 +40,7 @@ namespace scoof::https {
     // but only if its method is idempotent, since the server may have acted on it (a POST
     // could place an order twice).
     //
-    // The server certificate is checked against the host name and the CA certificates in
+    // Over TLS, the server certificate is checked against the host name and the CA certificates in
     // HttpsOptions if given, else the system CA store, falling back to Mozilla's CA
     // certificates built into the library when the system has none (as on Windows).
     class HttpsClient final {
@@ -51,8 +52,8 @@ namespace scoof::https {
         HttpsClient(HttpsClient&&) noexcept;
         HttpsClient& operator=(HttpsClient&&) noexcept;
 
-        // Sets up TLS, loading the CA store on the calling thread unless a client of the same
-        // CA settings has. Connects on the first request.
+        // Sets up TLS, unless HttpsOptions::tls is off, loading the CA store on the calling
+        // thread unless a client of the same CA settings has. Connects on the first request.
         //
         // Returns an error when TLS cannot be set up, e.g. the CA certificates in `options`
         // cannot be loaded, or SSL_CERT_FILE or SSL_CERT_DIR names something that does not

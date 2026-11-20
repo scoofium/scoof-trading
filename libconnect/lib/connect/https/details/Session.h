@@ -5,6 +5,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include <boost/asio/io_context.hpp>
@@ -59,7 +60,10 @@ namespace scoof::https::detail {
     private:
         using error_code = boost::system::error_code;
         using tcp = boost::asio::ip::tcp;
-        using Stream = boost::beast::ssl_stream<boost::beast::tcp_stream>;
+        // TLS over TCP, or plain TCP when HttpsOptions::tls is off.
+        using TlsStream = boost::beast::ssl_stream<boost::beast::tcp_stream>;
+        using PlainStream = boost::beast::tcp_stream;
+        using Stream = std::variant<TlsStream, PlainStream>;
         using Message = boost::beast::http::request<boost::beast::http::string_body>;
         using Clock = std::chrono::steady_clock;
 
@@ -76,6 +80,14 @@ namespace scoof::https::detail {
 
         [[nodiscard]]
         Message to_message(HttpsRequest request) const;
+
+        // A new stream, of TLS or not as the options say.
+        [[nodiscard]]
+        std::unique_ptr<Stream> make_stream() const;
+
+        // The TCP stream under the TLS one, if there is one: its socket and its timeouts.
+        [[nodiscard]]
+        boost::beast::tcp_stream& tcp_layer() const;
 
         // Starts the request at the front of the queue, unless one is in flight already.
         void next();
@@ -117,7 +129,7 @@ namespace scoof::https::detail {
         io::detail::ContextImpl& _context;
         boost::asio::io_context& _io;
         tcp::resolver _resolver;
-        // Shared with the context's other clients of the same CA settings.
+        // Shared with the context's other clients of the same CA settings; null without TLS.
         std::shared_ptr<boost::asio::ssl::context> _tls;
         std::unique_ptr<Stream> _stream;
 

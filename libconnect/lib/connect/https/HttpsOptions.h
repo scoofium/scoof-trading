@@ -6,6 +6,10 @@
 
 namespace scoof::https {
     struct HttpsOptions final {
+        // Speaks HTTP over TLS. Off, plain HTTP over TCP, for a server on a network trusted not
+        // to read or change what goes by, such as a QuestDB beside the program: the CA settings
+        // below are then not used, and the default port of the Host header is 80.
+        bool tls = true;
         // Connecting and the TLS handshake together; resolving keeps the system's own timeout.
         std::chrono::milliseconds connect_timeout = std::chrono::seconds(10);
         // Writing one request and reading its whole response.

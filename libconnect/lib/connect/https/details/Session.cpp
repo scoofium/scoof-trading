@@ -4,6 +4,7 @@
 #include <array>
 #include <iterator>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include <boost/asio/post.hpp>
@@ -72,7 +73,18 @@ namespace scoof::https::detail {
         _tls(std::move(tls)),
         _endpoint(std::move(endpoint)),
         _options(std::move(options)),
-        _host_header(_endpoint.port == "443" ? _endpoint.host : _endpoint.host + ":" + _endpoint.port) {}
+        _host_header(_endpoint.port == (_options.tls ? "443" : "80") ? _endpoint.host : _endpoint.host + ":" + _endpoint.port) {}
+
+    std::unique_ptr<Session::Stream> Session::make_stream() const {
+        if (_options.tls) {
+            return std::make_unique<Stream>(std::in_place_type<TlsStream>, _io, *_tls);
+        }
+        return std::make_unique<Stream>(std::in_place_type<PlainStream>, _io);
+    }
+
+    beast::tcp_stream& Session::tcp_layer() const {
+        return std::visit([](auto& stream) -> beast::tcp_stream& { return beast::get_lowest_layer(stream); }, *_stream);
+    }
 
     Session::Message Session::to_message(HttpsRequest request) const {
         Message message(to_verb(request.method), request.target, 11);
@@ -132,7 +144,7 @@ namespace scoof::https::detail {
         if (_buffer.size() != 0) {
             return true; // bytes after the last response, which nothing asked for
         }
-        auto& socket = beast::get_lowest_layer(*_stream).socket();
+        auto& socket = tcp_layer().socket();
         error_code ec;
         const bool was_non_blocking = socket.non_blocking();
         // Each reports what failed in its error_code, which is looked at.
@@ -154,7 +166,7 @@ namespace scoof::https::detail {
     void Session::connect() {
         _reused = false;
         _buffer.clear();
-        _stream = std::make_unique<Stream>(_io, *_tls);
+        _stream = make_stream();
         if (_resolved && Clock::now() - _resolved_at < RESOLVE_CACHE_LIFETIME) {
             _connecting_to_cached = true;
             connect_to(*_resolved);
@@ -196,7 +208,7 @@ namespace scoof::https::detail {
     }
 
     void Session::connect_next() {
-        auto& layer = beast::get_lowest_layer(*_stream);
+        auto& layer = tcp_layer();
         layer.expires_after(net::detail::attempt_timeout(_connect_deadline - Clock::now(), _endpoints.size() - _attempt));
         error_code ignored;
         layer.socket().close(ignored); // a failed attempt may leave it open, maybe for the other family
@@ -221,13 +233,19 @@ namespace scoof::https::detail {
             return fail(ec);
         }
 
+        auto* tls_stream = std::get_if<TlsStream>(_stream.get());
+        if (tls_stream == nullptr) {
+            _connected = true;
+            return write();
+        }
+
         _stage = HttpsStage::tls_handshake;
-        beast::get_lowest_layer(*_stream).expires_after(
+        tcp_layer().expires_after(
             net::detail::attempt_timeout(_connect_deadline - Clock::now(), _endpoints.size() - _attempt, net::detail::MAX_HANDSHAKE_WAIT));
-        if (const auto prepare_ec = tls::prepare_client_stream(*_stream, _endpoint.host)) {
+        if (const auto prepare_ec = tls::prepare_client_stream(*tls_stream, _endpoint.host)) {
             return fail(prepare_ec);
         }
-        _stream->async_handshake(ssl::stream_base::client, [self = shared_from_this()](const error_code ec) {
+        tls_stream->async_handshake(ssl::stream_base::client, [self = shared_from_this()](const error_code ec) {
             self->on_tls_handshake(ec);
         });
     }
@@ -247,8 +265,8 @@ namespace scoof::https::detail {
                     return;
                 }
                 error_code ignored;
-                beast::get_lowest_layer(*self->_stream).socket().close(ignored);
-                self->_stream = std::make_unique<Stream>(self->_io, *self->_tls);
+                self->tcp_layer().socket().close(ignored);
+                self->_stream = self->make_stream();
                 self->connect_next();
             });
         }
@@ -268,10 +286,12 @@ namespace scoof::https::detail {
         _parser->body_limit(_options.max_response_size);
         _parser->skip(message.method() == http::verb::head); // no body follows, whatever the headers say
 
-        beast::get_lowest_layer(*_stream).expires_after(_options.request_timeout);
-        http::async_write(*_stream, message, [self = shared_from_this()](const error_code ec, std::size_t) {
-            self->on_write(ec);
-        });
+        tcp_layer().expires_after(_options.request_timeout);
+        std::visit([&](auto& stream) {
+            http::async_write(stream, message, [self = shared_from_this()](const error_code ec, std::size_t) {
+                self->on_write(ec);
+            });
+        }, *_stream);
     }
 
     void Session::on_write(const error_code ec) {
@@ -283,9 +303,11 @@ namespace scoof::https::detail {
         }
 
         _stage = HttpsStage::read;
-        http::async_read(*_stream, _buffer, *_parser, [self = shared_from_this()](const error_code ec, std::size_t) {
-            self->on_read(ec);
-        });
+        std::visit([&](auto& stream) {
+            http::async_read(stream, _buffer, *_parser, [self = shared_from_this()](const error_code ec, std::size_t) {
+                self->on_read(ec);
+            });
+        }, *_stream);
     }
 
     void Session::on_read(const error_code ec) {
@@ -306,7 +328,7 @@ namespace scoof::https::detail {
         const bool keep_alive = message.keep_alive();
         _parser.reset();
 
-        beast::get_lowest_layer(*_stream).expires_never();
+        tcp_layer().expires_never();
         if (keep_alive) {
             _reused = true;
         } else {
@@ -347,7 +369,7 @@ namespace scoof::https::detail {
         _parser.reset();
         if (_stream) {
             error_code ignored;
-            beast::get_lowest_layer(*_stream).socket().close(ignored);
+            tcp_layer().socket().close(ignored);
         }
     }
 

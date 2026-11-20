@@ -22,6 +22,9 @@ namespace scoof::https {
 
     std::expected<HttpsClient, std::error_code> HttpsClient::create(const io::IOContext& context, HttpsEndpoint endpoint, HttpsOptions options) {
         auto& impl = io::detail::impl_of(context);
+        if (!options.tls) {
+            return HttpsClient(std::make_shared<detail::Session>(impl, std::move(endpoint), std::move(options), nullptr));
+        }
         auto tls = boost::asio::use_service<tls::TlsCache>(impl.io).get(options.ca_certificates);
         if (!tls) {
             return std::unexpected(make_error_code(tls::to_errc<errc>(tls.error().failure)));

@@ -34,6 +34,7 @@
 #include "connect/https/message/HttpMethod.h"
 #include "connect/io/IOContext.h"
 #include "connect/io/Timer.h"
+#include "HttpTestServer.h"
 #include "tls_test_utils.h"
 
 namespace {
@@ -1156,4 +1157,41 @@ TEST(HttpsNames, NameMethodsAndStages) {
     EXPECT_EQ(to_string(HttpMethod::delete_), "DELETE");
     EXPECT_EQ(to_string(HttpsStage::queued), "queued");
     EXPECT_EQ(to_string(HttpsStage::tls_handshake), "TLS handshake");
+}
+
+// Without TLS, against a plain HTTP server, as of a QuestDB beside the program.
+TEST_F(HttpsLocalTest, PlainHttpRequestsGoOverOneConnection) {
+    const scoof::test::HttpTestServer server([](const scoof::test::HttpReceived& request) {
+        return scoof::test::HttpTestServer::Respond{.body = request.target};
+    });
+    const auto results = request_all({.host = "localhost", .port = server.port()}, {{.target = "/1"}, {.target = "/2"}}, {.tls = false});
+
+    ASSERT_EQ(results.size(), 2u);
+    EXPECT_EQ(expect_response(results[0]).body, "/1");
+    EXPECT_EQ(expect_response(results[1]).body, "/2");
+    EXPECT_EQ(server.connections(), 1);
+    const auto received = server.received();
+    ASSERT_EQ(received.size(), 2u);
+    EXPECT_EQ(received[0].header("Host"), "localhost:" + server.port());
+}
+
+TEST_F(HttpsLocalTest, PlainHttpOpensANewConnectionOnceTheServerDropsTheIdleOne) {
+    const scoof::test::HttpTestServer server([](const scoof::test::HttpReceived& request) {
+        return scoof::test::HttpTestServer::Respond{.body = request.target, .drop = request.target == "/1"};
+    });
+    const auto results = request_in_turn({.host = "localhost", .port = server.port()}, {{.target = "/1"}, {.method = HttpMethod::post, .target = "/2"}},
+                                         {.tls = false}, 100ms);
+
+    ASSERT_EQ(results.size(), 2u);
+    EXPECT_EQ(expect_response(results[0]).body, "/1");
+    EXPECT_EQ(expect_response(results[1]).body, "/2");
+    EXPECT_EQ(server.connections(), 2);
+}
+
+TEST_F(HttpsLocalTest, PlainHttpSetsUpNoTls) {
+    // A CA file that does not exist fails the creation of a client of TLS, but not of one without.
+    const ScopedEnv missing("SSL_CERT_FILE", (std::filesystem::temp_directory_path() / "no_such_ca_file.pem").string());
+    const IOContext context;
+    EXPECT_FALSE(HttpsClient::create(context, {.host = "localhost"}));
+    EXPECT_TRUE(HttpsClient::create(context, {.host = "localhost", .port = "80"}, {.tls = false}));
 }
