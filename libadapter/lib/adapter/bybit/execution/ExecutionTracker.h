@@ -6,6 +6,10 @@
 #include <optional>
 #include <vector>
 
+#include "adapter/bybit/protocol/msg/Execution.h"
+#include "adapter/bybit/protocol/msg/Order.h"
+#include "adapter/bybit/protocol/msg/Position.h"
+#include "adapter/bybit/protocol/msg/Wallet.h"
 #include "adapter/common/execution/ExecutionTrackerBase.h"
 #include "model/account/AccountBalance.h"
 #include "model/domain/Currencies.h"
@@ -14,10 +18,6 @@
 #include "model/instrument/Instruments.h"
 #include "model/order/event/OrderEvent.h"
 #include "model/position/PositionSnapshot.h"
-#include "protocol/bybit/msg/Execution.h"
-#include "protocol/bybit/msg/Order.h"
-#include "protocol/bybit/msg/Position.h"
-#include "protocol/bybit/msg/Wallet.h"
 
 namespace scoof::adapter::bybit {
     // Keeps the model's orders and positions from Bybit's private topics: "order", which sends

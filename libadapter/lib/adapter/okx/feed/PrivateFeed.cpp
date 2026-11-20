@@ -5,7 +5,7 @@
 #include <variant>
 
 #include "adapter/okx/feed/Streams.h"
-#include "protocol/okx/Requests.h"
+#include "adapter/okx/protocol/Requests.h"
 
 namespace scoof::adapter::okx {
     namespace api = scoof::okx;

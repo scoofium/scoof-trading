@@ -3,6 +3,11 @@
 #include <chrono>
 #include <optional>
 
+#include "adapter/bybit/protocol/msg/Kline.h"
+#include "adapter/bybit/protocol/msg/KlineHistory.h"
+#include "adapter/bybit/protocol/msg/Liquidation.h"
+#include "adapter/bybit/protocol/msg/OrderBookLevel.h"
+#include "adapter/bybit/protocol/msg/PublicTrade.h"
 #include "model/bar/Bar.h"
 #include "model/domain/Timestamp.h"
 #include "model/funding/FundingRate.h"
@@ -10,12 +15,7 @@
 #include "model/liquidation/Liquidation.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
-#include "protocol/bybit/msg/Kline.h"
-#include "protocol/bybit/msg/KlineHistory.h"
-#include "protocol/bybit/msg/Liquidation.h"
-#include "protocol/bybit/msg/OrderBookLevel.h"
-#include "protocol/bybit/msg/PublicTrade.h"
-#include "protocol/common/DecimalText.h"
+#include "tools/protocol/DecimalText.h"
 
 namespace scoof::adapter::bybit::details {
     // Bybit's market data as the model's, with every price and size at the instrument's

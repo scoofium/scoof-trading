@@ -8,8 +8,8 @@
 
 #include "collector/redis/CollectorCounters.h"
 #include "collector/redis/DataFreshness.h"
-#include "protocol/redis/Absent.h"
-#include "protocol/redis/Codec.h"
+#include "connect/redis/codec/Absent.h"
+#include "connect/redis/codec/Codec.h"
 #include "store/recording/RecordedData.h"
 
 namespace scoof::collector {

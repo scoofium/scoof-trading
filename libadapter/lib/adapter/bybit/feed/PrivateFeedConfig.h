@@ -6,11 +6,11 @@
 #include <vector>
 
 #include "adapter/bybit/Environment.h"
+#include "adapter/bybit/protocol/Topics.h"
 #include "adapter/common/ApiCredentials.h"
 #include "adapter/common/Clock.h"
 #include "adapter/common/stream/StreamOptions.h"
 #include "connect/ws/WSEndpoint.h"
-#include "protocol/bybit/Topics.h"
 
 namespace scoof::adapter::bybit {
     struct PrivateFeedConfig final {

@@ -4,12 +4,12 @@
 #include <string>
 #include <string_view>
 
+#include "adapter/okx/protocol/enums/TradeMode.h"
+#include "adapter/okx/protocol/trade/TradeRequests.h"
 #include "live/execution/OrderConversionError.h"
 #include "model/instrument/Instrument.h"
 #include "model/order/ModifyOrder.h"
 #include "model/order/Order.h"
-#include "protocol/okx/enums/TradeMode.h"
-#include "protocol/okx/trade/TradeRequests.h"
 
 namespace scoof::live::okx::details {
     // How orders are margined: spot ones, and those of swaps and futures.

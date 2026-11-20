@@ -3,8 +3,8 @@
 #include <string_view>
 #include <utility>
 
-#include "protocol/okx/Endpoints.h"
-#include "protocol/okx/trade/TradeRequests.h"
+#include "adapter/okx/protocol/Endpoints.h"
+#include "adapter/okx/protocol/trade/TradeRequests.h"
 
 namespace scoof::adapter::okx {
     namespace api = scoof::okx;

@@ -13,10 +13,10 @@
 #include <vector>
 
 #include "WsTestServer.h"
+#include "adapter/bybit/protocol/Endpoints.h"
 #include "engine/data/DataEngine.h"
 #include "live/bybit/BybitDataClient.h"
 #include "model/book/OrderBook.h"
-#include "protocol/bybit/Endpoints.h"
 #include "support/adapter_test_utils.h"
 
 namespace {

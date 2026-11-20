@@ -19,11 +19,11 @@
 #include "adapter/common/rest/RestFetch.h"
 #include "adapter/okx/feed/MarketFeed.h"
 #include "adapter/okx/instrument/Symbology.h"
+#include "adapter/okx/protocol/Endpoints.h"
 #include "connect/https/HttpsClient.h"
 #include "connect/io/IOContext.h"
 #include "connect/io/Timer.h"
 #include "model/book/OrderBook.h"
-#include "protocol/okx/Endpoints.h"
 
 namespace {
     namespace api = scoof::okx;

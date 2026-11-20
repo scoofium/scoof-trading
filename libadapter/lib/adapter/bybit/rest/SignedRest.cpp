@@ -3,7 +3,7 @@
 #include <string_view>
 #include <utility>
 
-#include "protocol/bybit/trade/TradeRequests.h"
+#include "adapter/bybit/protocol/trade/TradeRequests.h"
 
 namespace scoof::adapter::bybit {
     namespace api = scoof::bybit;

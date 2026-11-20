@@ -20,12 +20,12 @@
 
 #include "WsTestServer.h"
 #include "adapter/okx/instrument/InstrumentLoader.h"
+#include "adapter/okx/protocol/Endpoints.h"
+#include "adapter/okx/protocol/trade/TradeRequests.h"
 #include "adapter/okx/rest/SignedRest.h"
 #include "engine/execution/ExecutionEngine.h"
 #include "engine/time/ManualClock.h"
 #include "live/okx/OkxExecutionClient.h"
-#include "protocol/okx/Endpoints.h"
-#include "protocol/okx/trade/TradeRequests.h"
 #include "support/adapter_test_utils.h"
 #include "support/okx_test_data.h"
 

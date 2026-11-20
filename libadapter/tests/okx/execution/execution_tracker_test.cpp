@@ -10,8 +10,8 @@
 
 #include "adapter/okx/execution/ExecutionTracker.h"
 #include "adapter/okx/instrument/InstrumentLoader.h"
-#include "protocol/okx/Endpoints.h"
-#include "protocol/okx/parser/WSParser.h"
+#include "adapter/okx/protocol/Endpoints.h"
+#include "adapter/okx/protocol/parser/WSParser.h"
 #include "support/okx_test_data.h"
 
 namespace {

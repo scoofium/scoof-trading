@@ -10,7 +10,7 @@
 #include "adapter/okx/feed/MarketFeed.h"
 #include "adapter/okx/feed/StreamKind.h"
 #include "model/book/OrderBook.h"
-#include "protocol/okx/Endpoints.h"
+#include "adapter/okx/protocol/Endpoints.h"
 #include "support/adapter_test_utils.h"
 #include "support/recorded_outage.h"
 #include "support/okx_test_data.h"

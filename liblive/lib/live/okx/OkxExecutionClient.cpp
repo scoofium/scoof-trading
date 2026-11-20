@@ -7,10 +7,10 @@
 #include <utility>
 
 #include "adapter/okx/instrument/Symbology.h"
+#include "adapter/okx/protocol/Endpoints.h"
+#include "adapter/okx/protocol/trade/TradeRequests.h"
 #include "adapter/okx/rest/SignedRest.h"
 #include "live/okx/details/OrderConverter.h"
-#include "protocol/okx/Endpoints.h"
-#include "protocol/okx/trade/TradeRequests.h"
 
 namespace scoof::live::okx {
     namespace {

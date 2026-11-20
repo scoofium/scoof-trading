@@ -5,10 +5,10 @@
 #include <string_view>
 
 #include "adapter/bybit/instrument/BybitSymbol.h"
+#include "adapter/bybit/protocol/trade/TradeRequests.h"
 #include "live/execution/OrderConversionError.h"
 #include "model/order/ModifyOrder.h"
 #include "model/order/Order.h"
-#include "protocol/bybit/trade/TradeRequests.h"
 
 namespace scoof::live::bybit::details {
     // Whether Bybit takes `id` as an orderLinkId: 1 to 36 letters, digits, '-' and '_'.

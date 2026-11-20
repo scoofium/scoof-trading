@@ -4,6 +4,9 @@
 #include <expected>
 #include <optional>
 
+#include "adapter/bybit/protocol/msg/Execution.h"
+#include "adapter/bybit/protocol/msg/Order.h"
+#include "adapter/bybit/protocol/msg/Position.h"
 #include "adapter/common/details/ExecutionSkip.h"
 #include "adapter/common/details/InstrumentConversion.h"
 #include "model/domain/Identifier.h"
@@ -13,9 +16,6 @@
 #include "model/order/Order.h"
 #include "model/order/event/OrderEvent.h"
 #include "model/position/PositionSnapshot.h"
-#include "protocol/bybit/msg/Execution.h"
-#include "protocol/bybit/msg/Order.h"
-#include "protocol/bybit/msg/Position.h"
 
 namespace scoof::adapter::bybit::details {
     using adapter::details::ExecutionSkip;

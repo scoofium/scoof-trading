@@ -20,9 +20,12 @@
 
 #include "adapter/bybit/feed/MarketFeed.h"
 #include "adapter/bybit/instrument/InstrumentLoadError.h"
+#include "adapter/bybit/protocol/Endpoints.h"
+#include "adapter/bybit/protocol/enums/Category.h"
 #include "adapter/common/rest/RestFetch.h"
 #include "adapter/okx/feed/MarketFeed.h"
 #include "adapter/okx/instrument/InstrumentLoadError.h"
+#include "adapter/okx/protocol/Endpoints.h"
 #include "connect/https/HttpsClient.h"
 #include "connect/io/IOContext.h"
 #include "downloader/Download.h"
@@ -35,9 +38,6 @@
 #include "model/instrument/Instruments.h"
 #include "output/report/RecordingReporter.h"
 #include "output/report/ReportLevel.h"
-#include "protocol/bybit/Endpoints.h"
-#include "protocol/bybit/enums/Category.h"
-#include "protocol/okx/Endpoints.h"
 
 namespace {
     using namespace std::chrono;

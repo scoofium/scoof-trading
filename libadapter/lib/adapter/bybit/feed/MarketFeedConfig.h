@@ -5,11 +5,11 @@
 #include <vector>
 
 #include "adapter/bybit/Environment.h"
+#include "adapter/bybit/protocol/enums/Category.h"
 #include "adapter/common/Clock.h"
 #include "adapter/common/stream/BackoffOptions.h"
 #include "adapter/common/stream/StreamOptions.h"
 #include "connect/ws/WSEndpoint.h"
-#include "protocol/bybit/enums/Category.h"
 
 namespace scoof::adapter::bybit {
     struct MarketFeedConfig final {

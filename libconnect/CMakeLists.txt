@@ -45,11 +45,14 @@ endif ()
 strict_build_mode(connect)
 
 # The Redis client, a library of its own, so that a program without one neither builds nor
-# links Boost.Redis.
+# links Boost.Redis; with codec/, the model's records as the fields of stream entries and
+# hashes, and back, and publish/, the queue a dashboard's publisher sends through. The codec's
+# details/ are exported, as its decoders are templates over whatever holds an entry's fields.
 file(GLOB_RECURSE REDIS_HEADERS CONFIGURE_DEPENDS lib/connect/redis/*.h)
 
 add_library(connect_redis STATIC
         lib/connect/redis/RedisClient.cpp
+        lib/connect/redis/codec/details/TextValues.cpp
         lib/connect/redis/error/RedisError.cpp
         lib/connect/redis/message/RedisReplies.cpp
         lib/connect/redis/message/RedisReply.cpp
@@ -68,8 +71,9 @@ target_sources(connect_redis PUBLIC
         FILES ${REDIS_HEADERS}
 )
 target_compile_features(connect_redis PUBLIC cxx_std_23)
-# liboutput's Reporter is what a RedisPublishQueue tells of failures through.
-target_link_libraries(connect_redis PUBLIC connect output PRIVATE Boost::redis Boost::beast ssl crypto)
+# liboutput's Reporter is what a RedisPublishQueue tells of failures through, and the codec
+# writes and reads the model's records, by their schemas.
+target_link_libraries(connect_redis PUBLIC connect model output PRIVATE Boost::redis Boost::beast ssl crypto)
 
 strict_build_mode(connect_redis)
 

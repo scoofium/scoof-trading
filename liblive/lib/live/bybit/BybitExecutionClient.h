@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "adapter/bybit/feed/PrivateFeed.h"
+#include "adapter/bybit/protocol/parser/RestParser.h"
 #include "adapter/common/rest/RestFetch.h"
 #include "connect/io/IOContext.h"
 #include "connect/io/Timer.h"
@@ -18,7 +19,6 @@
 #include "live/execution/RestExecutionClient.h"
 #include "model/domain/Currencies.h"
 #include "model/instrument/Instruments.h"
-#include "protocol/bybit/parser/RestParser.h"
 
 namespace scoof::live::bybit {
     // The engine's client of Bybit's trading, its id and venue "BYBIT": it places, amends and

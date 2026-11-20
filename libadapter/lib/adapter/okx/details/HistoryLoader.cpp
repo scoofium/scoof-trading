@@ -9,8 +9,8 @@
 
 #include "adapter/okx/details/MarketConverter.h"
 #include "adapter/okx/instrument/Symbology.h"
-#include "protocol/okx/Endpoints.h"
-#include "protocol/okx/parser/RestParser.h"
+#include "adapter/okx/protocol/Endpoints.h"
+#include "adapter/okx/protocol/parser/RestParser.h"
 
 namespace scoof::adapter::okx::details {
     namespace {

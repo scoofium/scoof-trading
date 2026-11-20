@@ -6,10 +6,10 @@
 #include <string_view>
 
 #include "adapter/common/details/InstrumentConversion.h"
+#include "adapter/okx/protocol/msg/InstrumentInfo.h"
 #include "model/domain/Currencies.h"
 #include "model/instrument/Instrument.h"
-#include "protocol/common/DecimalText.h"
-#include "protocol/okx/msg/InstrumentInfo.h"
+#include "tools/protocol/DecimalText.h"
 
 namespace scoof::adapter::okx::details {
     using adapter::details::SkipReason;

@@ -3,7 +3,7 @@
 #include <string>
 
 #include "adapter/common/instrument/InstrumentLoadErrc.h"
-#include "protocol/okx/enums/InstType.h"
+#include "adapter/okx/protocol/enums/InstType.h"
 
 namespace scoof::adapter::okx {
     // Why a load stopped, at which instrument type.

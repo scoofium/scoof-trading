@@ -83,12 +83,15 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   `tools/net/HostPort.h` (a `HOST[:PORT]` option, which the robot and the collector take),
   `tools/time/DayText.h` (`parse_day()`, a day as 2026-10-01, for the programs' `--from` and
   `--to`, refusing one no month has, which `std::chrono::parse` into `sys_days` does not with
-  MSVC), and `tools/decimal/` (`Fixed<Raw, Tag>`, a raw value with the precision it carries,
+  MSVC), `tools/protocol/` (namespace `scoof::protocol`: `ParseError` of a `ParseErrc` and
+  the field at fault, `NamedEnum`'s `parse()` and `to_string()` of the names a venue writes,
+  and `protocol::Decimal`, what the venues' parsers and the Redis codec share of reading
+  text), and `tools/decimal/` (`Fixed<Raw, Tag>`, a raw value with the precision it carries,
   of which libmodel's `Price`, `Quantity`, `Money` and `Rate` are kinds, `SignedFixed` the
   untagged signed one, a precision always below `PRECISION_LIMIT`; whose values
   compare by value at any precisions, `identical()` telling 1.5 from 1.50, and whose
   `checked_add()` / `checked_sub()` work at the finer of two; `DecimalText.h`, which reads decimals from their text exactly:
-  what strategies, programs and libprotocol's parsers read numbers with; `FixedScaled.h`'s
+  what strategies, programs and the venues' parsers read numbers with; `FixedScaled.h`'s
   `product_at()` (of two or three values) and `quotient_at()`, a value worked out at a
   precision, exact on the way in 256 bits and rounded once, what fees, funding, notionals
   (libmodel's `notional_at()`) and average prices are worked out with; `FixedCast.h`'s
@@ -145,20 +148,23 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   it handed on when a read fails. Its `publish/` has `RedisPublishQueue`, what the robot's and
   the collector's publishers send through: it never waits, dropping and counting
   (`RedisPublishStats`) past `max_pending` unanswered, and tells liboutput's `Reporter` once of
-  dropping and once of failing, until requests go and succeed again. `connect_test_support` provides a loopback WebSocket server, a loopback Redis
-  server (`RedisTestServer`) and localhost certificate for tests of this and higher libraries.
-- **libprotocol** (`protocol`): per-venue parsers (simdjson) and request builders (HMAC
-  signing), with no IO: bytes in, messages out. `protocol_redis` (`protocol/redis/`, namespace
-  `scoof::redis`), a target of its own as the one part made of the model's types: `Codec.h`'s
+  dropping and once of failing, until requests go and succeed again. Its `codec/` (namespace
+  `scoof::redis`) is the model's records in Redis: `Codec.h`'s
   `encode()` writes any type with a model `Schema` as the fields of a Redis stream entry or
   hash, as text (`details/TextValues.h`), an optional field without a value left out or ""
   as `Absent` says (a hash written over needs ""); `decode<T>(fields, context...)` reads back
   any its schema can build, from anything with an entry's fields (`EntryFields`, so
-  libconnect's `RedisStreamEntry`, with no Redis client here). `field_text()` gives the text of
-  a value that is in no record, as the codec writes its kind.
-- **libadapter** (`adapter_common`, `adapter_bybit`, `adapter_okx`): turns a venue's libconnect
-  streams and libprotocol messages into the model's data, orders and positions, handed on through
-  callbacks. It handles reconnecting streams, instrument loading, history (`MarketFeed`, with
+  `RedisStreamEntry`, or a `FieldList`, with no client). `field_text()` gives the text of
+  a value that is in no record, as the codec writes its kind. `connect_test_support` provides a loopback WebSocket server, a loopback Redis
+  server (`RedisTestServer`) and localhost certificate for tests of this and higher libraries.
+- **libadapter** (`adapter_common`, `adapter_bybit`, `adapter_okx`): a venue's all, below the
+  engine, in one directory, `adapter/<venue>/`. Its `protocol/` (namespace `scoof::<venue>`)
+  is the venue's messages, parsers (simdjson) and request builders (HMAC signing), with no IO:
+  bytes in, messages out, including nothing of libconnect nor of the model, so that it is
+  tested on bytes alone; `common/protocol/` is what they share (`ParseBuffers`, and in
+  `details/` the JSON readers and writers and `Hmac`). The rest turns the venue's libconnect
+  streams and its protocol's messages into the model's data, orders and positions, handed on
+  through callbacks. It handles reconnecting streams, instrument loading, history (`MarketFeed`, with
   perpetuals' funding rates: Bybit's from its tickers, OKX's from "funding-rate", each passed
   on only when it changes; contracts' liquidations: Bybit's "allLiquidation", OKX's
   "liquidation-orders", one subscription of every instrument of a type, filtered to those
@@ -258,7 +264,7 @@ a folder named for the library with its sources and headers), `tests/`, and opti
     profits per currency to an equity stream, valued at the data engine's last quotes, each
     instrument's trades of the interval as a `Bar` and its last `QuoteTick` to bars and quotes
     streams, and what strategies show (`publish_value()`); and what the run is to a meta hash.
-    Every value goes through `protocol_redis` (records by their schemas, `EquitySample`'s too;
+    Every value goes through libconnect's Redis codec (records by their schemas, `EquitySample`'s too;
     other values by `field_text()`), so that all of it reads the same. It never waits, sending
     through libconnect's `RedisPublishQueue`.
     `redis_addon()` makes it, with a client of its own, as the `RobotAddon` of `--redis`.
@@ -512,18 +518,19 @@ Conventions visible across the code:
   before the rename.
 - Every library's headers are under a folder of its own name in its `lib/`, the include root,
   so an include says which library it is of: `"engine/data/DataEngine.h"`,
-  `"model/order/Order.h"`, `"tools/str/CString.h"`, `"protocol/bybit/msg/Kline.h"`,
+  `"model/order/Order.h"`, `"tools/str/CString.h"`, `"adapter/bybit/protocol/msg/Kline.h"`,
   `"adapter/bybit/feed/MarketFeed.h"`, `"connect/ws/WSClient.h"`, `"robot/setup/Setup.h"`,
   `"scoof/strategy/EmaCross.h"`; and
   `live/`, `sim/`, `store/`, `output/` likewise. A source includes its own header that
-  way too. Namespaces are not the prefixes: libprotocol's venues are `scoof::bybit`.
+  way too. Namespaces are not the prefixes: a venue's protocol is `scoof::bybit`, its adapter
+  `scoof::adapter::bybit`.
 - Under that, sources are grouped in folders by what they are about:
   - model: `tick/`, `bar/`, `book/`, `order/` (its events in `order/event/`), `position/`,
     `funding/`, `liquidation/`, `instrument/`, `domain/`, `account/`, `schema/`.
-  - connect: `io/`, `https/` (`message/`, `error/`), `ws/` (`error/`), `redis/` (`message/`, `error/`, `stream/`, `publish/`), `tls/`.
-  - protocol, per venue: `enums/`, `msg/`, `parser/`, `trade/` (the order requests).
-  - adapter: `common/` (`stream/`, `feed/`, `history/`, `instrument/`, `execution/`, `rest/`),
-    and per venue `feed/`, `instrument/`, `execution/`, `rest/`.
+  - connect: `io/`, `https/` (`message/`, `error/`), `ws/` (`error/`), `redis/` (`message/`, `error/`, `stream/`, `publish/`, `codec/`), `tls/`.
+  - adapter: `common/` (`stream/`, `feed/`, `history/`, `instrument/`, `execution/`, `rest/`,
+    `protocol/`), and per venue `protocol/` (`enums/`, `msg/`, `parser/`, `trade/`, the order
+    requests), `feed/`, `instrument/`, `execution/`, `rest/`.
   - live: `node/`, `venue/`, `execution/`, `data/`, then the venues.
   - output: `writer/`, `sink/`, `report/`. store: `columns/`, `writer/`, `reader/`, `recording/`. sim: see libsim above.
 - Tests mirror the folders of what they test (`tests/feed/market_feed_test.cpp` for

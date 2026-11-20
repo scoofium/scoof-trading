@@ -9,8 +9,8 @@
 
 #include "WsTestServer.h"
 #include "adapter/bybit/feed/MarketFeed.h"
+#include "adapter/bybit/protocol/Endpoints.h"
 #include "model/book/OrderBook.h"
-#include "protocol/bybit/Endpoints.h"
 #include "support/adapter_test_utils.h"
 #include "support/recorded_outage.h"
 

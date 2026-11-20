@@ -7,10 +7,10 @@
 #include "model/domain/Quantity.h"
 #include "model/domain/Rate.h"
 #include "model/instrument/InstrumentSpec.h"
-#include "protocol/common/DecimalText.h"
 #include "tools/decimal/FixedCast.h"
 #include "tools/decimal/FixedValue.h"
 #include "tools/decimal/details/MathUtils.h"
+#include "tools/protocol/DecimalText.h"
 
 namespace scoof::adapter::details {
     // A venue's decimals, as parsed, as the model's values: the raw values are the same, only the

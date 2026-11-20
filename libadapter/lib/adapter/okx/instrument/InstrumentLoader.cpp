@@ -5,7 +5,7 @@
 #include <utility>
 
 #include "adapter/okx/details/InstrumentConverter.h"
-#include "protocol/okx/Endpoints.h"
+#include "adapter/okx/protocol/Endpoints.h"
 
 namespace scoof::adapter::okx {
     namespace api = scoof::okx;

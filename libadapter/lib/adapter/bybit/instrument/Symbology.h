@@ -4,13 +4,13 @@
 #include <string_view>
 
 #include "adapter/bybit/instrument/BybitSymbol.h"
+#include "adapter/bybit/protocol/enums/Category.h"
+#include "adapter/bybit/protocol/enums/KlineInterval.h"
 #include "model/bar/BarSpecification.h"
 #include "model/domain/InstrumentId.h"
-#include "protocol/bybit/enums/Category.h"
-#include "protocol/bybit/enums/KlineInterval.h"
 
 namespace scoof::adapter::bybit {
-    // Bybit's API types, from libprotocol; `bybit::` here is this adapter.
+    // Bybit's API types, of its protocol/; `bybit::` here is this adapter.
     namespace api = scoof::bybit;
 
     // The venue of every Bybit instrument id.

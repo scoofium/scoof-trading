@@ -19,12 +19,12 @@
 
 #include "adapter/bybit/feed/MarketFeed.h"
 #include "adapter/bybit/instrument/Symbology.h"
+#include "adapter/bybit/protocol/Endpoints.h"
 #include "adapter/common/rest/RestFetch.h"
 #include "connect/https/HttpsClient.h"
 #include "connect/io/IOContext.h"
 #include "connect/io/Timer.h"
 #include "model/book/OrderBook.h"
-#include "protocol/bybit/Endpoints.h"
 
 namespace {
     namespace api = scoof::bybit;

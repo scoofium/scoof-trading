@@ -4,7 +4,7 @@
 #include <utility>
 
 #include "adapter/bybit/details/InstrumentConverter.h"
-#include "protocol/bybit/Endpoints.h"
+#include "adapter/bybit/protocol/Endpoints.h"
 
 namespace scoof::adapter::bybit {
     namespace api = scoof::bybit;

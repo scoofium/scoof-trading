@@ -8,14 +8,14 @@
 #include <vector>
 
 #include "adapter/bybit/instrument/InstrumentLoadError.h"
+#include "adapter/bybit/protocol/enums/Category.h"
+#include "adapter/bybit/protocol/parser/RestParser.h"
 #include "adapter/common/details/ListLoader.h"
 #include "adapter/common/instrument/InstrumentLoadSummary.h"
 #include "adapter/common/instrument/SavedInstrumentsError.h"
 #include "adapter/common/rest/RestFetch.h"
 #include "model/domain/Currencies.h"
 #include "model/instrument/Instruments.h"
-#include "protocol/bybit/enums/Category.h"
-#include "protocol/bybit/parser/RestParser.h"
 
 namespace scoof::adapter::bybit {
     // Loads Bybit's instruments over REST into the model's registries: every page of each

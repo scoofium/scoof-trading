@@ -4,6 +4,11 @@
 #include <optional>
 #include <string_view>
 
+#include "adapter/okx/protocol/msg/Book.h"
+#include "adapter/okx/protocol/msg/Candle.h"
+#include "adapter/okx/protocol/msg/FundingRate.h"
+#include "adapter/okx/protocol/msg/LiquidationOrder.h"
+#include "adapter/okx/protocol/msg/Trade.h"
 #include "model/bar/Bar.h"
 #include "model/domain/Timestamp.h"
 #include "model/funding/FundingRate.h"
@@ -12,11 +17,6 @@
 #include "model/liquidation/Liquidation.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
-#include "protocol/okx/msg/Book.h"
-#include "protocol/okx/msg/Candle.h"
-#include "protocol/okx/msg/FundingRate.h"
-#include "protocol/okx/msg/LiquidationOrder.h"
-#include "protocol/okx/msg/Trade.h"
 
 namespace scoof::adapter::okx::details {
     // OKX's market data as the model's, with every price and size at the instrument's

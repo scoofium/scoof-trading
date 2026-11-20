@@ -1,3 +1,9 @@
+# Its protocol, on bytes alone.
+add_test_executable(bybit_ws_parser_test      protocol/bybit_ws_parser_test.cpp      LIBS adapter_bybit adapter_test_support)
+add_test_executable(bybit_rest_parser_test    protocol/bybit_rest_parser_test.cpp    LIBS adapter_bybit adapter_test_support)
+add_test_executable(bybit_requests_test       protocol/bybit_requests_test.cpp       LIBS adapter_bybit)
+add_test_executable(bybit_trade_requests_test protocol/bybit_trade_requests_test.cpp LIBS adapter_bybit)
+
 add_test_executable(bybit_symbology_test            instrument/symbology_test.cpp            LIBS adapter_bybit)
 add_test_executable(bybit_instrument_converter_test instrument/instrument_converter_test.cpp LIBS adapter_bybit)
 add_test_executable(bybit_instrument_loader_test    instrument/instrument_loader_test.cpp    LIBS adapter_bybit)

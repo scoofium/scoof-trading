@@ -19,9 +19,9 @@
 
 #include "adapter/okx/instrument/InstrumentLoader.h"
 #include "adapter/okx/instrument/Symbology.h"
+#include "adapter/okx/protocol/Endpoints.h"
 #include "connect/https/HttpsClient.h"
 #include "connect/io/IOContext.h"
-#include "protocol/okx/Endpoints.h"
 
 namespace {
     namespace api = scoof::okx;

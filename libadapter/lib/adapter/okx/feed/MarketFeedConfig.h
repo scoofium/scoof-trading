@@ -8,9 +8,9 @@
 #include "adapter/common/stream/BackoffOptions.h"
 #include "adapter/common/stream/StreamOptions.h"
 #include "adapter/okx/feed/StreamKind.h"
+#include "adapter/okx/protocol/enums/BookDepth.h"
+#include "adapter/okx/protocol/enums/InstType.h"
 #include "connect/ws/WSEndpoint.h"
-#include "protocol/okx/enums/BookDepth.h"
-#include "protocol/okx/enums/InstType.h"
 
 namespace scoof::adapter::okx {
     struct MarketFeedConfig final {

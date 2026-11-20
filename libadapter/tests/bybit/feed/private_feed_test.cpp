@@ -13,8 +13,8 @@
 
 #include "WsTestServer.h"
 #include "adapter/bybit/feed/PrivateFeed.h"
+#include "adapter/bybit/protocol/Requests.h"
 #include "model/instrument/CryptoPerpetual.h"
-#include "protocol/bybit/Requests.h"
 #include "support/adapter_test_utils.h"
 
 namespace {

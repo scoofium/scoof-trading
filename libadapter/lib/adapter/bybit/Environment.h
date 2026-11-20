@@ -2,8 +2,8 @@
 
 #include <string_view>
 
+#include "adapter/bybit/protocol/Endpoints.h"
 #include "adapter/common/Environment.h"
-#include "protocol/bybit/Endpoints.h"
 
 namespace scoof::adapter::bybit {
     // Which of Bybit's systems to trade on, the venues' common environments, all of which it

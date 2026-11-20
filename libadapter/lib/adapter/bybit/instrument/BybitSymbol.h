@@ -2,7 +2,7 @@
 
 #include <string_view>
 
-#include "protocol/bybit/enums/Category.h"
+#include "adapter/bybit/protocol/enums/Category.h"
 
 namespace scoof::adapter::bybit {
     // A Bybit symbol and the category it is in.

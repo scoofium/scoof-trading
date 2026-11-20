@@ -4,7 +4,7 @@
 #include <variant>
 
 #include "adapter/bybit/feed/Streams.h"
-#include "protocol/bybit/Requests.h"
+#include "adapter/bybit/protocol/Requests.h"
 
 namespace scoof::adapter::bybit {
     namespace api = scoof::bybit;

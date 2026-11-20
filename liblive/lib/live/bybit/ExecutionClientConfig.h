@@ -4,9 +4,9 @@
 #include <vector>
 
 #include "adapter/bybit/feed/PrivateFeedConfig.h"
+#include "adapter/bybit/protocol/msg/Wallet.h"
+#include "adapter/bybit/protocol/trade/TradeRequests.h"
 #include "live/execution/ExecutionClientCallbacks.h"
-#include "protocol/bybit/msg/Wallet.h"
-#include "protocol/bybit/trade/TradeRequests.h"
 
 namespace scoof::live::bybit {
     struct ExecutionClientConfig final {

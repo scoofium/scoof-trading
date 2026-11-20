@@ -8,9 +8,9 @@
 #include <variant>
 
 #include "adapter/bybit/feed/Streams.h"
+#include "adapter/bybit/protocol/parser/WSParser.h"
 #include "adapter/common/stream/StreamConnection.h"
 #include "connect/io/IOContext.h"
-#include "protocol/bybit/parser/WSParser.h"
 
 namespace api = scoof::bybit;
 using namespace std::chrono_literals;

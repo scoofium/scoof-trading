@@ -4,6 +4,8 @@
 #include <memory>
 #include <string>
 
+#include "adapter/bybit/protocol/enums/Category.h"
+#include "adapter/bybit/protocol/enums/KlineInterval.h"
 #include "adapter/common/Clock.h"
 #include "adapter/common/details/HistoryRuns.h"
 #include "adapter/common/history/HistoryOutcome.h"
@@ -12,8 +14,6 @@
 #include "model/bar/Bar.h"
 #include "model/instrument/Instruments.h"
 #include "model/tick/TradeTick.h"
-#include "protocol/bybit/enums/Category.h"
-#include "protocol/bybit/enums/KlineInterval.h"
 
 namespace scoof::adapter::bybit::details {
     // Fetches history over Bybit's REST API: klines as bars, recent trades as trade ticks. A

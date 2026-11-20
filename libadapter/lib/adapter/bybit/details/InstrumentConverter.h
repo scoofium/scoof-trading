@@ -4,11 +4,11 @@
 #include <expected>
 #include <string_view>
 
+#include "adapter/bybit/protocol/enums/Category.h"
+#include "adapter/bybit/protocol/msg/InstrumentInfo.h"
 #include "adapter/common/details/InstrumentConversion.h"
 #include "model/domain/Currencies.h"
 #include "model/instrument/Instrument.h"
-#include "protocol/bybit/enums/Category.h"
-#include "protocol/bybit/msg/InstrumentInfo.h"
 
 namespace scoof::adapter::bybit::details {
     using adapter::details::SkipReason;

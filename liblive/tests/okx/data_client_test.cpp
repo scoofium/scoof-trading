@@ -11,9 +11,9 @@
 #include <utility>
 #include <vector>
 
+#include "adapter/okx/protocol/Endpoints.h"
 #include "engine/data/DataEngine.h"
 #include "live/okx/OkxDataClient.h"
-#include "protocol/okx/Endpoints.h"
 #include "support/okx_test_data.h"
 
 namespace {

@@ -11,10 +11,10 @@
 #include "adapter/common/instrument/SavedInstrumentsError.h"
 #include "adapter/common/rest/RestFetch.h"
 #include "adapter/okx/instrument/InstrumentLoadError.h"
+#include "adapter/okx/protocol/enums/InstType.h"
+#include "adapter/okx/protocol/parser/RestParser.h"
 #include "model/domain/Currencies.h"
 #include "model/instrument/Instruments.h"
-#include "protocol/okx/enums/InstType.h"
-#include "protocol/okx/parser/RestParser.h"
 
 namespace scoof::adapter::okx {
     // Loads OKX's instruments over REST into the model's registries: the list of each type asked

@@ -8,14 +8,14 @@
 
 #include "adapter/common/rest/RestFetch.h"
 #include "adapter/okx/feed/PrivateFeed.h"
+#include "adapter/okx/protocol/msg/Bill.h"
+#include "adapter/okx/protocol/parser/RestParser.h"
 #include "connect/io/IOContext.h"
 #include "connect/io/Timer.h"
 #include "live/execution/RestExecutionClient.h"
 #include "live/okx/ExecutionClientConfig.h"
 #include "model/domain/Currencies.h"
 #include "model/instrument/Instruments.h"
-#include "protocol/okx/msg/Bill.h"
-#include "protocol/okx/parser/RestParser.h"
 
 namespace scoof::live::okx {
     // The engine's client of OKX's trading, its id and venue "OKX": it places, amends and

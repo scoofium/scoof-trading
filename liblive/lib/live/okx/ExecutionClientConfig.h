@@ -3,9 +3,9 @@
 #include <chrono>
 
 #include "adapter/okx/feed/PrivateFeedConfig.h"
+#include "adapter/okx/protocol/enums/TradeMode.h"
+#include "adapter/okx/protocol/msg/Account.h"
 #include "live/execution/ExecutionClientCallbacks.h"
-#include "protocol/okx/enums/TradeMode.h"
-#include "protocol/okx/msg/Account.h"
 
 namespace scoof::live::okx {
     struct ExecutionClientConfig final {

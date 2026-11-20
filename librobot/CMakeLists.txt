@@ -63,7 +63,7 @@ target_link_libraries(robot_backtest PUBLIC robot sim store)
 strict_build_mode(robot_backtest)
 
 # Publishing to Redis what the robot's trading comes to, for a dashboard to show. It reads the
-# engines and keeps time by the node's clock, knowing no venue; protocol_redis writes the entries.
+# engines and keeps time by the node's clock, knowing no venue; connect_redis's codec writes the entries.
 file(GLOB REDIS_HEADERS CONFIGURE_DEPENDS lib/robot/redis/*.h)
 
 add_library(robot_redis STATIC
@@ -75,7 +75,7 @@ target_sources(robot_redis PUBLIC
         BASE_DIRS lib
         FILES ${REDIS_HEADERS}
 )
-target_link_libraries(robot_redis PUBLIC robot connect_redis PRIVATE protocol_redis)
+target_link_libraries(robot_redis PUBLIC robot connect_redis)
 
 strict_build_mode(robot_redis)
 

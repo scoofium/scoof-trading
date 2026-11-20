@@ -22,10 +22,10 @@
 #include <vector>
 
 #include "adapter/bybit/feed/Streams.h"
+#include "adapter/bybit/protocol/Topics.h"
+#include "adapter/bybit/protocol/parser/WSParser.h"
 #include "adapter/common/stream/StreamConnection.h"
 #include "connect/io/IOContext.h"
-#include "protocol/bybit/Topics.h"
-#include "protocol/bybit/parser/WSParser.h"
 
 namespace {
     namespace api = scoof::bybit;

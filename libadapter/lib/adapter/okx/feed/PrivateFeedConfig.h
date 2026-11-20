@@ -6,9 +6,9 @@
 #include "adapter/common/ApiCredentials.h"
 #include "adapter/common/Clock.h"
 #include "adapter/common/stream/StreamOptions.h"
+#include "adapter/okx/protocol/Channels.h"
+#include "adapter/okx/protocol/msg/ChannelArg.h"
 #include "connect/ws/WSEndpoint.h"
-#include "protocol/okx/Channels.h"
-#include "protocol/okx/msg/ChannelArg.h"
 
 namespace scoof::adapter::okx {
     struct PrivateFeedConfig final {

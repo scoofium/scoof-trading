@@ -13,12 +13,12 @@
 
 #include "adapter/common/rest/RestFetch.h"
 #include "adapter/okx/instrument/Symbology.h"
+#include "adapter/okx/protocol/Endpoints.h"
 #include "connect/https/HttpsClient.h"
 #include "connect/io/IOContext.h"
 #include "live/okx/OkxDataClient.h"
 #include "live/okx/OkxExecutionClient.h"
 #include "live/venue/Venue.h"
-#include "protocol/okx/Endpoints.h"
 
 namespace scoof::live::okx {
     // The type of OKX's `inst_id`: a swap ends in "-SWAP", a future in its delivery date, as

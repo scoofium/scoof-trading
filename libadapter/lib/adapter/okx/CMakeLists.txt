@@ -12,6 +12,14 @@ add_venue_library(adapter_okx
         feed/Streams.cpp
         instrument/InstrumentLoader.cpp
         instrument/Symbology.cpp
+        protocol/Requests.cpp
+        protocol/details/PrivateReaders.cpp
+        protocol/details/PublicReaders.cpp
+        protocol/parser/RestParser.cpp
+        protocol/parser/WSParser.cpp
+        protocol/trade/TradeRequests.cpp
         rest/SignedRest.cpp
         LIBS adapter_common
+        # Its parsers read JSON with simdjson, which stays out of its headers.
+        PRIVATE_LIBS simdjson
 )

@@ -6,6 +6,9 @@
 
 #include "adapter/common/details/ExecutionSkip.h"
 #include "adapter/common/details/InstrumentConversion.h"
+#include "adapter/okx/protocol/msg/Bill.h"
+#include "adapter/okx/protocol/msg/Order.h"
+#include "adapter/okx/protocol/msg/Position.h"
 #include "model/domain/Currencies.h"
 #include "model/domain/Identifier.h"
 #include "model/domain/Timestamp.h"
@@ -14,9 +17,6 @@
 #include "model/order/OrderParams.h"
 #include "model/order/event/OrderFilled.h"
 #include "model/position/PositionSnapshot.h"
-#include "protocol/okx/msg/Bill.h"
-#include "protocol/okx/msg/Order.h"
-#include "protocol/okx/msg/Position.h"
 
 namespace scoof::adapter::okx::details {
     using adapter::details::ExecutionSkip;

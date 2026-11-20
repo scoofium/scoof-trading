@@ -9,8 +9,8 @@
 
 #include "adapter/bybit/details/MarketConverter.h"
 #include "adapter/bybit/instrument/Symbology.h"
-#include "protocol/bybit/Endpoints.h"
-#include "protocol/bybit/parser/RestParser.h"
+#include "adapter/bybit/protocol/Endpoints.h"
+#include "adapter/bybit/protocol/parser/RestParser.h"
 
 namespace scoof::adapter::bybit::details {
     namespace {

@@ -9,6 +9,8 @@
 #include "adapter/bybit/instrument/InstrumentLoadError.h"
 #include "adapter/bybit/instrument/InstrumentLoader.h"
 #include "adapter/bybit/instrument/Symbology.h"
+#include "adapter/bybit/protocol/msg/OrderBookUpdate.h"
+#include "adapter/bybit/protocol/msg/Ticker.h"
 #include "adapter/common/details/BarSubscriptions.h"
 #include "adapter/common/details/FeedStartup.h"
 #include "adapter/common/details/FeedStreams.h"
@@ -25,8 +27,6 @@
 #include "model/domain/Timestamp.h"
 #include "model/instrument/Instruments.h"
 #include "model/tick/TradeTick.h"
-#include "protocol/bybit/msg/OrderBookUpdate.h"
-#include "protocol/bybit/msg/Ticker.h"
 
 namespace scoof::adapter::bybit {
     namespace details {

@@ -6,9 +6,9 @@
 #include <utility>
 #include <vector>
 
-#include "protocol/okx/Channels.h"
-#include "protocol/okx/Endpoints.h"
-#include "protocol/okx/Requests.h"
+#include "adapter/okx/protocol/Channels.h"
+#include "adapter/okx/protocol/Endpoints.h"
+#include "adapter/okx/protocol/Requests.h"
 
 namespace scoof::adapter::okx {
     namespace api = scoof::okx;

@@ -11,7 +11,7 @@
 #include <vector>
 
 #include "adapter/okx/feed/MarketFeed.h"
-#include "protocol/okx/Endpoints.h"
+#include "adapter/okx/protocol/Endpoints.h"
 #include "support/okx_test_data.h"
 
 namespace {

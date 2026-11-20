@@ -5,15 +5,15 @@
 
 #include "adapter/bybit/execution/ExecutionTracker.h"
 #include "adapter/bybit/feed/PrivateFeedConfig.h"
+#include "adapter/bybit/protocol/OpResponse.h"
+#include "adapter/bybit/protocol/msg/Wallet.h"
+#include "adapter/bybit/protocol/parser/WSParser.h"
 #include "adapter/common/feed/PrivateFeedCallbacks.h"
 #include "adapter/common/feed/PrivateFeedStats.h"
 #include "adapter/common/stream/StreamConnection.h"
 #include "connect/io/IOContext.h"
 #include "model/domain/Currencies.h"
 #include "model/instrument/Instruments.h"
-#include "protocol/bybit/OpResponse.h"
-#include "protocol/bybit/msg/Wallet.h"
-#include "protocol/bybit/parser/WSParser.h"
 
 namespace scoof::adapter::bybit {
     // What PrivateFeed hands on, on the loop's thread: balances as Bybit's wallets.

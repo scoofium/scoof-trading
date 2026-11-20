@@ -12,8 +12,8 @@
 #include <vector>
 
 #include "adapter/bybit/feed/MarketFeed.h"
+#include "adapter/bybit/protocol/Endpoints.h"
 #include "adapter/common/history/HistoryErrc.h"
-#include "protocol/bybit/Endpoints.h"
 
 namespace {
     namespace api = scoof::bybit;

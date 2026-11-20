@@ -9,10 +9,10 @@
 #include <variant>
 
 #include "adapter/bybit/instrument/Symbology.h"
+#include "adapter/bybit/protocol/Endpoints.h"
+#include "adapter/bybit/protocol/trade/TradeRequests.h"
 #include "adapter/bybit/rest/SignedRest.h"
 #include "live/bybit/details/OrderConverter.h"
-#include "protocol/bybit/Endpoints.h"
-#include "protocol/bybit/trade/TradeRequests.h"
 
 namespace scoof::live::bybit {
     namespace {

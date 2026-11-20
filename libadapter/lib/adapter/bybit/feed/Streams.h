@@ -4,9 +4,9 @@
 #include <string>
 
 #include "adapter/bybit/Environment.h"
+#include "adapter/bybit/protocol/enums/Category.h"
 #include "adapter/common/stream/StreamProtocol.h"
 #include "connect/ws/WSEndpoint.h"
-#include "protocol/bybit/enums/Category.h"
 
 namespace scoof::adapter::bybit {
     // Where `environment`'s public stream of `category` is: mainnet's for demo trading, whose

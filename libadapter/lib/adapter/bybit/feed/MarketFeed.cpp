@@ -9,6 +9,8 @@
 #include "adapter/bybit/details/Level1Book.h"
 #include "adapter/bybit/details/MarketConverter.h"
 #include "adapter/bybit/feed/Streams.h"
+#include "adapter/bybit/protocol/Topics.h"
+#include "adapter/bybit/protocol/parser/WSParser.h"
 #include "adapter/common/details/BookUpdates.h"
 #include "adapter/common/details/Decimals.h"
 #include "adapter/common/details/FeedDelivery.h"
@@ -16,8 +18,6 @@
 #include "adapter/common/details/StreamOutage.h"
 #include "adapter/common/details/StringHash.h"
 #include "adapter/common/stream/StreamConnection.h"
-#include "protocol/bybit/Topics.h"
-#include "protocol/bybit/parser/WSParser.h"
 
 namespace scoof::adapter::bybit {
     namespace {

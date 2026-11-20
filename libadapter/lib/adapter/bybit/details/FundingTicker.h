@@ -3,8 +3,8 @@
 #include <chrono>
 #include <optional>
 
-#include "protocol/bybit/msg/Ticker.h"
-#include "protocol/common/DecimalText.h"
+#include "adapter/bybit/protocol/msg/Ticker.h"
+#include "tools/protocol/DecimalText.h"
 
 namespace scoof::adapter::bybit::details {
     // What a symbol's ticker ("tickers.") says of its funding. Bybit pushes a snapshot, then

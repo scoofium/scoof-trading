@@ -34,7 +34,7 @@ namespace scoof::robot {
     //
     // With `p` the prefix:
     //
-    // - `p:fills`, a stream: each fill of every order, as it comes, as protocol/redis's
+    // - `p:fills`, a stream: each fill of every order, as it comes, as connect/redis/codec's
     //   encode() writes it, with the strategy that owns the order as `strategy`.
     // - `p:position:<instrument id>`, a hash: the position in it, valued at the price it would
     //   close at now (the bid for a long, the ask for a short, else the last trade), rewritten

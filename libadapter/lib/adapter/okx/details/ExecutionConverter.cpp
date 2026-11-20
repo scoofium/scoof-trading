@@ -6,8 +6,8 @@
 
 #include "adapter/common/details/Decimals.h"
 #include "adapter/okx/instrument/ContractSizing.h"
+#include "adapter/okx/protocol/Endpoints.h"
 #include "model/instrument/CryptoPerpetual.h"
-#include "protocol/okx/Endpoints.h"
 
 namespace scoof::adapter::okx::details {
     namespace {

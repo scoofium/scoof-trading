@@ -17,9 +17,9 @@
 
 #include "adapter/bybit/instrument/InstrumentLoader.h"
 #include "adapter/bybit/instrument/Symbology.h"
+#include "adapter/bybit/protocol/Endpoints.h"
 #include "connect/https/HttpsClient.h"
 #include "connect/io/IOContext.h"
-#include "protocol/bybit/Endpoints.h"
 
 namespace {
     namespace api = scoof::bybit;

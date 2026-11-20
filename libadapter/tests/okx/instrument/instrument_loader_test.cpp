@@ -11,7 +11,7 @@
 #include "adapter/okx/instrument/ContractSizing.h"
 #include "adapter/okx/instrument/InstrumentLoader.h"
 #include "adapter/okx/instrument/Symbology.h"
-#include "protocol/okx/Endpoints.h"
+#include "adapter/okx/protocol/Endpoints.h"
 #include "support/okx_test_data.h"
 
 namespace {

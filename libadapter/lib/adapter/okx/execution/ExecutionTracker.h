@@ -5,6 +5,10 @@
 #include <vector>
 
 #include "adapter/common/execution/ExecutionTrackerBase.h"
+#include "adapter/okx/protocol/msg/Account.h"
+#include "adapter/okx/protocol/msg/Bill.h"
+#include "adapter/okx/protocol/msg/Order.h"
+#include "adapter/okx/protocol/msg/Position.h"
 #include "model/account/AccountBalance.h"
 #include "model/domain/Currencies.h"
 #include "model/domain/Timestamp.h"
@@ -12,10 +16,6 @@
 #include "model/instrument/Instruments.h"
 #include "model/order/event/OrderEvent.h"
 #include "model/position/PositionSnapshot.h"
-#include "protocol/okx/msg/Account.h"
-#include "protocol/okx/msg/Bill.h"
-#include "protocol/okx/msg/Order.h"
-#include "protocol/okx/msg/Position.h"
 
 namespace scoof::adapter::okx {
     // Keeps the model's orders and positions from OKX's private channels: "orders", which sends

@@ -9,12 +9,12 @@
 #include "adapter/common/stream/StreamConnection.h"
 #include "adapter/okx/execution/ExecutionTracker.h"
 #include "adapter/okx/feed/PrivateFeedConfig.h"
+#include "adapter/okx/protocol/msg/Account.h"
+#include "adapter/okx/protocol/msg/Event.h"
+#include "adapter/okx/protocol/parser/WSParser.h"
 #include "connect/io/IOContext.h"
 #include "model/domain/Currencies.h"
 #include "model/instrument/Instruments.h"
-#include "protocol/okx/msg/Account.h"
-#include "protocol/okx/msg/Event.h"
-#include "protocol/okx/parser/WSParser.h"
 
 namespace scoof::adapter::okx {
     // What PrivateFeed hands on, on the loop's thread: balances as OKX's accounts.

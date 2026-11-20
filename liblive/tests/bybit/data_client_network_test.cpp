@@ -15,6 +15,7 @@
 #include <variant>
 #include <vector>
 
+#include "adapter/bybit/protocol/Endpoints.h"
 #include "adapter/common/rest/RestFetch.h"
 #include "connect/https/HttpsClient.h"
 #include "connect/io/IOContext.h"
@@ -22,7 +23,6 @@
 #include "live/bybit/BybitDataClient.h"
 #include "model/book/OrderBook.h"
 #include "model/funding/FundingRate.h"
-#include "protocol/bybit/Endpoints.h"
 
 namespace {
     namespace api = scoof::bybit;

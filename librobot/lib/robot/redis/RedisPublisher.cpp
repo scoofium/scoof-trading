@@ -11,6 +11,8 @@
 #include <utility>
 #include <variant>
 
+#include "connect/redis/codec/Absent.h"
+#include "connect/redis/codec/Codec.h"
 #include "model/DataTraits.h"
 #include "model/bar/AggregationSource.h"
 #include "model/bar/Bar.h"
@@ -24,8 +26,6 @@
 #include "model/position/MarkedPosition.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
-#include "protocol/redis/Absent.h"
-#include "protocol/redis/Codec.h"
 #include "robot/redis/EquitySample.h"
 #include "tools/str/CStringMap.h"
 

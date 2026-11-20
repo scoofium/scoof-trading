@@ -19,6 +19,8 @@
 #include <vector>
 
 #include "WsTestServer.h"
+#include "adapter/bybit/protocol/Endpoints.h"
+#include "adapter/bybit/protocol/trade/TradeRequests.h"
 #include "adapter/bybit/rest/SignedRest.h"
 #include "engine/execution/ExecutionEngine.h"
 #include "engine/time/ManualClock.h"
@@ -27,8 +29,6 @@
 #include "live/execution/OrderConversionErrc.h"
 #include "model/instrument/CryptoPerpetual.h"
 #include "model/instrument/CurrencyPair.h"
-#include "protocol/bybit/Endpoints.h"
-#include "protocol/bybit/trade/TradeRequests.h"
 #include "support/adapter_test_utils.h"
 
 namespace {

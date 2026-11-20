@@ -14,8 +14,8 @@
 #include "WsTestServer.h"
 #include "adapter/okx/feed/PrivateFeed.h"
 #include "adapter/okx/instrument/InstrumentLoader.h"
-#include "protocol/okx/Endpoints.h"
-#include "protocol/okx/Requests.h"
+#include "adapter/okx/protocol/Endpoints.h"
+#include "adapter/okx/protocol/Requests.h"
 #include "support/adapter_test_utils.h"
 #include "support/okx_test_data.h"
 

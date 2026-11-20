@@ -10,10 +10,10 @@
 #include <vector>
 
 #include "adapter/bybit/execution/ExecutionTracker.h"
+#include "adapter/bybit/protocol/parser/WSParser.h"
 #include "model/domain/Currencies.h"
 #include "model/instrument/CryptoPerpetual.h"
 #include "model/instrument/CurrencyPair.h"
-#include "protocol/bybit/parser/WSParser.h"
 
 namespace {
     namespace api = scoof::bybit;

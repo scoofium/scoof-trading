@@ -5,8 +5,8 @@
 #include <string>
 #include <utility>
 
-#include "protocol/bybit/Endpoints.h"
-#include "protocol/bybit/Requests.h"
+#include "adapter/bybit/protocol/Endpoints.h"
+#include "adapter/bybit/protocol/Requests.h"
 
 namespace scoof::adapter::bybit {
     namespace api = scoof::bybit;

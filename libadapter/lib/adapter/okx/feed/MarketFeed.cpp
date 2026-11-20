@@ -19,8 +19,8 @@
 #include "adapter/okx/feed/Streams.h"
 #include "adapter/okx/instrument/ContractSizing.h"
 #include "adapter/okx/instrument/Symbology.h"
-#include "protocol/okx/Channels.h"
-#include "protocol/okx/parser/WSParser.h"
+#include "adapter/okx/protocol/Channels.h"
+#include "adapter/okx/protocol/parser/WSParser.h"
 
 namespace scoof::adapter::okx {
     namespace api = scoof::okx;

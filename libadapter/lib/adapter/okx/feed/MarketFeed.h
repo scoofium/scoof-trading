@@ -18,6 +18,7 @@
 #include "adapter/okx/feed/StreamKind.h"
 #include "adapter/okx/instrument/InstrumentLoadError.h"
 #include "adapter/okx/instrument/InstrumentLoader.h"
+#include "adapter/okx/protocol/msg/BookUpdate.h"
 #include "connect/io/IOContext.h"
 #include "model/bar/Bar.h"
 #include "model/bar/BarType.h"
@@ -26,7 +27,6 @@
 #include "model/instrument/Instrument.h"
 #include "model/instrument/Instruments.h"
 #include "model/tick/TradeTick.h"
-#include "protocol/okx/msg/BookUpdate.h"
 
 namespace scoof::adapter::okx {
     namespace details {

@@ -3,8 +3,8 @@
 #include <optional>
 #include <vector>
 
-#include "protocol/bybit/msg/OrderBookLevel.h"
-#include "protocol/bybit/msg/OrderBookUpdate.h"
+#include "adapter/bybit/protocol/msg/OrderBookLevel.h"
+#include "adapter/bybit/protocol/msg/OrderBookUpdate.h"
 
 
 namespace scoof::adapter::bybit::details {

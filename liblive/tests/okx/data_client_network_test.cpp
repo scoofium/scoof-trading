@@ -16,13 +16,13 @@
 #include <vector>
 
 #include "adapter/common/rest/RestFetch.h"
+#include "adapter/okx/protocol/Endpoints.h"
 #include "connect/https/HttpsClient.h"
 #include "connect/io/IOContext.h"
 #include "engine/data/DataEngine.h"
 #include "live/okx/OkxDataClient.h"
 #include "model/book/OrderBook.h"
 #include "model/funding/FundingRate.h"
-#include "protocol/okx/Endpoints.h"
 
 namespace {
     namespace api = scoof::okx;
