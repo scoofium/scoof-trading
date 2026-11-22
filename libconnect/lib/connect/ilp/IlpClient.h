@@ -17,8 +17,9 @@ namespace scoof::ilp {
         class Sender;
     }
 
-    // Writes lines of InfluxDB Line Protocol to QuestDB over HTTP (its /write), never making
-    // whoever sends wait: what a program records must not slow its trading.
+    // Writes lines of InfluxDB Line Protocol over HTTP, to IlpOptions::write_target (QuestDB's
+    // /write by default), never making whoever sends wait: what a program records must not slow
+    // its trading.
     //
     // The client runs on the IOContext it was made on, which it may share with other clients,
     // though a program that trades gives it a context and a thread of its own, so that neither
@@ -31,12 +32,14 @@ namespace scoof::ilp {
     // Buffers go in the order sent, a request at a time: those that wait while one is on its
     // way go together in the next, up to IlpOptions::max_request_bytes, so that the more there
     // is to send, the fewer requests carry it. Before the first, the client asks the server
-    // which protocol versions it takes, and loses every batch if it does not take the client's.
+    // which protocol versions it takes (IlpOptions::settings_target, unless that is empty), and
+    // loses every batch if it does not take the client's.
     //
     // A batch the server could not be reached for, or failed with as it does when busy, is sent
     // again until IlpOptions::retry_timeout; one it refused, or still failed with, is lost,
     // counted, and told to on_failure. A request carrying lines of one table is all taken or
-    // none; one of several tables may be taken in part, as QuestDB commits a table at a time.
+    // none; one of several tables may be taken in part, as QuestDB, for one, commits a table at
+    // a time.
     class IlpClient final {
     public:
         ~IlpClient();

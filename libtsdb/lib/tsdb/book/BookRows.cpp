@@ -5,12 +5,12 @@
 #include <cstdint>
 #include <limits>
 #include <string>
-#include <system_error>
 #include <utility>
 
 #include "connect/ilp/IlpTimestamp.h"
 #include "model/book/BookError.h"
 #include "tools/decimal/FixedDouble.h"
+#include "tsdb/error/LineRefused.h"
 
 namespace scoof::tsdb {
     BookRows::BookRows(const std::size_t depth):
@@ -71,8 +71,7 @@ namespace scoof::tsdb {
         buffer.int64("sequence", static_cast<std::int64_t>(std::min<std::uint64_t>(deltas.sequence(), std::numeric_limits<std::int64_t>::max())));
         buffer.timestamp("ts_local", ilp::IlpTimestamp{deltas.ts_local().since_epoch()});
         if (const auto written = buffer.at(ilp::IlpTimestamp{deltas.ts_venue().since_epoch()}); !written) {
-            const std::error_code code = written.error().error;
-            return std::unexpected(TsdbError{.errc = TsdbErrc::line_refused, .detail = code.message()});
+            return std::unexpected(line_refused(written.error()));
         }
         return true;
     }

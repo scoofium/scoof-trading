@@ -111,6 +111,15 @@ namespace scoof::ilp {
         [[nodiscard]]
         bool begin_column(std::string_view name, IlpVersion needs = IlpVersion::v1);
 
+        // With no line begun, begins one refused (errc::no_line), so that at() tells of what was
+        // written outside a line, as of a line of its own.
+        void begin_line_if_idle(std::string_view name);
+
+        // Whether `name` may be a table's or a column's, as `valid` says of its characters: not
+        // too long, UTF-8, and valid; refusing the line, with `invalid` for its characters, if not.
+        [[nodiscard]]
+        bool check_name(std::string_view name, bool (*valid)(std::string_view) noexcept, errc invalid);
+
         void refuse(errc error, std::string_view name = {});
 
         [[nodiscard]]

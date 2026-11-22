@@ -5,7 +5,6 @@
 #include <expected>
 #include <limits>
 #include <string>
-#include <system_error>
 #include <string_view>
 #include <tuple>
 #include <type_traits>
@@ -20,7 +19,9 @@
 #include "model/schema/Schema.h"
 #include "tools/decimal/Fixed.h"
 #include "tsdb/details/ColumnOf.h"
+#include "tsdb/error/LineRefused.h"
 #include "tsdb/error/TsdbError.h"
+#include "tsdb/table/ColumnType.h"
 #include "tsdb/table/TsdbTable.h"
 
 namespace scoof::tsdb {
@@ -62,28 +63,34 @@ namespace scoof::tsdb {
             }
         }
 
-        // Writes a column, telling `out_of_range` of one it cannot.
+        // Writes a column, as the type column_type_of() says it is, which its table's column is
+        // made of too (table_schema()), so that the two cannot differ; telling `out_of_range` of
+        // one it cannot write.
         template<typename V, typename OutOfRange>
         void put_column(ilp::IlpBuffer& buffer, const std::string_view name, const V& value, OutOfRange& out_of_range) {
             if constexpr (OptionalValue<V>::value) {
                 if (value) {
                     put_column(buffer, name, *value, out_of_range); // none is null: the column is left out
                 }
-            } else if constexpr (AnyTimestamp<V> || std::is_same_v<V, std::chrono::milliseconds>) {
-                buffer.timestamp(name, ilp_time(value));
-            } else if constexpr (AnyFixed<V>) {
-                buffer.decimal(name, ilp::IlpDecimal::of(value.raw(), value.precision()));
-            } else if constexpr (std::is_same_v<V, bool>) {
-                buffer.boolean(name, value);
-            } else if constexpr (std::is_integral_v<V>) {
-                if constexpr (std::is_unsigned_v<V> && sizeof(V) >= sizeof(std::int64_t)) {
-                    if (value > static_cast<V>(std::numeric_limits<std::int64_t>::max())) {
-                        return out_of_range(name);
-                    }
-                }
-                buffer.int64(name, static_cast<std::int64_t>(value));
             } else {
-                buffer.string(name, value);
+                constexpr ColumnType type = column_type_of<V>(false);
+                if constexpr (type == ColumnType::time) {
+                    buffer.timestamp(name, ilp_time(value));
+                } else if constexpr (type == ColumnType::decimal) {
+                    buffer.decimal(name, ilp::IlpDecimal::of(value.raw(), value.precision()));
+                } else if constexpr (type == ColumnType::flag) {
+                    buffer.boolean(name, value);
+                } else if constexpr (type == ColumnType::integer) {
+                    if constexpr (std::is_unsigned_v<V> && sizeof(V) >= sizeof(std::int64_t)) {
+                        if (value > static_cast<V>(std::numeric_limits<std::int64_t>::max())) {
+                            return out_of_range(name);
+                        }
+                    }
+                    buffer.int64(name, static_cast<std::int64_t>(value));
+                } else {
+                    static_assert(type == ColumnType::text, "symbols are put by put_symbol(), and no field is an array");
+                    buffer.string(name, value);
+                }
             }
         }
 
@@ -160,9 +167,7 @@ namespace scoof::tsdb {
         }
 
         if (const auto written = buffer.at(details::ilp_time(designated.get(item))); !written) {
-            const auto& error = written.error();
-            const std::error_code code = error.error;
-            return std::unexpected(TsdbError{.errc = TsdbErrc::line_refused, .detail = error.name.empty() ? code.message() : code.message() + ": " + error.name});
+            return std::unexpected(line_refused(written.error()));
         }
         return {};
     }

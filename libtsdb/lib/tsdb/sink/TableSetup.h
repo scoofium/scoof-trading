@@ -17,8 +17,8 @@
 namespace scoof::tsdb {
     // Makes the tables, a table at a time, through a backend's TableMaker, each kept as it is if
     // the database has it already. Once all are made, `on_ready` is called, once. A table not
-    // made, refused or of a database not there, is told to the reporter, once, and all are tried
-    // again after `retry`, until they are made or the setup is destroyed.
+    // made, refused or of a database not there, is told to the reporter, once, and tried again
+    // after `retry`, the rest after it, until they are made or the setup is destroyed.
     //
     // On the context's thread: the maker's, whose answers it is called back with. `reporter`
     // must outlive it.

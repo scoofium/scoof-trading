@@ -144,6 +144,25 @@ namespace scoof::ilp {
         }
     }
 
+    void IlpBuffer::begin_line_if_idle(const std::string_view name) {
+        if (_stage == Stage::idle) {
+            // No line to refuse: at() is told, as a line of its own.
+            _stage = Stage::symbols;
+            refuse(errc::no_line, name);
+        }
+    }
+
+    bool IlpBuffer::check_name(const std::string_view name, bool (*const valid)(std::string_view) noexcept, const errc invalid) {
+        if (name.size() > _max_name_length) {
+            refuse(errc::name_too_long, name);
+        } else if (!is_utf8(name)) {
+            refuse(errc::invalid_utf8, name);
+        } else if (!valid(name)) {
+            refuse(invalid, name);
+        }
+        return !_refused;
+    }
+
     IlpBuffer& IlpBuffer::table(const std::string_view name) {
         if (_stage != Stage::idle) {
             // The line before was never ended: it goes, and this one is refused, so that at()
@@ -154,40 +173,19 @@ namespace scoof::ilp {
         }
         _stage = Stage::symbols;
         _line_columns = 0;
-        if (_refused) {
-            return *this;
-        }
-        if (name.size() > _max_name_length) {
-            refuse(errc::name_too_long, name);
-        } else if (!is_utf8(name)) {
-            refuse(errc::invalid_utf8, name);
-        } else if (!valid_table_name(name)) {
-            refuse(errc::invalid_table_name, name);
-        } else {
+        if (!_refused && check_name(name, valid_table_name, errc::invalid_table_name)) {
             write_unquoted(_bytes, name);
         }
         return *this;
     }
 
     bool IlpBuffer::begin_column(const std::string_view name, const IlpVersion needs) {
-        if (_stage == Stage::idle) {
-            // No line to refuse: at() is told, as a line of its own.
-            _stage = Stage::symbols;
-            refuse(errc::no_line, name);
-        }
-        if (_refused) {
+        begin_line_if_idle(name);
+        if (_refused || !check_name(name, valid_column_name, errc::invalid_column_name)) {
             return false;
         }
-        if (name.size() > _max_name_length) {
-            refuse(errc::name_too_long, name);
-        } else if (!is_utf8(name)) {
-            refuse(errc::invalid_utf8, name);
-        } else if (!valid_column_name(name)) {
-            refuse(errc::invalid_column_name, name);
-        } else if (std::to_underlying(_version) < std::to_underlying(needs)) {
+        if (std::to_underlying(_version) < std::to_underlying(needs)) {
             refuse(errc::needs_newer_version, name);
-        }
-        if (_refused) {
             return false;
         }
 
@@ -200,28 +198,26 @@ namespace scoof::ilp {
     }
 
     IlpBuffer& IlpBuffer::symbol(const std::string_view name, const std::string_view value) {
-        if (_stage == Stage::idle) {
-            _stage = Stage::symbols;
-            refuse(errc::no_line, name);
-        }
+        begin_line_if_idle(name);
         if (_refused) {
             return *this;
         }
         if (_stage == Stage::columns) {
             refuse(errc::symbol_after_column, name);
-        } else if (name.size() > _max_name_length) {
-            refuse(errc::name_too_long, name);
-        } else if (!is_utf8(name) || !is_utf8(value)) {
-            refuse(errc::invalid_utf8, name);
-        } else if (!valid_column_name(name)) {
-            refuse(errc::invalid_column_name, name);
-        } else {
-            _bytes.push_back(',');
-            write_unquoted(_bytes, name);
-            _bytes.push_back('=');
-            write_unquoted(_bytes, value);
-            ++_line_columns;
+            return *this;
         }
+        if (!check_name(name, valid_column_name, errc::invalid_column_name)) {
+            return *this;
+        }
+        if (!is_utf8(value)) {
+            refuse(errc::invalid_utf8, name);
+            return *this;
+        }
+        _bytes.push_back(',');
+        write_unquoted(_bytes, name);
+        _bytes.push_back('=');
+        write_unquoted(_bytes, value);
+        ++_line_columns;
         return *this;
     }
 
@@ -269,10 +265,7 @@ namespace scoof::ilp {
 
     IlpBuffer& IlpBuffer::string(const std::string_view name, const std::string_view value) {
         if (!is_utf8(value)) {
-            if (_stage == Stage::idle) {
-                _stage = Stage::symbols;
-                refuse(errc::no_line, name);
-            }
+            begin_line_if_idle(name);
             refuse(errc::invalid_utf8, name);
             return *this;
         }
@@ -285,10 +278,7 @@ namespace scoof::ilp {
     IlpBuffer& IlpBuffer::timestamp(const std::string_view name, const IlpTimestamp value) {
         const auto nanos = value.time_since_epoch().count();
         if (nanos < 0) {
-            if (_stage == Stage::idle) {
-                _stage = Stage::symbols;
-                refuse(errc::no_line, name);
-            }
+            begin_line_if_idle(name);
             refuse(errc::negative_timestamp, name);
             return *this;
         }

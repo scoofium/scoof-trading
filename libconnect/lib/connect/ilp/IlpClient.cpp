@@ -8,7 +8,7 @@
 
 namespace scoof::ilp {
     namespace {
-        // QuestDB's answers are short: an error's JSON, or its settings.
+        // A server's answers are short: an error, or its settings.
         constexpr std::size_t MAX_ANSWER_SIZE = 1024 * 1024;
     }
 
