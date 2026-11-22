@@ -34,7 +34,8 @@ namespace scoof::robot {
         // past about 292 years.
         constexpr auto LONGEST = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::nanoseconds::max());
         RobotOptions options;
-        bool prefixed = false; // --tsdb-prefix given
+        bool prefixed = false;  // --tsdb-prefix given
+        bool no_market = false; // --tsdb-no-market given
         for (std::size_t i = 0; i < args.size(); ++i) {
             const std::string_view arg = args[i];
             if (arg == "--help" || arg == "-h") {
@@ -51,6 +52,11 @@ namespace scoof::robot {
             }
             if (arg == "--cancel-foreign-orders") {
                 options.cancel_foreign_orders = true;
+                continue;
+            }
+            if (arg == "--tsdb-no-market") {
+                options.tsdb_market = false;
+                no_market = true;
                 continue;
             }
             const auto strategy = take_strategy_option(args, i, options.strategy);
@@ -113,6 +119,9 @@ namespace scoof::robot {
         }
         if (prefixed && options.tsdb_host.empty()) {
             return std::unexpected(OptionError{OptionErrc::conflict, "--tsdb-prefix names tables, but no --tsdb says where to write them"});
+        }
+        if (no_market && options.tsdb_host.empty()) {
+            return std::unexpected(OptionError{OptionErrc::conflict, "--tsdb-no-market says what to write, but no --tsdb says where"});
         }
         return options;
     }

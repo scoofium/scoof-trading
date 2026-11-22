@@ -213,6 +213,30 @@ TEST_F(TsdbWriterTest, EachEventOfAnOrderWritesItAndAFillItsPosition) {
     EXPECT_EQ(count_of(lines, "positions,instrument=BTCUSDT-LINEAR.BYBIT,side=long "), 1u) << lines;
 }
 
+TEST_F(TsdbWriterTest, WithoutTheMarketOnlyTheRobotsOwnIsWritten) {
+    auto& tsdb_writer = writer({}, {.market = false});
+    trade(670000);
+    quote(670100, 670200);
+    buy("o-1", 2, 670000);
+    drain();
+
+    const auto lines = tsdb.lines();
+    EXPECT_EQ(count_of(lines, "trades,"), 0u) << lines;
+    EXPECT_EQ(count_of(lines, "quotes,"), 0u) << lines;
+    EXPECT_EQ(count_of(lines, "orders,"), 3u) << lines;
+    EXPECT_EQ(count_of(lines, "fills,"), 1u) << lines;
+    // Still valued at the market, which the node keeps whether it is written or not.
+    EXPECT_EQ(count_of(lines, "positions,instrument=BTCUSDT-LINEAR.BYBIT,side=long "), 1u) << lines;
+    EXPECT_NE(lines.find("mark=="), std::string::npos) << lines;
+
+    std::vector<std::string> made;
+    for (const auto& table: tsdb_writer.tables()) {
+        made.push_back(table.name);
+    }
+    EXPECT_EQ(made, (std::vector<std::string>{"fills", "orders", "positions"}));
+    EXPECT_EQ(tsdb.statements().size(), 3u);
+}
+
 TEST_F(TsdbWriterTest, PositionsAreWrittenAgainEveryWhile) {
     writer({}, {.positions_every = 5s});
     buy("o-1", 2, 670000);

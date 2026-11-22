@@ -300,12 +300,13 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   - `robot/live/` (`robot_live`): options (`--reserve COIN=AMOUNT` for the coins of the account
     that are not the strategy's, which it would otherwise hold as its position and close), API key, shutdown, on a `LiveNode` through a
     `live::Venue` the program gives (`RobotVenue`: its name and default instrument), and the
-    program's addon, if it gives one (`--tsdb HOST[:PORT]`, `--tsdb-prefix` are the
-    options of the program's time-series database addon).
+    program's addon, if it gives one (`--tsdb HOST[:PORT]`, `--tsdb-prefix`, `--tsdb-no-market`
+    are the options of the program's time-series database addon).
   - `robot/tsdb/` (`robot_tsdb`): `tsdb_addon()`, the addon that writes to a time-series
     database, of the `TsdbBackend` the program gives, through a libtsdb `TsdbSink` at home on the node's loop: its `TsdbWriter`, on the node's thread,
-    makes the tables and writes the market the strategies take (from the bus, after them), each
-    order after every event, each fill, and each position when it moves and every
+    makes the tables and writes the market the strategies take (from the bus, after them; not
+    with `TsdbWriterConfig::market` off, for robots sharing a server with a collector that records
+    it once), each order after every event, each fill, and each position when it moves and every
     `positions_every`, valued at its closing price. On stopping, the positions once more, and
     the sink closed.
   - `robot/backtest/` (`robot_backtest`): `run_plan()` over any data sources on a `SimVenue`,

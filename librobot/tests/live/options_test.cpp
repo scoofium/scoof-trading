@@ -114,3 +114,12 @@ TEST(RobotOptionsTest, TsdbIsAHostAndPerhapsAPort) {
     // A prefix of tables, with nowhere to make them.
     EXPECT_EQ(parse(std::to_array<std::string_view>({"--tsdb-prefix", "demo_"})).error().errc, OptionErrc::conflict);
 }
+
+TEST(RobotOptionsTest, TheMarketIsWrittenUnlessToldNot) {
+    EXPECT_TRUE(parse(std::to_array<std::string_view>({"--tsdb", "tsdb.local"}))->tsdb_market);
+    const auto orders_only = parse(std::to_array<std::string_view>({"--tsdb", "tsdb.local", "--tsdb-no-market"}));
+    ASSERT_TRUE(orders_only) << orders_only.error().detail;
+    EXPECT_FALSE(orders_only->tsdb_market);
+    // Nowhere to write: a conflict, as --tsdb-prefix alone is.
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--tsdb-no-market"})).error().errc, OptionErrc::conflict);
+}

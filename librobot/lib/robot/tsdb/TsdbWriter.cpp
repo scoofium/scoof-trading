@@ -51,6 +51,13 @@ namespace scoof::robot {
             .on_event = [this](const Order& order, const OrderEvent& event) { on_event(order, event); },
             .on_position = [this](const Position& position) { on_position(position); },
         });
+        if (_config.market) {
+            subscribe_market();
+        }
+        schedule_positions();
+    }
+
+    void TsdbWriter::subscribe_market() {
         auto& bus = _node.bus();
         _trade_sub = bus.template subscribe<TradeTick>(all_of<TradeTick>(), [this](const TradeTick& trade) { _sink.write(_trades, trade); }, LAST);
         _quote_sub = bus.template subscribe<QuoteTick>(all_of<QuoteTick>(), [this](const QuoteTick& quote) { _sink.write(_quotes, quote); }, LAST);
@@ -61,16 +68,22 @@ namespace scoof::robot {
         if (_sink.config().book_depth > 0) {
             _book_sub = bus.template subscribe<OrderBookDeltas>(all_of<OrderBookDeltas>(), [this](const OrderBookDeltas& deltas) { _sink.write_book(_books, deltas); }, LAST);
         }
-        schedule_positions();
     }
 
     std::vector<tsdb::TableSchema> TsdbWriter::tables() const {
         std::vector<tsdb::TableSchema> tables{
-            tsdb::table_schema<TradeTick>(_trades),         tsdb::table_schema<QuoteTick>(_quotes),
-            tsdb::table_schema<Bar>(_bars),                 tsdb::table_schema<FundingRate>(_funding),
-            tsdb::table_schema<Liquidation>(_liquidations), tsdb::table_schema<OrderFilled>(_fills),
-            tsdb::table_schema<Order>(_orders),             tsdb::table_schema<MarkedPosition>(_positions),
+            tsdb::table_schema<OrderFilled>(_fills),
+            tsdb::table_schema<Order>(_orders),
+            tsdb::table_schema<MarkedPosition>(_positions),
         };
+        if (!_config.market) {
+            return tables;
+        }
+        tables.push_back(tsdb::table_schema<TradeTick>(_trades));
+        tables.push_back(tsdb::table_schema<QuoteTick>(_quotes));
+        tables.push_back(tsdb::table_schema<Bar>(_bars));
+        tables.push_back(tsdb::table_schema<FundingRate>(_funding));
+        tables.push_back(tsdb::table_schema<Liquidation>(_liquidations));
         if (_sink.config().book_depth > 0) {
             tables.push_back(tsdb::book_table_schema(_books));
         }

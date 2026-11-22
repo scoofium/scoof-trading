@@ -88,7 +88,7 @@ namespace {
         tsdb.password = from_environment("SCOOF_TSDB_PASSWORD");
         tsdb.token = from_environment("SCOOF_TSDB_TOKEN");
         return scoof::robot::tsdb_addon(context, std::make_shared<const scoof::tsdb::questdb::QuestDb>(), {.host = options.tsdb_host, .port = options.tsdb_port},
-                                        std::move(tsdb), {.table_prefix = options.tsdb_prefix});
+                                        std::move(tsdb), {.table_prefix = options.tsdb_prefix}, {.market = options.tsdb_market});
     }
 }
 

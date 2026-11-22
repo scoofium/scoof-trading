@@ -32,6 +32,7 @@ namespace scoof::robot {
         std::string tsdb_host{};
         std::string tsdb_port = "9000";
         std::string tsdb_prefix{}; // before each table's name: name each robot sharing a server
+        bool tsdb_market = true;   // the market data too, not only its orders, fills and positions
         bool help = false;
     };
 
@@ -40,7 +41,7 @@ namespace scoof::robot {
     inline constexpr std::string_view USAGE =
         "  [--venue NAME] [--env demo|testnet|mainnet] [--confirm-mainnet] [--cancel-foreign-orders]\n"
         "  [--config FILE] [--seconds N] [--quiet] [--log FILE] [--reserve COIN=AMOUNT ...]\n"
-        "  [--tsdb HOST[:PORT]] [--tsdb-prefix NAME]\n"
+        "  [--tsdb HOST[:PORT]] [--tsdb-prefix NAME] [--tsdb-no-market]\n"
         "  --config: the strategy and its parameters, a JSON file; without it, the first strategy at its fallbacks\n"
         "  defaults: --venue bybit --env demo, until stopped\n"
         "  --quiet leaves out what happens all the time, each bar a strategy takes\n"
@@ -49,7 +50,8 @@ namespace scoof::robot {
         "            balance of a pair's base coin is its position, which the strategy closes when it stops\n"
         "  --tsdb writes the market data, orders and positions to a time-series database by ILP over HTTP\n"
         "            (QuestDB's port 9000 by default), to tables it makes, each named after --tsdb-prefix if given,\n"
-        "            as demo_trades";
+        "            as demo_trades; --tsdb-no-market, only the robot's orders, fills and positions, for robots that\n"
+        "            share a server with a collector that records the market once";
 
     // The options `args` give, the program's name not among them, the strategy and its
     // parameters as the file --config names has them: what they are worth is told when the

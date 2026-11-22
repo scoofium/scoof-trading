@@ -22,6 +22,7 @@ namespace scoof::robot {
     //
     // - the market data the strategies take, as they take it: trades, quotes, bars, funding
     //   rates and liquidations, a row each, and each instrument's book after every update;
+    //   unless TsdbWriterConfig::market is off, the positions still valued at the market;
     // - every order after each of its events, of every strategy, and each fill;
     // - every position each time a fill or the venue moves it, and every
     //   TsdbWriterConfig::positions_every, valued at the price it would close at now, from the
@@ -41,11 +42,13 @@ namespace scoof::robot {
         // Writes every position known now, then flushes the sink: as on stopping.
         void finish();
 
-        // Each table it writes, of the sink's prefixed names: what it has the sink make.
+        // Each table it writes, of the sink's prefixed names: what it has the sink make. Of the
+        // market only if its config says so.
         [[nodiscard]]
         std::vector<tsdb::TableSchema> tables() const;
 
     private:
+        void subscribe_market();
         void on_event(const Order& order, const OrderEvent& event);
         void on_position(const Position& position);
         void write_position(const Position& position);
