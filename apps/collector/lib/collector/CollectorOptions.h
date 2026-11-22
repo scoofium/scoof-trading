@@ -31,18 +31,18 @@ namespace scoof::collector {
         std::string redis_host{};
         std::string redis_port = "6379";
         std::string redis_prefix = "collector"; // the keys': name each collector sharing a server
-        // The QuestDB to write what is recorded to as well, none if the host is empty; see
-        // collector/quest/QuestTap.h.
-        std::string questdb_host{};
-        std::string questdb_port = "9000";
-        std::string questdb_prefix{}; // before each table's name: name each collector sharing a server
+        // The time-series database to write what is recorded to as well, none if the host is empty;
+        // see collector/tsdb/TsdbTap.h.
+        std::string tsdb_host{};
+        std::string tsdb_port = "9000";
+        std::string tsdb_prefix{}; // before each table's name: name each collector sharing a server
         bool help = false;
     };
 
     // The options, for a program's usage after its own name.
     inline constexpr std::string_view COLLECTOR_USAGE =
         "  [--venue NAME] [--instrument ID ...] [--data LIST] [--out DIR] [--period MINUTES] [--stats SECONDS] [--seconds N]\n"
-        "  [--redis HOST[:PORT]] [--redis-prefix NAME] [--questdb HOST[:PORT]] [--questdb-prefix NAME]\n"
+        "  [--redis HOST[:PORT]] [--redis-prefix NAME] [--tsdb HOST[:PORT]] [--tsdb-prefix NAME]\n"
         "  defaults: --venue bybit, its default instrument, --data trades,quotes,book,funding,liquidations --out recordings\n"
         "            --period 60 --stats 60, until stopped\n"
         "  --instrument, given again, records another instrument too\n"
@@ -56,12 +56,13 @@ namespace scoof::collector {
         "  --redis: writes how the recording goes to Redis (port 6379 by default), for a dashboard: a heartbeat\n"
         "         that expires when the collector is gone, how fresh each instrument's data is, and the counters,\n"
         "         under keys starting with --redis-prefix (collector by default)\n"
-        "  --questdb: writes what is recorded to QuestDB too, over HTTP (port 9000 by default), to tables it\n"
-        "         makes, each named after --questdb-prefix if given, as rec_trades; books as their top levels";
+        "  --tsdb: writes what is recorded to a time-series database too, by ILP over HTTP (QuestDB's port 9000\n"
+        "         by default), to tables it makes, each named after --tsdb-prefix if given, as rec_trades; books\n"
+        "         as their top levels";
 
     // The options `args` give, the program's name not among them. Why not, for an argument it
     // does not know, a value missing or not what its option takes, or --redis-prefix without
-    // --redis, or --questdb-prefix without --questdb; with --help, only for what cannot be read at all, as nothing is to be recorded.
+    // --redis, or --tsdb-prefix without --tsdb; with --help, only for what cannot be read at all, as nothing is to be recorded.
     [[nodiscard]]
     std::expected<CollectorOptions, cli::OptionError> parse_collector_options(std::span<const std::string_view> args);
 }

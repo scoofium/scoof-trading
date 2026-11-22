@@ -96,21 +96,21 @@ TEST(RobotOptionsTest, ALogIsAFile) {
     EXPECT_EQ(parse(std::to_array<std::string_view>({"--log", ""})).error().errc, OptionErrc::invalid_value);
 }
 
-TEST(RobotOptionsTest, QuestDbIsAHostAndPerhapsAPort) {
-    EXPECT_TRUE(parse_options({})->questdb_host.empty());
-    const auto host = parse(std::to_array<std::string_view>({"--questdb", "quest.local"}));
+TEST(RobotOptionsTest, TsdbIsAHostAndPerhapsAPort) {
+    EXPECT_TRUE(parse_options({})->tsdb_host.empty());
+    const auto host = parse(std::to_array<std::string_view>({"--tsdb", "tsdb.local"}));
     ASSERT_TRUE(host) << host.error().detail;
-    EXPECT_EQ(host->questdb_host, "quest.local");
-    EXPECT_EQ(host->questdb_port, "9000");
+    EXPECT_EQ(host->tsdb_host, "tsdb.local");
+    EXPECT_EQ(host->tsdb_port, "9000");
 
-    const auto both = parse(std::to_array<std::string_view>({"--questdb", "[::1]:9100", "--questdb-prefix", "demo_"}));
+    const auto both = parse(std::to_array<std::string_view>({"--tsdb", "[::1]:9100", "--tsdb-prefix", "demo_"}));
     ASSERT_TRUE(both) << both.error().detail;
-    EXPECT_EQ(both->questdb_host, "::1");
-    EXPECT_EQ(both->questdb_port, "9100");
-    EXPECT_EQ(both->questdb_prefix, "demo_");
+    EXPECT_EQ(both->tsdb_host, "::1");
+    EXPECT_EQ(both->tsdb_port, "9100");
+    EXPECT_EQ(both->tsdb_prefix, "demo_");
 
-    EXPECT_EQ(parse(std::to_array<std::string_view>({"--questdb", ""})).error().errc, OptionErrc::invalid_value);
-    EXPECT_EQ(parse(std::to_array<std::string_view>({"--questdb", "quest.local", "--questdb-prefix", ""})).error().errc, OptionErrc::invalid_value);
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--tsdb", ""})).error().errc, OptionErrc::invalid_value);
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--tsdb", "tsdb.local", "--tsdb-prefix", ""})).error().errc, OptionErrc::invalid_value);
     // A prefix of tables, with nowhere to make them.
-    EXPECT_EQ(parse(std::to_array<std::string_view>({"--questdb-prefix", "demo_"})).error().errc, OptionErrc::conflict);
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--tsdb-prefix", "demo_"})).error().errc, OptionErrc::conflict);
 }

@@ -5,4 +5,4 @@ add_test_executable(collector_instrument_pages_test instrument_pages_test.cpp LI
 # Against a local Redis-speaking server (connect_test_support's RedisTestServer).
 add_test_executable(collector_publisher_test redis/collector_publisher_test.cpp LIBS collector_redis connect_test_support TIMEOUT 60)
 # Against a local server that answers as QuestDB does.
-add_test_executable(collector_quest_tap_test quest/quest_tap_test.cpp LIBS collector_quest quest_test_support TIMEOUT 60)
+add_test_executable(collector_tsdb_tap_test tsdb/tsdb_tap_test.cpp LIBS collector_tsdb tsdb_test_support TIMEOUT 60)

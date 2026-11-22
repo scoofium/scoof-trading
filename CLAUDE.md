@@ -140,7 +140,7 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   `SignalWatch`; Asio only in `io/details/`), so that Asio does not leak into users' headers;
   and on it, TLS, WebSocket and HTTPS clients over Boost.Beast and BoringSSL (the HTTPS one
   also of plain HTTP, `HttpsOptions::tls` off, for a server beside the program). `ilp/`
-  (namespace `scoof::ilp`) writes InfluxDB Line Protocol to QuestDB, knowing nothing of the
+  (namespace `scoof::ilp`) writes InfluxDB Line Protocol over HTTP, as QuestDB takes it, knowing nothing of the
   model: `IlpBuffer`, lines of a table, its symbols, its columns (doubles, and their arrays, in
   binary from protocol v2; `IlpDecimal`s, exact, from v3) and a designated timestamp, bytes
   alone, a line refused (`IlpError`) leaving nothing of it; and `IlpClient`, which sends
@@ -161,9 +161,11 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   (`RedisPublishStats`) past `max_pending` unanswered, and tells liboutput's `Reporter` once of
   dropping and once of failing, until requests go and succeed again. `connect_test_support` provides a loopback WebSocket server, a loopback Redis
   server (`RedisTestServer`) and localhost certificate for tests of this and higher libraries.
-- **libquest** (`quest`, namespace `scoof::quest`, on libmodel and libconnect): the model's
-  values as lines of libconnect's `IlpBuffer`, for QuestDB; lines only, `IlpClient` sends them.
-  `table/`: `QuestTable<T>` (of the model's types in `QuestTables.h`), a type's table, its
+- **libtsdb** (`tsdb`, namespace `scoof::tsdb`, on libmodel and libconnect): the model's
+  values as lines of libconnect's `IlpBuffer`, for a time-series database that takes ILP; lines
+  only, `IlpClient` sends them. Named for no database, though what it makes the tables with (the
+  SQL of `ddl/`, through `/exec`) and the binary lines of v2 and v3 are QuestDB's, the one it
+  works with as yet. `table/`: `TsdbTable<T>` (of the model's types in `TsdbTables.h`), a type's table, its
   designated field (ts_venue; an order's ts_last_local, a position's ts_local), its dedup keys,
   the text it keeps as symbols, and the fields it omits, named (a position's commissions, a
   list, as the fills hold them): `orders` is an order after each event, `positions` a position
@@ -177,14 +179,14 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   `create_table<T>()` and `create_book_table()`, made before the first line, as ILP's own
   tables would have decimals of 3 places: each decimal column of one scale (`TableOptions`,
   38 digits, 18 places), partitioned, WAL, DEDUP UPSERT KEYS where the table has keys.
-  `sink/`: `QuestSink`, where a program writes them, on a loop of its own, its home (the
+  `sink/`: `TsdbSink`, where a program writes them, on a loop of its own, its home (the
   robot's node's, the collector's feed's): `make_tables()` through `/exec` (`TableSetup`, each a
   `CREATE TABLE IF NOT EXISTS`, tried again every `setup_retry` until made), lines kept until
   they are, then handed every `flush_every` to an `IlpClient` on a loop and a thread of the
   sink's own (`details/SendingLoop`); what the client fails at comes back through
   `IlpFailures`, reported from home, once until lines are taken again; `close()` waits a little
   for what is left. Its tests, and those of what writes through it, run against
-  `quest_test_support`'s `QuestTestServer`.
+  `tsdb_test_support`'s `TsdbTestServer`, which answers as QuestDB does.
 - **libadapter** (`adapter_common`, `adapter_bybit`, `adapter_okx`): a venue's all, below the
   engine, in one directory, `adapter/<venue>/`. Its `protocol/` (namespace `scoof::<venue>`)
   is the venue's messages, parsers (simdjson) and request builders (HMAC signing), with no IO:
@@ -255,7 +257,7 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   from a thread of its own, so that trading never waits for the console or a log file; it
   drops and counts what the writer has no room for, and writes errors to the standard error at
   once.
-- **librobot** (`robot`, `robot_live`, `robot_quest`, `robot_backtest`, namespace
+- **librobot** (`robot`, `robot_live`, `robot_tsdb`, `robot_backtest`, namespace
   `scoof::robot`): what runs strategies, knowing no strategy and no venue; a program gives it
   both. Separate libraries, so that a live program never links the simulation, nor a backtest
   the venues.
@@ -284,10 +286,10 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   - `robot/live/` (`robot_live`): options (`--reserve COIN=AMOUNT` for the coins of the account
     that are not the strategy's, which it would otherwise hold as its position and close), API key, shutdown, on a `LiveNode` through a
     `live::Venue` the program gives (`RobotVenue`: its name and default instrument), and the
-    program's addon, if it gives one (`--questdb HOST[:PORT]`, `--questdb-prefix` are the
-    options of the program's QuestDB addon).
-  - `robot/quest/` (`robot_quest`): `quest_addon()`, the addon that writes to QuestDB through a
-    libquest `QuestSink` at home on the node's loop: its `QuestWriter`, on the node's thread,
+    program's addon, if it gives one (`--tsdb HOST[:PORT]`, `--tsdb-prefix` are the
+    options of the program's time-series database addon).
+  - `robot/tsdb/` (`robot_tsdb`): `tsdb_addon()`, the addon that writes to a time-series
+    database through a libtsdb `TsdbSink` at home on the node's loop: its `TsdbWriter`, on the node's thread,
     makes the tables and writes the market the strategies take (from the bus, after them), each
     order after every event, each fill, and each position when it moves and every
     `positions_every`, valued at its closing price. On stopping, the positions once more, and
@@ -320,8 +322,8 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   test keeps runnable. The
   programs are all that know the venues: `app/main.cpp` links `live_bybit` and `live_okx` and
   gives each its name and default instrument, `--log FILE` for the report in a file, each
-  line stamped, and `--questdb` the QuestDB addon, its credentials from `SCOOF_QUESTDB_TOKEN`
-  or `SCOOF_QUESTDB_USER` and `SCOOF_QUESTDB_PASSWORD`; `app/backtest_main.cpp` links the adapters, reads
+  line stamped, and `--tsdb` the time-series database addon, its credentials from `SCOOF_TSDB_TOKEN`
+  or `SCOOF_TSDB_USER` and `SCOOF_TSDB_PASSWORD`; `app/backtest_main.cpp` links the adapters, reads
   saved instrument lists with the venues' `InstrumentLoader::read_saved()`, and knows the
   layout of the recordings in `data/`.
 - **cli** (in `apps/common/`: `cli`, namespace `scoof::cli`, on libtools alone): what the
@@ -337,7 +339,7 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   collector and the downloader can be told, each with its `default_instrument()`;
   `Environment.h` reads the environment through an `EnvLookup` a test can give. A program's
   options take --help over anything else they find amiss once read.
-- **collector** (in `apps/collector/`: `collector`, `collector_redis`, `collector_quest`, program `scoof_collector`, namespace `scoof::collector`): records a
+- **collector** (in `apps/collector/`: `collector`, `collector_redis`, `collector_tsdb`, program `scoof_collector`, namespace `scoof::collector`): records a
   venue's public market data, live, to Parquet files libstore reads back. `MarketCollector`
   owns libstore's `AsyncRecorder` of trades, quotes, books, funding rates and liquidations: `add()` an
   instrument's data before `start()`, each to files of its own under `<out>/<instrument id>/`,
@@ -360,8 +362,8 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   each instrument's and kind's `DataFreshness`, each written by its own `add_fields()`, from what `MarketCollector::each_seen()` says
   it was given (`DataSeen`); no market data, and it never waits, sending through libconnect's
   `RedisPublishQueue`. `recording_callbacks()` hand each item to a `MarketTap` too, if given,
-  after the collector: `collector/quest/` (`collector_quest`) has `QuestTap`, which writes them
-  to QuestDB through a libquest `QuestSink` (`--questdb HOST[:PORT]`, `--questdb-prefix`), the
+  after the collector: `collector/tsdb/` (`collector_tsdb`) has `TsdbTap`, which writes them
+  to a time-series database through a libtsdb `TsdbSink` (`--tsdb HOST[:PORT]`, `--tsdb-prefix`), the
   tables of the data recorded, named as the robot's. `CollectorOptions.h` parses the
   command line. `app/main.cpp` is all that knows the venues: Bybit's feed loads only the
   categories of the instruments asked for.
@@ -559,7 +561,7 @@ Conventions visible across the code:
     `protocol/`), and per venue `protocol/` (`enums/`, `msg/`, `parser/`, `trade/`, the order
     requests), `feed/`, `instrument/`, `execution/`, `rest/`.
   - live: `node/`, `venue/`, `execution/`, `data/`, then the venues.
-  - output: `writer/`, `sink/`, `report/`. store: `columns/`, `writer/`, `reader/`, `recording/`. quest: `table/`, `row/`, `book/`, `ddl/`, `error/`, `sink/`. sim: see libsim above.
+  - output: `writer/`, `sink/`, `report/`. store: `columns/`, `writer/`, `reader/`, `recording/`. tsdb: `table/`, `row/`, `book/`, `ddl/`, `error/`, `sink/`. sim: see libsim above.
 - Tests mirror the folders of what they test (`tests/feed/market_feed_test.cpp` for
   `lib/.../feed/MarketFeed.h`), with the helpers they share in `tests/support/`, included as
   `"support/<helper>.h"`. libadapter's are shared with liblive's tests through

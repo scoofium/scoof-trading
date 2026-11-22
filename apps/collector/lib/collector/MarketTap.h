@@ -7,8 +7,9 @@
 #include "model/tick/TradeTick.h"
 
 namespace scoof::collector {
-    // What else takes the market data a recording records, as it comes: handed each item the
-    // feed gives, after the collector, as QuestDB's writer is (collector/quest/QuestTap.h).
+    // What else takes the market data a recording records, as it comes: handed each item the feed
+    // gives, after the collector, as the time-series database's writer is
+    // (collector/tsdb/TsdbTap.h).
     //
     // On the feed's loop's thread.
     class MarketTap {

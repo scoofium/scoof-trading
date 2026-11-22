@@ -39,27 +39,27 @@ target_link_libraries(collector_redis PUBLIC collector connect_redis)
 
 strict_build_mode(collector_redis)
 
-# The recording written to QuestDB too, as it comes, through libquest's sink: a target of its own,
-# so that the collector alone links nothing of it.
-file(GLOB COLLECTOR_QUEST_HEADERS CONFIGURE_DEPENDS lib/collector/quest/*.h)
+# The recording written to a time-series database too, as it comes, through libtsdb's sink: a target
+# of its own, so that the collector alone links nothing of it.
+file(GLOB COLLECTOR_TSDB_HEADERS CONFIGURE_DEPENDS lib/collector/tsdb/*.h)
 
-add_library(collector_quest STATIC
-        lib/collector/quest/QuestTap.cpp
+add_library(collector_tsdb STATIC
+        lib/collector/tsdb/TsdbTap.cpp
 )
-target_sources(collector_quest PUBLIC
+target_sources(collector_tsdb PUBLIC
         FILE_SET HEADERS
         BASE_DIRS lib
-        FILES ${COLLECTOR_QUEST_HEADERS}
+        FILES ${COLLECTOR_TSDB_HEADERS}
 )
-target_link_libraries(collector_quest PUBLIC collector quest)
+target_link_libraries(collector_tsdb PUBLIC collector tsdb)
 
-strict_build_mode(collector_quest)
+strict_build_mode(collector_tsdb)
 
 # The program, as the examples are: not in builds without them. It links every venue's adapter.
 if (SCOOF_BUILD_EXAMPLES)
     add_executable(scoof_collector app/main.cpp)
     strict_build_mode(scoof_collector)
-    target_link_libraries(scoof_collector PRIVATE collector collector_redis collector_quest adapter_bybit adapter_okx)
+    target_link_libraries(scoof_collector PRIVATE collector collector_redis collector_tsdb adapter_bybit adapter_okx)
 endif ()
 
 if (BUILD_TESTING)

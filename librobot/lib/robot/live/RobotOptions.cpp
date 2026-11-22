@@ -34,7 +34,7 @@ namespace scoof::robot {
         // past about 292 years.
         constexpr auto LONGEST = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::nanoseconds::max());
         RobotOptions options;
-        bool prefixed = false; // --questdb-prefix given
+        bool prefixed = false; // --tsdb-prefix given
         for (std::size_t i = 0; i < args.size(); ++i) {
             const std::string_view arg = args[i];
             if (arg == "--help" || arg == "-h") {
@@ -92,27 +92,27 @@ namespace scoof::robot {
                     return std::unexpected(OptionError{OptionErrc::conflict, std::format("--reserve {}: {} is reserved already", value, reserve->currency)});
                 }
                 options.reserves.push_back(*reserve);
-            } else if (arg == "--questdb") {
+            } else if (arg == "--tsdb") {
                 const auto address = parse_host_port(value);
                 if (!address) {
-                    return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("--questdb {}: a host, and perhaps :port", value)});
+                    return std::unexpected(OptionError{OptionErrc::invalid_value, std::format("--tsdb {}: a host, and perhaps :port", value)});
                 }
-                options.questdb_host = address->host;
+                options.tsdb_host = address->host;
                 if (!address->port.empty()) {
-                    options.questdb_port = address->port;
+                    options.tsdb_port = address->port;
                 }
-            } else if (arg == "--questdb-prefix") {
+            } else if (arg == "--tsdb-prefix") {
                 if (value.empty()) {
-                    return std::unexpected(OptionError{OptionErrc::invalid_value, "--questdb-prefix: a name, not nothing"});
+                    return std::unexpected(OptionError{OptionErrc::invalid_value, "--tsdb-prefix: a name, not nothing"});
                 }
-                options.questdb_prefix = value;
+                options.tsdb_prefix = value;
                 prefixed = true;
             } else {
                 return std::unexpected(OptionError{OptionErrc::unknown_option, std::format("{}: no such option", arg)});
             }
         }
-        if (prefixed && options.questdb_host.empty()) {
-            return std::unexpected(OptionError{OptionErrc::conflict, "--questdb-prefix names QuestDB tables, but no --questdb says where to write them"});
+        if (prefixed && options.tsdb_host.empty()) {
+            return std::unexpected(OptionError{OptionErrc::conflict, "--tsdb-prefix names tables, but no --tsdb says where to write them"});
         }
         return options;
     }
