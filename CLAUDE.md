@@ -179,8 +179,10 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   as in Parquet: instrument ids, bar types and enums as symbols first, prices, sizes and money
   as decimals at their own precisions (protocol v3), text, whole numbers, flags and times, a
   field of no value left out, a count beyond a LONG refusing the line (`IlpBuffer::discard_line()`). `book/BookRows` keeps each instrument's `OrderBook` and writes
-  it after every update, from its first snapshot on: `bids` and `asks` as DOUBLE[2][n] of the
-  top levels' prices then sizes, best first (doubles, for reading). These encodings (v3's
+  it after every update, from its first snapshot on (a stale update, sent again or late, passed
+  over; one it cannot take, of another precision, making it wait for the next snapshot): `bids`
+  and `asks` as DOUBLE[2][n] of the top levels' prices then sizes, best first (doubles, for
+  reading). These encodings (v3's
   decimals and timestamps, v2's arrays) are QuestDB's extensions of ILP: a backend of a database
   of v1 alone would choose them, in `write_row()`. `backend/`: `TsdbBackend` (`ilp_options()`,
   where its client sends; `table_maker()`) and `TableMaker`, which makes a `TableSchema` on the
@@ -191,7 +193,7 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   lines kept until they are, then handed every `flush_every` to an `IlpClient` on a loop and a thread of the
   sink's own (`details/SendingLoop`); what the client fails at comes back through
   `IlpFailures`, reported from home, once until lines are taken again; `close()` waits a little
-  for what is left. `questdb/` (`tsdb_questdb`, namespace `scoof::tsdb::questdb`): `QuestDb`, the
+  for what is left, and what is written after it is dropped and counted. `questdb/` (`tsdb_questdb`, namespace `scoof::tsdb::questdb`): `QuestDb`, the
   backend of QuestDB: lines to `/write`, after `/settings`, and `ExecTableMaker`, each table's
   `create_table()` (`CreateTable.h`: QuestDB's SQL, CREATE TABLE IF NOT EXISTS, made before the
   first line, as its own tables of lines would have decimals of 3 places: each decimal column of

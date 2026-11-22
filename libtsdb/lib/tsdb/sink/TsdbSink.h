@@ -75,9 +75,14 @@ namespace scoof::tsdb {
             return _ready;
         }
 
-        // Writes `item` as a line of `table`, as write_row() does.
+        // Writes `item` as a line of `table`, as write_row() does; once closed, drops it, counted,
+        // as nothing would send it.
         template<HasTsdbTable T>
         void write(const std::string_view table, const T& item) {
+            if (!_client) {
+                ++_stats.rows_dropped;
+                return;
+            }
             if (const auto written = write_row(_buffer, table, item); !written) {
                 return refused(written.error());
             }
@@ -85,7 +90,8 @@ namespace scoof::tsdb {
         }
 
         // Writes the book of `deltas`' instrument after them, as BookRows does, to `table`; nothing
-        // without book depth. A book that missed an update waits for its next snapshot.
+        // without book depth. A stale update is passed over; a book that cannot take an update
+        // waits for its next snapshot. Once closed, drops it, as write() does.
         void write_book(std::string_view table, const OrderBookDeltas& deltas);
 
         // Hands the buffer to the client now, if the tables are made, and reports what the

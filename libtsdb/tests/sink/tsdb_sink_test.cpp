@@ -138,13 +138,32 @@ TEST_F(TsdbSinkTest, BooksAreWrittenOfTheirDepthFromTheirFirstSnapshot) {
                                        OrderBookDelta::update(BookSide::Bid, Price(669990, 1), Quantity(1, 3))},
                                       snapshot, sequence, 5ms, 5ms);
     };
-    sink->write_book("books", update(false, 1));
+    sink->write_book("books", update(false, 1)); // no book yet
     sink->write_book("books", update(true, 2));
-    sink->write_book("books", update(false, 1)); // stale: waits for a snapshot
+    sink->write_book("books", update(false, 1)); // stale, sent again: passed over
     sink->write_book("books", update(false, 3));
     ASSERT_TRUE(sink->flush_and_wait(5s));
-    EXPECT_EQ(QuestDbTestServer::count_of(tsdb.lines(), "books,instrument=BTCUSDT-LINEAR.BYBIT bids=="), 1u) << tsdb.lines();
+    EXPECT_EQ(QuestDbTestServer::count_of(tsdb.lines(), "books,instrument=BTCUSDT-LINEAR.BYBIT bids=="), 2u) << tsdb.lines();
+    EXPECT_EQ(sink->stats().books_stale, 1u);
+    EXPECT_EQ(sink->stats().books_refused, 0u);
+}
+
+TEST_F(TsdbSinkTest, ABookThatCannotTakeAnUpdateWaitsForASnapshot) {
+    const auto sink = make({.book_depth = 1});
+    sink->make_tables(named({"a"}));
+    until_ready(*sink);
+    const auto update = [](const bool snapshot, const std::uint64_t sequence, const std::uint8_t price_precision) {
+        return *OrderBookDeltas::from(BTC, price_precision, 3, {OrderBookDelta::update(BookSide::Bid, Price(670000, price_precision), Quantity(1, 3))}, snapshot,
+                                      sequence, 5ms, 5ms);
+    };
+    sink->write_book("books", update(true, 1, 1));
+    sink->write_book("books", update(false, 2, 2)); // of another precision: the book is forgotten
+    sink->write_book("books", update(false, 3, 1)); // no book until a snapshot
+    sink->write_book("books", update(true, 4, 1));
+    ASSERT_TRUE(sink->flush_and_wait(5s));
+    EXPECT_EQ(QuestDbTestServer::count_of(tsdb.lines(), "books,instrument=BTCUSDT-LINEAR.BYBIT bids=="), 2u) << tsdb.lines();
     EXPECT_EQ(sink->stats().books_refused, 1u);
+    EXPECT_EQ(sink->stats().books_stale, 0u);
 }
 
 TEST_F(TsdbSinkTest, NoBooksAreWrittenOfNoDepth) {
@@ -206,6 +225,9 @@ TEST_F(TsdbSinkTest, CloseSendsWhatIsLeftAndTakesNoMore) {
     sink->flush(); // closed: nothing goes, and nothing fails
     EXPECT_FALSE(sink->flush_and_wait(10ms));
     EXPECT_TRUE(reporter.lines(ReportLevel::error).empty());
+    // Dropped, not kept where nothing would send it.
+    EXPECT_EQ(sink->stats().rows_written, 1u);
+    EXPECT_EQ(sink->stats().rows_dropped, 1u);
 }
 
 TEST_F(TsdbSinkTest, ClosingBeforeTheTablesAreMadeSaysWhatIsLost) {

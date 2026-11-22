@@ -127,6 +127,7 @@ namespace scoof::ilp::detail {
         std::deque<std::pair<std::uint64_t, std::move_only_function<void()>>> _flushes;
 
         bool _abandoned{false};
+        bool _closing_http{false}; // inside _http->close(), which must not be destroyed under it
 
         // Of any thread.
         std::atomic<bool> _closed{false};

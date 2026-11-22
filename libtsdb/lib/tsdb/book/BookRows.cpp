@@ -6,8 +6,10 @@
 #include <limits>
 #include <string>
 #include <system_error>
+#include <utility>
 
 #include "connect/ilp/IlpTimestamp.h"
+#include "model/book/BookError.h"
 #include "tools/decimal/FixedDouble.h"
 
 namespace scoof::tsdb {
@@ -52,7 +54,14 @@ namespace scoof::tsdb {
         }
         auto& book = found->second;
         if (const auto applied = book.apply(deltas); !applied) {
-            return std::unexpected(TsdbError{.errc = TsdbErrc::book_refused, .detail = std::string(to_string(applied.error()))});
+            auto detail = std::string(to_string(applied.error()));
+            if (applied.error() == BookError::Stale) {
+                // Sent again, or late: the book is as it was, and goes on with the next.
+                return std::unexpected(TsdbError{.errc = TsdbErrc::book_stale, .detail = std::move(detail)});
+            }
+            // Not the book it was: what is written of it waits for a snapshot.
+            _books.erase(found);
+            return std::unexpected(TsdbError{.errc = TsdbErrc::book_refused, .detail = std::move(detail)});
         }
 
         buffer.table(table).symbol("instrument", book.instrument_id().value());

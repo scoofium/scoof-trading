@@ -126,10 +126,24 @@ TEST(BookRowsTest, AStaleUpdateIsRefusedAndLeavesTheBook) {
     ASSERT_TRUE(rows.write(buffer, update(BTC, {bid(670000, 1000)}, true, 5, 1ms)));
     const auto refused = rows.write(buffer, update(BTC, {bid(670000, 9000)}, false, 4, 2ms));
     ASSERT_FALSE(refused);
-    EXPECT_EQ(refused.error().errc, TsdbErrc::book_refused);
+    EXPECT_EQ(refused.error().errc, TsdbErrc::book_stale);
     EXPECT_EQ(refused.error().detail, "stale");
     EXPECT_EQ(buffer.rows(), 1u);
     EXPECT_EQ(rows.book(BTC)->best_bid()->size, Quantity(1000, 3));
+    // And the next is written.
+    ASSERT_TRUE(rows.write(buffer, update(BTC, {bid(670000, 2000)}, false, 6, 3ms)));
+    EXPECT_EQ(buffer.rows(), 2u);
+}
+
+TEST(BookRowsTest, AnUpdateOfAnotherPrecisionForgetsTheBook) {
+    BookRows rows;
+    IlpBuffer buffer(IlpVersion::v3);
+    ASSERT_TRUE(rows.write(buffer, update(BTC, {bid(670000, 1000)}, true, 1, 1ms)));
+    const auto refused = rows.write(buffer, *OrderBookDeltas::from(BTC, 2, 3, {OrderBookDelta::update(BookSide::Bid, Price(6700000, 2), Quantity(1000, 3))}, false, 2, 2ms, 2ms));
+    ASSERT_FALSE(refused);
+    EXPECT_EQ(refused.error().errc, TsdbErrc::book_refused);
+    EXPECT_EQ(rows.book(BTC), nullptr);
+    EXPECT_EQ(buffer.rows(), 1u);
 }
 
 TEST(BookRowsTest, AForgottenBookWaitsForASnapshot) {

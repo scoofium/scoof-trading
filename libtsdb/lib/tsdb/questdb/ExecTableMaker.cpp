@@ -6,6 +6,8 @@
 #include <utility>
 
 #include "connect/https/HttpsConnection.h"
+#include "connect/https/error/HttpsError.h"
+#include "connect/https/error/HttpsStage.h"
 #include "connect/https/message/HttpsRequest.h"
 #include "connect/https/message/HttpsResult.h"
 #include "tsdb/questdb/CreateTable.h"
@@ -58,8 +60,14 @@ namespace scoof::tsdb::questdb {
                 return done(std::unexpected(TableError{.errc = TableErrc::refused,
                                                        .detail = std::format("{} {}", result->status, std::string_view(result->body).substr(0, MAX_TOLD))}));
             }
-            done(std::unexpected(TableError{.errc = TableErrc::unreachable,
-                                            .detail = std::format("{} ({})", result.error().error.message(), result.error().cause.message())}));
+            const auto& failure = result.error();
+            auto detail = std::format("{} ({})", failure.error.message(), failure.cause.message());
+            if (failure.error == https::errc::connection_lost && failure.stage == https::HttpsStage::read) {
+                // What a server that speaks no HTTP does with a request, as QuestDB's port of ILP
+                // over TCP, 9009, which is easily named instead.
+                detail += "; is it QuestDB's HTTP port (9000 by default)?";
+            }
+            done(std::unexpected(TableError{.errc = TableErrc::unreachable, .detail = std::move(detail)}));
         });
     }
 }

@@ -77,11 +77,18 @@ namespace scoof::tsdb {
         if (_config.book_depth == 0) {
             return;
         }
+        if (!_client) {
+            ++_stats.rows_dropped;
+            return;
+        }
         const auto written = _book_rows.write(_buffer, table, deltas);
         if (!written) {
+            if (written.error().errc == TsdbErrc::book_stale) {
+                ++_stats.books_stale; // the book goes on with the next
+                return;
+            }
             if (written.error().errc == TsdbErrc::book_refused) {
-                ++_stats.books_refused;
-                _book_rows.forget(deltas.instrument_id());
+                ++_stats.books_refused; // forgotten by the rows, until a snapshot
                 return;
             }
             return refused(written.error());
@@ -117,14 +124,12 @@ namespace scoof::tsdb {
             }
             return;
         }
-        if (sent.error() == ilp::errc::queue_full) {
-            _stats.rows_dropped += rows;
-            if (!_dropping) {
-                _dropping = true;
-                _reporter.error("tsdb: too much waiting to be sent; dropping lines until it goes");
-            }
+        // The lines were handed over, and are gone whatever the client said.
+        _stats.rows_dropped += rows;
+        if (sent.error() == ilp::errc::queue_full && !_dropping) {
+            _dropping = true;
+            _reporter.error("tsdb: too much waiting to be sent; dropping lines until it goes");
         }
-        // Closed: nothing more goes.
     }
 
     bool TsdbSink::flush_and_wait(const std::chrono::milliseconds wait) {

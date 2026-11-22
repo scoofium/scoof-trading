@@ -111,6 +111,21 @@ TEST(ExecTableMakerTest, AServerNotThereIsUnreachable) {
     EXPECT_EQ(made.error().errc, TableErrc::unreachable);
 }
 
+TEST(ExecTableMakerTest, AServerThatClosesWithoutAnAnswerIsAskedOfItsPort) {
+    // As QuestDB's port of ILP over TCP does with an HTTP request.
+    const scoof::test::HttpTestServer server([](const scoof::test::HttpReceived&) -> scoof::test::HttpTestServer::Reply {
+        return scoof::test::HttpTestServer::Drop{};
+    });
+    const io::IOContext context;
+    auto client = https::HttpsClient::create(context, {.host = "localhost", .port = server.port()}, {.tls = false});
+    ASSERT_TRUE(client);
+    ExecTableMaker maker(std::move(*client), "", {});
+    const auto made = make(context, maker, tsdb::book_table_schema("books"));
+    ASSERT_FALSE(made);
+    EXPECT_EQ(made.error().errc, TableErrc::unreachable);
+    EXPECT_NE(made.error().detail.find("is it QuestDB's HTTP port (9000 by default)?"), std::string::npos) << made.error().detail;
+}
+
 TEST(QuestDbTest, TheClientWritesAndAsksWhereQuestDbSays) {
     const auto options = QuestDb().ilp_options({.write_target = "/elsewhere", .settings_target = "", .token = "t"});
     EXPECT_EQ(options.write_target, "/write?precision=n");

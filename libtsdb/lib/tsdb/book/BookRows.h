@@ -35,8 +35,10 @@ namespace scoof::tsdb {
         explicit BookRows(std::size_t depth = DEFAULT_DEPTH);
 
         // Applies `deltas` and writes the book after them: true if it did, false if there is no
-        // book yet to write. Refuses an update the book does not take, of other precisions than
-        // its snapshot's or stale, which leaves it as it was; and a line the buffer refuses.
+        // book yet to write. Refuses an update the book does not take: a stale one, sent again or
+        // late, with TsdbErrc::book_stale, leaving the book as it was to go on with the next; one
+        // of other precisions than its snapshot's, with book_refused, forgetting the book until
+        // a snapshot; and a line the buffer refuses.
         [[nodiscard]]
         std::expected<bool, TsdbError> write(ilp::IlpBuffer& buffer, std::string_view table, const OrderBookDeltas& deltas);
 

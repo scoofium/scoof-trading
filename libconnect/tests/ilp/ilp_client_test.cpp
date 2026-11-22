@@ -352,6 +352,21 @@ TEST(IlpClientTest, AnErrorThatIsNotJsonIsGivenAsItIs) {
     EXPECT_EQ(test.failures[0].line, std::nullopt);
 }
 
+TEST(IlpClientTest, ALongErrorIsCutShort) {
+    // As a proxy's page of HTML would be: told, but not whole.
+    const HttpTestServer server(with_writes([](const HttpReceived&) -> HttpTestServer::Reply {
+        return HttpTestServer::Respond{.status = 502, .body = std::string(64 * 1024, 'x')};
+    }));
+    const TestClient test(server.port(), {.retry_timeout = 0ms});
+    test.send(line(IlpVersion::v3, "a", 1));
+    test.flush();
+
+    ASSERT_EQ(test.failures.size(), 1u);
+    EXPECT_LE(test.failures[0].message.size(), 1024u + 3u);
+    EXPECT_TRUE(test.failures[0].message.starts_with("xxxx"));
+    EXPECT_TRUE(test.failures[0].message.ends_with("\xE2\x80\xA6")) << test.failures[0].message.size(); // an ellipsis, in UTF-8
+}
+
 TEST(IlpClientTest, AServerWithoutIlpLosesTheBatch) {
     const HttpTestServer server(with_writes([](const HttpReceived&) -> HttpTestServer::Reply {
         return HttpTestServer::Respond{.status = 404};
@@ -611,6 +626,23 @@ TEST(IlpClientTest, DestroyingTheClientWithABatchOnItsWayCallsNothingBack) {
     EXPECT_FALSE(test.client);
     EXPECT_FALSE(flushed);
     EXPECT_TRUE(test.failures.empty());
+}
+
+TEST(IlpClientTest, AFlushCalledBackAsTheClientClosesMayDestroyIt) {
+    // The batch on its way is aborted by close(), which calls the flushes waiting for it: the
+    // first destroys the client, and the second, as everything else, is called back no more.
+    const HttpTestServer server(with_writes([](const HttpReceived&) -> HttpTestServer::Reply { return HttpTestServer::Hang{}; }));
+    TestClient test(server.port());
+    bool second = false;
+    test.send(line(IlpVersion::v3, "a", 1));
+    test.client->flush([&] { test.client.reset(); });
+    test.client->flush([&] { second = true; });
+    const auto close = test.context.after(200ms, [&] { test.client->close(); });
+    const auto stop = test.context.after(400ms, [&] { test.context.stop(); });
+    run_with_deadline(test.context);
+
+    EXPECT_FALSE(test.client);
+    EXPECT_FALSE(second);
 }
 
 TEST(IlpClientTest, AFailureHandlerMayCloseTheClient) {

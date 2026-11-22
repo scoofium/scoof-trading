@@ -144,6 +144,9 @@ namespace scoof::ilp::detail {
     }
 
     void Sender::drop_everything() {
+        // A flush called back may destroy the client, which held the sender: kept until done,
+        // and stopped once abandoned.
+        const auto alive = shared_from_this();
         _retry_timer.cancel();
         if (_retry_waiting && _batch) {
             // The retry waiting is cancelled, and its handler sees the batch gone.
@@ -159,15 +162,25 @@ namespace scoof::ilp::detail {
             _done_seq = waiting.seq;
         }
         _queue.clear();
-        // The batch on its way, if any, is aborted: its handler drops it.
+        // The batch on its way, if any, is aborted: its handler drops it, and calls back the
+        // flushes it was the last of.
         if (_http) {
+            _closing_http = true;
             _http->close();
+            _closing_http = false;
+        }
+        if (_abandoned) {
+            _http.reset(); // as abandon() would have, but for its close() under way
+            return;
         }
 
         auto flushes = std::move(_flushes);
         _flushes.clear();
         for (auto& [seq, done]: flushes) {
             done();
+            if (_abandoned) {
+                return; // the client was destroyed: the rest are called back no more
+            }
         }
     }
 
@@ -373,6 +386,10 @@ namespace scoof::ilp::detail {
         _queue.clear();
         _flushes.clear();
         _batch.reset();
-        _http.reset();
+        if (!_closing_http) {
+            // Closed already when under way, calling nothing more back: drop_everything() resets
+            // it once its close() has returned.
+            _http.reset();
+        }
     }
 }

@@ -17,7 +17,8 @@ namespace scoof::ilp {
         std::error_code cause{};
         // The HTTP status the server answered with; 0 when it did not.
         unsigned status{0};
-        // What the server said of it, for people: its JSON error's message, or the body as it is.
+        // What the server said of it, for people: its JSON error's message, or the body as it is,
+        // cut short past 1 KiB.
         std::string message{};
         // The server's code of the error, and the id it logged it under, if it gave them.
         std::string code{};
