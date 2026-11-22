@@ -10,13 +10,13 @@
 #include "model/book/OrderBook.h"
 #include "model/book/OrderBookDeltas.h"
 #include "model/domain/InstrumentId.h"
-#include "tsdb/ddl/TableOptions.h"
 #include "tsdb/error/TsdbError.h"
 
 namespace scoof::tsdb {
     // Writes each instrument's order book after every update to it, as a line of its top
-    // levels: a row a state of the book, which QuestDB's queries read as they are (bids[1][1],
-    // the best bid), rather than the updates, which they could not without replaying them.
+    // levels: a row a state of the book, which a database's queries read as they are (QuestDB's
+    // bids[1][1], the best bid), rather than the updates, which they could not without
+    // replaying them. Its table is book_table_schema()'s.
     //
     // A line is the instrument, as a symbol; `bids` and `asks`, each a DOUBLE[2][n] of its
     // prices then its sizes, best first, n up to the depth; the update's sequence; its ts_local;

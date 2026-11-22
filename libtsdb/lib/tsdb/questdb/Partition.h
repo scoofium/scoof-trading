@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <string_view>
 
-namespace scoof::tsdb {
+namespace scoof::tsdb::questdb {
     // How QuestDB splits a table's rows into directories, by its designated timestamp.
     enum class Partition: std::uint8_t {
         hour,

@@ -4,40 +4,35 @@
 #include <mutex>
 #include <utility>
 
-#include "connect/https/HttpsClient.h"
-#include "connect/ilp/IlpAuthorization.h"
 #include "connect/ilp/error/IlpErrc.h"
 #include "tsdb/sink/details/SendingLoop.h"
 
 namespace scoof::tsdb {
-    std::expected<std::unique_ptr<TsdbSink>, std::error_code> TsdbSink::create(const io::IOContext& home, const ilp::IlpEndpoint& endpoint, const ilp::IlpOptions& options,
-                                                                               output::Reporter& reporter, TsdbSinkConfig config) {
+    std::expected<std::unique_ptr<TsdbSink>, std::error_code> TsdbSink::create(const io::IOContext& home, const TsdbBackend& backend, const ilp::IlpEndpoint& endpoint,
+                                                                               const ilp::IlpOptions& options, output::Reporter& reporter, TsdbSinkConfig config) {
         auto loop = std::make_unique<details::SendingLoop>();
         auto failures = std::make_unique<IlpFailures>();
-        ilp::IlpOptions sending = options;
+        ilp::IlpOptions sending = backend.ilp_options(options);
+        auto maker = backend.table_maker(home, endpoint, sending);
+        if (!maker) {
+            return std::unexpected(maker.error());
+        }
         sending.on_failure = [failures = failures.get()](const ilp::IlpFailure& failure) { failures->add(failure); };
         auto client = ilp::IlpClient::create(loop->context(), endpoint, std::move(sending));
         if (!client) {
             return std::unexpected(client.error());
         }
-        auto exec = https::HttpsClient::create(home, {.host = endpoint.host, .port = endpoint.port},
-                                               {.tls = options.tls, .connect_timeout = options.connect_timeout, .request_timeout = options.request_timeout,
-                                                .ca_certificates = options.ca_certificates});
-        if (!exec) {
-            return std::unexpected(exec.error());
-        }
-        return std::unique_ptr<TsdbSink>(new TsdbSink(home, std::move(loop), std::move(failures), std::move(*client), std::move(*exec), ilp::ilp_authorization(options),
-                                                      reporter, std::move(config)));
+        return std::unique_ptr<TsdbSink>(
+            new TsdbSink(home, std::move(loop), std::move(failures), std::move(*client), std::move(*maker), reporter, std::move(config)));
     }
 
     TsdbSink::TsdbSink(const io::IOContext& home, std::unique_ptr<details::SendingLoop> loop, std::unique_ptr<IlpFailures> failures, ilp::IlpClient client,
-                       https::HttpsClient exec, std::string authorization, output::Reporter& reporter, TsdbSinkConfig config):
+                       std::unique_ptr<TableMaker> maker, output::Reporter& reporter, TsdbSinkConfig config):
         _home(home),
         _loop(std::move(loop)),
         _failures(std::move(failures)),
         _client(std::move(client)),
-        _exec(std::move(exec)),
-        _authorization(std::move(authorization)),
+        _maker(std::move(maker)),
         _reporter(reporter),
         _config(std::move(config)),
         _buffer(_client->buffer()),
@@ -53,15 +48,14 @@ namespace scoof::tsdb {
         return _config.table_prefix + std::string(name);
     }
 
-    void TsdbSink::make_tables(std::vector<std::string> statements) {
-        if (!_exec) {
+    void TsdbSink::make_tables(std::vector<TableSchema> tables) {
+        if (!_maker) {
             return; // made already
         }
-        _setup = std::make_unique<TableSetup>(_home, std::move(*_exec), _authorization, std::move(statements), _reporter, _config.setup_retry, [this] {
+        _setup = std::make_unique<TableSetup>(_home, std::move(_maker), std::move(tables), _reporter, _config.setup_retry, [this] {
             _ready = true;
             flush();
         });
-        _exec.reset();
     }
 
     void TsdbSink::wrote() {

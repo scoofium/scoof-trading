@@ -18,7 +18,7 @@
 #include "model/position/MarkedPosition.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
-#include "tsdb/ddl/CreateTable.h"
+#include "tsdb/table/TableSchemas.h"
 #include "tsdb/table/TsdbTables.h"
 
 namespace scoof::robot {
@@ -46,7 +46,7 @@ namespace scoof::robot {
         _fills(sink.table(tsdb::TsdbTable<OrderFilled>::table)),
         _orders(sink.table(tsdb::TsdbTable<Order>::table)),
         _positions(sink.table(tsdb::TsdbTable<MarkedPosition>::table)) {
-        _sink.make_tables(create_tables());
+        _sink.make_tables(tables());
         _listening = _node.execution().listen_all({
             .on_event = [this](const Order& order, const OrderEvent& event) { on_event(order, event); },
             .on_position = [this](const Position& position) { on_position(position); },
@@ -64,18 +64,17 @@ namespace scoof::robot {
         schedule_positions();
     }
 
-    std::vector<std::string> TsdbWriter::create_tables() const {
-        const auto& options = _sink.config().tables;
-        std::vector<std::string> statements{
-            tsdb::create_table<TradeTick>(_trades, options),         tsdb::create_table<QuoteTick>(_quotes, options),
-            tsdb::create_table<Bar>(_bars, options),                 tsdb::create_table<FundingRate>(_funding, options),
-            tsdb::create_table<Liquidation>(_liquidations, options), tsdb::create_table<OrderFilled>(_fills, options),
-            tsdb::create_table<Order>(_orders, options),             tsdb::create_table<MarkedPosition>(_positions, options),
+    std::vector<tsdb::TableSchema> TsdbWriter::tables() const {
+        std::vector<tsdb::TableSchema> tables{
+            tsdb::table_schema<TradeTick>(_trades),         tsdb::table_schema<QuoteTick>(_quotes),
+            tsdb::table_schema<Bar>(_bars),                 tsdb::table_schema<FundingRate>(_funding),
+            tsdb::table_schema<Liquidation>(_liquidations), tsdb::table_schema<OrderFilled>(_fills),
+            tsdb::table_schema<Order>(_orders),             tsdb::table_schema<MarkedPosition>(_positions),
         };
         if (_sink.config().book_depth > 0) {
-            statements.push_back(tsdb::create_book_table(_books, options));
+            tables.push_back(tsdb::book_table_schema(_books));
         }
-        return statements;
+        return tables;
     }
 
     void TsdbWriter::on_event(const Order& order, const OrderEvent& event) {

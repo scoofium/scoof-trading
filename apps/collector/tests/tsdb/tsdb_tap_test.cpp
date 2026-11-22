@@ -22,8 +22,9 @@
 #include "model/domain/Rate.h"
 #include "model/funding/FundingRate.h"
 #include "output/report/RecordingReporter.h"
+#include "tsdb/questdb/QuestDb.h"
 #include "tsdb/sink/TsdbSink.h"
-#include "support/TsdbTestServer.h"
+#include "support/QuestDbTestServer.h"
 #include "support/collector_test_support.h"
 
 namespace {
@@ -33,12 +34,13 @@ namespace {
     using collector::test::SOL;
     using collector::test::trade;
     using tsdb::TsdbSink;
-    using tsdb::test::TsdbTestServer;
+    using tsdb::test::QuestDbTestServer;
 
     class TsdbTapTest: public testing::Test {
     protected:
         TsdbSink& sink() {
-            auto made = TsdbSink::create(context, {.host = "localhost", .port = tsdb.port()}, {.retry_timeout = 0ms}, reporter, {.table_prefix = "rec_", .flush_every = 0ms});
+            auto made = TsdbSink::create(context, tsdb::questdb::QuestDb(), {.host = "localhost", .port = tsdb.port()}, {.retry_timeout = 0ms}, reporter,
+                                         {.table_prefix = "rec_", .flush_every = 0ms});
             if (!made) {
                 throw std::system_error(made.error());
             }
@@ -56,7 +58,7 @@ namespace {
             ASSERT_TRUE(_sink->ready());
         }
 
-        TsdbTestServer tsdb;
+        QuestDbTestServer tsdb;
         output::RecordingReporter reporter;
         io::IOContext context;
 
@@ -82,8 +84,8 @@ TEST_F(TsdbTapTest, MakesTheTablesOfTheDataRecordedAndWritesWhatItIsHanded) {
     ASSERT_TRUE(tsdb_sink.flush_and_wait(5s));
 
     const auto lines = tsdb.lines();
-    EXPECT_EQ(TsdbTestServer::count_of(lines, "rec_trades,instrument=SOLUSDT-LINEAR.BYBIT"), 1u) << lines;
-    EXPECT_EQ(TsdbTestServer::count_of(lines, "rec_books,instrument=SOLUSDT-LINEAR.BYBIT"), 1u) << lines;
-    EXPECT_EQ(TsdbTestServer::count_of(lines, "rec_funding,instrument=SOLUSDT-LINEAR.BYBIT"), 1u) << lines;
+    EXPECT_EQ(QuestDbTestServer::count_of(lines, "rec_trades,instrument=SOLUSDT-LINEAR.BYBIT"), 1u) << lines;
+    EXPECT_EQ(QuestDbTestServer::count_of(lines, "rec_books,instrument=SOLUSDT-LINEAR.BYBIT"), 1u) << lines;
+    EXPECT_EQ(QuestDbTestServer::count_of(lines, "rec_funding,instrument=SOLUSDT-LINEAR.BYBIT"), 1u) << lines;
     EXPECT_TRUE(reporter.lines(output::ReportLevel::error).empty());
 }

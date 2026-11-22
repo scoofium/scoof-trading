@@ -14,6 +14,7 @@
 #include "robot/Robot.h"
 #include "robot/tsdb/TsdbWriterConfig.h"
 #include "tsdb/sink/TsdbSink.h"
+#include "tsdb/table/TableSchema.h"
 
 namespace scoof::robot {
     // Writes what the robot sees and does to a time-series database, through a TsdbSink, whose
@@ -40,10 +41,9 @@ namespace scoof::robot {
         // Writes every position known now, then flushes the sink: as on stopping.
         void finish();
 
-        // The CREATE TABLE of each table it writes, of the sink's prefixed names, as the sink's
-        // config says: what it has the sink make.
+        // Each table it writes, of the sink's prefixed names: what it has the sink make.
         [[nodiscard]]
-        std::vector<std::string> create_tables() const;
+        std::vector<tsdb::TableSchema> tables() const;
 
     private:
         void on_event(const Order& order, const OrderEvent& event);

@@ -5,7 +5,6 @@
 #include <string>
 
 #include "tsdb/book/BookRows.h"
-#include "tsdb/ddl/TableOptions.h"
 
 namespace scoof::tsdb {
     struct TsdbSinkConfig final {
@@ -18,8 +17,6 @@ namespace scoof::tsdb {
         std::size_t max_buffer_bytes = 1024 * 1024;
         // The levels of a side written of each book; none, and no books, if zero.
         std::size_t book_depth = BookRows::DEFAULT_DEPTH;
-        // How the tables are made, unless there are already.
-        TableOptions tables{};
         // How long to wait before making the tables again, after the database refused or was not
         // there.
         std::chrono::milliseconds setup_retry = std::chrono::seconds(5);

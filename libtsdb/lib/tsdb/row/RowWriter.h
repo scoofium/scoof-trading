@@ -121,7 +121,7 @@ namespace scoof::tsdb {
     }
 
     // Writes `item` to `buffer` as a line of `table`, a column for each field of its Schema,
-    // under the field's name, as create_table() makes the table's:
+    // under the field's name, as table_schema() describes the table:
     //
     // - instrument ids, bar types, enums (by the names their to_string() gives), and the text
     //   its TsdbTable names, as symbols;
@@ -132,6 +132,9 @@ namespace scoof::tsdb {
     //
     // The buffer must be of protocol v3, for the decimals. A line it refuses, as for a table's
     // name QuestDB does not take, is refused whole, with why.
+    //
+    // These encodings, v3's decimals and timestamps, as v2's arrays of BookRows, are QuestDB's
+    // extensions of ILP: a backend of a database that takes v1 alone would choose them, here.
     template<HasTsdbTable T>
     [[nodiscard]]
     std::expected<void, TsdbError> write_row(ilp::IlpBuffer& buffer, const std::string_view table, const T& item) {

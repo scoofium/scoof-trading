@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <cstdint>
 #include <string_view>
 #include <type_traits>
 
@@ -11,19 +10,10 @@
 #include "model/domain/Timestamp.h"
 #include "model/schema/Schema.h"
 #include "tools/decimal/Fixed.h"
+#include "tsdb/table/ColumnType.h"
 #include "tsdb/table/TsdbTable.h"
 
 namespace scoof::tsdb::details {
-    // What a field is written as, which its line and its table's column agree on.
-    enum class ColumnType: std::uint8_t {
-        symbol,
-        decimal,
-        integer,
-        flag,
-        text,
-        time,
-    };
-
     // The column a field's value `V` is written as, none being of the value it may have; a
     // value of text that its table names a symbol is one.
     template<typename V>

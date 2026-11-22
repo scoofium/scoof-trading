@@ -15,6 +15,13 @@ namespace scoof::ilp {
         // does not.
         IlpVersion version = IlpVersion::v3;
 
+        // Where the server takes lines, their designated timestamps in nanoseconds, as IlpBuffer
+        // writes them; and where it says which versions it takes, empty if it says nothing, when
+        // `version` is taken as given. The defaults are QuestDB's; another database's are its
+        // backend's to set (libtsdb's TsdbBackend::ilp_options()).
+        std::string write_target = "/write?precision=n";
+        std::string settings_target = "/settings";
+
         // Over TLS, checking the server's certificate as the HTTPS client does; off, plain HTTP,
         // as QuestDB serves by default.
         bool tls = false;

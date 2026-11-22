@@ -60,6 +60,7 @@
 #include "output/report/ReportLevel.h"
 #include "output/report/Reporter.h"
 #include "store/recording/RecordingLayout.h"
+#include "tsdb/questdb/QuestDb.h"
 #include "tsdb/sink/TsdbSink.h"
 
 namespace {
@@ -213,8 +214,9 @@ int main(const int argc, char** argv) {
         reporter.info("writing how the recording goes to Redis at {}:{}, under {}:", options->redis_host, options->redis_port, options->redis_prefix);
     }
     collector::MarketCollector market({.directory = options->out, .period = options->period});
-    // The database --tsdb names, if it names one: before the feed, whose callbacks write to it,
-    // and closed, what is left sent, once the recording is over.
+    // The database --tsdb names, if it names one, a QuestDB, the one database the program knows:
+    // before the feed, whose callbacks write to it, and closed, what is left sent, once the
+    // recording is over.
     std::unique_ptr<scoof::tsdb::TsdbSink> sink;
     std::unique_ptr<collector::TsdbTap> tap;
     if (!options->tsdb_host.empty()) {
@@ -223,8 +225,8 @@ int main(const int argc, char** argv) {
         tsdb.username = cli::environment_value(env, "SCOOF_TSDB_USER").value_or("");
         tsdb.password = cli::environment_value(env, "SCOOF_TSDB_PASSWORD").value_or("");
         tsdb.token = cli::environment_value(env, "SCOOF_TSDB_TOKEN").value_or("");
-        auto made = scoof::tsdb::TsdbSink::create(context, {.host = options->tsdb_host, .port = options->tsdb_port}, tsdb, reporter,
-                                                  {.table_prefix = options->tsdb_prefix});
+        auto made = scoof::tsdb::TsdbSink::create(context, scoof::tsdb::questdb::QuestDb(), {.host = options->tsdb_host, .port = options->tsdb_port}, tsdb,
+                                                  reporter, {.table_prefix = options->tsdb_prefix});
         if (!made) {
             std::println(stderr, "error: no tsdb client of {}:{}: {}", options->tsdb_host, options->tsdb_port, made.error().message());
             return 1;

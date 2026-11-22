@@ -17,11 +17,6 @@ namespace scoof::ilp::detail {
     namespace asio = boost::asio;
 
     namespace {
-        // Where QuestDB takes lines, their designated timestamps in nanoseconds, as IlpBuffer
-        // writes them; and where it says what it takes.
-        constexpr std::string_view WRITE_TARGET = "/write?precision=n";
-        constexpr std::string_view SETTINGS_TARGET = "/settings";
-
         // The statuses of a server that may answer otherwise if asked again, as QuestDB's own
         // clients take them: unavailable, overloaded, out of space, timed out.
         [[nodiscard]]
@@ -69,7 +64,13 @@ namespace scoof::ilp::detail {
         _http(std::move(http)),
         _options(std::move(options)),
         _authorization(ilp_authorization(_options)),
-        _retry_timer(_io) {}
+        _retry_timer(_io) {
+        if (_options.settings_target.empty()) {
+            // A server that says nothing of its versions is taken to take the client's.
+            _settings = Settings::known;
+            _version_taken = true;
+        }
+    }
 
     void Sender::on_loop(std::move_only_function<void(Sender&)> work) {
         if (_io.get_executor().running_in_this_thread()) {
@@ -205,7 +206,7 @@ namespace scoof::ilp::detail {
     void Sender::attempt() {
         if (_settings == Settings::unknown) {
             _settings = Settings::fetching;
-            _http->request({.target = std::string(SETTINGS_TARGET), .headers = headers()},
+            _http->request({.target = _options.settings_target, .headers = headers()},
                            [weak = weak_from_this()](https::HttpsResult result, https::HttpsConnection) {
                                if (const auto self = weak.lock()) {
                                    self->on_settings(std::move(result));
@@ -230,7 +231,7 @@ namespace scoof::ilp::detail {
         }
         auto request_headers = headers();
         request_headers.push_back({"Content-Type", "text/plain; charset=utf-8"});
-        _http->request({.method = https::HttpMethod::post, .target = std::string(WRITE_TARGET), .headers = std::move(request_headers), .body = _batch->body},
+        _http->request({.method = https::HttpMethod::post, .target = _options.write_target, .headers = std::move(request_headers), .body = _batch->body},
                        [weak = weak_from_this()](https::HttpsResult result, https::HttpsConnection) {
                            if (const auto self = weak.lock()) {
                                self->on_written(std::move(result));

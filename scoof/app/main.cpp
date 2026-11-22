@@ -36,6 +36,7 @@
 #include "robot/strategy/StrategyRegistry.h"
 #include "robot/tsdb/TsdbAddon.h"
 #include "scoof/strategy/BuiltinStrategies.h"
+#include "tsdb/questdb/QuestDb.h"
 
 namespace {
     // The venues this program trades on, by name: the only place that knows them all.
@@ -76,7 +77,8 @@ namespace {
         return value != nullptr ? std::string(value) : std::string();
     }
 
-    // What writes to the database --tsdb names, if it names one.
+    // What writes to the database --tsdb names, if it names one: a QuestDB, the one database
+    // the program knows.
     scoof::robot::RobotAddonFactory tsdb_addon(const scoof::robot::RobotOptions& options, const scoof::io::IOContext& context) {
         if (options.tsdb_host.empty()) {
             return {};
@@ -85,7 +87,8 @@ namespace {
         tsdb.username = from_environment("SCOOF_TSDB_USER");
         tsdb.password = from_environment("SCOOF_TSDB_PASSWORD");
         tsdb.token = from_environment("SCOOF_TSDB_TOKEN");
-        return scoof::robot::tsdb_addon(context, {.host = options.tsdb_host, .port = options.tsdb_port}, std::move(tsdb), {.table_prefix = options.tsdb_prefix});
+        return scoof::robot::tsdb_addon(context, std::make_shared<const scoof::tsdb::questdb::QuestDb>(), {.host = options.tsdb_host, .port = options.tsdb_port},
+                                        std::move(tsdb), {.table_prefix = options.tsdb_prefix});
     }
 }
 

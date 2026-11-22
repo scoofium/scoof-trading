@@ -33,10 +33,11 @@ namespace scoof::robot {
         };
     }
 
-    RobotAddonFactory tsdb_addon(const io::IOContext& context, ilp::IlpEndpoint endpoint, ilp::IlpOptions options, tsdb::TsdbSinkConfig sink, TsdbWriterConfig writer) {
-        return [&context, endpoint = std::move(endpoint), options = std::move(options), sink = std::move(sink), writer](Node& node, const RobotRun&,
-                                                                                                                      output::Reporter& reporter) -> std::unique_ptr<RobotAddon> {
-            auto made = tsdb::TsdbSink::create(context, endpoint, options, reporter, sink);
+    RobotAddonFactory tsdb_addon(const io::IOContext& context, std::shared_ptr<const tsdb::TsdbBackend> backend, ilp::IlpEndpoint endpoint, ilp::IlpOptions options,
+                                 tsdb::TsdbSinkConfig sink, TsdbWriterConfig writer) {
+        return [&context, backend = std::move(backend), endpoint = std::move(endpoint), options = std::move(options), sink = std::move(sink),
+                writer](Node& node, const RobotRun&, output::Reporter& reporter) -> std::unique_ptr<RobotAddon> {
+            auto made = tsdb::TsdbSink::create(context, *backend, endpoint, options, reporter, sink);
             if (!made) {
                 reporter.error("error: no tsdb client of {}:{}: {}", endpoint.host, endpoint.port, made.error().message());
                 return nullptr;

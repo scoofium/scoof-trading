@@ -2,27 +2,29 @@
 
 #include <chrono>
 #include <cstddef>
+#include <expected>
 #include <functional>
-#include <string>
+#include <memory>
 #include <vector>
 
-#include "connect/https/HttpsClient.h"
-#include "connect/https/message/HttpsResult.h"
 #include "connect/io/IOContext.h"
 #include "connect/io/Timer.h"
 #include "output/report/Reporter.h"
+#include "tsdb/backend/TableError.h"
+#include "tsdb/backend/TableMaker.h"
+#include "tsdb/table/TableSchema.h"
 
 namespace scoof::tsdb {
-    // Makes QuestDB's tables, through its /exec, a statement at a time, each CREATE TABLE IF NOT
-    // EXISTS: a table already there is kept as it is. Once all are made, `on_ready` is called,
-    // once. A statement refused, or a server not there, is told to the reporter, once, and all
-    // are tried again after `retry`, until they are made or the setup is destroyed.
+    // Makes the tables, a table at a time, through a backend's TableMaker, each kept as it is if
+    // the database has it already. Once all are made, `on_ready` is called, once. A table not
+    // made, refused or of a database not there, is told to the reporter, once, and all are tried
+    // again after `retry`, until they are made or the setup is destroyed.
     //
-    // On the context's thread: its client's, whose handlers it is called back from. `reporter`
+    // On the context's thread: the maker's, whose answers it is called back with. `reporter`
     // must outlive it.
     class TableSetup final {
     public:
-        TableSetup(const io::IOContext& context, https::HttpsClient client, std::string authorization, std::vector<std::string> statements, output::Reporter& reporter,
+        TableSetup(const io::IOContext& context, std::unique_ptr<TableMaker> maker, std::vector<TableSchema> tables, output::Reporter& reporter,
                    std::chrono::milliseconds retry, std::move_only_function<void()> on_ready);
 
         TableSetup(const TableSetup&) = delete;
@@ -32,17 +34,16 @@ namespace scoof::tsdb {
 
         [[nodiscard]]
         bool done() const noexcept {
-            return _next == _statements.size();
+            return _next == _tables.size();
         }
 
     private:
-        void send();
-        void on_answer(const https::HttpsResult& result);
+        void make();
+        void on_answer(const std::expected<void, TableError>& made);
 
         const io::IOContext& _context;
-        https::HttpsClient _client;
-        std::string _authorization;
-        std::vector<std::string> _statements;
+        std::unique_ptr<TableMaker> _maker;
+        std::vector<TableSchema> _tables;
         output::Reporter& _reporter;
         std::chrono::milliseconds _retry;
         std::move_only_function<void()> _on_ready;
@@ -50,8 +51,4 @@ namespace scoof::tsdb {
         bool _told{false};
         io::Timer _timer;
     };
-
-    // `text` as a URL's query writes it: all but letters, digits and "-_.~" as %XX.
-    [[nodiscard]]
-    std::string url_encoded(std::string_view text);
 }

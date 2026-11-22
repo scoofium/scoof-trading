@@ -19,6 +19,8 @@
 #include "connect/io/Timer.h"
 #include "model/book/OrderBookDeltas.h"
 #include "output/report/Reporter.h"
+#include "tsdb/backend/TableMaker.h"
+#include "tsdb/backend/TsdbBackend.h"
 #include "tsdb/book/BookRows.h"
 #include "tsdb/error/TsdbError.h"
 #include "tsdb/row/RowWriter.h"
@@ -26,6 +28,7 @@
 #include "tsdb/sink/TableSetup.h"
 #include "tsdb/sink/TsdbSinkConfig.h"
 #include "tsdb/sink/TsdbSinkStats.h"
+#include "tsdb/table/TableSchema.h"
 
 namespace scoof::tsdb {
     namespace details {
@@ -37,20 +40,22 @@ namespace scoof::tsdb {
     // buffer, handed every TsdbSinkConfig::flush_every to an IlpClient that sends from a loop and a
     // thread of the sink's own, so that the home loop never waits for the database.
     //
-    // Lines go only once make_tables() has made the tables, through /exec, as the database would
-    // make those of lines it has no table for itself, of other types; until then a buffer grown
-    // past its largest is dropped. What fails, what is dropped and what is refused is told to the
+    // Lines go only once make_tables() has made the tables, through the backend's TableMaker, as a
+    // database might make those of lines it has no table for itself, of other types; until then a
+    // buffer grown past its largest is dropped. What fails, what is dropped and what is refused is told to the
     // reporter, once each, until lines go and are taken again.
     //
     // On the home loop's thread, but for the client's own; `home` and `reporter` must outlive it.
     // Destroy it, or close() it, on that thread while the loop does not run, or from it.
     class TsdbSink final {
     public:
-        // A sink of the database at `endpoint`. An error when its clients cannot be made, as of TLS
-        // that cannot be set up; a server not there is tried until it is.
+        // A sink of the database at `endpoint`, of `backend`'s kind, which need not outlive the
+        // call: `options` are the program's, to which the backend adds its own. An error when its
+        // clients cannot be made, as of TLS that cannot be set up; a server not there is tried
+        // until it is.
         [[nodiscard]]
-        static std::expected<std::unique_ptr<TsdbSink>, std::error_code> create(const io::IOContext& home, const ilp::IlpEndpoint& endpoint, const ilp::IlpOptions& options,
-                                                                                output::Reporter& reporter, TsdbSinkConfig config = {});
+        static std::expected<std::unique_ptr<TsdbSink>, std::error_code> create(const io::IOContext& home, const TsdbBackend& backend, const ilp::IlpEndpoint& endpoint,
+                                                                                const ilp::IlpOptions& options, output::Reporter& reporter, TsdbSinkConfig config = {});
 
         ~TsdbSink();
 
@@ -61,9 +66,9 @@ namespace scoof::tsdb {
         [[nodiscard]]
         std::string table(std::string_view name) const;
 
-        // Makes the tables of `statements`, each a CREATE TABLE IF NOT EXISTS, until they are;
-        // lines go from then on. Called once.
-        void make_tables(std::vector<std::string> statements);
+        // Makes `tables`, unless the database has them already, until they are; lines go from then
+        // on. Called once.
+        void make_tables(std::vector<TableSchema> tables);
 
         [[nodiscard]]
         bool ready() const noexcept {
@@ -111,7 +116,7 @@ namespace scoof::tsdb {
 
     private:
         TsdbSink(const io::IOContext& home, std::unique_ptr<details::SendingLoop> loop, std::unique_ptr<IlpFailures> failures, ilp::IlpClient client,
-                 https::HttpsClient exec, std::string authorization, output::Reporter& reporter, TsdbSinkConfig config);
+                 std::unique_ptr<TableMaker> maker, output::Reporter& reporter, TsdbSinkConfig config);
 
         void wrote();
         void refused(const TsdbError& error);
@@ -122,8 +127,7 @@ namespace scoof::tsdb {
         std::unique_ptr<details::SendingLoop> _loop;
         std::unique_ptr<IlpFailures> _failures;
         std::optional<ilp::IlpClient> _client; // reset once closed, with its loop stopped
-        std::optional<https::HttpsClient> _exec; // until made the tables' setup's
-        std::string _authorization;
+        std::unique_ptr<TableMaker> _maker; // until made the tables' setup's
         output::Reporter& _reporter;
         TsdbSinkConfig _config;
 

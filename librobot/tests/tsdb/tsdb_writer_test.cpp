@@ -44,8 +44,9 @@
 #include "robot/setup/TradingPlan.h"
 #include "robot/tsdb/TsdbAddon.h"
 #include "robot/tsdb/TsdbWriter.h"
+#include "tsdb/questdb/QuestDb.h"
 #include "tsdb/sink/TsdbSink.h"
-#include "support/TsdbTestServer.h"
+#include "support/QuestDbTestServer.h"
 
 namespace {
     using namespace std::chrono_literals;
@@ -55,7 +56,7 @@ namespace {
     using Node = robot::Node;
     using tsdb::TsdbSink;
     using tsdb::TsdbSinkConfig;
-    using tsdb::test::TsdbTestServer;
+    using tsdb::test::QuestDbTestServer;
     using robot::TsdbWriter;
     using robot::TsdbWriterConfig;
 
@@ -88,7 +89,7 @@ namespace {
     };
 
     std::size_t count_of(const std::string_view text, const std::string_view part) {
-        return TsdbTestServer::count_of(text, part);
+        return QuestDbTestServer::count_of(text, part);
     }
 
     class TsdbWriterTest: public ::testing::Test {
@@ -103,7 +104,7 @@ namespace {
         // A writer through a sink of its own, whose tables are made before it returns.
         TsdbWriter& writer(TsdbSinkConfig sink = {}, TsdbWriterConfig config = {}) {
             sink.flush_every = 0ms; // the tests flush
-            auto made = TsdbSink::create(_context, {.host = "localhost", .port = tsdb.port()}, {.retry_timeout = 0ms}, reporter, std::move(sink));
+            auto made = TsdbSink::create(_context, tsdb::questdb::QuestDb(), {.host = "localhost", .port = tsdb.port()}, {.retry_timeout = 0ms}, reporter, std::move(sink));
             if (!made) {
                 throw std::system_error(made.error());
             }
@@ -175,7 +176,7 @@ namespace {
             return _context;
         }
 
-        TsdbTestServer tsdb;
+        QuestDbTestServer tsdb;
         RecordingReporter reporter;
 
     private:
@@ -234,15 +235,16 @@ TEST_F(TsdbWriterTest, TheTablesArePrefixed) {
     trade(670000);
     drain();
     EXPECT_TRUE(tsdb.lines().starts_with("demo_trades,")) << tsdb.lines();
-    const auto statements = tsdb_writer.create_tables();
-    ASSERT_EQ(statements.size(), 9u);
-    for (const auto& statement: statements) {
-        EXPECT_TRUE(statement.starts_with(R"(CREATE TABLE IF NOT EXISTS "demo_)")) << statement;
+    const auto tables = tsdb_writer.tables();
+    ASSERT_EQ(tables.size(), 9u);
+    for (const auto& table: tables) {
+        EXPECT_TRUE(table.name.starts_with("demo_")) << table.name;
     }
 }
 
 TEST_F(TsdbWriterTest, TheAddonMakesTheTablesThenWritesUntilItIsDestroyed) {
-    const auto factory = robot::tsdb_addon(context(), {.host = "localhost", .port = tsdb.port()}, {}, {.table_prefix = "t_"});
+    const auto factory =
+        robot::tsdb_addon(context(), std::make_shared<const tsdb::questdb::QuestDb>(), {.host = "localhost", .port = tsdb.port()}, {}, {.table_prefix = "t_"});
     const robot::TradingPlan plan{};
     const robot::RobotRun run{.plan = plan, .venue = "bybit", .environment = "demo"};
     auto addon = factory(node(), run, reporter);

@@ -243,6 +243,35 @@ TEST(IlpClientTest, AServerWithoutSettingsTakesTheFirstVersionAlone) {
     }
 }
 
+TEST(IlpClientTest, LinesGoWhereTheOptionsSay) {
+    const HttpTestServer server(questdb);
+    const TestClient test(server.port(), {.write_target = "/api/v2/write?bucket=b&precision=ns"});
+    test.send(line(IlpVersion::v3, "a", 1));
+    test.flush();
+
+    const auto writes = writes_of(server);
+    ASSERT_EQ(writes.size(), 1u);
+    EXPECT_EQ(writes[0].target, "/api/v2/write?bucket=b&precision=ns");
+    EXPECT_TRUE(test.failures.empty());
+}
+
+TEST(IlpClientTest, NoSettingsTargetTakesTheVersionAsGivenWithoutAsking) {
+    // A server with no /settings would lose a v3 batch if it were asked (it is taken as of v1
+    // alone): not being asked, it takes it.
+    const HttpTestServer server([](const HttpReceived& request) -> HttpTestServer::Reply {
+        return HttpTestServer::Respond{.status = request.target == "/settings" ? 404u : 204u};
+    });
+    const TestClient test(server.port(), {.settings_target = ""});
+    test.send(line(IlpVersion::v3, "a", 1));
+    test.flush();
+
+    EXPECT_EQ(settings_asked(server), 0u);
+    const auto writes = writes_of(server);
+    ASSERT_EQ(writes.size(), 1u);
+    EXPECT_EQ(writes[0].body, "a x=1i\n");
+    EXPECT_TRUE(test.failures.empty());
+}
+
 TEST(IlpClientTest, ASettingsWithoutVersionsTakesTheFirstVersionAlone) {
     const HttpTestServer server([](const HttpReceived& request) -> HttpTestServer::Reply {
         if (request.target == "/settings") {

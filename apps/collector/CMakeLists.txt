@@ -59,7 +59,7 @@ strict_build_mode(collector_tsdb)
 if (SCOOF_BUILD_EXAMPLES)
     add_executable(scoof_collector app/main.cpp)
     strict_build_mode(scoof_collector)
-    target_link_libraries(scoof_collector PRIVATE collector collector_redis collector_tsdb adapter_bybit adapter_okx)
+    target_link_libraries(scoof_collector PRIVATE collector collector_redis collector_tsdb tsdb_questdb adapter_bybit adapter_okx)
 endif ()
 
 if (BUILD_TESTING)

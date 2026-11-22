@@ -14,9 +14,9 @@
 #include "HttpTestServer.h"
 
 namespace scoof::tsdb::test {
-    class TsdbTestServer final {
+    class QuestDbTestServer final {
     public:
-        TsdbTestServer():
+        QuestDbTestServer():
             _server([this](const scoof::test::HttpReceived& request) -> scoof::test::HttpTestServer::Reply {
                 using Respond = scoof::test::HttpTestServer::Respond;
                 if (request.target == "/settings") {
