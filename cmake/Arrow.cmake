@@ -136,7 +136,12 @@ if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND CMAKE_CXX_SIMULATE_ID STREQUAL "M
         set(ARROW_C_COMPILER ${SCOOF_ARROW_CLANG_CL})
         set(ARROW_MSVC TRUE)
     endif ()
-    set(ARROW_CLANG_CL_ARGS -DARROW_CXXFLAGS=-msse4.2)
+    # Arrow merges its dependencies into one library with MSVC's lib.exe, which it looks for
+    # beside the compiler, and finds there only from a Visual Studio developer prompt, which a
+    # Clang build does not need: llvm-lib, beside clang-cl, does the same.
+    cmake_path(GET CMAKE_CXX_COMPILER PARENT_PATH clang_dir)
+    find_program(SCOOF_ARROW_LLVM_LIB llvm-lib HINTS ${clang_dir} NO_DEFAULT_PATH REQUIRED)
+    set(ARROW_CLANG_CL_ARGS -DARROW_CXXFLAGS=-msse4.2 -DCMAKE_LIBTOOL=${SCOOF_ARROW_LLVM_LIB})
 endif ()
 
 # What it installs, which the build of every target linking it waits for. Arrow's own

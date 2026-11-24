@@ -99,9 +99,9 @@ namespace {
     // A client of a context of its own, its failures kept.
     class TestClient final {
     public:
-        explicit TestClient(const std::string& port, IlpOptions options = {}) {
+        explicit TestClient(const std::string& port, IlpOptions options = {}, const std::string& host = "localhost") {
             options.on_failure = [this](const IlpFailure& failure) { failures.push_back(failure); };
-            auto created = IlpClient::create(context, IlpEndpoint{.host = "localhost", .port = port}, std::move(options));
+            auto created = IlpClient::create(context, IlpEndpoint{.host = host, .port = port}, std::move(options));
             if (!created) {
                 throw std::system_error(created.error());
             }
@@ -475,7 +475,9 @@ TEST(IlpClientTest, AConnectionLostIsTriedAgain) {
 }
 
 TEST(IlpClientTest, AServerNotThereIsTriedUntilTheRetryTimeout) {
-    const TestClient test(closed_port(), {.retry_timeout = 200ms, .first_backoff = 10ms, .max_backoff = 50ms});
+    // One address, not localhost's two, and a timeout longer than a refused attempt: Windows
+    // takes ~2s to refuse one, which with a shorter timeout would leave no time to try again.
+    const TestClient test(closed_port(), {.retry_timeout = 3s, .first_backoff = 10ms, .max_backoff = 500ms}, "127.0.0.1");
     test.send(line(IlpVersion::v3, "a", 1));
     test.flush();
 

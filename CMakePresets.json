@@ -9,6 +9,8 @@
     {
       "name": "base",
       "hidden": true,
+      "description": "Ninja for every preset: without it, a fresh configure on Windows takes Visual Studio's generator, and its compiler, whatever the preset asks for",
+      "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/${presetName}"
     },
     {
@@ -82,7 +84,6 @@
       "name": "msvc",
       "hidden": true,
       "description": "MSVC, with Ninja; run from a Visual Studio developer prompt, which puts cl, Ninja and the Windows SDK on the path",
-      "generator": "Ninja",
       "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
       "cacheVariables": { "CMAKE_C_COMPILER": "cl", "CMAKE_CXX_COMPILER": "cl" }
     },
