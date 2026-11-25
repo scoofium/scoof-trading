@@ -77,6 +77,7 @@ namespace {
         }
 
         // What is ahead of the order `id`; nothing if it is not known, or the order is gone.
+        [[nodiscard]]
         std::optional<std::uint64_t> ahead(const std::string_view id) const {
             const WorkingOrder* order = matcher.find(*ClientOrderId::from(id));
             return order != nullptr && order->ahead ? std::optional<std::uint64_t>(order->ahead->raw()) : std::nullopt;

@@ -26,7 +26,7 @@ namespace scoof::ui {
         }
         ImGuiID side_node = 0;
         ImGuiID rest_node = 0;
-        static_cast<void>(ImGui::DockBuilderSplitNode(dockspace, details::to_imgui(at), share, &side_node, &rest_node)); // the dockspace's own id: given
+        ImGui::DockBuilderSplitNode(dockspace, details::to_imgui(at), share, &side_node, &rest_node); // the dockspace's own id: given
         ImGui::DockBuilderDockWindow(side.c_str(), side_node);
         ImGui::DockBuilderDockWindow(rest.c_str(), rest_node);
         ImGui::DockBuilderFinish(dockspace);

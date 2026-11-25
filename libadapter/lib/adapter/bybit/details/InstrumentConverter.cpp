@@ -19,6 +19,7 @@ namespace scoof::adapter::bybit::details {
             return info.settle_coin.empty() ? std::string_view(info.quote_coin) : std::string_view(info.settle_coin);
         }
 
+        [[nodiscard]]
         std::optional<InstrumentSpec> spec_of(const api::Category category, const api::InstrumentInfo& info) {
             const auto id = instrument_id(category, info.symbol);
             const auto size_increment = to_quantity(info.qty_step);

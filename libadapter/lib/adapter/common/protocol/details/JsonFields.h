@@ -273,6 +273,7 @@ namespace scoof::protocol::details {
         }
 
     private:
+        [[nodiscard]]
         std::optional<dom::element> lookup(Object& object, const std::string_view key, const bool required) noexcept {
             auto element = object.find(key);
             if (!element && required) {
@@ -281,6 +282,7 @@ namespace scoof::protocol::details {
             return element;
         }
 
+        [[nodiscard]]
         std::optional<std::string_view> text(Object& object, const std::string_view key, const bool required) noexcept {
             const auto element = lookup(object, key, required);
             if (!element) {
@@ -296,6 +298,7 @@ namespace scoof::protocol::details {
 
         // A number, or a string of digits; "" counts as absent unless required.
         template<std::integral I>
+        [[nodiscard]]
         std::optional<I> number_of(Object& object, const std::string_view key, const bool required) noexcept {
             const auto element = lookup(object, key, required);
             if (!element) {
@@ -329,6 +332,7 @@ namespace scoof::protocol::details {
             return value;
         }
 
+        [[nodiscard]]
         std::optional<bool> flag(Object& object, const std::string_view key, const bool required) noexcept {
             const auto element = lookup(object, key, required);
             if (!element) {
@@ -342,6 +346,7 @@ namespace scoof::protocol::details {
             return value;
         }
 
+        [[nodiscard]]
         std::optional<dom::object> as_object(const dom::element element, const std::string_view key) noexcept {
             dom::object result;
             if (element.get_object().get(result) != simdjson::SUCCESS) {
@@ -352,6 +357,7 @@ namespace scoof::protocol::details {
         }
 
         template<NamedEnum E>
+        [[nodiscard]]
         std::optional<E> enum_of(const std::string_view text, const std::string_view key) noexcept {
             const auto value = parse<E>(text);
             if (!value) {

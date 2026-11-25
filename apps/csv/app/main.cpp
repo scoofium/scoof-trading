@@ -26,7 +26,7 @@ int main(const int argc, char** argv) {
         return 0;
     }
     // The rows go through std::cout alone, so it need not keep in step with C's stdout.
-    static_cast<void>(std::ios::sync_with_stdio(false));
+    std::ios::sync_with_stdio(false);
     const auto written = scoof::store::dump_csv(options->files, options->dump, std::cout);
     std::cout.flush();
     if (!written) {

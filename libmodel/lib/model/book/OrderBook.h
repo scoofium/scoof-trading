@@ -41,6 +41,7 @@ namespace scoof {
             OrderBook(spec.id(), spec.price_precision(), spec.size_precision()) {}
 
         // Applies `deltas` whole, after clearing the book for a snapshot, or not at all.
+        [[nodiscard]]
         std::expected<void, BookError> apply(const OrderBookDeltas& deltas);
 
         // Empties the book and forgets its sequence, so that any update applies next, as after

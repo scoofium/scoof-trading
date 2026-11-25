@@ -42,8 +42,8 @@ namespace scoof::io {
         void run() const;
 
         // Runs whatever is ready without blocking and returns the number of handlers run.
-        // Meant for an existing busy-poll loop.
-        [[nodiscard]]
+        // Meant for an existing busy-poll loop. Not [[nodiscard]]: the count says nothing of
+        // whether it worked, and a loop that polls until something happens has no use for it.
         std::size_t poll() const;
 
         // Makes run() return as soon as possible; a later run() or poll() starts it again.

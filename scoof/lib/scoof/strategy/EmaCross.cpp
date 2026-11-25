@@ -122,6 +122,7 @@ namespace scoof::strategies {
         }
 
         // A period of bars: a whole number above zero.
+        [[nodiscard]]
         std::expected<std::size_t, OptionError> period_of(const StrategyValues& values, const std::string_view name) {
             const std::string_view text = text_of(values, name);
             const auto period = whole_number<std::size_t>(text);
@@ -133,6 +134,7 @@ namespace scoof::strategies {
 
         // The terms `values` give; why not, for what is no instrument id, no quantity above
         // zero, no period, or a slow period no longer than the fast.
+        [[nodiscard]]
         std::expected<Terms, OptionError> terms_of(const StrategyValues& values) {
             const std::string_view id = text_of(values, "instrument");
             const auto instrument = InstrumentId::from(id);

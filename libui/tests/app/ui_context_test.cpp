@@ -102,7 +102,7 @@ TEST(UiContextTest, TheLayoutIsKeptInTheSettingsFileForTheNextRun) {
         HeadlessUi ui({1280, 720}, options);
         // A window docked, and another left floating where it was put.
         for (int frame = 0; frame < 3; ++frame) {
-            static_cast<void>(ui.frame([&] {
+            ui.frame([&] {
                 const scoof::ui::DockId dock = scoof::ui::dockspace();
                 ImGui::SetNextWindowDockID(dock.value, ImGuiCond_FirstUseEver);
                 ImGui::Begin("panel");
@@ -111,7 +111,7 @@ TEST(UiContextTest, TheLayoutIsKeptInTheSettingsFileForTheNextRun) {
                 ImGui::SetNextWindowSize({200, 150}, ImGuiCond_FirstUseEver);
                 ImGui::Begin("side");
                 ImGui::End();
-            }));
+            });
         }
     } // written as the context goes
     std::stringstream written;
@@ -125,8 +125,8 @@ TEST(UiContextTest, TheLayoutIsKeptInTheSettingsFileForTheNextRun) {
         ImVec2 side{};
         // Asked for nothing of where they go: the file says it.
         for (int frame = 0; frame < 3; ++frame) {
-            static_cast<void>(ui.frame([&] {
-                static_cast<void>(scoof::ui::dockspace());
+            ui.frame([&] {
+                scoof::ui::dockspace();
                 if (ImGui::Begin("panel")) {
                     docked = ImGui::IsWindowDocked();
                 }
@@ -135,7 +135,7 @@ TEST(UiContextTest, TheLayoutIsKeptInTheSettingsFileForTheNextRun) {
                     side = ImGui::GetWindowPos();
                 }
                 ImGui::End();
-            }));
+            });
         }
         EXPECT_TRUE(docked);
         EXPECT_FLOAT_EQ(side.x, SIDE_AT.x);

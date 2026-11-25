@@ -24,6 +24,7 @@ namespace scoof::robot {
         }
 
         // The parameters of "params": each a string, a number or a boolean, kept as text.
+        [[nodiscard]]
         std::expected<void, OptionError> read_params(json::value value, StrategyValues& params) {
             json::object object;
             if (value.get_object().get(object) != simdjson::SUCCESS) {

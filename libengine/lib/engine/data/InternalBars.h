@@ -137,13 +137,14 @@ namespace scoof {
             const Aggregation& aggregation = it->second;
             if (aggregation.subscribed) {
                 const auto& id = aggregation.type->instrument_id();
+                // Refused only when the ticks' client is gone, and their subscription with it.
                 static_cast<void>(_engine.execute(typename Engine::Unsubscribe{.type = aggregation.source, .key = CString<>(id.value()), .venue = CString<>(id.venue())}));
             }
             _aggregations.erase(it);
         }
 
         void request(const DataRequestId id, const RequestData<Ts...>& /*request*/) override {
-            static_cast<void>(this->handle_response(id, {}));
+            this->handle_response(id, {});
         }
 
         // Bar types being built.

@@ -12,6 +12,7 @@ namespace {
     using namespace scoof::visualizer;
     using scoof::cli::OptionErrc;
 
+    [[nodiscard]]
     std::expected<VisualizerOptions, scoof::cli::OptionError> parse(const std::vector<std::string_view>& args) {
         return parse_visualizer_options(args);
     }

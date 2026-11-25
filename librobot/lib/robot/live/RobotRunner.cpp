@@ -22,12 +22,14 @@ namespace scoof::robot {
         // How often it says what it waits for, until the strategy starts.
         constexpr auto PROGRESS_INTERVAL = 5s;
 
+        [[nodiscard]]
         std::optional<std::string> from_environment(const std::string_view variable) {
             const char* value = std::getenv(std::string(variable).c_str());
             return value != nullptr && *value != '\0' ? std::optional(std::string(value)) : std::nullopt;
         }
 
         // The API key the venue's variables hold; nothing unless each of them is set.
+        [[nodiscard]]
         std::optional<VenueCredentials> credentials_of(const VenueKeyVariables& variables) {
             const auto key = from_environment(variables.key);
             const auto secret = from_environment(variables.secret);

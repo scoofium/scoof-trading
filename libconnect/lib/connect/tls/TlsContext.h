@@ -26,6 +26,7 @@ namespace scoof::tls {
     //
     // Must be fully set up before a stream is built from it: the SSL object copies the
     // verify mode when it is created, so later changes would not apply.
+    [[nodiscard]]
     std::expected<boost::asio::ssl::context, TlsSetupError> make_tls_context(std::string_view ca_certificates = {});
 
     // Prepares a newly connected client stream for its handshake with `host`: sends the name

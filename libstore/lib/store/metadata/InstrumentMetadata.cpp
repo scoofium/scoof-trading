@@ -139,6 +139,7 @@ namespace scoof::store {
         };
 
         // The spec every kind has.
+        [[nodiscard]]
         std::expected<InstrumentSpec, StoreError> spec_from(const Reader& reader) {
             const auto id_text = reader.text("id");
             if (!id_text) {

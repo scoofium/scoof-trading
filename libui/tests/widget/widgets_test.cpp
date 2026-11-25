@@ -24,13 +24,13 @@ namespace {
 TEST(WidgetsTest, APanelIsAWindowWhileItLives) {
     HeadlessUi ui;
     bool open = false;
-    static_cast<void>(ui.frame([&] {
+    ui.frame([&] {
         ui.fill_display_with_next_window();
         const Panel panel{"Title###panel"};
         open = static_cast<bool>(panel);
         text("in it");
         // Ended with it, so that ImGui's stack is as it was: the frame would assert otherwise.
-    }));
+    });
 
     EXPECT_TRUE(open);
     // Known by what follows "###", whatever its title.
@@ -52,7 +52,7 @@ TEST(WidgetsTest, TextIsShownAsItIs) {
         text_faint("faint %%");
     };
     // A window is hidden its first frame, as ImGui sizes it to what it holds.
-    static_cast<void>(ui.frame(texts));
+    ui.frame(texts);
     const auto drawn = ui.frame(texts);
     EXPECT_TRUE(drawn.valid);
     EXPECT_GT(drawn.vertices, 0);
@@ -63,7 +63,7 @@ TEST(WidgetsTest, ARowOfATableIsSelectedByAClick) {
     int clicked = -1;
     ImRect first_row{};
     const auto frame = [&] {
-        static_cast<void>(ui.frame([&] {
+        ui.frame([&] {
             ui.fill_display_with_next_window();
             const Panel panel{"table"};
             if (Table table{"##rows", COLUMNS}) {
@@ -82,7 +82,7 @@ TEST(WidgetsTest, ARowOfATableIsSelectedByAClick) {
                     text(std::to_string(row));
                 }
             }
-        }));
+        });
     };
     frame();
     frame();
@@ -103,7 +103,7 @@ TEST(WidgetsTest, ASmallButtonIsClickedAndATooltipShownOverIt) {
     ImRect button{};
     bool tooltip_shown = false;
     const auto frame = [&] {
-        static_cast<void>(ui.frame([&] {
+        ui.frame([&] {
             ui.fill_display_with_next_window();
             const Panel panel{"buttons"};
             if (small_button("Rescan")) {
@@ -115,7 +115,7 @@ TEST(WidgetsTest, ASmallButtonIsClickedAndATooltipShownOverIt) {
             tooltip_shown = shown != nullptr && shown->Active;
             same_line();
             text("beside it");
-        }));
+        });
     };
     frame();
     ui.move_mouse(button.GetCenter().x, button.GetCenter().y);

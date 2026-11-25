@@ -128,6 +128,7 @@ namespace scoof::adapter::okx {
             std::string_view bar;
             std::string topic;
         };
+        [[nodiscard]]
         std::optional<CandleBars> candle_bars(const BarType* type) const;
 
         bool change(std::string_view instrument_id, std::string_view channel, StreamKind kind, FeedData data, bool subscribe);

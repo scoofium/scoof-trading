@@ -55,7 +55,7 @@ namespace {
         }
 
         void request(const scoof::DataRequestId id, const Engine::DataRequest&) override {
-            static_cast<void>(handle_response(id, {}));
+            handle_response(id, {});
         }
 
     private:

@@ -67,7 +67,7 @@ namespace scoof::sim {
             if (request.limit && answer.size() > *request.limit) {
                 answer.erase(answer.begin(), answer.end() - static_cast<std::ptrdiff_t>(*request.limit));
             }
-            static_cast<void>(this->handle_response(id, answer));
+            this->handle_response(id, answer);
         }
 
         // Keeps `item`, replayed, for the requests to come, and gives it back as kept: taken

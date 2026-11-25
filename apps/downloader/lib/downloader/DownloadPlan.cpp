@@ -14,6 +14,7 @@
 namespace scoof::downloader {
     namespace {
         // The instruments `options` ask for, read, each as often as it is given.
+        [[nodiscard]]
         std::expected<std::vector<InstrumentId>, cli::OptionError> instruments_of(const DownloaderOptions& options, const std::string_view default_instrument) {
             std::vector<std::string_view> ids(options.instruments.begin(), options.instruments.end());
             if (ids.empty()) {

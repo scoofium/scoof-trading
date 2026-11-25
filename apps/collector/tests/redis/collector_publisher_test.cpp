@@ -54,6 +54,7 @@ namespace {
 
     // The value following `name` among a command's arguments, from the third on: a hash's
     // field, or an entry's.
+    [[nodiscard]]
     std::optional<std::string> field(const RedisTestServer::Command& command, const std::string_view name) {
         for (std::size_t i = 2; i + 1 < command.args.size(); i += 1) {
             if (command.args[i] == name) {
@@ -108,7 +109,7 @@ namespace {
                 }
                 return out;
             };
-            static_cast<void>(poll_until([&] { return of_key().size() >= count; }));
+            poll_until([&] { return of_key().size() >= count; });
             return of_key();
         }
 

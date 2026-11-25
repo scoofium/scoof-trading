@@ -176,7 +176,7 @@ namespace {
             },
             {.ca_certificates = ca});
         while (!done) {
-            (void)context.poll();
+            context.poll();
         }
         report(std::format("ws round trip {}B", size), samples);
     }
@@ -209,7 +209,7 @@ namespace {
             },
             {.ca_certificates = ca});
         while (!done) {
-            (void)context.poll();
+            context.poll();
         }
         const double seconds = std::chrono::duration<double>(elapsed).count();
         std::println("{:<28} n={:<7} {:8.0f} msg/s  total={:.1f}ms", std::format("ws burst echo {}B", size), count,
@@ -228,7 +228,7 @@ namespace {
             client->request({.target = "/api/v3/ticker/price?symbol=BTCUSDT", .headers = {{"X-MBX-APIKEY", "key"}}},
                             [&](const scoof::https::HttpsResult&, scoof::https::HttpsConnection) { done = true; });
             while (!done) {
-                (void)context.poll();
+                context.poll();
             }
             if (i > 0) { // the first one connects
                 samples.push_back(Clock::now() - sent);
@@ -248,7 +248,7 @@ namespace {
             client->request({.target = "/", .headers = {{"Connection", "close"}}},
                             [&](const scoof::https::HttpsResult&, scoof::https::HttpsConnection) { done = true; });
             while (!done) {
-                (void)context.poll();
+                context.poll();
             }
             samples.push_back(Clock::now() - sent);
         }

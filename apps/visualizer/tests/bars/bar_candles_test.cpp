@@ -27,6 +27,7 @@ namespace {
         return BarRequest{.data = root, .instrument = BTC_MINUTES.instrument_id(), .bars = BTC_MINUTES.spec()};
     }
 
+    [[nodiscard]]
     std::expected<LoadedCandles, VisualizerError> load(const BarRequest& request) {
         LoadProgress progress;
         auto loaded = load_candles(request, std::stop_token(), progress);

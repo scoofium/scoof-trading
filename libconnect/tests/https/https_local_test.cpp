@@ -326,7 +326,6 @@ namespace {
             });
         }
 
-        [[nodiscard]]
         std::size_t poll() const {
             return _context->poll();
         }
@@ -1001,7 +1000,7 @@ TEST_F(HttpsLocalTest, PollDrivesRequestsWithoutBlocking) {
 
     const auto deadline = std::chrono::steady_clock::now() + 10s;
     while (!result && std::chrono::steady_clock::now() < deadline) {
-        static_cast<void>(client.poll());
+        client.poll();
         std::this_thread::sleep_for(1ms);
     }
 
@@ -1035,7 +1034,7 @@ TEST_F(HttpsLocalTest, DestroyingTheClientWithARequestInFlightIsSafe) {
         client.request({.target = "/queued"}, [&called](HttpsResult, HttpsConnection) { called = true; });
         const auto deadline = std::chrono::steady_clock::now() + 10s;
         while (server.received().empty() && std::chrono::steady_clock::now() < deadline) {
-            static_cast<void>(client.poll());
+            client.poll();
             std::this_thread::sleep_for(1ms);
         }
         ASSERT_EQ(server.received().size(), 1u);
@@ -1053,7 +1052,7 @@ TEST_F(HttpsLocalTest, DestroyedClientNeverCallsBackWhileTheContextRuns) {
         client.request({.target = "/queued"}, [&called](HttpsResult, HttpsConnection) { called = true; });
         const auto deadline = std::chrono::steady_clock::now() + 10s;
         while (server.received().empty() && std::chrono::steady_clock::now() < deadline) {
-            static_cast<void>(context.poll());
+            context.poll();
             std::this_thread::sleep_for(1ms);
         }
         ASSERT_EQ(server.received().size(), 1u);

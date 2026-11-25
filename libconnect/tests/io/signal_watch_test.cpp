@@ -23,7 +23,7 @@ namespace {
     bool run_until(const IOContext& context, const std::function<bool()>& done) {
         const auto deadline = std::chrono::steady_clock::now() + 5s;
         while (!done() && std::chrono::steady_clock::now() < deadline) {
-            static_cast<void>(context.poll());
+            context.poll();
             std::this_thread::sleep_for(1ms);
         }
         return done();
@@ -33,7 +33,7 @@ namespace {
     void settle(const IOContext& context) {
         const auto until = std::chrono::steady_clock::now() + 50ms;
         while (std::chrono::steady_clock::now() < until) {
-            static_cast<void>(context.poll());
+            context.poll();
             std::this_thread::sleep_for(1ms);
         }
     }

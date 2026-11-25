@@ -110,7 +110,10 @@ static void BM_Send(benchmark::State& state) {
     std::vector<std::string> names;
     for (std::int64_t i = 0; i < state.range(0); ++i) {
         names.push_back("exec.binance.account-" + std::to_string(i));
-        static_cast<void>(bus.register_endpoint<Quote>(names.back(), [&sink](const Quote& q) { sink += q.px; }));
+        if (!bus.register_endpoint<Quote>(names.back(), [&sink](const Quote& q) { sink += q.px; })) {
+            state.SkipWithError("an endpoint refused");
+            return;
+        }
     }
     std::size_t next = 0;
     for (auto _: state) {
@@ -126,9 +129,13 @@ BENCHMARK(BM_Send)->Arg(4)->Arg(256);
 static void BM_RequestResponse(benchmark::State& state) {
     Bus bus;
     std::int64_t sink = 0;
-    static_cast<void>(bus.register_service<Quote, Quote>("data.history.quotes", [](const Quote& q, Bus::Responder<Quote> reply) {
+    const bool registered = bus.register_service<Quote, Quote>("data.history.quotes", [](const Quote& q, Bus::Responder<Quote> reply) {
         reply(Quote{q.px + 1});
-    }));
+    });
+    if (!registered) {
+        state.SkipWithError("the service refused");
+        return;
+    }
     for (auto _: state) {
         benchmark::DoNotOptimize(bus.request<Quote>("data.history.quotes", Quote{1}, [&sink](const Quote& q) { sink += q.px; }));
     }
@@ -189,7 +196,10 @@ static void BM_SendEndpointHandle(benchmark::State& state) {
     std::vector<scoof::Endpoint<Quote>> endpoints;
     for (std::int64_t i = 0; i < state.range(0); ++i) {
         const auto name = "exec.binance.account-" + std::to_string(i);
-        static_cast<void>(bus.register_endpoint<Quote>(name, [&sink](const Quote& q) { sink += q.px; }));
+        if (!bus.register_endpoint<Quote>(name, [&sink](const Quote& q) { sink += q.px; })) {
+            state.SkipWithError("an endpoint refused");
+            return;
+        }
         endpoints.emplace_back(name);
     }
     std::size_t next = 0;

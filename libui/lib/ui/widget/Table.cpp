@@ -29,6 +29,6 @@ namespace scoof::ui {
     }
 
     void Table::next_cell() {
-        static_cast<void>(ImGui::TableNextColumn()); // false of a cell out of sight, which is drawn all the same
+        ImGui::TableNextColumn(); // false of a cell out of sight, which is drawn all the same
     }
 }

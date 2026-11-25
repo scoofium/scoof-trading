@@ -57,6 +57,7 @@ namespace scoof::store {
 
         // A value of a TIMESTAMP column of `unit`, to the millisecond, earlier where it falls
         // between two.
+        [[nodiscard]]
         std::optional<Milliseconds> to_time(const std::int64_t count, const parquet::LogicalType::TimeUnit::unit unit) {
             using namespace std::chrono;
             switch (unit) {

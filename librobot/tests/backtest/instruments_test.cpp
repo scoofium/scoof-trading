@@ -35,6 +35,7 @@ namespace {
 
     // A venue whose saved response is an instrument id a line, each a perpetual at tenths and
     // thousandths; "garbage" is not one of its responses.
+    [[nodiscard]]
     std::expected<void, InstrumentsError> read_lines(const InstrumentId&, const std::span<const std::string_view> responses, scoof::Instruments& instruments) {
         const auto usdt = *scoof::Currency::from(8, "USDT");
         for (const std::string_view response: responses) {

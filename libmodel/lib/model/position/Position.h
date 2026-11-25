@@ -77,9 +77,11 @@ namespace scoof {
         bool matches(const PositionSnapshot& snapshot) const noexcept;
 
         // Opens, adds to, reduces, closes or reverses the position by `fill`, or refuses it.
+        [[nodiscard]]
         std::expected<void, PositionError> apply(const OrderFilled& fill);
 
         // Adds `payment` to the funding the position has had; it moves nothing else.
+        [[nodiscard]]
         std::expected<void, PositionError> apply(const FundingPayment& payment);
 
         [[nodiscard]]

@@ -40,6 +40,7 @@ namespace {
     using tsdb::test::QuestDbTestServer;
 
     // What the maker answers of `table`, the loop run until it does.
+    [[nodiscard]]
     std::expected<void, TableError> make(const io::IOContext& context, tsdb::TableMaker& maker, const tsdb::TableSchema& table) {
         std::optional<std::expected<void, TableError>> answer;
         maker.make(table, [&](std::expected<void, TableError> made) {

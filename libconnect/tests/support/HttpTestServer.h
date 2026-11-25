@@ -178,7 +178,7 @@ namespace scoof::test {
 
         static void drop(const ConnectionPtr& connection) {
             error_code ignored;
-            static_cast<void>(connection->stream.socket().close(ignored)); // the error is in `ignored`
+            connection->stream.socket().close(ignored); // the error is in `ignored`
         }
 
         Script _script;

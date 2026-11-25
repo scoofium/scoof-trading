@@ -50,7 +50,7 @@ namespace {
         void run_until(Done&& done) {
             const auto deadline = std::chrono::steady_clock::now() + 45s;
             while (std::chrono::steady_clock::now() < deadline && !done()) {
-                static_cast<void>(context.poll());
+                context.poll();
                 std::this_thread::sleep_for(1ms);
             }
         }
@@ -144,7 +144,7 @@ TEST(OkxMarketFeedNetworkTest, OrderBooksStayInSync) {
 
     const auto deadline = std::chrono::steady_clock::now() + 60s;
     while (std::chrono::steady_clock::now() < deadline && feed.stats().books < 100) {
-        static_cast<void>(context.poll());
+        context.poll();
         std::this_thread::sleep_for(1ms);
         if (feed.stats().disconnects > 0 && feed.stats().messages == 0) {
             break; // never got through
@@ -188,7 +188,7 @@ TEST(OkxMarketFeedNetworkTest, AChannelOkxHasNotIsDropped) {
 
     const auto deadline = std::chrono::steady_clock::now() + 60s;
     while (std::chrono::steady_clock::now() < deadline && (quotes < 5 || refused.empty())) {
-        static_cast<void>(context.poll());
+        context.poll();
         std::this_thread::sleep_for(1ms);
         if (feed.stats().disconnects > 0 && feed.stats().messages == 0) {
             break; // never got through
@@ -221,7 +221,7 @@ TEST(OkxMarketFeedNetworkTest, FundingRatesComeFromTheirChannel) {
 
     const auto deadline = std::chrono::steady_clock::now() + 60s;
     while (std::chrono::steady_clock::now() < deadline && rates.empty()) {
-        static_cast<void>(context.poll());
+        context.poll();
         std::this_thread::sleep_for(1ms);
         if (feed.stats().disconnects > 0 && feed.stats().messages == 0) {
             break; // never got through

@@ -14,6 +14,7 @@
 namespace scoof::csv {
     namespace {
         // The columns `list` names, comma separated, each once.
+        [[nodiscard]]
         std::expected<std::vector<std::string>, cli::OptionError> columns_list(const std::string_view name, const std::string_view list) {
             const auto parts = cli::list(name, list, "the names of columns");
             if (!parts) {

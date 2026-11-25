@@ -105,6 +105,7 @@ namespace {
         return std::to_string(acceptor.local_endpoint().port());
     }
 
+    [[nodiscard]]
     std::optional<Answer> hang_on(const Command& command, const std::string& name) {
         if (command.args.front() == name) {
             return RedisTestServer::Hang{};

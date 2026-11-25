@@ -21,6 +21,7 @@ namespace scoof::store::details {
         VenueTime ts_venue;
         LocalTime ts_local;
 
+        [[nodiscard]]
         static std::expected<RowHead, StoreError> read(const ParquetRows& rows, const CommonColumns& columns, const InstrumentSource& instrument, const TimeColumns& time,
                                                        const std::chrono::milliseconds last_event) {
             const auto ts_venue = rows.time(columns.ts_venue, time.ts_venue_unit);

@@ -289,6 +289,6 @@ TEST(TableSetupTest, DestroyedItIsCalledBackNoMore) {
     {
         const tsdb::TableSetup setup(context, std::make_unique<FakeTableMaker>(context, tables), named({"a"}), reporter, 20ms, [&] { ready = true; });
     }
-    static_cast<void>(context.poll()); // runs the answer posted, which finds its maker gone
+    context.poll(); // runs the answer posted, which finds its maker gone
     EXPECT_FALSE(ready);
 }

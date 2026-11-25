@@ -27,7 +27,7 @@ namespace {
     // A frame of the viewer's layout: the bar, then the dockspace, then a window docked in it.
     Layout frame_of(HeadlessUi& ui, const bool with_bar) {
         Layout layout;
-        static_cast<void>(ui.frame([&] {
+        ui.frame([&] {
             if (with_bar) {
                 scoof::ui::status_bar([&] {
                     ImGui::TextUnformatted("ready");
@@ -41,7 +41,7 @@ namespace {
                 layout.panel = ImGui::GetCurrentWindow()->Rect();
             }
             ImGui::End();
-        })); // what it drew is not looked at: the windows are
+        }); // what it drew is not looked at: the windows are
         return layout;
     }
 }
@@ -49,7 +49,7 @@ namespace {
 TEST(LayoutTest, AWindowDockedFillsTheViewportAboveTheStatusBar) {
     HeadlessUi ui(SIZE);
     // Docking takes effect a frame after it is asked for.
-    static_cast<void>(frame_of(ui, true));
+    frame_of(ui, true);
     const Layout layout = frame_of(ui, true);
 
     EXPECT_TRUE(layout.in_bar);
@@ -68,7 +68,7 @@ TEST(LayoutTest, AWindowDockedFillsTheViewportAboveTheStatusBar) {
 
 TEST(LayoutTest, WithoutABarTheDockspaceIsTheWholeViewport) {
     HeadlessUi ui(SIZE);
-    static_cast<void>(frame_of(ui, false));
+    frame_of(ui, false);
     const Layout layout = frame_of(ui, false);
 
     EXPECT_TRUE(layout.docked);
@@ -81,7 +81,7 @@ namespace {
     // are not laid out yet; whether it laid them out.
     bool side_by_side_frame(HeadlessUi& ui) {
         bool laid_out = false;
-        static_cast<void>(ui.frame([&] {
+        ui.frame([&] {
             const scoof::ui::DockId dock = scoof::ui::dockspace();
             laid_out = scoof::ui::dock_side_by_side(dock, "side", scoof::ui::Side::left, 0.25f, "rest###rest");
             ImGui::Begin("side");
@@ -89,7 +89,7 @@ namespace {
             // Of another title the next time, but of the same window.
             ImGui::Begin("rest###rest");
             ImGui::End();
-        }));
+        });
         return laid_out;
     }
 }
@@ -116,12 +116,12 @@ TEST(LayoutTest, AWindowTheUserPlacedIsNotDockedForThem) {
     HeadlessUi ui(SIZE);
     // "side" floating where it was put, before there was any side by side: as a layout of
     // ImGui's settings would have it.
-    static_cast<void>(ui.frame([&] {
-        static_cast<void>(scoof::ui::dockspace());
+    ui.frame([&] {
+        scoof::ui::dockspace();
         ImGui::SetNextWindowPos({500, 300});
         ImGui::Begin("side");
         ImGui::End();
-    }));
+    });
 
     EXPECT_FALSE(side_by_side_frame(ui));
     EXPECT_FALSE(side_by_side_frame(ui));

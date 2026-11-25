@@ -77,7 +77,7 @@ namespace {
         void on_order_event(const Order& order, const OrderEvent& event) override {
             const auto* fill = std::get_if<scoof::OrderFilled>(&event);
             if (fill != nullptr && order.side() == OrderSide::Buy) {
-                static_cast<void>(limit(btc(), OrderSide::Sell, fill->last_quantity, fill->last_price + Price(1000, 1)));
+                EXPECT_TRUE(limit(btc(), OrderSide::Sell, fill->last_quantity, fill->last_price + Price(1000, 1)).has_value());
             }
         }
 
@@ -200,7 +200,7 @@ namespace {
         void on_quote(const QuoteTick&) override {
             if (!_bought) {
                 _bought = true;
-                static_cast<void>(market(btc(), OrderSide::Buy, Quantity(100, 3)));
+                EXPECT_TRUE(market(btc(), OrderSide::Buy, Quantity(100, 3)).has_value());
             }
         }
 
@@ -292,7 +292,7 @@ namespace {
         void on_quote(const QuoteTick& /*quote*/) override {
             if (!_entered) {
                 _entered = true;
-                static_cast<void>(market(btc(), OrderSide::Buy, Quantity(100, 3)));
+                EXPECT_TRUE(market(btc(), OrderSide::Buy, Quantity(100, 3)).has_value());
             }
         }
 
@@ -334,7 +334,7 @@ TEST(Backtest, TheEquityCurveHasAPointAtEachFundingCharge) {
     // Bought at 1s; a settled rate at 2s; a forecast at 3s, charged at its time, 6s, on the way
     // to the quote at 8s.
     backtest.add_data(std::vector<FundingBacktest::Data>{quote(650000, 650005, 1s), rate(2s, 2s), rate(6s, 3s), quote(650000, 650005, 8s)});
-    static_cast<void>(backtest.add_strategy(std::make_unique<Hold>(backtest.context())));
+    backtest.add_strategy(std::make_unique<Hold>(backtest.context()));
 
     const auto result = backtest.run();
     ASSERT_EQ(result.venues.size(), 1u);

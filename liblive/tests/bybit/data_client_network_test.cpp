@@ -55,7 +55,7 @@ TEST(BybitDataClientNetworkTest, QuotesAndTradesReachTheEngine) {
 
     const auto deadline = std::chrono::steady_clock::now() + 45s;
     while (std::chrono::steady_clock::now() < deadline && (engine.last<QuoteTick>(key.view()) == nullptr || engine.last<TradeTick>(key.view()) == nullptr)) {
-        static_cast<void>(context.poll());
+        context.poll();
         std::this_thread::sleep_for(1ms);
         if (feed.stats().disconnects > 0 && feed.stats().messages == 0) {
             break; // never got through
@@ -111,7 +111,7 @@ TEST(BybitDataClientNetworkTest, HistoryReachesTheEngine) {
 
     const auto deadline = std::chrono::steady_clock::now() + 45s;
     while (std::chrono::steady_clock::now() < deadline && answers < 2) {
-        static_cast<void>(context.poll());
+        context.poll();
         std::this_thread::sleep_for(1ms);
     }
     if (!feed.ready()) {
@@ -149,7 +149,7 @@ TEST(BybitDataClientNetworkTest, OrderBooksStayInSync) {
 
     const auto deadline = std::chrono::steady_clock::now() + 45s;
     while (std::chrono::steady_clock::now() < deadline && feed.stats().books < 200) {
-        static_cast<void>(context.poll());
+        context.poll();
         std::this_thread::sleep_for(1ms);
         if (feed.stats().disconnects > 0 && feed.stats().messages == 0) {
             break; // never got through
@@ -193,7 +193,7 @@ TEST(BybitDataClientNetworkTest, ATopicBybitHasNotIsDropped) {
 
     const auto deadline = std::chrono::steady_clock::now() + 45s;
     while (std::chrono::steady_clock::now() < deadline && (quotes < 5 || refused.empty())) {
-        static_cast<void>(context.poll());
+        context.poll();
         std::this_thread::sleep_for(1ms);
         if (feed.stats().disconnects > 0 && feed.stats().messages == 0) {
             break; // never got through
@@ -227,7 +227,7 @@ TEST(BybitDataClientNetworkTest, FundingRatesComeFromTheTicker) {
     auto deadline = std::chrono::steady_clock::now() + 45s;
     bool first = false;
     while (std::chrono::steady_clock::now() < deadline) {
-        static_cast<void>(context.poll());
+        context.poll();
         std::this_thread::sleep_for(1ms);
         if (!first && !rates.empty()) {
             first = true;

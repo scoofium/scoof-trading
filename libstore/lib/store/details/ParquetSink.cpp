@@ -39,6 +39,7 @@ namespace scoof::store::details {
 
         // `raw` at `precision` as raw units at `scale`, no coarser; nothing when it does not fit
         // the column's digits.
+        [[nodiscard]]
         std::optional<std::int64_t> rescaled(const Decimal value, const FixedPrecision scale) {
             std::int64_t raw = value.raw;
             for (FixedPrecision p = value.precision; p < scale; ++p) {
@@ -85,6 +86,7 @@ namespace scoof::store::details {
         }
 
         // Sets each decimal column's scale and the schema, from the rows kept.
+        [[nodiscard]]
         std::expected<void, StoreError> start() {
             arrow::FieldVector fields;
             for (Column& column: columns) {
@@ -158,6 +160,7 @@ namespace scoof::store::details {
         }
 
         // Writes the rows kept as a row group.
+        [[nodiscard]]
         std::expected<void, StoreError> flush() {
             if (!writer) {
                 if (auto started = start(); !started) {

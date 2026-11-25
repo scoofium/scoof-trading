@@ -58,6 +58,7 @@ namespace scoof::store {
 
         // The precision of the columns at `positions`, named `names`: the one given, else the
         // finest of their scales.
+        [[nodiscard]]
         std::expected<FixedPrecision, StoreError> precision_of(const details::ParquetRows& rows, const std::optional<FixedPrecision> given,
                                                                const std::initializer_list<std::pair<std::size_t, std::string_view>> columns) {
             if (given) {

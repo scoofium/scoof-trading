@@ -97,7 +97,7 @@ namespace scoof::output {
     }
 
     void AsyncWriter::prepare() {
-        static_cast<void>(ring());
+        ring();
     }
 
     bool AsyncWriter::write(const std::string_view record) {

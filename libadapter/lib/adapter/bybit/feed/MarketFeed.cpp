@@ -28,6 +28,7 @@ namespace scoof::adapter::bybit {
 
         // The symbol of `id`, of a category the feed serves; nothing for an id of another venue,
         // or an option. It views `id`.
+        [[nodiscard]]
         std::optional<BybitSymbol> served_symbol(const InstrumentId& id) noexcept {
             const auto symbol = bybit_symbol(id);
             return symbol && symbol->category != api::Category::Option ? symbol : std::nullopt;

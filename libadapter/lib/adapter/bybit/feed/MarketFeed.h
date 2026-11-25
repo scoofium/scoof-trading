@@ -126,6 +126,7 @@ namespace scoof::adapter::bybit {
             scoof::bybit::KlineInterval interval;
             std::string topic;
         };
+        [[nodiscard]]
         std::optional<KlineBars> kline_bars(const BarType* type) const;
 
         bool change(std::string_view instrument_id, std::string_view topic_prefix, FeedData data, bool subscribe);

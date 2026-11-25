@@ -17,6 +17,7 @@ namespace scoof::live::bybit::details {
             return fixed_cast<Decimal>(price);
         }
 
+        [[nodiscard]]
         std::optional<Decimal> decimal(const Quantity quantity) noexcept {
             return checked_fixed_cast<Decimal>(quantity);
         }
@@ -49,6 +50,7 @@ namespace scoof::live::bybit::details {
         return true;
     }
 
+    [[nodiscard]]
     std::expected<api::PlaceOrder, OrderConversionError> to_place_order(const adapter::bybit::BybitSymbol& symbol, const Order& order) {
         if (symbol.category == api::Category::Option) {
             return std::unexpected(OrderConversionError{OrderConversionErrc::unsupported_instrument, "Bybit's options are not traded by this client"});
@@ -97,6 +99,7 @@ namespace scoof::live::bybit::details {
         return request;
     }
 
+    [[nodiscard]]
     std::expected<api::AmendOrder, OrderConversionError> to_amend_order(const adapter::bybit::BybitSymbol& symbol, const Order& order, const ModifyOrder& command) {
         if (!command.quantity && !command.price && !command.trigger_price) {
             return std::unexpected(OrderConversionError{OrderConversionErrc::nothing_to_amend, "nothing to amend"});

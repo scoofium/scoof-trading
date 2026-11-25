@@ -148,15 +148,15 @@ namespace scoof::https::detail {
         error_code ec;
         const bool was_non_blocking = socket.non_blocking();
         // Each reports what failed in its error_code, which is looked at.
-        static_cast<void>(socket.non_blocking(true, ec));
+        socket.non_blocking(true, ec);
         if (ec) {
             return true; // a socket that cannot be asked is no use for a request
         }
         std::array<char, 1> byte{};
         // The byte, if there is one, stays unread: the connection is dropped either way.
-        static_cast<void>(socket.receive(asio::buffer(byte), tcp::socket::message_peek, ec));
+        socket.receive(asio::buffer(byte), tcp::socket::message_peek, ec);
         error_code restore_ec;
-        static_cast<void>(socket.non_blocking(was_non_blocking, restore_ec));
+        socket.non_blocking(was_non_blocking, restore_ec);
         // Nothing to read yet is a connection still open; the end of the stream, an error, or
         // a byte is one closing or closed.
         const bool open = ec == asio::error::would_block || ec == asio::error::try_again;

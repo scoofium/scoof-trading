@@ -53,7 +53,7 @@ namespace {
 
     // A frame of `chart` filling a window the size of the display.
     void frame_of(HeadlessUi& ui, CandleChart& chart) {
-        static_cast<void>(ui.frame([&] {
+        ui.frame([&] {
             ImGui::SetNextWindowPos({0, 0});
             ImGui::SetNextWindowSize(DISPLAY);
             if (ImGui::Begin("window", nullptr, ImGuiWindowFlags_NoDecoration)) {
@@ -63,7 +63,7 @@ namespace {
                 }
             }
             ImGui::End();
-        })); // what was drawn is looked at through the chart
+        }); // what was drawn is looked at through the chart
     }
 }
 
@@ -207,7 +207,7 @@ TEST(CandleChartTest, TheFitKeyIsNotTheChartsWhileAnotherWindowHasTheMouseAndThe
     CandleChart chart("chart", minutes(1000), narrow());
     // The chart in the left half, another window in the right, focused, under the mouse.
     const auto both = [&] {
-        static_cast<void>(ui.frame([&] {
+        ui.frame([&] {
             ImGui::SetNextWindowPos({0, 0});
             ImGui::SetNextWindowSize({DISPLAY.x / 2, DISPLAY.y});
             if (ImGui::Begin("window", nullptr, ImGuiWindowFlags_NoDecoration)) {
@@ -221,7 +221,7 @@ TEST(CandleChartTest, TheFitKeyIsNotTheChartsWhileAnotherWindowHasTheMouseAndThe
                 ImGui::TextUnformatted("other");
             }
             ImGui::End();
-        })); // what was drawn is looked at through the chart
+        }); // what was drawn is looked at through the chart
     };
     ImGui::GetIO().AddMousePosEvent(DISPLAY.x * 0.75f, DISPLAY.y / 2);
     both();
@@ -241,7 +241,7 @@ TEST(CandleChartTest, TheTimeAxisIsLabelledAsTimeTicksSays) {
     std::vector<std::string> labels;
     // Candles 700 to 999 shown: 11:40 to 16:40 of November 1st.
     for (int frame = 0; frame < 3; ++frame) {
-        static_cast<void>(ui.frame([&] {
+        ui.frame([&] {
             ImGui::SetNextWindowPos({0, 0});
             ImGui::SetNextWindowSize(DISPLAY);
             if (ImGui::Begin("window", nullptr, ImGuiWindowFlags_NoDecoration)) {
@@ -255,7 +255,7 @@ TEST(CandleChartTest, TheTimeAxisIsLabelledAsTimeTicksSays) {
                 }
             }
             ImGui::End();
-        }));
+        });
     }
 
     ASSERT_FALSE(labels.empty());

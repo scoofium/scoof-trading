@@ -12,12 +12,14 @@
 namespace scoof::sim {
     namespace {
         // `balance` plus `amount`, at the precision of `balance`; nothing if it does not fit.
+        [[nodiscard]]
         std::optional<Money> plus(const Money balance, const Money amount) {
             const auto scaled = rescale(amount, balance.precision());
             return scaled ? checked_add(balance, *scaled) : std::nullopt;
         }
 
         // `amount` with the sign of `position`'s side: below zero for a short.
+        [[nodiscard]]
         std::optional<Money> signed_by(const Position& position, const Money amount) {
             return position.side() == PositionSide::Short ? checked_sub(Money(0, amount.precision()), amount) : std::optional(amount);
         }

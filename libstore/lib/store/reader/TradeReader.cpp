@@ -43,6 +43,7 @@ namespace scoof::store {
             });
         }
 
+        [[nodiscard]]
         std::optional<AggressorSide> aggressor_of(const std::string_view text) noexcept {
             if (text.empty()) {
                 return AggressorSide::NoAggressor;

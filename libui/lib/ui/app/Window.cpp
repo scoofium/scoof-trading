@@ -52,18 +52,18 @@ namespace scoof::ui {
         // backend installs its own, which call those they replace, so that ImGui is given
         // every event as before, and the loop knows of each.
         void watch_for_changes(GLFWwindow* window) {
-            static_cast<void>(glfwSetWindowFocusCallback(window, [](GLFWwindow*, int) { mark_changed(); }));
-            static_cast<void>(glfwSetCursorEnterCallback(window, [](GLFWwindow*, int) { mark_changed(); }));
-            static_cast<void>(glfwSetCursorPosCallback(window, [](GLFWwindow*, double, double) { mark_changed(); }));
-            static_cast<void>(glfwSetMouseButtonCallback(window, [](GLFWwindow*, int, int, int) { mark_changed(); }));
-            static_cast<void>(glfwSetScrollCallback(window, [](GLFWwindow*, double, double) { mark_changed(); }));
-            static_cast<void>(glfwSetKeyCallback(window, [](GLFWwindow*, int, int, int, int) { mark_changed(); }));
-            static_cast<void>(glfwSetCharCallback(window, [](GLFWwindow*, unsigned) { mark_changed(); }));
+            glfwSetWindowFocusCallback(window, [](GLFWwindow*, int) { mark_changed(); });
+            glfwSetCursorEnterCallback(window, [](GLFWwindow*, int) { mark_changed(); });
+            glfwSetCursorPosCallback(window, [](GLFWwindow*, double, double) { mark_changed(); });
+            glfwSetMouseButtonCallback(window, [](GLFWwindow*, int, int, int) { mark_changed(); });
+            glfwSetScrollCallback(window, [](GLFWwindow*, double, double) { mark_changed(); });
+            glfwSetKeyCallback(window, [](GLFWwindow*, int, int, int, int) { mark_changed(); });
+            glfwSetCharCallback(window, [](GLFWwindow*, unsigned) { mark_changed(); });
             // ImGui's backend has none of these: they are this window's alone.
-            static_cast<void>(glfwSetFramebufferSizeCallback(window, [](GLFWwindow*, int, int) { mark_changed(); }));
-            static_cast<void>(glfwSetWindowRefreshCallback(window, [](GLFWwindow*) { mark_changed(); }));
-            static_cast<void>(glfwSetWindowIconifyCallback(window, [](GLFWwindow*, int) { mark_changed(); }));
-            static_cast<void>(glfwSetWindowContentScaleCallback(window, [](GLFWwindow*, float, float) { mark_changed(); }));
+            glfwSetFramebufferSizeCallback(window, [](GLFWwindow*, int, int) { mark_changed(); });
+            glfwSetWindowRefreshCallback(window, [](GLFWwindow*) { mark_changed(); });
+            glfwSetWindowIconifyCallback(window, [](GLFWwindow*, int) { mark_changed(); });
+            glfwSetWindowContentScaleCallback(window, [](GLFWwindow*, float, float) { mark_changed(); });
         }
 
         UiError failure(const UiErrc errc, const std::string_view what) {
@@ -119,7 +119,7 @@ namespace scoof::ui {
         // From here on, the state undoes what was done of it, and lets another window open.
         auto state = std::make_unique<details::WindowState>();
         glfw_error.clear();
-        static_cast<void>(glfwSetErrorCallback(record_glfw_error)); // the callback before, GLFW's default of none
+        glfwSetErrorCallback(record_glfw_error); // the callback before, GLFW's default of none
         if (glfwInit() == GLFW_FALSE) {
             return std::unexpected(failure(UiErrc::platform_failed, "GLFW could not be initialised"));
         }

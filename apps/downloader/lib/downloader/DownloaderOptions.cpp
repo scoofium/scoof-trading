@@ -14,6 +14,7 @@ namespace scoof::downloader {
     namespace {
         // The bars `list` names, comma separated, each once. Only bars of a span of time and of
         // the last price: venues have no others, and only those have a number to a day.
+        [[nodiscard]]
         std::expected<std::vector<BarSpecification>, cli::OptionError> bars_list(const std::string_view name, const std::string_view list) {
             const auto parts = cli::list(name, list, "bars, as 1-MINUTE-LAST");
             if (!parts) {

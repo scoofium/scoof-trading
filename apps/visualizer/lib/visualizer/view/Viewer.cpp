@@ -103,7 +103,7 @@ namespace scoof::visualizer {
         const ui::DockId dock = ui::dockspace();
         const std::string chart_window = std::format("{}{}", _session ? _session->title() : std::string("Chart"), CHART_ID);
         // Along the left at first, and after as the user leaves them.
-        static_cast<void>(ui::dock_side_by_side(dock, INSTRUMENTS_WINDOW, ui::Side::left, INSTRUMENTS_SHARE, chart_window)); // laid out or not, they are drawn
+        ui::dock_side_by_side(dock, INSTRUMENTS_WINDOW, ui::Side::left, INSTRUMENTS_SHARE, chart_window); // laid out or not, they are drawn
         draw_instruments();
         if (const ui::Panel chart{chart_window}) {
             if (_session) {
@@ -123,7 +123,7 @@ namespace scoof::visualizer {
             rescan();
         }
         ui::same_line();
-        static_cast<void>(_filter.draw("filter, as BTC or -SWAP")); // read below, changed or not
+        _filter.draw("filter, as BTC or -SWAP"); // read below, changed or not
         if (_scan_error) {
             ui::text(ERROR_COLOUR, _scan_error->detail);
         } else if (_available.empty()) {

@@ -81,6 +81,7 @@ namespace {
     }
 
     // The value of the header `name` of `request`, if it has one.
+    [[nodiscard]]
     std::optional<std::string> header(const HttpsRequest& request, const std::string_view name) {
         for (const auto& [key, value]: request.headers) {
             if (key == name) {

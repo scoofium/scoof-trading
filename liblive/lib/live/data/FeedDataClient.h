@@ -65,7 +65,7 @@ namespace scoof::live {
                     return;
                 }
             }
-            static_cast<void>(this->handle_response(id, {}));
+            this->handle_response(id, {});
         }
 
         [[nodiscard]]
@@ -84,22 +84,22 @@ namespace scoof::live {
         typename Feed::Callbacks callbacks() {
             typename Feed::Callbacks out;
             if constexpr (one_of<QuoteTick, Ts...>) {
-                out.on_quote = [this](const QuoteTick& quote) { static_cast<void>(this->handle_data(typename Base::Data(quote))); };
+                out.on_quote = [this](const QuoteTick& quote) { this->handle_data(typename Base::Data(quote)); };
             }
             if constexpr (one_of<TradeTick, Ts...>) {
-                out.on_trade = [this](const TradeTick& trade) { static_cast<void>(this->handle_data(typename Base::Data(trade))); };
+                out.on_trade = [this](const TradeTick& trade) { this->handle_data(typename Base::Data(trade)); };
             }
             if constexpr (one_of<Bar, Ts...>) {
-                out.on_bar = [this](const Bar& bar) { static_cast<void>(this->handle_data(typename Base::Data(bar))); };
+                out.on_bar = [this](const Bar& bar) { this->handle_data(typename Base::Data(bar)); };
             }
             if constexpr (one_of<OrderBookDeltas, Ts...>) {
-                out.on_book = [this](const OrderBookDeltas& deltas) { static_cast<void>(this->handle_data(typename Base::Data(deltas))); };
+                out.on_book = [this](const OrderBookDeltas& deltas) { this->handle_data(typename Base::Data(deltas)); };
             }
             if constexpr (one_of<FundingRate, Ts...>) {
-                out.on_funding = [this](const FundingRate& funding) { static_cast<void>(this->handle_data(typename Base::Data(funding))); };
+                out.on_funding = [this](const FundingRate& funding) { this->handle_data(typename Base::Data(funding)); };
             }
             if constexpr (one_of<Liquidation, Ts...>) {
-                out.on_liquidation = [this](const Liquidation& liquidation) { static_cast<void>(this->handle_data(typename Base::Data(liquidation))); };
+                out.on_liquidation = [this](const Liquidation& liquidation) { this->handle_data(typename Base::Data(liquidation)); };
             }
             return out;
         }
@@ -109,37 +109,37 @@ namespace scoof::live {
         void change(const DataType<Ts...> type, const std::string_view key, const bool subscribe) {
             if constexpr (one_of<QuoteTick, Ts...>) {
                 if (type.template is<QuoteTick>()) {
-                    static_cast<void>(subscribe ? _feed.subscribe_quotes(key) : _feed.unsubscribe_quotes(key));
+                    subscribe ? _feed.subscribe_quotes(key) : _feed.unsubscribe_quotes(key);
                     return;
                 }
             }
             if constexpr (one_of<TradeTick, Ts...>) {
                 if (type.template is<TradeTick>()) {
-                    static_cast<void>(subscribe ? _feed.subscribe_trades(key) : _feed.unsubscribe_trades(key));
+                    subscribe ? _feed.subscribe_trades(key) : _feed.unsubscribe_trades(key);
                     return;
                 }
             }
             if constexpr (one_of<Bar, Ts...>) {
                 if (type.template is<Bar>()) {
-                    static_cast<void>(subscribe ? _feed.subscribe_bars(key) : _feed.unsubscribe_bars(key));
+                    subscribe ? _feed.subscribe_bars(key) : _feed.unsubscribe_bars(key);
                     return;
                 }
             }
             if constexpr (one_of<OrderBookDeltas, Ts...>) {
                 if (type.template is<OrderBookDeltas>()) {
-                    static_cast<void>(subscribe ? _feed.subscribe_book(key) : _feed.unsubscribe_book(key));
+                    subscribe ? _feed.subscribe_book(key) : _feed.unsubscribe_book(key);
                     return;
                 }
             }
             if constexpr (one_of<FundingRate, Ts...>) {
                 if (type.template is<FundingRate>()) {
-                    static_cast<void>(subscribe ? _feed.subscribe_funding(key) : _feed.unsubscribe_funding(key));
+                    subscribe ? _feed.subscribe_funding(key) : _feed.unsubscribe_funding(key);
                     return;
                 }
             }
             if constexpr (one_of<Liquidation, Ts...>) {
                 if (type.template is<Liquidation>()) {
-                    static_cast<void>(subscribe ? _feed.subscribe_liquidations(key) : _feed.unsubscribe_liquidations(key));
+                    subscribe ? _feed.subscribe_liquidations(key) : _feed.unsubscribe_liquidations(key);
                 }
             }
         }
@@ -153,7 +153,7 @@ namespace scoof::live {
                     data.emplace_back(item);
                 }
             }
-            static_cast<void>(this->handle_response(id, data));
+            this->handle_response(id, data);
         }
 
         Feed _feed;

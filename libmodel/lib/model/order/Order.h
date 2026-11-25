@@ -48,22 +48,31 @@ namespace scoof {
         static std::optional<Order> from(const InstrumentSpec& spec, const OrderParams& params, const LocalTime ts_local);
 
         // Moves the order on by `event`, or refuses it.
+        [[nodiscard]]
         std::expected<void, OrderError> apply(const OrderEvent& event);
 
+        [[nodiscard]]
         std::expected<void, OrderError> apply(const OrderSubmitted& event);
 
+        [[nodiscard]]
         std::expected<void, OrderError> apply(const OrderAccepted& event);
 
+        [[nodiscard]]
         std::expected<void, OrderError> apply(const OrderRejected& event);
 
+        [[nodiscard]]
         std::expected<void, OrderError> apply(const OrderTriggered& event);
 
+        [[nodiscard]]
         std::expected<void, OrderError> apply(const OrderUpdated& event);
 
+        [[nodiscard]]
         std::expected<void, OrderError> apply(const OrderCanceled& event);
 
+        [[nodiscard]]
         std::expected<void, OrderError> apply(const OrderExpired& event);
 
+        [[nodiscard]]
         std::expected<void, OrderError> apply(const OrderFilled& event);
 
         [[nodiscard]]
@@ -214,6 +223,7 @@ namespace scoof {
             _ts_last_local(ts_local) {}
 
         // Moves to `next` when `allowed`, for an event of this order.
+        [[nodiscard]]
         std::expected<void, OrderError> transition(const ClientOrderId& id, std::optional<VenueTime> ts_venue, LocalTime ts_local, bool allowed, OrderStatus next);
 
         OrderParams _params;

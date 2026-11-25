@@ -78,6 +78,7 @@ namespace scoof {
     private:
         // The range of parsed and converted values is symmetric, without the signed minimum,
         // so that negating one cannot overflow.
+        [[nodiscard]]
         static constexpr std::optional<Fixed> make(const std::optional<FixedValue> magnitude, const bool negative, const FixedPrecision precision) noexcept {
             if (!magnitude || *magnitude > static_cast<FixedValue>(std::numeric_limits<Raw>::max())) {
                 return std::nullopt;

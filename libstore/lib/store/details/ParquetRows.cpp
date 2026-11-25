@@ -42,6 +42,7 @@ namespace scoof::store::details {
         // The value at `row` of `array`, where it is stored: in the dictionary, for a dictionary
         // array, which a column is read as when the file's Arrow schema says so, as pandas
         // writes a category column. Nothing for a null.
+        [[nodiscard]]
         std::optional<ParquetRows::Value> value_at(const arrow::Array& array, const std::int64_t row) {
             if (array.IsNull(row)) {
                 return std::nullopt;
@@ -92,6 +93,7 @@ namespace scoof::store::details {
         }
 
         // The integer at `row` of an array of any integer type, if it fits in an int64.
+        [[nodiscard]]
         std::optional<std::int64_t> integer_at(const arrow::Array& array, const std::int64_t row) noexcept {
             switch (array.type_id()) {
                 case arrow::Type::INT8:
@@ -137,6 +139,7 @@ namespace scoof::store::details {
         }
 
         // The scale of a column of `type`, if it is of decimals: a dictionary's by its values'.
+        [[nodiscard]]
         std::optional<std::int32_t> scale_of(const arrow::DataType& type) noexcept {
             if (type.id() == arrow::Type::DICTIONARY) {
                 return scale_of(*static_cast<const arrow::DictionaryType&>(type).value_type());

@@ -24,6 +24,7 @@ namespace scoof::adapter::bybit::details {
             return value == api::Side::Buy ? OrderSide::Buy : OrderSide::Sell;
         }
 
+        [[nodiscard]]
         std::optional<ClientOrderId> client_id(const std::string& link_id, const std::string& order_id) {
             return ClientOrderId::from(link_id.empty() ? order_id : link_id);
         }

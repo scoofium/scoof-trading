@@ -40,6 +40,7 @@ namespace {
     }
 
     // The string value of `"key":"..."` in a flat JSON object.
+    [[nodiscard]]
     std::optional<std::string_view> string_field(const std::string_view json, const std::string_view key) {
         const std::string prefix = "\"" + std::string(key) + "\":\"";
         const auto start = json.find(prefix);
@@ -55,6 +56,7 @@ namespace {
         return json.substr(value, end - value);
     }
 
+    [[nodiscard]]
     std::optional<double> number_field(const std::string_view json, const std::string_view key) {
         const auto text = string_field(json, key);
         if (!text) {
@@ -221,7 +223,7 @@ TEST(WSClientTest, PollDrivesConnectionWithoutBlocking) {
 
     const auto deadline = std::chrono::steady_clock::now() + DEADLINE;
     while (rec.closes == 0 && std::chrono::steady_clock::now() < deadline) {
-        static_cast<void>(context.poll());
+        context.poll();
         std::this_thread::yield();
     }
 

@@ -58,7 +58,7 @@ namespace {
         void on_quote(const QuoteTick& quote) override {
             if (!_placed) {
                 _placed = true;
-                static_cast<void>(limit(btc(), OrderSide::Buy, Quantity(1000, 3), quote.bid()));
+                EXPECT_TRUE(limit(btc(), OrderSide::Buy, Quantity(1000, 3), quote.bid()).has_value());
             }
         }
 

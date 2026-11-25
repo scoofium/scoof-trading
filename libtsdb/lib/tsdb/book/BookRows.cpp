@@ -19,7 +19,7 @@ namespace scoof::tsdb {
     }
 
     void BookRows::forget(const InstrumentId& instrument) noexcept {
-        static_cast<void>(_books.erase(instrument)); // none kept is nothing to forget
+        _books.erase(instrument); // none kept is nothing to forget
     }
 
     const OrderBook* BookRows::book(const InstrumentId& instrument) const noexcept {

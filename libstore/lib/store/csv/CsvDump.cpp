@@ -40,6 +40,7 @@ namespace scoof::store {
         }
 
         // The file at `path`, of the columns `names` names, or every one of its own where none.
+        [[nodiscard]]
         std::expected<DumpFile, StoreError> open(const std::filesystem::path& path, const std::vector<std::string>& names) {
             auto input = arrow::io::ReadableFile::Open(path.string());
             if (!input.ok()) {
@@ -86,6 +87,7 @@ namespace scoof::store {
         using Fields = std::vector<std::shared_ptr<arrow::Field>>;
 
         // Whether `file` has the columns `first` had, by name and type, in their order.
+        [[nodiscard]]
         std::expected<void, StoreError> same_columns(const std::filesystem::path& path, const DumpFile& file, const Fields& first, const bool every_column) {
             const auto describe = [](const Fields& of) {
                 std::string out;
@@ -184,6 +186,7 @@ namespace scoof::store {
             }
         }
 
+        [[nodiscard]]
         std::expected<void, StoreError> flush(std::string& lines, std::ostream& out) {
             out.write(lines.data(), static_cast<std::streamsize>(lines.size()));
             lines.clear();

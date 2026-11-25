@@ -13,6 +13,7 @@ namespace scoof::store::details {
     // The current row's value in `column` as an F, a Fixed<> such as Price or Quantity, at
     // `precision`.
     template<typename F>
+    [[nodiscard]]
     std::expected<F, StoreError> fixed_at(const ParquetRows& rows, const std::size_t column, const FixedPrecision precision) {
         const auto text = rows.decimal_text(column);
         if (!text) {

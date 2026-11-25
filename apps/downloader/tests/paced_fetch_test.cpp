@@ -109,6 +109,6 @@ TEST_F(PacedFetchTest, WhatIsWaitingIsForgottenWithTheFetch) {
         ASSERT_EQ(sent.size(), 1u);
     }
     // What runs is the cancelled timer's own handler, which does nothing: how many is not the point.
-    static_cast<void>(context.poll());
+    context.poll();
     EXPECT_EQ(sent.size(), 1u);
 }

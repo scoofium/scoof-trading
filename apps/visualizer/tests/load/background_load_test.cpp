@@ -18,6 +18,7 @@ namespace {
 
     // What `load` came to, waited for some seconds at most.
     template<typename T>
+    [[nodiscard]]
     std::optional<typename BackgroundLoad<T>::Result> wait_for(BackgroundLoad<T>& load) {
         const auto give_up = std::chrono::steady_clock::now() + 20s;
         std::optional<typename BackgroundLoad<T>::Result> result;

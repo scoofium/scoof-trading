@@ -261,7 +261,7 @@ TEST_F(ExecutionTrackerTest, AnOrderPlacedElsewhereIsTrackedFromItsFirstUpdate) 
 
 TEST_F(ExecutionTrackerTest, AnAmendmentUpdatesTheOrder) {
     track_mine();
-    static_cast<void>(tracker.on_order(parse(BybitOrder{}), NOW));
+    tracker.on_order(parse(BybitOrder{}), NOW);
     const auto events = tracker.on_order(parse(BybitOrder{.price = "64990.00", .qty = "0.020", .updated = 1500}), NOW);
     ASSERT_EQ(kinds(events), (Kinds{"updated"}));
     const auto* order = tracker.order(id("my-1"));
@@ -273,7 +273,7 @@ TEST_F(ExecutionTrackerTest, AnAmendmentUpdatesTheOrder) {
 
 TEST_F(ExecutionTrackerTest, ACancelWaitsForTheFillsBeforeIt) {
     track_mine();
-    static_cast<void>(tracker.on_order(parse(BybitOrder{}), NOW));
+    tracker.on_order(parse(BybitOrder{}), NOW);
     // The order stream says 0.004 filled and the rest canceled, before the execution stream says so.
     EXPECT_TRUE(tracker.on_order(parse(BybitOrder{.status = "PartiallyFilledCanceled", .cum_exec = "0.004"}), NOW).empty());
     EXPECT_TRUE(tracker.order(id("my-1"))->is_open());
@@ -328,7 +328,7 @@ TEST_F(ExecutionTrackerTest, OnlyTradesAreFills) {
 TEST_F(ExecutionTrackerTest, ATradeSentTwiceCountsOnce) {
     // As when both "execution" and "execution.fast" are subscribed to.
     track_mine();
-    static_cast<void>(tracker.on_order(parse(BybitOrder{}), NOW));
+    tracker.on_order(parse(BybitOrder{}), NOW);
     ASSERT_EQ(tracker.on_execution(parse(BybitExecution{}), NOW).size(), 1u);
     EXPECT_TRUE(tracker.on_execution(parse(BybitExecution{.fee = "", .type = ""}), NOW).empty());
     EXPECT_EQ(tracker.position(LINEAR)->quantity(), qty(4));
@@ -337,9 +337,9 @@ TEST_F(ExecutionTrackerTest, ATradeSentTwiceCountsOnce) {
 TEST_F(ExecutionTrackerTest, ATradeSentAgainAfterItsOrderClosedCountsOnce) {
     // As a sync after a reconnect may send the fills of an order that closed in the meantime.
     track_mine();
-    static_cast<void>(tracker.on_order(parse(BybitOrder{}), NOW));
+    tracker.on_order(parse(BybitOrder{}), NOW);
     ASSERT_EQ(tracker.on_execution(parse(BybitExecution{.qty = "0.010"}), NOW).size(), 1u);
-    static_cast<void>(tracker.on_order(parse(BybitOrder{.status = "Filled", .cum_exec = "0.010"}), NOW));
+    tracker.on_order(parse(BybitOrder{.status = "Filled", .cum_exec = "0.010"}), NOW);
     ASSERT_EQ(tracker.order(id("my-1"))->status(), OrderStatus::Filled);
 
     EXPECT_TRUE(tracker.on_execution(parse(BybitExecution{.qty = "0.010"}), NOW).empty());
@@ -391,9 +391,9 @@ TEST_F(ExecutionTrackerTest, BybitsPositionSeedsOursAndChecksIt) {
     EXPECT_EQ(position->quantity(), qty(10));
     EXPECT_EQ(position->cost_basis(), Money(65000500, 5)); // 65000.50 * 0.010
 
-    static_cast<void>(tracker.on_position(parse(BybitPosition{}), NOW));
+    ASSERT_TRUE(tracker.on_position(parse(BybitPosition{}), NOW));
     EXPECT_EQ(tracker.stats().position_mismatches, 0u);
-    static_cast<void>(tracker.on_position(parse(BybitPosition{.size = "0.020"}), NOW)); // fills we did not see
+    ASSERT_TRUE(tracker.on_position(parse(BybitPosition{.size = "0.020"}), NOW)); // fills we did not see
     EXPECT_EQ(tracker.stats().position_mismatches, 1u);
     EXPECT_EQ(tracker.position(LINEAR)->quantity(), qty(10)); // ours stays, until reset
     ASSERT_TRUE(tracker.reset_position(*tracker.on_position(parse(BybitPosition{.size = "0.020"}), NOW)));
@@ -428,7 +428,7 @@ namespace {
 }
 
 TEST_F(ExecutionTrackerTest, FundingIsAPaymentAppliedToItsPosition) {
-    static_cast<void>(tracker.on_position(parse(BybitPosition{}), NOW)); // long 0.010
+    ASSERT_TRUE(tracker.on_position(parse(BybitPosition{}), NOW)); // long 0.010
     const auto paid = parse(funding("0.3255", "0.0005"));
     ASSERT_TRUE(ExecutionTracker::is_funding(paid));
 

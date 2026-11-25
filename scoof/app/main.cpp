@@ -40,6 +40,7 @@
 
 namespace {
     // The venues this program trades on, by name: the only place that knows them all.
+    [[nodiscard]]
     std::optional<scoof::robot::RobotVenue> make_venue(const std::string_view name, const scoof::io::IOContext& context) {
         using Types = scoof::robot::RobotTypes;
         if (name == "bybit") {
@@ -57,6 +58,7 @@ namespace {
 
     // The reporter of the options: to the file --log names, each line stamped with its time and
     // errors in it too, else to the standard output. Why not, if the file cannot be opened.
+    [[nodiscard]]
     std::expected<std::unique_ptr<scoof::output::AsyncReporter>, scoof::robot::OptionError> make_reporter(const scoof::robot::RobotOptions& options) {
         using scoof::output::AsyncReporter;
         const auto least = options.quiet ? scoof::output::ReportLevel::info : scoof::output::ReportLevel::detail;

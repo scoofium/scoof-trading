@@ -9,6 +9,7 @@
 namespace scoof {
     namespace {
         // The coin a position in `instrument` holds: a pair's base currency.
+        [[nodiscard]]
         std::optional<Currency> held_of(const Instrument& instrument) noexcept {
             if (const auto* pair = std::get_if<CurrencyPair>(&instrument)) {
                 return pair->base_currency();

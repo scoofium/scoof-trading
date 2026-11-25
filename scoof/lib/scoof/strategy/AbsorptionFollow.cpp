@@ -209,6 +209,7 @@ namespace scoof::strategies {
         }
 
         // A whole number of at least `least`, as seconds or a percentage are given.
+        [[nodiscard]]
         std::expected<std::uint32_t, OptionError> number_of(const StrategyValues& values, const std::string_view name, const std::uint32_t least, const std::string_view what) {
             const std::string_view text = text_of(values, name);
             const auto number = whole_number<std::uint32_t>(text);
@@ -218,6 +219,7 @@ namespace scoof::strategies {
             return *number;
         }
 
+        [[nodiscard]]
         std::expected<Made, OptionError> made_of(const StrategyValues& values) {
             const std::string_view id = text_of(values, "instrument");
             const auto instrument = InstrumentId::from(id);

@@ -11,7 +11,7 @@ namespace scoof::ilp {
         [[nodiscard]]
         std::string base64(const std::string_view text) {
             std::size_t size = 0;
-            static_cast<void>(EVP_EncodedLength(&size, text.size())); // false only past SIZE_MAX
+            EVP_EncodedLength(&size, text.size()); // false only past SIZE_MAX
             std::string encoded(size, '\0');
             const auto written = EVP_EncodeBlock(reinterpret_cast<std::uint8_t*>(encoded.data()), reinterpret_cast<const std::uint8_t*>(text.data()), text.size());
             encoded.resize(written); // without the terminating null EVP_EncodedLength counts

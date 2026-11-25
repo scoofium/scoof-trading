@@ -15,6 +15,7 @@ namespace scoof::adapter::okx::details {
         using protocol::Decimal;
 
         // A size in the model's terms: times `per_contract` for a linear contract.
+        [[nodiscard]]
         std::optional<Quantity> size(const Decimal value, const std::optional<Decimal> per_contract) noexcept {
             const auto base = per_contract ? product(value, *per_contract) : std::optional(value);
             return base ? to_quantity(*base) : std::nullopt;
@@ -33,6 +34,7 @@ namespace scoof::adapter::okx::details {
             return type == api::InstType::Swap || type == api::InstType::Futures;
         }
 
+        [[nodiscard]]
         std::optional<InstrumentSpec> spec_of(const api::InstrumentInfo& info) {
             const auto id = instrument_id(info.inst_id);
             const auto per_contract = base_per_contract(info);

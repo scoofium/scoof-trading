@@ -52,7 +52,7 @@ namespace {
         void on_quote(const QuoteTick&) override {
             if (!_bought) {
                 _bought = true;
-                static_cast<void>(market(btc(), OrderSide::Buy, Quantity(100, 3)));
+                EXPECT_TRUE(market(btc(), OrderSide::Buy, Quantity(100, 3)).has_value());
             }
         }
 

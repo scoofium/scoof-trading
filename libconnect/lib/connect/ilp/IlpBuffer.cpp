@@ -2,6 +2,7 @@
 
 #include <array>
 #include <bit>
+#include <cassert>
 #include <charconv>
 #include <cmath>
 #include <utility>
@@ -115,9 +116,10 @@ namespace scoof::ilp {
         template<typename T>
         void write_decimal_digits(std::string& out, const T value) {
             std::array<char, 24> digits{};
-            const auto [end, ec] = std::to_chars(digits.data(), digits.data() + digits.size(), value);
-            static_cast<void>(ec); // 24 characters hold any 64-bit integer
-            out.append(digits.data(), end);
+            // 24 characters hold any 64-bit integer, so that it cannot run out of room.
+            const auto written = std::to_chars(digits.data(), digits.data() + digits.size(), value);
+            assert(written.ec == std::errc{} && "a 64-bit integer longer than 24 characters");
+            out.append(digits.data(), written.ptr);
         }
 
         // Little-endian, whatever the machine's order, as ILP's binary values are.
@@ -249,9 +251,10 @@ namespace scoof::ilp {
             _bytes.append(value > 0 ? "Infinity" : "-Infinity");
         } else {
             std::array<char, 32> digits{};
-            const auto [end, ec] = std::to_chars(digits.data(), digits.data() + digits.size(), value);
-            static_cast<void>(ec); // 32 characters hold the shortest form of any double
-            _bytes.append(digits.data(), end);
+            // 32 characters hold the shortest form of any double, so that it cannot run out of room.
+            const auto written = std::to_chars(digits.data(), digits.data() + digits.size(), value);
+            assert(written.ec == std::errc{} && "a double longer than 32 characters");
+            _bytes.append(digits.data(), written.ptr);
         }
         return *this;
     }

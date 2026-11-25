@@ -605,11 +605,17 @@ Conventions visible across the code:
 
 - Every function whose result says whether it worked, or is all it does, is `[[nodiscard]]`:
   whatever returns a `std::expected`, a `std::optional`, a `bool` of success, or a value it
-  computes without side effects. Its result is never discarded by accident: a result dropped
-  on purpose is dropped visibly, as `static_cast<void>(call()); // why it may be`, never
-  `(void)` nor a bare call. That holds of what other libraries return too, as
-  `std::filesystem::create_directories()`, whose `false` for a directory there already says
-  nothing that its `std::error_code` does not.
+  computes without side effects. A `std::expected` or a `std::optional` is never dropped:
+  what it says is acted on or passed on, checked by a test (`ASSERT_TRUE`), or, where it
+  cannot fail by construction, `assert`ed (`[[maybe_unused]]`, for the builds without
+  asserts). Only a clean-up with no one left to tell drops it, as below: a close in a
+  destructor, or in giving up a file already failed, and the end of a subscription whose
+  client may be gone with it. Another result of a `[[nodiscard]]` function, a `bool`
+  or a count, dropped on purpose is dropped visibly, as
+  `static_cast<void>(call()); // why it may be`, never `(void)`. A function that is not
+  `[[nodiscard]]`, of this repository or of another library (`std::filesystem::remove()`,
+  Asio's, GLFW's, ImGui's), is called bare, without the cast: there is nothing for it to
+  silence, and the compiler says when that changes.
 - Library code calls the `std::filesystem` functions that take a `std::error_code`, never those
   that throw: an error is a `std::expected` (see the conventions above), and an exception from
   deep in a reader is a crash, not something to tell. Tests may use the throwing ones.

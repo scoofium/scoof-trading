@@ -22,6 +22,7 @@ namespace scoof::live::okx::details {
             return std::holds_alternative<CurrencyPair>(instrument);
         }
 
+        [[nodiscard]]
         std::expected<api::OrderType, OrderConversionError> order_type(const Order& order) {
             switch (order.type()) {
                 case OrderType::Market:
@@ -45,6 +46,7 @@ namespace scoof::live::okx::details {
             return std::unexpected(OrderConversionError{OrderConversionErrc::unsupported_order, "unknown time in force"});
         }
 
+        [[nodiscard]]
         std::expected<Decimal, OrderConversionError> contracts(const Instrument& instrument, const std::string_view inst_id, const Quantity quantity) {
             const auto size = adapter::okx::contracts_of(instrument, quantity);
             if (!size) {
@@ -66,6 +68,7 @@ namespace scoof::live::okx::details {
         return true;
     }
 
+    [[nodiscard]]
     std::expected<api::PlaceOrder, OrderConversionError> to_place_order(const Instrument& instrument, const std::string_view inst_id, const TradeModes& modes,
                                                                const Order& order) {
         const std::string_view id = order.client_order_id().value();
@@ -104,6 +107,7 @@ namespace scoof::live::okx::details {
         return request;
     }
 
+    [[nodiscard]]
     std::expected<api::AmendOrder, OrderConversionError> to_amend_order(const Instrument& instrument, const std::string_view inst_id, const Order& order,
                                                                const ModifyOrder& command) {
         if (command.trigger_price) {

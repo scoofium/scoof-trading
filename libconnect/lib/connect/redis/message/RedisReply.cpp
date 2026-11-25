@@ -8,6 +8,7 @@ namespace scoof::redis {
     namespace {
         // The whole of `text` as a number of type T.
         template<typename T>
+        [[nodiscard]]
         std::expected<T, RedisFailure> parse(const std::string_view text) {
             if (text.empty()) {
                 return std::unexpected(RedisFailure{.error = errc::not_a_number});

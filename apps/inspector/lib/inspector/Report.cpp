@@ -46,6 +46,7 @@ namespace scoof::inspector {
 
         // When a file's rows happened, by the first of TIME_COLUMNS it has times of, else by
         // its first column that has.
+        [[nodiscard]]
         std::optional<store::ColumnTimes> file_times(const store::FileSummary& summary) {
             for (const std::string_view name: TIME_COLUMNS) {
                 const auto found = std::ranges::find(summary.columns, name, &store::ColumnSummary::name);

@@ -20,6 +20,6 @@ namespace scoof::output {
         // Each line as it comes, even to a file or a pipe, where the standard output would keep it
         // back, and so out of turn with the errors, which go out at once. Nothing to tell of a
         // console that is gone.
-        static_cast<void>(std::fflush(out));
+        std::fflush(out);
     }
 }

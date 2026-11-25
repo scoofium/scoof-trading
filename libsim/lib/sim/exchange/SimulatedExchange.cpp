@@ -56,6 +56,7 @@ namespace scoof::sim {
         // What `position` receives of funding at `rate` with the price at `mark`, at `currency`'s
         // precision, rounded half away from zero, once: below zero when it pays. Nothing if it
         // does not fit.
+        [[nodiscard]]
         std::optional<Money> funding_due(const Position& position, const Rate rate, const Price mark, const Currency& currency) {
             // Longs pay when the rate is above zero, shorts when it is below: a short receives
             // the value times the rate, and a long its opposite.
@@ -400,7 +401,7 @@ namespace scoof::sim {
             const InstrumentId traded = placed.instrument;
             _placed.erase(it);
             if (OrderMatcher* matcher = matcher_for(traded)) {
-                static_cast<void>(matcher->cancel(match.id)); // gone already, if it was all of it
+                matcher->cancel(match.id); // gone already, if it was all of it
             }
             _outbox.emplace_back(OrderCanceled{.client_order_id = match.id, .ts_venue = venue_time(now), .ts_local = now});
             return;
@@ -528,7 +529,7 @@ namespace scoof::sim {
             }
             const OrderEvent event = std::move(_outbox.front());
             _outbox.pop_front();
-            static_cast<void>(handle_event(event));
+            handle_event(event);
         }
         _flushing = false;
     }

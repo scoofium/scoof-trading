@@ -39,10 +39,10 @@ namespace scoof::output {
             std::array<char, 48> stamp{};
             const auto end = std::format_to_n(stamp.data(), stamp.size(), "{:%FT%T}Z {:<6} ", now, to_string(level)).out;
             const std::array<std::string_view, 3> parts{std::string_view(stamp.data(), end), line, "\n"};
-            static_cast<void>(_writer.write(parts));
+            _writer.write(parts);
         } else {
             const std::array<std::string_view, 2> parts{line, "\n"};
-            static_cast<void>(_writer.write(parts));
+            _writer.write(parts);
         }
     }
 

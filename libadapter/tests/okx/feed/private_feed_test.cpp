@@ -144,7 +144,7 @@ TEST_F(OkxPrivateFeedTest, LogsInBeforeSubscribing) {
 
 TEST_F(OkxPrivateFeedTest, TurnsPushesIntoOrderEventsPositionsAndBalances) {
     auto& private_feed = make();
-    static_cast<void>(logged_in(private_feed));
+    logged_in(private_feed);
 
     server.send(std::string(SUBSCRIBED));
     server.send(std::string(CONN_COUNT));
@@ -184,7 +184,7 @@ TEST_F(OkxPrivateFeedTest, ARefusedLoginStopsTheFeed) {
 
 TEST_F(OkxPrivateFeedTest, LogsInAgainOnEveryConnection) {
     auto& private_feed = make();
-    static_cast<void>(logged_in(private_feed));
+    logged_in(private_feed);
 
     server.drop();
     ASSERT_TRUE(run_until(context, [&] { return server.connections() == 2 && server.received_on(1).size() == 1; }));

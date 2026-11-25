@@ -36,6 +36,7 @@ namespace scoof::collector {
         // A RotatingWriter of `T` for `rotation`: each file's decimal columns at `instrument`'s
         // scales, and the instrument in its metadata, so that it says what it is of.
         template<typename T>
+        [[nodiscard]]
         std::expected<store::RotatingWriter<T>, store::StoreError> rotating(store::RotationOptions rotation, const Instrument& instrument) {
             return store::RotatingWriter<T>::create(std::move(rotation), store::instrument_options<T>(instrument));
         }

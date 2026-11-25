@@ -12,7 +12,7 @@ namespace {
 
     // A frame of a plot `width` wide whose x axis is `axis`, in a window filling the display.
     void plot_of(HeadlessUi& ui, TimeAxis& axis, const float width) {
-        static_cast<void>(ui.frame([&] {
+        ui.frame([&] {
             ui.fill_display_with_next_window();
             if (ImGui::Begin("window", nullptr, ImGuiWindowFlags_NoDecoration)) {
                 if (ImPlot::BeginPlot("plot", {width, 300})) {
@@ -22,7 +22,7 @@ namespace {
                 }
             }
             ImGui::End();
-        }));
+        });
     }
 }
 

@@ -58,9 +58,9 @@ namespace {
     store::ParquetWriterOptions instrument_scales() {
         store::ParquetWriterOptions options;
         for (const std::string_view price: {"open", "high", "low", "close"}) {
-            static_cast<void>(options.scales.try_emplace(CString<>(price), FixedPrecision{1}));
+            options.scales.try_emplace(CString<>(price), FixedPrecision{1});
         }
-        static_cast<void>(options.scales.try_emplace(CString<>("volume"), FixedPrecision{3}));
+        options.scales.try_emplace(CString<>("volume"), FixedPrecision{3});
         return options;
     }
 

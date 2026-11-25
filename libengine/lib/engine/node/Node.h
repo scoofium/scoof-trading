@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cassert>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
@@ -77,7 +78,8 @@ namespace scoof {
             _execution(_instruments, _clock) {
             if constexpr (one_of<Bar, Ts...>) {
                 // The first client of its id, so the engine takes it.
-                static_cast<void>(_data.register_client(std::make_unique<InternalBars<Ts...>>(_data, _bus, _clock)));
+                [[maybe_unused]] const auto registered = _data.register_client(std::make_unique<InternalBars<Ts...>>(_data, _bus, _clock));
+                assert(registered && "the engine refused the node's own first client");
             }
             _execution.set_reference_prices([this](const InstrumentId& instrument) { return reference_price(instrument); });
             if (_config.risk) {

@@ -16,6 +16,7 @@ namespace scoof::downloader {
         }
 
         // Writes the whole of the file at `part`, closed once this returns, whatever it returns.
+        [[nodiscard]]
         std::expected<void, DownloaderError> write_part(const std::filesystem::path& part, const BarType& bar_type, const std::span<const Bar> bars, const Instrument& instrument) {
             // At the instrument's scales, and saying in its metadata what the bars are of, and
             // what bars they are.
@@ -47,7 +48,7 @@ namespace scoof::downloader {
         }
         std::error_code error;
         if (const auto directory = file.parent_path(); !directory.empty()) {
-            static_cast<void>(std::filesystem::create_directories(directory, error)); // false for one already there: `error` says what matters
+            std::filesystem::create_directories(directory, error); // false for one already there: `error` says what matters
             if (error) {
                 return std::unexpected(write_failed(directory, error.message()));
             }
@@ -65,7 +66,7 @@ namespace scoof::downloader {
         if (!written) {
             // What it failed for is told already; a .part left is only replaced next time.
             std::error_code ignored;
-            static_cast<void>(std::filesystem::remove(part, ignored));
+            std::filesystem::remove(part, ignored);
         }
         return written;
     }

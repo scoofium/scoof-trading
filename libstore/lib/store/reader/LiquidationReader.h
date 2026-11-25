@@ -63,6 +63,7 @@ namespace scoof::store {
         LiquidationReader(std::unique_ptr<details::ParquetRows> rows, const LiquidationColumns& columns, Positions at);
 
         // The next row of the file, in its order; nothing at its end, or on an error, kept.
+        [[nodiscard]]
         std::optional<Liquidation> read_row();
         // Reads every row into `_sorted`, in the order of ts_venue, rows of one time as the file has them.
         void read_all();

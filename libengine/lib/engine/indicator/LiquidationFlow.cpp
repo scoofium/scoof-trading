@@ -17,7 +17,7 @@ namespace scoof::indicator {
         }
         const Kept kept{.ts = liquidation.ts_venue(), .size = to_double(liquidation.size()), .side = liquidation.side()};
         const auto at = std::ranges::upper_bound(_kept, kept.ts, {}, &Kept::ts);
-        static_cast<void>(_kept.insert(at, kept)); // within capacity, reserved: no allocation
+        _kept.insert(at, kept); // within capacity, reserved: no allocation
         add(kept, 1);
         expire(_kept.back().ts);
     }
@@ -29,7 +29,7 @@ namespace scoof::indicator {
             add(_kept[gone], -1);
             ++gone;
         }
-        static_cast<void>(_kept.erase(_kept.begin(), _kept.begin() + static_cast<std::ptrdiff_t>(gone)));
+        _kept.erase(_kept.begin(), _kept.begin() + static_cast<std::ptrdiff_t>(gone));
     }
 
     void LiquidationFlow::add(const Kept& kept, const int sign) noexcept {
@@ -45,6 +45,6 @@ namespace scoof::indicator {
 
     void LiquidationFlow::take_out(const std::size_t index) noexcept {
         add(_kept[index], -1);
-        static_cast<void>(_kept.erase(_kept.begin() + static_cast<std::ptrdiff_t>(index)));
+        _kept.erase(_kept.begin() + static_cast<std::ptrdiff_t>(index));
     }
 }

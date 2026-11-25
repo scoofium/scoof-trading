@@ -65,7 +65,7 @@ namespace {
         AsyncWriter writer(std::move(sink));
         writer.prepare();
         const std::string record(64, 'x');
-        auto samples = time_calls(500'000, [&](int) { static_cast<void>(writer.write(record)); });
+        auto samples = time_calls(500'000, [&](int) { writer.write(record); });
         report(name, samples, writer.dropped());
     }
 

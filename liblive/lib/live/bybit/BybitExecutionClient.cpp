@@ -24,6 +24,7 @@ namespace scoof::live::bybit {
 
         // The result of a query's answer, or why there is none to go by.
         template<typename T>
+        [[nodiscard]]
         std::expected<T, QueryError> result_of(const std::expected<api::RestResponse<T>, api::ParseError>& parsed, const unsigned status) {
             if (!parsed) {
                 return std::unexpected(QueryError{QueryErrc::unreadable, std::format("unreadable answer, HTTP status {}", status)});

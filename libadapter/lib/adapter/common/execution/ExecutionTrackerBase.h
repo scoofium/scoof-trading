@@ -35,6 +35,7 @@ namespace scoof::adapter {
         bool track(Order order);
 
         // Applies `event`, from elsewhere than the venue's streams: the answer to a request, say.
+        [[nodiscard]]
         std::expected<void, OrderError> apply(const OrderEvent& event);
 
         // Sets the tracker's position to the venue's, as after fills were missed; false for one
@@ -113,6 +114,7 @@ namespace scoof::adapter {
         // Applies `fill` to `tracked`'s order, if it is tracked, and to the position: the
         // order's answer. A fill the order has had already is a repeat, which the position would
         // count twice, so is not applied to it; other refusals are counted.
+        [[nodiscard]]
         std::expected<void, OrderError> fill(Tracked* tracked, const InstrumentSpec& spec, const OrderFilled& fill);
 
         // Applies `payment` to the position of its instrument, which keeps it apart from its
@@ -122,6 +124,7 @@ namespace scoof::adapter {
         // The venue's view of a position of `instrument`, made of it by `convert`:
         // seeds the tracker's when it has none, and is checked against it when it has.
         template<typename Convert>
+        [[nodiscard]]
         std::optional<PositionSnapshot> position_update(const Instrument* instrument, Convert&& convert) {
             ++_stats.positions;
             if (instrument == nullptr) {
@@ -139,6 +142,7 @@ namespace scoof::adapter {
         ExecutionTrackerStats _stats;
 
     private:
+        [[nodiscard]]
         std::optional<PositionSnapshot> observe(const PositionSnapshot& snapshot);
 
         const Instruments& _instruments;

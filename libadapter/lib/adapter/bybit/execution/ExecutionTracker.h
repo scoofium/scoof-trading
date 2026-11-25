@@ -55,9 +55,11 @@ namespace scoof::adapter::bybit {
 
         // The funding `execution` paid or charged a position, applied to the tracker's position;
         // nothing for one not converted, or of a position not kept here.
+        [[nodiscard]]
         std::optional<FundingPayment> on_funding(const scoof::bybit::Execution& execution, LocalTime ts_local);
 
         // Bybit's view of a position; seeds the tracker's when it has none.
+        [[nodiscard]]
         std::optional<PositionSnapshot> on_position(const scoof::bybit::Position& position, LocalTime ts_local);
 
         // The balances of `wallet`'s coins, of those the currencies know: its wallet balance,

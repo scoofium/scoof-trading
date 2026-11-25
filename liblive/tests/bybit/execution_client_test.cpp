@@ -87,6 +87,7 @@ namespace {
                            qty, order_link_id);
     }
 
+    [[nodiscard]]
     std::optional<std::string> header(const HttpsRequest& request, const std::string_view name) {
         for (const auto& [key, value]: request.headers) {
             if (key == name) {
@@ -117,6 +118,7 @@ namespace {
         }
 
         // The index of the latest request whose target starts with `prefix`, if any.
+        [[nodiscard]]
         std::optional<std::size_t> latest(const std::string_view prefix) const {
             for (std::size_t i = requests.size(); i-- > 0;) {
                 if (requests[i].target.starts_with(prefix)) {

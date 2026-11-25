@@ -15,6 +15,7 @@ namespace scoof::collector {
     namespace {
         // A name of --data's: what to_string(FeedData) calls it, "books" too. Bars are not
         // recorded, being made of the trades.
+        [[nodiscard]]
         std::optional<adapter::FeedData> data_of(const std::string_view name) {
             using adapter::FeedData;
             if (name == "books") {
@@ -28,6 +29,7 @@ namespace scoof::collector {
             return std::nullopt;
         }
 
+        [[nodiscard]]
         std::expected<std::vector<adapter::FeedData>, cli::OptionError> data_list(const std::string_view name, const std::string_view list) {
             constexpr std::string_view KINDS = "trades, quotes, book, funding, liquidations";
             const auto parts = cli::list(name, list, std::format("of {}", KINDS));

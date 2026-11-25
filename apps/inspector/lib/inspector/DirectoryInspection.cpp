@@ -36,6 +36,7 @@ namespace scoof::inspector {
         // The period a file's name says, of whatever name it is of: what comes before its
         // "_<YYYYMMDD>_<HH[MM]>", so that a recording's files and the downloader's are both
         // read by the one parser of their names.
+        [[nodiscard]]
         std::optional<store::PeriodName> period_of(const std::string_view file) {
             std::string_view stem = file.substr(0, file.size() - PARQUET.size());
             if (const std::size_t dash = stem.rfind('-'); dash != std::string_view::npos && stem.find('_', dash) == std::string_view::npos) {

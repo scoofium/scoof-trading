@@ -16,6 +16,7 @@ namespace scoof::robot {
     namespace {
         // "COIN=AMOUNT" as a reserve, the amount as written; nothing without a coin, or for an
         // amount that is no decimal, or is below zero.
+        [[nodiscard]]
         std::optional<live::Reserve> reserve_of(const std::string_view text) {
             const auto equals = text.find('=');
             if (equals == std::string_view::npos || equals == 0) {

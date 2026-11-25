@@ -55,6 +55,7 @@ namespace scoof::redis::detail {
         }
     }
 
+    [[nodiscard]]
     std::expected<ssl::context, std::error_code> make_redis_tls(const std::string& host, const RedisOptions& options) {
         if (!options.tls) {
             return ssl::context(ssl::context::tls_client);

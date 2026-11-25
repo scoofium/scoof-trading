@@ -109,6 +109,7 @@ namespace {
     }
 
     // Bybit's saved pages are read as of the category the instrument's id names.
+    [[nodiscard]]
     std::expected<void, InstrumentsError> read_bybit(const InstrumentId& instrument, const Responses responses, Instruments& instruments) {
         const auto symbol = scoof::adapter::bybit::bybit_symbol(instrument);
         if (!symbol) {
@@ -121,6 +122,7 @@ namespace {
 
     // OKX's linear contracts come out sized in the base currency, as the live robot trades
     // them; what a contract is worth is only its clients' to know.
+    [[nodiscard]]
     std::expected<void, InstrumentsError> read_okx(const InstrumentId& instrument, const Responses responses, Instruments& instruments) {
         if (!scoof::adapter::okx::inst_id(instrument)) {
             return std::unexpected(InstrumentsError{InstrumentsErrc::invalid_instrument, std::format("{} is no OKX instrument id, as BTC-USDT-SWAP.OKX", instrument.value())});

@@ -290,9 +290,9 @@ TEST_F(OkxExecutionTrackerTest, OkxsPositionSeedsOursAndChecksIt) {
     EXPECT_EQ(position->side(), PositionSide::Short);
     EXPECT_EQ(position->quantity(), btc(30));
 
-    static_cast<void>(tracker.on_position(parse(OkxPosition{.pos = "-3"}), NOW));
+    ASSERT_TRUE(tracker.on_position(parse(OkxPosition{.pos = "-3"}), NOW));
     EXPECT_EQ(tracker.stats().position_mismatches, 0u);
-    static_cast<void>(tracker.on_position(parse(OkxPosition{.pos = "-4"}), NOW));
+    ASSERT_TRUE(tracker.on_position(parse(OkxPosition{.pos = "-4"}), NOW));
     EXPECT_EQ(tracker.stats().position_mismatches, 1u);
 
     const auto flat = tracker.on_position(parse(OkxPosition{.pos = "0", .avg_price = ""}), NOW);
@@ -311,7 +311,7 @@ namespace {
 
 TEST_F(OkxExecutionTrackerTest, FundingBillsArePaymentsOfASwapsPosition) {
     EXPECT_FALSE(tracker.on_funding(funding_bill("BTC-USDT-SWAP", "SWAP"), NOW)); // no position yet
-    static_cast<void>(tracker.on_position(parse(OkxPosition{.pos = "-3"}), NOW));
+    ASSERT_TRUE(tracker.on_position(parse(OkxPosition{.pos = "-3"}), NOW));
 
     const auto payment = tracker.on_funding(funding_bill("BTC-USDT-SWAP", "SWAP"), NOW);
     ASSERT_TRUE(payment);

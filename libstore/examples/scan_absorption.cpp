@@ -314,6 +314,7 @@ namespace {
 
     // Each kind's files, read as one at the instrument's precisions; nothing if it has none.
     template<typename Reader, typename Columns>
+    [[nodiscard]]
     std::expected<std::optional<Files<Reader, Columns>>, scoof::store::StoreError> chained(const std::vector<std::filesystem::path>& paths, Columns columns,
                                                                                         const scoof::FixedPrecision price, const scoof::FixedPrecision size) {
         if (paths.empty()) {

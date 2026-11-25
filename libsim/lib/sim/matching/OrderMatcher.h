@@ -97,11 +97,13 @@ namespace scoof::sim {
 
         // Takes `order`, filling what it can at once and resting the rest, as above; or says why
         // it refuses it. An order it takes may still be canceled at once, in `out`.
+        [[nodiscard]]
         std::expected<void, MatchRefusal> add(WorkingOrder order, std::vector<MatchEvent>& out);
 
         // New terms for a working order: what is left to fill, its price, its trigger price, those
         // given. One the market then reaches trades at once, as when added; a post-only one, or a
         // stop whose trigger it reaches, is refused instead, and keeps its terms.
+        [[nodiscard]]
         std::expected<void, MatchRefusal> modify(const ClientOrderId& id, std::optional<Quantity> leaves, std::optional<Price> price,
                                                 std::optional<Price> trigger_price, std::vector<MatchEvent>& out);
 

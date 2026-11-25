@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "engine/data/ComponentState.h"
+#include "engine/data/DataEngineError.h"
 #include "engine/execution/ExecutionEngine.h"
 #include "engine/execution/ExecutionEngineError.h"
 #include "engine/indicator/IndicatorBinding.h"
@@ -179,7 +180,8 @@ namespace scoof {
             return true;
         }
 
-        // Ends one subscribe() of the T of `key`; false if there was none.
+        // Ends one subscribe() of the T of `key`; false if there was none, or if the engine had
+        // none to end, its client gone: the strategy's is ended all the same.
         template<typename T>
             requires one_of<T, Ts...>
         bool unsubscribe(const std::string_view key) {
@@ -190,8 +192,7 @@ namespace scoof {
             if (--it->second.hooks == 0) {
                 it->second.hook = {};
             }
-            release(it);
-            return true;
+            return release(it);
         }
 
         // The T of `key` in `range`, oldest first, to `done`, once the engine's client answers:
@@ -308,6 +309,7 @@ namespace scoof {
         }
 
         // Asks for new terms of one of its open orders.
+        [[nodiscard]]
         std::expected<void, ExecutionEngineError> modify(const ModifyOrder& command) {
             if (const auto mine = own(command.client_order_id); !mine) {
                 return std::unexpected(mine.error());
@@ -316,6 +318,7 @@ namespace scoof {
         }
 
         // Asks to cancel one of its open orders.
+        [[nodiscard]]
         std::expected<void, ExecutionEngineError> cancel(const ClientOrderId& id) {
             if (const auto mine = own(id); !mine) {
                 return std::unexpected(mine.error());
@@ -394,7 +397,7 @@ namespace scoof {
                 shown = std::string_view(value);
             }
             // As many subscribers as there are, none among them.
-            static_cast<void>(_context.bus.publish(_value_topic, StrategyValue{.strategy = _id, .name = name, .value = shown, .ts = now()}));
+            _context.bus.publish(_value_topic, StrategyValue{.strategy = _id, .name = name, .value = shown, .ts = now()});
         }
 
         // ---- Time ---------------------------------------------------------------------------
@@ -488,18 +491,21 @@ namespace scoof {
             return &feed;
         }
 
-        // Ends one of the engine subscriptions of `it`, and the feed with the last.
-        void release(const typename std::map<FeedKey, Feed>::iterator it) {
+        // Ends one of the engine subscriptions of `it`, and the feed with the last; false if the
+        // engine had none to end, which the strategy no longer counts either.
+        bool release(const typename std::map<FeedKey, Feed>::iterator it) {
             Feed& feed = it->second;
-            unsubscribe_engine(feed);
+            const bool ended = unsubscribe_engine(feed).has_value();
             if (--feed.engine_count == 0) {
                 _feeds.erase(it);
             }
+            return ended;
         }
 
-        void unsubscribe_engine(const Feed& feed) {
-            static_cast<void>(_context.data.execute(typename Engine::Unsubscribe{
-                .type = feed.type, .key = CString<>(feed.key), .venue = feed.venue ? std::optional(CString<>(*feed.venue)) : std::nullopt}));
+        [[nodiscard]]
+        std::expected<void, DataEngineError> unsubscribe_engine(const Feed& feed) {
+            return _context.data.execute(typename Engine::Unsubscribe{
+                .type = feed.type, .key = CString<>(feed.key), .venue = feed.venue ? std::optional(CString<>(*feed.venue)) : std::nullopt});
         }
 
         void deliver(const QuoteTick& quote) {
@@ -610,7 +616,11 @@ namespace scoof {
             for (auto& [key, feed]: _feeds) {
                 feed.hook = {};
                 for (std::size_t i = 0; i < feed.engine_count; ++i) {
-                    unsubscribe_engine(feed);
+                    // Refused, the engine has no more of them to end: its client is gone, or
+                    // they were ended already.
+                    if (!unsubscribe_engine(feed)) {
+                        break;
+                    }
                 }
             }
             _feeds.clear();

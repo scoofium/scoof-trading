@@ -25,6 +25,7 @@ namespace {
     const VenueSettings DEMO{.environment = Environment::demo, .credentials = {.key = "k", .secret = "s", .passphrase = "p"}};
 
     // Configures `venue` with `settings`, then attaches it to `node`'s engines.
+    [[nodiscard]]
     std::expected<void, scoof::VenueError> attach(Venue& venue, Node& node, const std::span<const scoof::InstrumentId> instruments, const VenueSettings& settings) {
         venue.configure(settings);
         return venue.attach(node.node(), instruments);

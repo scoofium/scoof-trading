@@ -67,6 +67,7 @@ namespace {
     }
 
     // A venue whose saved list is the word "perp", which lists PERP.
+    [[nodiscard]]
     std::expected<void, robot::InstrumentsError> read_perp(const InstrumentId&, const std::span<const std::string_view> responses, Instruments& instruments) {
         if (responses.size() != 1 || responses[0] != "perp") {
             return std::unexpected(robot::InstrumentsError{robot::InstrumentsErrc::invalid_response, "not a list"});

@@ -14,7 +14,7 @@ namespace scoof::adapter::test {
             if (std::chrono::steady_clock::now() > deadline) {
                 return false;
             }
-            static_cast<void>(context.poll());
+            context.poll();
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
         return true;

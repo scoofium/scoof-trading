@@ -34,6 +34,7 @@ namespace scoof::store {
         };
 
         // The side as ParquetWriter writes it, the model's name; nothing for any other.
+        [[nodiscard]]
         std::optional<PositionSide> side_of(const std::string_view text) noexcept {
             for (const PositionSide side: {PositionSide::Long, PositionSide::Short}) {
                 if (text == to_string(side)) {

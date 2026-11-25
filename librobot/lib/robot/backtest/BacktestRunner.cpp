@@ -134,6 +134,7 @@ namespace scoof::robot {
 
         // A source of `files`, read as `columns` say, or why it cannot be opened.
         template<typename Source, typename Reader, typename Columns, typename... Stats>
+        [[nodiscard]]
         std::expected<std::unique_ptr<BacktestData>, store::StoreError> source_of(Replayed& files, Columns columns, Stats&... stats) {
             auto reader = store::ChainedReader<Reader, Columns>::open(files.paths, std::move(columns));
             if (!reader) {
@@ -160,6 +161,7 @@ namespace scoof::robot {
         }
 
         // The whole of the file at `path`; nothing if it cannot be read.
+        [[nodiscard]]
         std::optional<std::string> contents_of(const std::filesystem::path& path) {
             std::ifstream file(path, std::ios::binary);
             if (!file) {
@@ -171,6 +173,7 @@ namespace scoof::robot {
 
         // The instruments the options ask for: the venue's own, of `saved`, its instruments
         // request's responses saved, or else one made of the options.
+        [[nodiscard]]
         std::expected<Instruments, InstrumentsError> instruments_of(const InstrumentId& instrument, const BacktestOptions& options, const std::span<const std::filesystem::path> saved,
                                                                     const std::span<const BacktestVenue> venues) {
             if (saved.empty()) {

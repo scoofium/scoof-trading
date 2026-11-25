@@ -151,6 +151,7 @@ namespace scoof::store {
             _open(std::move(open)) {}
 
         // Opens the file of the period starting at `begin`, under the first name no file has.
+        [[nodiscard]]
         std::expected<void, StoreError> open(const std::chrono::minutes begin) {
             std::error_code error;
             std::filesystem::create_directories(_options.directory, error);

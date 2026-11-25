@@ -37,7 +37,7 @@ namespace scoof::visualizer::test {
 
         ~TempData() {
             std::error_code ignored;
-            static_cast<void>(std::filesystem::remove_all(_root, ignored));
+            std::filesystem::remove_all(_root, ignored);
         }
 
         [[nodiscard]]
@@ -64,9 +64,9 @@ namespace scoof::visualizer::test {
         std::filesystem::create_directories(file.parent_path());
         store::ParquetWriterOptions options;
         for (const std::string_view price: {"open", "high", "low", "close"}) {
-            static_cast<void>(options.scales.try_emplace(CString<>(price), FixedPrecision{1}));
+            options.scales.try_emplace(CString<>(price), FixedPrecision{1});
         }
-        static_cast<void>(options.scales.try_emplace(CString<>("volume"), FixedPrecision{3}));
+        options.scales.try_emplace(CString<>("volume"), FixedPrecision{3});
         auto writer = store::ParquetWriter<Bar>::create(file, std::move(options));
         ASSERT_TRUE(writer) << writer.error().detail;
         for (const Bar& bar: bars) {

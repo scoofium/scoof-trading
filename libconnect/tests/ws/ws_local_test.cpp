@@ -260,6 +260,7 @@ namespace {
 
     // Connects with the current CA settings and `options` to a server that answers pings, and
     // closes as soon as the connection is open, so a clean close means TLS was set up.
+    [[nodiscard]]
     std::expected<Recorder, std::error_code> try_connect_with_current_ca_settings(const Certificate& certificate, WSOptions options = {}) {
         const LocalServer server(certificate, LocalServer::AnswerPings{});
         const IOContext context;
@@ -612,7 +613,7 @@ TEST_F(WSSharedContextTest, DestroyedClientNeverCallsBack) {
         const WSClient client = connect_or_throw(WSClient::connect(context, server.endpoint(), rec.callbacks()));
         const auto deadline = std::chrono::steady_clock::now() + 10s;
         while (rec.opens == 0 && std::chrono::steady_clock::now() < deadline) {
-            static_cast<void>(context.poll());
+            context.poll();
             std::this_thread::sleep_for(1ms);
         }
         ASSERT_EQ(rec.opens, 1) << "did not open";

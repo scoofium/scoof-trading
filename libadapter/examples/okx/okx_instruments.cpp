@@ -55,6 +55,7 @@ namespace {
     }
 
     // `arg` as an instrument type, in any case: "swap" is OKX's "SWAP".
+    [[nodiscard]]
     std::optional<api::InstType> inst_type(const std::string_view arg) {
         std::string upper(arg);
         std::ranges::transform(upper, upper.begin(), [](const unsigned char c) { return static_cast<char>(std::toupper(c)); });

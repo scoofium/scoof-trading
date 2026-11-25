@@ -15,6 +15,7 @@ namespace scoof::protocol {
 
     // The enumerator the exchange writes as `text`, or nothing for a name the parsers do not know.
     template<NamedEnum E>
+    [[nodiscard]]
     constexpr std::optional<E> parse(const std::string_view text) noexcept {
         return scoof::parse_enum<E>(enum_names(E{}), text);
     }

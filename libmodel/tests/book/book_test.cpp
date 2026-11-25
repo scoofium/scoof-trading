@@ -245,10 +245,14 @@ TEST(OrderBook, MatchesASimpleBookOverManyRandomUpdates) {
             const auto size = random() % 4 == 0 ? 0 : random() % 10000 + 1;
             changes.push_back(random() % 5 == 0 ? OrderBookDelta::remove(side, px(price)) : OrderBookDelta::update(side, px(price), qty(size)));
             const auto applied = changes.back().action() == BookAction::Delete ? 0 : size;
-            if (side == BookSide::Bid) {
-                applied == 0 ? static_cast<void>(bids.erase(price)) : static_cast<void>(bids[price] = applied);
+            if (side == BookSide::Bid && applied == 0) {
+                bids.erase(price);
+            } else if (side == BookSide::Bid) {
+                bids[price] = applied;
+            } else if (applied == 0) {
+                asks.erase(price);
             } else {
-                applied == 0 ? static_cast<void>(asks.erase(price)) : static_cast<void>(asks[price] = applied);
+                asks[price] = applied;
             }
         }
         ASSERT_TRUE(made.apply(deltas(std::move(changes), snap, static_cast<std::uint64_t>(round + 1))));

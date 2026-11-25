@@ -2,6 +2,7 @@
 
 namespace scoof::visualizer {
     namespace {
+        [[nodiscard]]
         std::optional<std::filesystem::path> path_of(const cli::EnvLookup& env, const char* name) {
             return cli::environment_value(env, name).transform([](const std::string& value) { return std::filesystem::path(value); });
         }

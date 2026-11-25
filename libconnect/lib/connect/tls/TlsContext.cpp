@@ -69,6 +69,7 @@ namespace scoof::tls {
         }
     }
 
+    [[nodiscard]]
     std::expected<ssl::context, TlsSetupError> make_tls_context(const std::string_view ca_certificates) {
         // Built by hand, since ssl::context's own constructor throws when this fails.
         ERR_clear_error();

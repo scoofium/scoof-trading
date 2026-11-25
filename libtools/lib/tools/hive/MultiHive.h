@@ -66,7 +66,12 @@ namespace scoof {
         template<typename F>
         static void with_index(const std::size_t i, F&& f) {
             [&]<std::size_t... I>(std::index_sequence<I...>) {
-                static_cast<void>(((i == I ? (f(std::integral_constant<std::size_t, I>{}), true) : false) || ...));
+                // Every index is looked at, though only one is `i`: there are as few as types.
+                ([&] {
+                    if (i == I) {
+                        f(std::integral_constant<std::size_t, I>{});
+                    }
+                }(), ...);
             }(std::index_sequence_for<Ts...>{});
         }
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cassert>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -72,8 +73,11 @@ namespace scoof::sim {
             _node(_clock, {.risk = _config.risk, .data = _config.data}, std::move(instruments)) {
             auto history = std::make_unique<BacktestDataClient<Ts...>>(_config.history);
             _history = history.get();
-            static_cast<void>(_node.data().register_client(std::move(history)));
-            static_cast<void>(_node.data().set_default_client(BacktestDataClient<Ts...>::ID));
+            // The node has no client of its id yet, so the engine takes it, and routes to it.
+            [[maybe_unused]] const auto registered = _node.data().register_client(std::move(history));
+            assert(registered && "the engine refused the backtest's history client");
+            [[maybe_unused]] const auto routed = _node.data().set_default_client(BacktestDataClient<Ts...>::ID);
+            assert(routed && "the engine refused the backtest's history client as its default");
             _listening = _node.execution().listen_all({
                 .on_event = [this](const Order& /*order*/, const OrderEvent& event) {
                     if (const auto* fill = std::get_if<OrderFilled>(&event)) {
@@ -183,7 +187,7 @@ namespace scoof::sim {
                 _clock.advance_to(*_config.end);
             }
 
-            static_cast<void>(_node.stop());
+            _node.stop();
             result.end = _clock.now().since_epoch();
             sample(result.end); // as the strategies left the accounts
             collect(result);

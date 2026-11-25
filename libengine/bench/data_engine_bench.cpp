@@ -5,6 +5,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -82,8 +83,9 @@ namespace {
         explicit Fixture(const bool long_names, const std::size_t cache_capacity = 0):
             engine(bus, {.cache_capacity = cache_capacity}) {
             const auto id = client_id(long_names);
-            static_cast<void>(engine.register_client(std::make_unique<NullClient>(id, long_names ? "BINANCE-FUTURES" : "BNC")));
-            static_cast<void>(engine.set_default_client(id));
+            if (!engine.register_client(std::make_unique<NullClient>(id, long_names ? "BINANCE-FUTURES" : "BNC")) || !engine.set_default_client(id)) {
+                throw std::logic_error("the engine refused the benchmark's client");
+            }
         }
 
         Bus bus;

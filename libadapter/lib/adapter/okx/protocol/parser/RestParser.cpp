@@ -22,6 +22,7 @@ namespace scoof::okx {
         // The envelope of a response, and its "data" read by `read` unless OKX rejected the
         // request, in which case the data is empty, or what there is of it for `on_failure`.
         template<typename T, typename Read>
+        [[nodiscard]]
         std::expected<RestResponse<T>, ParseError> read_response(protocol::details::JsonDocument& document, const std::string_view json, Read read,
                                                                  const OnFailure on_failure = OnFailure::no_data) {
             const auto root = document.parse(json);

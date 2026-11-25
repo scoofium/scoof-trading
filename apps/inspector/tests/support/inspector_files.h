@@ -93,7 +93,7 @@ namespace scoof::inspector::test {
 
         ~TempDirectory() {
             std::error_code error;
-            static_cast<void>(std::filesystem::remove_all(_path, error)); // what is left is the system's to clear
+            std::filesystem::remove_all(_path, error); // what is left is the system's to clear
         }
 
         [[nodiscard]]

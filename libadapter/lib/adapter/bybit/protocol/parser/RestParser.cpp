@@ -15,6 +15,7 @@ namespace scoof::bybit {
         // The envelope of a response, and its "result" read by `read` unless Bybit rejected the
         // request, in which case the result is empty.
         template<typename T, typename Read>
+        [[nodiscard]]
         std::expected<RestResponse<T>, ParseError> read_response(protocol::details::JsonDocument& document, const std::string_view json, Read read) {
             const auto root = document.parse(json);
             if (!root) {

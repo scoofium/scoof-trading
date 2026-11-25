@@ -285,6 +285,7 @@ TEST(Fixed, FromFpRoundsTheScaledValueNotTheSum) {
 #ifdef __SIZEOF_INT128__
 namespace {
     // A plain reference for from(string): digit by digit, in 128 bits, with a sticky overflow.
+    [[nodiscard]]
     std::optional<std::uint64_t> reference_parse(const std::string_view text, const unsigned precision) {
         if (precision == scoof::PRECISION_LIMIT) {
             return std::nullopt;

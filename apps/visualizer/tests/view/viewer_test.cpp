@@ -30,10 +30,10 @@ namespace {
     void frames_until(HeadlessUi& ui, const Draw& draw, const Loaded& loaded) {
         const auto give_up = std::chrono::steady_clock::now() + std::chrono::seconds(20);
         while (!loaded() && std::chrono::steady_clock::now() < give_up) {
-            static_cast<void>(ui.frame(draw)); // what it drew is looked at through what drew it
+            ui.frame(draw); // what it drew is looked at through what drew it
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
-        static_cast<void>(ui.frame(draw));
+        ui.frame(draw);
     }
 
     // Frames of a session in a window, until it has its chart or why it has none.
@@ -54,7 +54,7 @@ namespace {
 
     void frames(HeadlessUi& ui, Viewer& viewer, const int count) {
         for (int frame = 0; frame < count; ++frame) {
-            static_cast<void>(ui.frame([&] { viewer.draw(); })); // looked at through the viewer
+            ui.frame([&] { viewer.draw(); }); // looked at through the viewer
         }
     }
 

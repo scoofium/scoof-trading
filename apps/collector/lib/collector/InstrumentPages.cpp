@@ -48,7 +48,7 @@ namespace scoof::collector {
             return std::unexpected(CollectorError{CollectorErrc::not_recordable, std::format("{}: no instruments to save, as the venue's were not fetched", directory.string())});
         }
         std::error_code error;
-        static_cast<void>(std::filesystem::create_directories(directory, error)); // false for one there already: `error` says what matters
+        std::filesystem::create_directories(directory, error); // false for one there already: `error` says what matters
         if (error) {
             return std::unexpected(CollectorError{CollectorErrc::write_failed, std::format("{}: {}", directory.string(), error.message())});
         }
@@ -59,7 +59,7 @@ namespace scoof::collector {
         const auto remove_parts = [&parts] {
             for (const auto& part: parts) {
                 std::error_code ignored;
-                static_cast<void>(std::filesystem::remove(part, ignored)); // what it failed for is told already
+                std::filesystem::remove(part, ignored); // what it failed for is told already
             }
         };
         for (std::size_t i = 0; i < pages.size(); ++i) {

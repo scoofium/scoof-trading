@@ -42,6 +42,7 @@ namespace scoof::store {
         };
 
         // "bid", "buy" or "b" for the bids, "ask", "sell", "a" or "s" for the asks, in any case.
+        [[nodiscard]]
         std::optional<BookSide> side_of(const std::string_view text) noexcept {
             if (text.empty()) {
                 return std::nullopt;

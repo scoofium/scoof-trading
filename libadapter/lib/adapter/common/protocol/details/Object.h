@@ -44,6 +44,7 @@ namespace scoof::protocol::details {
         }
 
     private:
+        [[nodiscard]]
         std::optional<dom::element> found(dom::object::iterator it) noexcept {
             const dom::element value = it.value();
             _cursor = ++it;

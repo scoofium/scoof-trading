@@ -603,6 +603,7 @@ namespace scoof::test {
 
         // Takes the command at the front of `input` off it, once it has come whole: an array of
         // blob strings, as clients send them.
+        [[nodiscard]]
         static std::optional<std::vector<std::string>> take_command(std::string& input) {
             std::size_t position = 0;
             const auto header = [&](const char type) -> std::optional<std::size_t> {

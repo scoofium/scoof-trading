@@ -148,7 +148,7 @@ TEST_F(BybitPrivateFeedTest, LogsInBeforeSubscribing) {
 
 TEST_F(BybitPrivateFeedTest, TurnsPushesIntoOrderEventsPositionsAndBalances) {
     auto& private_feed = make();
-    static_cast<void>(logged_in(private_feed));
+    logged_in(private_feed);
 
     server.send(std::string(ORDER));
     server.send(std::string(EXECUTION));
@@ -191,7 +191,7 @@ TEST_F(BybitPrivateFeedTest, ARefusedLoginStopsTheFeed) {
 
 TEST_F(BybitPrivateFeedTest, LogsInAgainOnEveryConnection) {
     auto& private_feed = make();
-    static_cast<void>(logged_in(private_feed));
+    logged_in(private_feed);
 
     server.drop();
     ASSERT_TRUE(run_until(context, [&] { return server.connections() == 2 && server.received_on(1).size() == 1; }));
@@ -206,7 +206,7 @@ TEST_F(BybitPrivateFeedTest, LogsInAgainOnEveryConnection) {
 
 TEST_F(BybitPrivateFeedTest, FundingIsAPaymentNotAnOrderEvent) {
     auto& private_feed = make();
-    static_cast<void>(logged_in(private_feed));
+    logged_in(private_feed);
 
     server.send(std::string(ORDER));
     server.send(std::string(EXECUTION)); // a long of 0.004

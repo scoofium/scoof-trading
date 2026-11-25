@@ -19,6 +19,7 @@ namespace scoof::store {
     namespace {
         // The specification of the bars `file` is a day of, of `instrument`, and the day; nothing
         // for a file of anything else. A specification holds no '_', so it ends at the next.
+        [[nodiscard]]
         std::optional<std::pair<BarSpecification, std::chrono::sys_days>> day_of_bars(const std::string_view file, const InstrumentId& instrument) {
             const std::string prefix = std::format("{}_bars_", instrument.symbol());
             if (!file.starts_with(prefix)) {
@@ -75,7 +76,7 @@ namespace scoof::store {
                 const auto& [spec, date] = *day;
                 // Whether it was found before or not, the day is one of its days.
                 Found& bars = found.try_emplace(std::pair{std::string(instrument->value()), spec.to_string()}, Found{.instrument = *instrument, .bars = spec, .days = {}}).first->second;
-                static_cast<void>(bars.days.insert(date)); // a day's second file is the same day
+                bars.days.insert(date); // a day's second file is the same day
             }
         }
         std::vector<AvailableBars> out;

@@ -83,6 +83,7 @@ namespace {
         }
 
         // The reason `made` is denied for, if it is.
+        [[nodiscard]]
         std::optional<RiskDenial> denial(Order made) {
             const auto submitted = submit(std::move(made));
             if (submitted) {
@@ -92,6 +93,7 @@ namespace {
             return risk->last_denial();
         }
 
+        [[nodiscard]]
         std::optional<RiskDenial> denial(const scoof::ModifyOrder& command) {
             const auto modified = execution.modify(command);
             if (modified) {

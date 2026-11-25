@@ -9,6 +9,7 @@ namespace scoof::adapter::bybit::details {
 
         // A kline, pushed or from the REST API, as a bar closed at `ts_venue`.
         template<typename Kline>
+        [[nodiscard]]
         std::optional<Bar> bar_of(const InstrumentSpec& spec, const BarType& bar_type, const Kline& kline, const VenueTime ts_venue,
                                   const LocalTime ts_local) {
             const auto open = price(spec, kline.open);

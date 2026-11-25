@@ -16,6 +16,7 @@ namespace scoof::indicator::details {
             _values(std::max<std::size_t>(capacity, 1)) {}
 
         // Adds `value`; the oldest, if full, which it replaces.
+        [[nodiscard]]
         std::optional<T> push(const T& value) {
             std::optional<T> evicted;
             if (_size == _values.size()) {
