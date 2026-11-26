@@ -28,8 +28,11 @@
 
 namespace scoof::ilp::detail {
     // The queue of what waits to be sent, and the batch on its way, over an HTTPS client of
-    // its own. Its handlers hold a weak reference to it, so that once the IlpClient is gone,
-    // what comes back is let be.
+    // its own. The handlers of its requests and of its timer hold a weak reference to it, as it
+    // owns both the HTTPS client and the timer, so that once the IlpClient is gone, what comes
+    // back is let be. The work another thread posts to the loop holds a strong one, so that the
+    // sender is there when it runs, and does nothing once abandoned; the loop's queue, not the
+    // sender, holds it, so it is let go of once run, or with the context.
     //
     // send(), flush(), close() and stats() are of any thread; the rest, of the loop's.
     class Sender final: public std::enable_shared_from_this<Sender> {
