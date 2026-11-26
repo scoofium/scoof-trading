@@ -66,6 +66,7 @@ namespace scoof::store {
         // Closes the file being written, as close() does; what goes wrong then is lost.
         ~PeriodFiles() {
             if (_writer) {
+                // clang-tidy sees no cast in a class template's call of its own member: NOLINTNEXTLINE(bugprone-unused-return-value)
                 static_cast<void>(close()); // no one to tell: call close() to know
             }
         }

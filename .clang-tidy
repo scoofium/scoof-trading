@@ -1,0 +1,6 @@
+# Which checks run is each one's own choice (their defaults, or -checks): this file only says how
+# some of them read the code, so that they agree with the coding rules of CLAUDE.md.
+CheckOptions:
+  # A result dropped on purpose is dropped visibly, as static_cast<void>(call()) with a comment
+  # saying why it may be: a clean-up with no one left to tell, such as a close in a destructor.
+  bugprone-unused-return-value.AllowCastToVoid: true

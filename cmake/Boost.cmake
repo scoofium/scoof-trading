@@ -18,3 +18,9 @@ FetchContent_Declare(
 )
 
 FetchContent_MakeAvailable(boostorg)
+
+# Without its deprecated interface, Asio's calls of an error_code& return nothing, rather than the
+# same error_code again, which no one reads and clang-tidy's bugprone-unused-return-value reports.
+# Set on the target that the rest of Asio, Beast and Redis link, so that every file including Asio
+# sees the same declarations.
+target_compile_definitions(boost_asio_core INTERFACE BOOST_ASIO_NO_DEPRECATED)

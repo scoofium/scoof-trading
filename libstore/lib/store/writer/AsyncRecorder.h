@@ -62,6 +62,7 @@ namespace scoof::store {
             _options(std::move(options)) {}
 
         ~AsyncRecorder() {
+            // clang-tidy sees no cast in a class template's call of its own member: NOLINTNEXTLINE(bugprone-unused-return-value)
             static_cast<void>(close()); // no one to tell: call close() to know
         }
 
