@@ -187,6 +187,10 @@ ExternalProject_Add(
             ${ARROW_CLANG_CL_ARGS}
             -DCMAKE_INSTALL_PREFIX=<INSTALL_DIR>
             -DCMAKE_INSTALL_LIBDIR=lib
+            # Its warnings never stop the build, as a dependency's are not the project's to
+            # fix: Arrow makes them errors in a Debug build, and clang-cl warns of the
+            # /arch:SSE4.2 Arrow gives it, which it does not take.
+            -DBUILD_WARNING_LEVEL=PRODUCTION
             # Static libraries only, with every dependency built in rather than found.
             -DARROW_BUILD_STATIC=ON
             -DARROW_BUILD_SHARED=OFF
