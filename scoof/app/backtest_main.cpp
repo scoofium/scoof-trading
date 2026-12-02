@@ -50,8 +50,9 @@ namespace {
         return InstrumentsError{InstrumentsErrc::invalid_response, std::format("file {}: {}", error.response + 1, error.detail)};
     }
 
-    // The instrument backtested unless another is given: that of the recordings in data/.
-    constexpr std::string_view DEFAULT_INSTRUMENT = "SOLUSDT-PERP.BINANCE";
+    // The instrument backtested unless another is given: that of the recordings in data/, named
+    // as Binance's adapter names it, so that its saved instruments list has it.
+    constexpr std::string_view DEFAULT_INSTRUMENT = "SOLUSDT-LINEAR.BINANCE";
 
     // The columns of trades as data/ records them: the exchange's trade time in milliseconds,
     // the recorder's receive time in nanoseconds, prices and quantities as text, and
