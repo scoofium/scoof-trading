@@ -18,7 +18,7 @@ namespace scoof::binance {
         std::optional<protocol::Decimal> mark_price{};
         std::optional<protocol::Decimal> unrealized_profit{};
         std::optional<protocol::Decimal> liquidation_price{};
-        std::string margin_asset;
+        std::string margin_asset{};
         std::chrono::milliseconds update_time{};
     };
 }
