@@ -3,7 +3,7 @@
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 Scoofium: C++23 trading infrastructure (market data, execution, risk, backtesting) for crypto
-venues, currently Bybit and OKX (V5 APIs). Developed with GCC 15 / Clang 21 and CMake 4 on
+venues, currently Binance (its USDⓈ-M futures), Bybit and OKX (V5 APIs). Developed with GCC 15 / Clang 21 and CMake 4 on
 Ubuntu 26.04; `.devcontainer/` has the toolchain. Windows builds with MSVC (`msvc-*` presets).
 
 ## Build and test
@@ -201,7 +201,7 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   DEDUP UPSERT KEYS) sent to `/exec`. Its tests, and those of what writes through it, run against
   `tsdb_test_support`'s `QuestDbTestServer`, which answers as QuestDB does; the sink's own, of
   its `FakeBackend`, whose tables are made or refused as a test says.
-- **libadapter** (`adapter_common`, `adapter_bybit`, `adapter_okx`): a venue's all, below the
+- **libadapter** (`adapter_common`, `adapter_binance`, `adapter_bybit`, `adapter_okx`): a venue's all, below the
   engine, in one directory, `adapter/<venue>/`. Its `protocol/` (namespace `scoof::<venue>`)
   is the venue's messages, parsers (simdjson) and request builders (HMAC signing), with no IO:
   bytes in, messages out, including nothing of libconnect nor of the model, so that it is
@@ -209,32 +209,42 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   `details/` the JSON readers and writers and `Hmac`). The rest turns the venue's libconnect
   streams and its protocol's messages into the model's data, orders and positions, handed on
   through callbacks. It handles reconnecting streams, instrument loading, history (`MarketFeed`, with
-  perpetuals' funding rates: Bybit's from its tickers, OKX's from "funding-rate", each passed
-  on only when it changes; contracts' liquidations: Bybit's "allLiquidation", OKX's
-  "liquidation-orders", one subscription of every instrument of a type, filtered to those
-  subscribed to; and each stream's outages, as `FeedOutage`s of what it carried, from
-  `on_disconnected` to `on_reconnected`), execution tracking and the private feeds (`PrivateFeed`: login, then the account's orders,
+  perpetuals' funding rates: Bybit's from its tickers, OKX's from "funding-rate", Binance's
+  from its mark prices, each passed on only when it changes; contracts' liquidations: Bybit's
+  "allLiquidation", OKX's "liquidation-orders", one subscription of every instrument of a
+  type, filtered to those subscribed to, Binance's "forceOrder" of each; and each stream's
+  outages, as `FeedOutage`s of what it carried, from `on_disconnected` to `on_reconnected`).
+  Binance's books are a REST snapshot and the stream's changes after it, put together by
+  `common/details/DiffBookSync.h`, which a venue of such books shares; its streams are split
+  in two routes (`MarketRoute`: the books on "public", the rest on "market"). Then execution
+  tracking and the private feeds (`PrivateFeed`: login, then the account's orders,
   fills, positions and balances, the latter also as the model's `AccountBalance`s, which the
   trackers make at the precisions of `Currencies`, and, of Bybit, the funding its positions pay, which the
-  `ExecutionEngine`'s positions keep apart from their profit; OKX pushes none, so
-  `OkxExecutionClient` asks for its funding bills by REST). It does not depend on libengine. `adapter::Environment`
+  `ExecutionEngine`'s positions keep apart from their profit; OKX and Binance push none, so
+  their execution clients ask for it by REST). Binance's private stream has no login: it is
+  addressed by a listen key its REST API hands out, which `StreamConnection`'s
+  `EndpointSource` asks for before each connection, kept alive while connected; its order
+  pushes carry their fills, and positions are of one-way mode alone. It does not depend on libengine. `adapter::Environment`
   (`adapter/common/Environment.h`) names mainnet, testnet or demo trading; Bybit has all three, OKX no
-  testnet. One target per venue so an application links only what it
+  testnet, Binance no demo (its testnet is what Binance calls demo trading, of keys and hosts of
+  its own). One target per venue so an application links only what it
   trades.
-- **liblive** (`live_common`, `live_bybit`, `live_okx`, headers under `live/`, namespace
+- **liblive** (`live_common`, `live_binance`, `live_bybit`, `live_okx`, headers under `live/`, namespace
   `scoof::live`): the engine's clients, made of the adapters, above both libraries. `LoopClock`
   is the engine's `Clock` on the event loop; `FeedDataClient` its `DataClient` over a venue's
-  `MarketFeed`; `OkxExecutionClient` and `BybitExecutionClient` its `ExecutionClient`s, on the
+  `MarketFeed`; `BinanceExecutionClient`, `OkxExecutionClient` and `BybitExecutionClient` its `ExecutionClient`s, on the
   shared `RestExecutionClient`: orders placed, amended and canceled over signed REST, their
   events from the `PrivateFeed`; Bybit's syncs positions, open orders and, as its wallet topic
   pushes only changes, the wallet's balances by REST on each login,
   and looks up orders whose outcome was unknown; OKX's asks for the account's funding bills
-  every `ExecutionClientConfig::funding_poll`, as OKX pushes no funding. `LiveNode` is `sim::Backtest`'s live
+  every `ExecutionClientConfig::funding_poll`, as OKX pushes no funding. Binance's does both:
+  on each login it checks the account is in one-way mode and syncs positions, balances and open
+  orders, looks orders up, and asks for the account's funding income every `funding_poll`. `LiveNode` is `sim::Backtest`'s live
   counterpart: data clients, then execution clients, then strategies, each once the step before
   is ready. `live::Venue<Ts...>` is the engine's `Venue` for a real venue, the same whatever
   the venue: `configure()` gives it the environment, API key and events
   (`VenueSettings`, with its `Reserve`s, which `attach()` sets on the execution engine under the
-  venue's `id()`), then `attach()` adds its clients to the `LiveNode`'s `node()`. `BybitVenue` and `OkxVenue` make the HTTPS clients
+  venue's `id()`), then `attach()` adds its clients to the `LiveNode`'s `node()`. `BinanceVenue`, `BybitVenue` and `OkxVenue` make the HTTPS clients
   and both of the engine's clients for the instruments asked for.
 - **libsim** (`sim`): backtesting, by folder under `lib/sim/`: `matching/` (`OrderMatcher`),
   `exchange/` (`SimulatedExchange`), `account/` (`SimAccount`), `data/` (the `DataSource`s
@@ -335,7 +345,7 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   `BuiltinStrategies.cpp`, the registry the programs offer: a new strategy is written there
   and added there, and nowhere else. `scoof/config/` has a strategy file of each, which a
   test keeps runnable. The
-  programs are all that know the venues: `app/main.cpp` links `live_bybit` and `live_okx` and
+  programs are all that know the venues: `app/main.cpp` links `live_binance`, `live_bybit` and `live_okx` and
   gives each its name and default instrument, `--log FILE` for the report in a file, each
   line stamped, and `--tsdb` the time-series database addon, of QuestDB (`tsdb_questdb`), its credentials from `SCOOF_TSDB_TOKEN`
   or `SCOOF_TSDB_USER` and `SCOOF_TSDB_PASSWORD`; `app/backtest_main.cpp` links the adapters, reads

@@ -15,6 +15,10 @@
 #include <string_view>
 #include <vector>
 
+#include "adapter/binance/feed/MarketFeed.h"
+#include "adapter/binance/instrument/InstrumentLoadError.h"
+#include "adapter/binance/instrument/Symbology.h"
+#include "adapter/binance/protocol/Endpoints.h"
 #include "adapter/bybit/feed/MarketFeed.h"
 #include "adapter/bybit/instrument/InstrumentLoadError.h"
 #include "adapter/bybit/instrument/Symbology.h"
@@ -75,6 +79,26 @@ namespace {
         return exit_code(downloader::run_download(context, feed, instruments, plan, config, reporter));
     }
 
+    int download_binance(const scoof::io::IOContext& context, const downloader::DownloaderOptions& options, const downloader::DownloadPlan& plan,
+                         const downloader::DownloadConfig& config, scoof::output::Reporter& reporter) {
+        for (const scoof::InstrumentId& instrument: plan.instruments) {
+            if (!scoof::adapter::binance::binance_symbol(instrument)) {
+                std::println(stderr, "error: {} is no Binance instrument id, as {}", instrument.value(), cli::default_instrument(cli::Venue::binance));
+                return 2;
+            }
+        }
+        auto http = scoof::https::HttpsClient::create(context, {.host = std::string(scoof::binance::MAINNET_REST_HOST)});
+        if (!http) {
+            std::println(stderr, "error: {}", http.error().message());
+            return 1;
+        }
+        scoof::Instruments instruments;
+        scoof::Currencies currencies;
+        scoof::adapter::binance::MarketFeed feed(context, downloader::paced_fetch(context, scoof::adapter::fetch_with(*http), options.pace), instruments, currencies, {},
+                                                 downloader::download_callbacks<scoof::adapter::binance::InstrumentLoadError>(reporter));
+        return exit_code(downloader::run_download(context, feed, instruments, plan, config, reporter));
+    }
+
     int download_okx(const scoof::io::IOContext& context, const downloader::DownloaderOptions& options, const downloader::DownloadPlan& plan, const downloader::DownloadConfig& config,
                      scoof::output::Reporter& reporter) {
         for (const scoof::InstrumentId& instrument: plan.instruments) {
@@ -122,8 +146,9 @@ int main(const int argc, char** argv) {
     // The loop first, so that it outlives the feed, whose requests run on it.
     const scoof::io::IOContext context;
     switch (options->venue) {
-        case cli::Venue::bybit: return download_bybit(context, *options, *plan, config, reporter);
-        case cli::Venue::okx:   return download_okx(context, *options, *plan, config, reporter);
+        case cli::Venue::binance: return download_binance(context, *options, *plan, config, reporter);
+        case cli::Venue::bybit:   return download_bybit(context, *options, *plan, config, reporter);
+        case cli::Venue::okx:     return download_okx(context, *options, *plan, config, reporter);
     }
     return 2;
 }

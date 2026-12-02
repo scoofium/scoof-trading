@@ -43,6 +43,7 @@ target_link_libraries(adapter_common PUBLIC connect model tools PRIVATE simdjson
 strict_build_mode(adapter_common)
 
 # The venues, a directory and a target each.
+add_subdirectory(lib/adapter/binance)
 add_subdirectory(lib/adapter/bybit)
 add_subdirectory(lib/adapter/okx)
 

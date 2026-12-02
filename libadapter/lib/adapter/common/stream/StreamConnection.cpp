@@ -37,6 +37,11 @@ namespace scoof::adapter {
         _options(std::move(options)),
         _backoff(_options.backoff, _options.seed.value_or(std::random_device{}())) {}
 
+    StreamConnection::StreamConnection(const io::IOContext& context, EndpointSource source, StreamProtocol protocol, StreamCallbacks callbacks, StreamOptions options):
+        StreamConnection(context, ws::WSEndpoint{}, std::move(protocol), std::move(callbacks), std::move(options)) {
+        _source = std::move(source);
+    }
+
     // The client goes first, without calling back; then the timers, which cancel theirs.
     StreamConnection::~StreamConnection() {
         _client.reset();
@@ -52,6 +57,7 @@ namespace scoof::adapter {
 
     void StreamConnection::stop() {
         _state = State::Stopped;
+        ++_lookup; // a lookup under way finds it stopped
         _ping.cancel();
         _reconnect.cancel();
         _flush.cancel();
@@ -144,6 +150,13 @@ namespace scoof::adapter {
         }
     }
 
+    void StreamConnection::reconnect() {
+        // Its on_close finds the connection still started, so reconnects.
+        if (_client && (_state == State::LoggingIn || _state == State::Ready)) {
+            _client->close();
+        }
+    }
+
     void StreamConnection::send(const std::string_view frame) const {
         if (_state == State::Ready && _client) {
             _client->send(frame);
@@ -151,8 +164,33 @@ namespace scoof::adapter {
     }
 
     void StreamConnection::connect() {
+        if (!_source) {
+            return connect_to(_endpoint);
+        }
+        _state = State::FindingEndpoint;
+        const std::uint64_t lookup = ++_lookup;
+        _source([this, lookup, alive = std::weak_ptr(_alive)](std::optional<ws::WSEndpoint> endpoint) {
+            if (alive.expired() || lookup != _lookup || _state != State::FindingEndpoint) {
+                return; // destroyed, stopped or started again meanwhile
+            }
+            on_endpoint(std::move(endpoint));
+        });
+    }
+
+    void StreamConnection::on_endpoint(std::optional<ws::WSEndpoint> endpoint) {
+        if (endpoint) {
+            _endpoint = std::move(*endpoint);
+            return connect_to(_endpoint);
+        }
+        // Tried again as a failed connection is, from the loop rather than from inside the
+        // source's call, which may be inside connect().
+        _state = State::WaitingToReconnect;
+        _reconnect = _context.after(_backoff.next(), [this] { connect(); });
+    }
+
+    void StreamConnection::connect_to(const ws::WSEndpoint& endpoint) {
         _state = State::Connecting;
-        auto client = ws::WSClient::connect(_context, _endpoint, {
+        auto client = ws::WSClient::connect(_context, endpoint, {
             .on_open = [this](ws::WSConnection) { on_open(); },
             .on_message = [this](ws::WSConnection, const std::string_view frame) {
                 if (_callbacks.on_message) {

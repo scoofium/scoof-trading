@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "connect/io/IOContext.h"
+#include "live/binance/BinanceVenue.h"
 #include "live/bybit/BybitVenue.h"
 #include "live/okx/OkxVenue.h"
 #include "output/report/AsyncReporter.h"
@@ -43,6 +44,11 @@ namespace {
     [[nodiscard]]
     std::optional<scoof::robot::RobotVenue> make_venue(const std::string_view name, const scoof::io::IOContext& context) {
         using Types = scoof::robot::RobotTypes;
+        if (name == "binance") {
+            return scoof::robot::RobotVenue{.name = "binance",
+                                            .default_instrument = "BTCUSDT-LINEAR.BINANCE",
+                                            .venue = std::make_unique<Types::apply<scoof::live::binance::BinanceVenue>>(context)};
+        }
         if (name == "bybit") {
             return scoof::robot::RobotVenue{.name = "bybit",
                                             .default_instrument = "BTCUSDT-LINEAR.BYBIT",
@@ -98,8 +104,8 @@ int main(const int argc, char** argv) {
     // The strategies this program offers, and what it says when asked wrong.
     const scoof::robot::StrategyRegistry& strategies = scoof::strategies::builtin_strategies();
     const auto usage = [&] {
-        return std::format("usage: scoof_robot [options]\n{}\n  venues: bybit, okx, each with an instrument of its own traded by default,\n"
-                           "          BTCUSDT-LINEAR.BYBIT and BTC-USDT-SWAP.OKX\n"
+        return std::format("usage: scoof_robot [options]\n{}\n  venues: binance, bybit, okx, each with an instrument of its own traded by default,\n"
+                           "          BTCUSDT-LINEAR.BINANCE, BTCUSDT-LINEAR.BYBIT and BTC-USDT-SWAP.OKX\n"
                            "  strategy files: scoof/config/ has one of each strategy, as\n"
                            "          {{\"strategy\": \"emacross\", \"params\": {{\"qty\": 0.001, \"fast\": 9, \"slow\": 21}}}}\n{}",
                            scoof::robot::USAGE, strategies.usage());
@@ -128,7 +134,7 @@ int main(const int argc, char** argv) {
     const scoof::io::IOContext context;
     const auto venue = make_venue(options->venue, context);
     if (!venue) {
-        std::println(stderr, "error: no venue {}: bybit or okx\n{}", options->venue, usage());
+        std::println(stderr, "error: no venue {}: binance, bybit or okx\n{}", options->venue, usage());
         return 2;
     }
     return scoof::robot::run_robot(context, *venue, *options, **reporter, strategies, tsdb_addon(*options, context));

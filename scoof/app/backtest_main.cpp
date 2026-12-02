@@ -14,6 +14,8 @@
 #include <string_view>
 #include <vector>
 
+#include "adapter/binance/instrument/InstrumentLoader.h"
+#include "adapter/binance/instrument/Symbology.h"
 #include "adapter/bybit/instrument/InstrumentLoader.h"
 #include "adapter/bybit/instrument/Symbology.h"
 #include "adapter/common/instrument/SavedInstrumentsError.h"
@@ -108,6 +110,22 @@ namespace {
         return columns;
     }
 
+    // Binance lists every contract in one response, so its saved list is one file.
+    [[nodiscard]]
+    std::expected<void, InstrumentsError> read_binance(const InstrumentId& instrument, const Responses responses, Instruments& instruments) {
+        if (!scoof::adapter::binance::binance_symbol(instrument)) {
+            return std::unexpected(
+                InstrumentsError{InstrumentsErrc::invalid_instrument, std::format("{} is no Binance instrument id, as BTCUSDT-LINEAR.BINANCE", instrument.value())});
+        }
+        if (responses.size() != 1) {
+            return std::unexpected(InstrumentsError{InstrumentsErrc::invalid_response,
+                                                    std::format("Binance's instruments are one response, of /fapi/v1/exchangeInfo, not {}", responses.size())});
+        }
+        scoof::Currencies currencies;
+        scoof::adapter::binance::InstrumentLoader loader({}, instruments, currencies);
+        return loader.read_saved(responses.front()).transform([](const auto&) {}).transform_error(not_a_list);
+    }
+
     // Bybit's saved pages are read as of the category the instrument's id names.
     [[nodiscard]]
     std::expected<void, InstrumentsError> read_bybit(const InstrumentId& instrument, const Responses responses, Instruments& instruments) {
@@ -142,7 +160,8 @@ int main(const int argc, char** argv) {
                            "  side, price, quantity) and funding rates (funding_time, funding_rate, mark_price); liquidations as\n"
                            "  scoof_collector writes them; {} is traded\n"
                            "  unless another instrument is given\n"
-                           "  saved instruments are read of Bybit and OKX, e.g.\n"
+                           "  saved instruments are read of Binance, Bybit and OKX, e.g.\n"
+                           "         curl 'https://fapi.binance.com/fapi/v1/exchangeInfo' > usdm.json\n"
                            "         curl 'https://api.bybit.com/v5/market/instruments-info?category=linear&limit=1000' > linear.json\n"
                            "         curl 'https://www.okx.com/api/v5/public/instruments?instType=SWAP' > swap.json\n"
                            "  strategy files: scoof/config/ has one of each strategy, as\n"
@@ -161,6 +180,7 @@ int main(const int argc, char** argv) {
     }
     // The venues whose saved instruments this program reads: the only place that knows them.
     const std::array venues{
+        scoof::robot::BacktestVenue{.venue = "BINANCE", .read = read_binance},
         scoof::robot::BacktestVenue{.venue = "BYBIT", .read = read_bybit},
         scoof::robot::BacktestVenue{.venue = "OKX", .read = read_okx},
     };

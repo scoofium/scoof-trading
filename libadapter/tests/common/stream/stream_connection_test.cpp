@@ -324,3 +324,101 @@ TEST_F(StreamConnectionTest, DestroyedConnectionCallsNothing) {
     EXPECT_TRUE(messages.empty());
     EXPECT_TRUE(disconnects.empty());
 }
+
+namespace {
+    // A test whose stream finds its endpoint through a source, which the test answers.
+    class StreamSourceTest: public StreamConnectionTest {
+    protected:
+        StreamConnection& make_with(StreamConnection::EndpointSource source) {
+            StreamOptions options{.backoff = {.initial = 20ms, .max = 200ms, .jitter = 0.0}, .seed = 1};
+            options.ws.ca_certificates = certificate.cert_pem;
+            connection.emplace(context, std::move(source), test_protocol(), StreamCallbacks{
+                .on_connected = [this] { ++connects; },
+                .on_disconnected = [this](const WSCloseInfo& info, const std::chrono::milliseconds retry_in) {
+                    disconnects.push_back(info);
+                    retries.push_back(retry_in);
+                },
+            }, options);
+            return *connection;
+        }
+
+        [[nodiscard]]
+        scoof::ws::WSEndpoint endpoint() const {
+            return {.host = "localhost", .port = server.port()};
+        }
+    };
+}
+
+TEST_F(StreamSourceTest, TheSourceIsAskedBeforeEachConnection) {
+    int lookups = 0;
+    auto& stream = make_with([&](StreamConnection::EndpointHandler done) {
+        ++lookups;
+        done(endpoint());
+    });
+    stream.subscribe("a");
+    stream.start();
+    ASSERT_TRUE(run_until(context, [&] { return requests(0).size() == 1; }));
+    EXPECT_EQ(lookups, 1);
+
+    server.drop();
+    ASSERT_TRUE(run_until(context, [&] { return requests(1).size() == 1; }));
+    EXPECT_EQ(lookups, 2);
+    EXPECT_EQ(connects, 2);
+    EXPECT_EQ(disconnects.size(), 1u);
+}
+
+TEST_F(StreamSourceTest, NoEndpointIsTriedAgainAfterTheDelayUntold) {
+    int lookups = 0;
+    auto& stream = make_with([&](StreamConnection::EndpointHandler done) {
+        ++lookups;
+        done(lookups < 3 ? std::nullopt : std::optional(endpoint()));
+    });
+    stream.start();
+    ASSERT_TRUE(run_until(context, [&] { return stream.connected(); }));
+    EXPECT_EQ(lookups, 3);
+    EXPECT_TRUE(disconnects.empty()); // the source tells why, not the connection
+    EXPECT_EQ(server.connections(), 1u);
+}
+
+TEST_F(StreamSourceTest, AnAnswerAfterStopDoesNothing) {
+    std::vector<StreamConnection::EndpointHandler> pending;
+    auto& stream = make_with([&](StreamConnection::EndpointHandler done) { pending.push_back(std::move(done)); });
+    stream.start();
+    ASSERT_EQ(pending.size(), 1u);
+    stream.stop();
+    std::move(pending[0])(endpoint());
+    run_for(context, 100ms);
+    EXPECT_EQ(server.connections(), 0u);
+
+    // Nor does one of a lookup before the connection was started again.
+    stream.start();
+    ASSERT_EQ(pending.size(), 2u);
+    std::move(pending[1])(endpoint());
+    ASSERT_TRUE(run_until(context, [&] { return stream.connected(); }));
+    EXPECT_EQ(server.connections(), 1u);
+}
+
+TEST_F(StreamSourceTest, AnAnswerAfterTheConnectionIsGoneDoesNothing) {
+    std::vector<StreamConnection::EndpointHandler> pending;
+    auto& stream = make_with([&](StreamConnection::EndpointHandler done) { pending.push_back(std::move(done)); });
+    stream.start();
+    ASSERT_EQ(pending.size(), 1u);
+    connection.reset();
+    std::move(pending[0])(endpoint());
+    run_for(context, 100ms);
+    EXPECT_EQ(server.connections(), 0u);
+}
+
+TEST_F(StreamConnectionTest, ReconnectClosesAndConnectsAgain) {
+    auto& stream = make();
+    stream.subscribe("a");
+    stream.reconnect(); // not connected: nothing
+    stream.start();
+    ASSERT_TRUE(run_until(context, [&] { return requests(0).size() == 1; }));
+
+    stream.reconnect();
+    ASSERT_TRUE(run_until(context, [&] { return requests(1).size() == 1; }));
+    EXPECT_EQ(requests(1), (std::vector<std::string>{"sub:a"}));
+    EXPECT_EQ(connects, 2);
+    EXPECT_EQ(disconnects.size(), 1u);
+}

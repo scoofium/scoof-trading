@@ -26,6 +26,9 @@
 #include <utility>
 #include <vector>
 
+#include "adapter/binance/feed/MarketFeed.h"
+#include "adapter/binance/instrument/InstrumentLoadError.h"
+#include "adapter/binance/protocol/Endpoints.h"
 #include "adapter/bybit/feed/MarketFeed.h"
 #include "adapter/bybit/instrument/InstrumentLoadError.h"
 #include "adapter/bybit/instrument/Symbology.h"
@@ -127,6 +130,26 @@ namespace {
         scoof::adapter::bybit::MarketFeed feed(context, pages.keeping(scoof::adapter::fetch_with(*http), std::string(BYBIT_INSTRUMENTS_PATH)), instruments, currencies,
                                                {.categories = std::vector(categories.begin(), categories.end())},
                                                collector::recording_callbacks<scoof::adapter::bybit::InstrumentLoadError>(market, reporter, tap));
+        const auto publisher = publishing(monitoring, context, market, [&feed] { return feed.stats(); }, reporter);
+        return collector::run_recording(context, feed, instruments, market, plan, reporter, save);
+    }
+
+    int record_binance(const scoof::io::IOContext& context, collector::MarketCollector& market, const collector::RecordingPlan& plan, scoof::output::Reporter& reporter,
+                       const Monitoring& monitoring, collector::MarketTap* tap) {
+        auto http = scoof::https::HttpsClient::create(context, {.host = std::string(scoof::binance::MAINNET_REST_HOST)});
+        if (!http) {
+            std::println(stderr, "error: {}", http.error().message());
+            return 1;
+        }
+        // Binance lists every contract in one answer, which is saved whole.
+        collector::InstrumentPages pages;
+        const auto save = [&pages](const scoof::InstrumentId&, const std::filesystem::path& directory) {
+            return collector::save_instruments(directory, pages.of(scoof::binance::EXCHANGE_INFO_TARGET), saved_now());
+        };
+        scoof::Instruments instruments;
+        scoof::Currencies currencies;
+        scoof::adapter::binance::MarketFeed feed(context, pages.keeping(scoof::adapter::fetch_with(*http), std::string(scoof::binance::EXCHANGE_INFO_TARGET)), instruments,
+                                                 currencies, {}, collector::recording_callbacks<scoof::adapter::binance::InstrumentLoadError>(market, reporter, tap));
         const auto publisher = publishing(monitoring, context, market, [&feed] { return feed.stats(); }, reporter);
         return collector::run_recording(context, feed, instruments, market, plan, reporter, save);
     }
@@ -238,8 +261,9 @@ int main(const int argc, char** argv) {
     }
     int code = 2;
     switch (options->venue) {
-        case cli::Venue::bybit: code = record_bybit(context, market, plan, reporter, monitoring, tap.get()); break;
-        case cli::Venue::okx:   code = record_okx(context, market, plan, reporter, monitoring, tap.get()); break;
+        case cli::Venue::binance: code = record_binance(context, market, plan, reporter, monitoring, tap.get()); break;
+        case cli::Venue::bybit:   code = record_bybit(context, market, plan, reporter, monitoring, tap.get()); break;
+        case cli::Venue::okx:     code = record_okx(context, market, plan, reporter, monitoring, tap.get()); break;
     }
     if (sink) {
         sink->close();

@@ -106,10 +106,10 @@ TEST(CollectorOptionsTest, TsdbIsWrittenToWhenNamed) {
 }
 
 TEST(CollectorOptionsTest, RefusesAVenueOrValueThatIsNone) {
-    const auto venue = parse({"--venue", "binance"});
+    const auto venue = parse({"--venue", "kraken"});
     ASSERT_FALSE(venue);
     EXPECT_EQ(venue.error().errc, OptionErrc::invalid_value);
-    EXPECT_EQ(venue.error().detail, "--venue binance: no such venue: bybit or okx");
+    EXPECT_EQ(venue.error().detail, "--venue kraken: no such venue: binance, bybit or okx");
     // The next option is no value: --out would otherwise be a directory "--seconds".
     const auto out = parse({"--out", "--seconds", "30"});
     ASSERT_FALSE(out);

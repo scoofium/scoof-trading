@@ -27,7 +27,7 @@ strict_build_mode(downloader)
 if (SCOOF_BUILD_EXAMPLES)
     add_executable(scoof_downloader app/main.cpp)
     strict_build_mode(scoof_downloader)
-    target_link_libraries(scoof_downloader PRIVATE downloader adapter_bybit adapter_okx)
+    target_link_libraries(scoof_downloader PRIVATE downloader adapter_binance adapter_bybit adapter_okx)
 endif ()
 
 if (BUILD_TESTING)

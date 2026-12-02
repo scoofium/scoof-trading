@@ -73,10 +73,12 @@ TEST(OptionValuesTest, AnOptionGivenAgainTakesEachValueOnce) {
 TEST(OptionValuesTest, Venues) {
     EXPECT_EQ(cli::parse_venue("--venue", "bybit"), cli::Venue::bybit);
     EXPECT_EQ(cli::parse_venue("--venue", "okx"), cli::Venue::okx);
-    const auto other = cli::parse_venue("--venue", "binance");
+    EXPECT_EQ(cli::parse_venue("--venue", "binance"), cli::Venue::binance);
+    const auto other = cli::parse_venue("--venue", "kraken");
     ASSERT_FALSE(other);
-    EXPECT_EQ(other.error().detail, "--venue binance: no such venue: bybit or okx");
+    EXPECT_EQ(other.error().detail, "--venue kraken: no such venue: binance, bybit or okx");
     EXPECT_EQ(cli::default_instrument(cli::Venue::bybit), "BTCUSDT-LINEAR.BYBIT");
     EXPECT_EQ(cli::default_instrument(cli::Venue::okx), "BTC-USDT-SWAP.OKX");
+    EXPECT_EQ(cli::default_instrument(cli::Venue::binance), "BTCUSDT-LINEAR.BINANCE");
     EXPECT_EQ(cli::to_string(cli::Venue::okx), "okx");
 }

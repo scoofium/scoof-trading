@@ -118,7 +118,7 @@ TEST(DownloaderOptionsTest, RefusesWhatIsNotAnOptionsValue) {
     EXPECT_EQ(errc({"--out", ""}), OptionErrc::invalid_value);
     EXPECT_EQ(errc({"--seconds", "30"}), OptionErrc::unknown_option);
     EXPECT_EQ(errc({"--out"}), OptionErrc::missing_value);
-    EXPECT_EQ(errc({"--venue", "binance"}), OptionErrc::invalid_value);
+    EXPECT_EQ(errc({"--venue", "kraken"}), OptionErrc::invalid_value);
     EXPECT_EQ(errc({"stray"}), OptionErrc::unknown_option);
     // A value that is the next option is none: --out would otherwise be a directory "--help".
     EXPECT_EQ(errc({"--out", "--help"}), OptionErrc::missing_value);

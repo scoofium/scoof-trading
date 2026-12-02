@@ -26,11 +26,11 @@ strict_build_mode(scoof)
 if (SCOOF_BUILD_EXAMPLES)
     add_executable(scoof_robot app/main.cpp)
     strict_build_mode(scoof_robot)
-    target_link_libraries(scoof_robot PRIVATE scoof robot_live robot_tsdb tsdb_questdb live_bybit live_okx)
+    target_link_libraries(scoof_robot PRIVATE scoof robot_live robot_tsdb tsdb_questdb live_binance live_bybit live_okx)
 
     add_executable(scoof_backtest app/backtest_main.cpp)
     strict_build_mode(scoof_backtest)
-    target_link_libraries(scoof_backtest PRIVATE scoof robot_backtest adapter_bybit adapter_okx)
+    target_link_libraries(scoof_backtest PRIVATE scoof robot_backtest adapter_binance adapter_bybit adapter_okx)
 endif ()
 
 if (BUILD_TESTING)

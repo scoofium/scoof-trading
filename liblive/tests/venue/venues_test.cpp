@@ -8,6 +8,7 @@
 #include <string>
 
 #include "connect/io/IOContext.h"
+#include "live/binance/BinanceVenue.h"
 #include "live/bybit/BybitVenue.h"
 #include "live/node/LiveNode.h"
 #include "live/okx/OkxVenue.h"
@@ -32,14 +33,20 @@ namespace {
     }
 }
 
-TEST(VenuesTest, BothCanRunOnOneNode) {
+TEST(VenuesTest, AllCanRunOnOneNode) {
     const scoof::io::IOContext context;
     scoof::live::bybit::BybitVenue<scoof::QuoteTick, scoof::TradeTick, scoof::Bar> bybit(context);
     scoof::live::okx::OkxVenue<scoof::QuoteTick, scoof::TradeTick, scoof::Bar> okx(context);
+    scoof::live::binance::BinanceVenue<scoof::QuoteTick, scoof::TradeTick, scoof::Bar> binance(context);
     Node node(context);
     Venue& first = bybit;
     Venue& second = okx;
+    Venue& third = binance;
     ASSERT_TRUE(attach(first, node, std::array{*scoof::InstrumentId::from("BTCUSDT-LINEAR.BYBIT")}, DEMO));
     ASSERT_TRUE(attach(second, node, std::array{*scoof::InstrumentId::from("BTC-USDT-SWAP.OKX")}, DEMO));
-    EXPECT_EQ(node.clients_awaited(), 4u);
+    // Binance has no demo, so its testnet.
+    VenueSettings testnet = DEMO;
+    testnet.environment = Environment::testnet;
+    ASSERT_TRUE(attach(third, node, std::array{*scoof::InstrumentId::from("BTCUSDT-LINEAR.BINANCE")}, testnet));
+    EXPECT_EQ(node.clients_awaited(), 6u);
 }

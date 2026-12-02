@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -33,11 +34,25 @@ namespace scoof::adapter {
     // says so with refused(): some venues refuse a whole frame for one such topic, so the
     // others of its frame are subscribed to again, a frame each.
     //
+    // Its endpoint is given, or found anew before each connection by an EndpointSource, for a
+    // stream addressed by something that changes, as Binance's private stream is by a listen key
+    // its REST API hands out.
+    //
     // Use it on the loop's thread, or while no thread runs the loop. Destroying it ends the
     // connection without calling back.
     class StreamConnection final {
     public:
+        // Given the endpoint to connect to, or nothing when there is none for now; called once.
+        using EndpointHandler = std::move_only_function<void(std::optional<ws::WSEndpoint>)>;
+        // Finds the endpoint of the next connection, calling `done` on the loop's thread, from
+        // inside the call or later. Nothing found counts as a connection that failed: it is tried
+        // again after the backoff's delay, but not told to on_disconnected, as the source knows
+        // why, and tells its owner itself. A `done` called once the connection is stopped,
+        // started again or destroyed does nothing.
+        using EndpointSource = std::function<void(EndpointHandler done)>;
+
         StreamConnection(const io::IOContext& context, ws::WSEndpoint endpoint, StreamProtocol protocol, StreamCallbacks callbacks, StreamOptions options = {});
+        StreamConnection(const io::IOContext& context, EndpointSource source, StreamProtocol protocol, StreamCallbacks callbacks, StreamOptions options = {});
         ~StreamConnection();
 
         StreamConnection(const StreamConnection&) = delete;
@@ -48,6 +63,11 @@ namespace scoof::adapter {
 
         // Closes the connection and stops reconnecting; start() connects again.
         void stop();
+
+        // Closes the connection, which reconnects as after any other close, telling
+        // on_disconnected: for a venue's message saying the connection is of no more use, as
+        // Binance's that its listen key expired. Nothing while not connected.
+        void reconnect();
 
         void subscribe(std::string_view topic);
         void unsubscribe(std::string_view topic);
@@ -91,6 +111,7 @@ namespace scoof::adapter {
     private:
         enum class State: std::uint8_t {
             Stopped,
+            FindingEndpoint,
             Connecting,
             LoggingIn,
             Ready,
@@ -98,6 +119,8 @@ namespace scoof::adapter {
         };
 
         void connect();
+        void connect_to(const ws::WSEndpoint& endpoint);
+        void on_endpoint(std::optional<ws::WSEndpoint> endpoint);
         void on_open();
         void on_close(const ws::WSCloseInfo& info);
         void reconnect_after(const ws::WSCloseInfo& info);
@@ -117,6 +140,12 @@ namespace scoof::adapter {
 
         const io::IOContext& _context;
         ws::WSEndpoint _endpoint;
+        EndpointSource _source; // empty for the given _endpoint
+        // Which lookup of the source an answer is to, so that one stopped, or of a connection
+        // before, is ignored; and the token its handler holds weakly, so that it finds the
+        // connection gone.
+        std::uint64_t _lookup = 0;
+        std::shared_ptr<char> _alive = std::make_shared<char>();
         StreamProtocol _protocol;
         StreamCallbacks _callbacks;
         StreamOptions _options;
