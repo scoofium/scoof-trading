@@ -129,9 +129,11 @@ namespace scoof::adapter {
         [[nodiscard]]
         std::expected<void, OrderError> fill(Tracked* tracked, const InstrumentSpec& spec, const OrderFilled& fill);
 
-        // Applies `fill` as fill() does, adding it to `applied` when the order took it, or the
-        // position alone, of an order not tracked. False for a fill the order has had already,
-        // which nothing took.
+        // Applies `fill` as fill() does, adding it to `applied` whenever the position took it,
+        // the order too or not: the engine's position takes every fill it is handed that is not
+        // one its order has had, as the tracker's does, so that a fill handed on only when the
+        // order took it would leave the engine's position short of the venue's. False for a
+        // fill the order has had already, which nothing took.
         [[nodiscard]]
         bool record_fill(Tracked* tracked, const InstrumentSpec& spec, const OrderFilled& fill, std::vector<OrderEvent>& applied);
 

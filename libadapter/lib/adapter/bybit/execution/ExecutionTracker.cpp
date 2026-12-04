@@ -93,7 +93,7 @@ namespace scoof::adapter::bybit {
         if (tracked != nullptr) {
             submitted(*tracked, fill->ts_venue, ts_local, applied);
         }
-        if (const auto result = this->fill(tracked, spec_of(*found), *fill); !result && result.error() == OrderError::DuplicateFill) {
+        if (!record_fill(tracked, spec_of(*found), *fill, applied)) {
             return applied;
         }
         if (tracked == nullptr) {
@@ -101,9 +101,7 @@ namespace scoof::adapter::bybit {
             if (_waiting.size() > MAX_WAITING_FILLS) {
                 _waiting.pop_front();
             }
-        }
-        applied.push_back(*fill);
-        if (tracked != nullptr) {
+        } else {
             apply_held(*tracked, applied);
         }
         return applied;

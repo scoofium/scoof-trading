@@ -301,6 +301,22 @@ TEST_F(BinanceExecutionTrackerTest, OrdersNotOfOneWayModeAreSkipped) {
     EXPECT_EQ(tracker.stats().skipped, 1u);
 }
 
+TEST_F(BinanceExecutionTrackerTest, AFillTheOrderRefusesStillMovesThePositionAndIsHandedOn) {
+    track_mine();
+    static_cast<void>(tracker.on_order(pushed(), NOW));
+    // 0.030 of an order of 0.020: more than the order holds, but traded all the same, so the
+    // engine's position must take it as the tracker's does.
+    const auto events = tracker.on_order(traded(1234, 30, 30), NOW);
+    EXPECT_EQ(kinds(events), (Kinds{"filled"}));
+    EXPECT_EQ(tracker.position(PERP)->quantity(), btc(30));
+    EXPECT_EQ(tracker.stats().refused, 1u);
+
+    // And so is one REST lists, too large as well.
+    EXPECT_EQ(kinds(tracker.on_trade(listed(1235, 30), id("my1"), NOW)), (Kinds{"filled"}));
+    EXPECT_EQ(tracker.position(PERP)->quantity(), btc(60));
+    EXPECT_EQ(tracker.stats().refused, 2u);
+}
+
 TEST_F(BinanceExecutionTrackerTest, FillsListedByRestFillWhatTheStreamMissed) {
     track_mine();
     static_cast<void>(tracker.on_order(pushed(), NOW));

@@ -250,6 +250,17 @@ TEST_F(OkxExecutionTrackerTest, APushSentTwiceCountsOnce) {
     EXPECT_EQ(tracker.position(SWAP)->quantity(), btc(10));
 }
 
+TEST_F(OkxExecutionTrackerTest, AFillTheOrderRefusesStillMovesThePositionAndIsHandedOn) {
+    track_mine();
+    static_cast<void>(tracker.on_order(parse(OkxOrder{}), NOW));
+    // 3 contracts of an order of 2: more than the order holds, but traded all the same, so the
+    // engine's position must take it as the tracker's does.
+    const auto events = tracker.on_order(parse(filled("t1", "3", "3", "filled")), NOW);
+    EXPECT_EQ(kinds(events), (Kinds{"filled"}));
+    EXPECT_EQ(tracker.position(SWAP)->quantity(), btc(30));
+    EXPECT_EQ(tracker.stats().refused, 1u);
+}
+
 TEST_F(OkxExecutionTrackerTest, SpotFeesAreInTheCurrencyOkxNames) {
     const auto events = tracker.on_order(parse(OkxOrder{.inst_type = "SPOT", .inst_id = "BTC-USDT", .cl_ord_id = "", .size = "0.001", .state = "filled",
                                                         .trade_id = "s1", .fill_price = "65000.0", .fill_size = "0.001", .fill_fee = "-0.000001",

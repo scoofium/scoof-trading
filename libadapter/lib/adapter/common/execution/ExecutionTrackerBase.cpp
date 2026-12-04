@@ -171,11 +171,11 @@ namespace scoof::adapter {
     }
 
     bool ExecutionTrackerBase::record_fill(Tracked* tracked, const InstrumentSpec& spec, const OrderFilled& fill, std::vector<OrderEvent>& applied) {
-        const auto result = this->fill(tracked, spec, fill);
-        if (result) {
-            applied.push_back(fill);
+        if (const auto result = this->fill(tracked, spec, fill); !result && result.error() == OrderError::DuplicateFill) {
+            return false;
         }
-        return result || result.error() != OrderError::DuplicateFill;
+        applied.push_back(fill);
+        return true;
     }
 
     std::optional<PositionSnapshot> ExecutionTrackerBase::observe(const PositionSnapshot& snapshot) {
