@@ -13,12 +13,9 @@
 #include "adapter/binance/instrument/Symbology.h"
 #include "adapter/binance/protocol/msg/DepthUpdate.h"
 #include "adapter/binance/protocol/msg/MarkPrice.h"
-#include "adapter/common/details/BarSubscriptions.h"
-#include "adapter/common/details/FeedStartup.h"
-#include "adapter/common/details/FeedStreams.h"
+#include "adapter/common/details/MarketFeedBase.h"
 #include "adapter/common/feed/FeedData.h"
 #include "adapter/common/feed/MarketFeedCallbacks.h"
-#include "adapter/common/feed/MarketFeedStats.h"
 #include "adapter/common/history/HistoryOutcome.h"
 #include "adapter/common/history/HistoryQuery.h"
 #include "adapter/common/rest/RestFetch.h"
@@ -35,6 +32,7 @@
 namespace scoof::adapter::binance {
     namespace details {
         class HistoryLoader;
+        struct FeedStream;
     }
 
     // What MarketFeed hands on, on the loop's thread.
@@ -53,10 +51,8 @@ namespace scoof::adapter::binance {
     // made before then wait. Streams reconnect, and subscribe again, by themselves.
     //
     // Not thread-safe: use it on the loop's thread, or while no thread runs the loop.
-    class MarketFeed final {
+    class MarketFeed final: public adapter::details::MarketFeedBase<InstrumentLoadError, details::FeedStream, 2, details::HistoryLoader> {
     public:
-        using Callbacks = MarketFeedCallbacks;
-
         // `instruments` and `currencies`, which the loaded list goes into, must outlive it.
         MarketFeed(const io::IOContext& context, RestFetch fetch, Instruments& instruments, Currencies& currencies, MarketFeedConfig config, MarketFeedCallbacks callbacks);
         ~MarketFeed();
@@ -123,19 +119,9 @@ namespace scoof::adapter::binance {
         [[nodiscard]]
         bool request_trades(std::string_view instrument_id, HistoryQuery query, HistoryDone<TradeTick> done);
 
-        // The contracts are loaded and the streams may connect.
-        [[nodiscard]]
-        bool ready() const noexcept {
-            return _startup.ready();
-        }
-
-        [[nodiscard]]
-        const MarketFeedStats& stats() const noexcept {
-            return _stats;
-        }
-
     private:
-        struct Stream;
+        friend struct details::FeedStream; // one route's stream, of what it keeps of the feed
+        using Stream = details::FeedStream;
         struct DepthBook;
 
         // A bar type Binance has klines for, kept for good, with what it is in Binance's terms.
@@ -165,19 +151,11 @@ namespace scoof::adapter::binance {
         // The spec of `symbol`; null if it is not loaded.
         const InstrumentSpec* loaded(std::string_view symbol) const;
 
-        const io::IOContext& _context;
         RestFetch _fetch;
         Instruments& _instruments;
         MarketFeedConfig _config;
-        MarketFeedCallbacks _callbacks;
-        MarketFeedStats _stats;
-
         InstrumentLoader _loader;
-        std::unique_ptr<details::HistoryLoader> _history;
-        adapter::details::FeedStartup<InstrumentLoadError> _startup;
-        adapter::details::FeedStreams<Stream, 2> _streams; // by route
-        adapter::details::BarSubscriptions _bars;
-        std::uint64_t _snapshot_fetches = 0;          // the last's number, which its book keeps
+        std::uint64_t _snapshot_fetches = 0;                     // the last's number, which its book keeps
         std::shared_ptr<char> _alive = std::make_shared<char>(); // the snapshots' fetches hold it weakly
     };
 }

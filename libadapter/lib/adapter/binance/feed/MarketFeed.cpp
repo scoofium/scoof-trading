@@ -18,10 +18,9 @@
 #include "adapter/common/details/DiffBookSync.h"
 #include "adapter/common/details/FeedDelivery.h"
 #include "adapter/common/details/FundingChanges.h"
+#include "adapter/common/details/MarketStream.h"
 #include "adapter/common/details/RestResponse.h"
-#include "adapter/common/details/StreamOutage.h"
 #include "adapter/common/history/HistoryErrc.h"
-#include "adapter/common/stream/StreamConnection.h"
 #include "connect/io/Timer.h"
 #include "tools/str/CStringMap.h"
 
@@ -52,75 +51,54 @@ namespace scoof::adapter::binance {
     };
 
     // One route's stream, with what is kept of its books and funding.
-    struct MarketFeed::Stream final {
-        Stream(MarketFeed& owner, const MarketRoute route):
-            route(route),
-            outage(route_name(route)),
-            connection(owner._context, owner._config.endpoint ? owner._config.endpoint(route) : market_stream_endpoint(route, owner._config.environment),
-                       market_stream_protocol(), {
-                           .on_connected = [this, &owner] {
-                               // What the old connection sent may have changed since: the books
-                               // start again from a snapshot, and the rates are passed on again.
-                               for (auto& [symbol, book]: depth_books) {
-                                   book.sync.lose();
-                               }
-                               funding.clear();
-                               outage.connected(adapter::now(owner._config.clock).since_epoch(), owner._callbacks.on_reconnected);
-                           },
-                           .on_message = [this, &owner](const std::string_view frame) { owner.on_message(*this, frame); },
-                           .on_disconnected = [this, &owner](const ws::WSCloseInfo&, std::chrono::milliseconds) {
-                               ++owner._stats.disconnects;
-                               outage.disconnected(adapter::now(owner._config.clock).since_epoch(), connection, owner._bars, owner._callbacks.on_disconnected);
-                           },
-                       }, owner._config.stream) {}
+    struct details::FeedStream final: adapter::details::MarketStream {
+        FeedStream(MarketFeed& owner, const MarketRoute route):
+            MarketStream(owner._context, route_name(route),
+                         owner._config.endpoint ? owner._config.endpoint(route) : market_stream_endpoint(route, owner._config.environment),
+                         market_stream_protocol(), owner._config.stream, owner.stream_owner(owner._config.clock), {
+                             // What the old connection sent may have changed since: the books
+                             // start again from a snapshot, and the rates are passed on again.
+                             .on_connected = [this] {
+                                 for (auto& [symbol, book]: depth_books) {
+                                     book.sync.lose();
+                                 }
+                                 funding.clear();
+                             },
+                             .on_message = [this, &owner](const std::string_view frame) { owner.on_message(*this, frame); },
+                         }),
+            route(route) {}
 
         MarketRoute route;
-        adapter::details::StreamOutage outage; // before the connection, whose callbacks use it
-        StreamConnection connection;
         api::WSParser parser;
-        CStringMap<DepthBook> depth_books; // subscribe_book()'s, by symbol as Binance writes it
-        adapter::details::FundingChanges funding;           // the rates passed on
+        CStringMap<MarketFeed::DepthBook> depth_books; // subscribe_book()'s, by symbol as Binance writes it
+        adapter::details::FundingChanges funding;      // the rates passed on
     };
 
     MarketFeed::MarketFeed(const io::IOContext& context, RestFetch fetch, Instruments& instruments, Currencies& currencies, MarketFeedConfig config, MarketFeedCallbacks callbacks):
-        _context(context),
+        MarketFeedBase(context, std::move(callbacks), config.instrument_retry, config.stream.seed.value_or(std::random_device{}()),
+                       std::make_unique<details::HistoryLoader>(fetch, instruments, config.clock),
+                       [this](auto done) { _loader.load(std::move(done)); }),
         _fetch(fetch),
         _instruments(instruments),
         _config(std::move(config)),
-        _callbacks(std::move(callbacks)),
-        _loader(fetch, instruments, currencies),
-        _history(std::make_unique<details::HistoryLoader>(std::move(fetch), instruments, _config.clock)),
-        _startup(context, _config.instrument_retry, _config.stream.seed.value_or(std::random_device{}()), {
-            .load = [this](auto done) { _loader.load(std::move(done)); },
-            .on_error = [this](const InstrumentLoadError& error) {
-                if (_callbacks.on_instrument_error) {
-                    _callbacks.on_instrument_error(error);
-                }
-            },
-            .on_ready = [this] { _history->ready(); },
-            .connect = [this] { _streams.start(); },
-        }) {}
+        _loader(std::move(fetch), instruments, currencies) {}
 
     MarketFeed::~MarketFeed() = default;
 
     void MarketFeed::start() {
-        _startup.start();
+        start_feed();
     }
 
     void MarketFeed::stop() {
-        _startup.stop();
-        _streams.stop();
+        stop_feed();
     }
 
     void MarketFeed::reset() {
-        stop();
-        _history->cancel();
-        _streams.clear();
-        _bars.clear();
+        reset_feed();
     }
 
     MarketFeed::Stream& MarketFeed::stream(const MarketRoute route) {
-        return _streams.get(static_cast<std::size_t>(route), _startup.live(), [&] { return std::make_unique<Stream>(*this, route); });
+        return stream_in(static_cast<std::size_t>(route), [&] { return std::make_unique<Stream>(*this, route); });
     }
 
     bool MarketFeed::change(const std::string_view instrument_id, const MarketRoute route, std::string (*stream_of)(std::string_view), const FeedData data,
@@ -138,7 +116,7 @@ namespace scoof::adapter::binance {
             return true;
         }
         // A stream never made has nothing to unsubscribe from; making it would connect it.
-        if (Stream* target = _streams.find(static_cast<std::size_t>(route))) {
+        if (Stream* target = find_stream(static_cast<std::size_t>(route))) {
             target->connection.unsubscribe(topic);
             // The rate goes with the last of the funding's subscriptions, so that one subscribed
             // to again is passed on again.
@@ -197,7 +175,7 @@ namespace scoof::adapter::binance {
             target.outage.track(topic, FeedData::Book, id->value());
             return true;
         }
-        if (Stream* target = _streams.find(static_cast<std::size_t>(MarketRoute::Public))) {
+        if (Stream* target = find_stream(static_cast<std::size_t>(MarketRoute::Public))) {
             target->connection.unsubscribe(topic);
             if (!target->connection.subscribed(topic)) {
                 // Its fetch, if any, finds no book to answer.
@@ -231,21 +209,13 @@ namespace scoof::adapter::binance {
         if (!bars) {
             return false;
         }
-        _bars.subscribe(bars->stream, *bars->type);
-        Stream& target = stream(MarketRoute::Market);
-        target.connection.subscribe(bars->stream);
-        target.outage.track(bars->stream, FeedData::Bars, bar_type);
+        MarketFeedBase::subscribe_bars(stream(MarketRoute::Market), bars->stream, *bars->type, bar_type);
         return true;
     }
 
     bool MarketFeed::unsubscribe_bars(const std::string_view bar_type) {
         const auto bars = kline_bars(_bars.find(bar_type));
-        if (!bars || !_bars.unsubscribe(bars->stream, *bars->type)) {
-            return false;
-        }
-        // Subscribed, so its stream was made.
-        _streams.find(static_cast<std::size_t>(MarketRoute::Market))->connection.unsubscribe(bars->stream);
-        return true;
+        return bars && MarketFeedBase::unsubscribe_bars(static_cast<std::size_t>(MarketRoute::Market), bars->stream, *bars->type);
     }
 
     bool MarketFeed::request_bars(const std::string_view bar_type, const HistoryQuery query, HistoryDone<Bar> done) {
@@ -351,7 +321,7 @@ namespace scoof::adapter::binance {
     }
 
     void MarketFeed::on_snapshot(const CString<>& symbol, const std::uint64_t fetch, const https::HttpsResult& result) {
-        Stream* stream = _streams.find(static_cast<std::size_t>(MarketRoute::Public));
+        Stream* stream = find_stream(static_cast<std::size_t>(MarketRoute::Public));
         if (stream == nullptr) {
             return; // reset meanwhile
         }

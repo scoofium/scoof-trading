@@ -21,6 +21,7 @@ file(GLOB_RECURSE COMMON_HEADERS CONFIGURE_DEPENDS lib/adapter/common/*.h)
 add_library(adapter_common STATIC
         lib/adapter/common/details/BarSubscriptions.cpp
         lib/adapter/common/details/ListLoader.cpp
+        lib/adapter/common/details/MarketStream.cpp
         lib/adapter/common/details/StreamOutage.cpp
         lib/adapter/common/execution/ExecutionTrackerBase.cpp
         lib/adapter/common/protocol/ParseBuffers.cpp

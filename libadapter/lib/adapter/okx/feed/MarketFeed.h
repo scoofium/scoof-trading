@@ -5,12 +5,9 @@
 #include <string>
 #include <string_view>
 
-#include "adapter/common/details/BarSubscriptions.h"
-#include "adapter/common/details/FeedStartup.h"
-#include "adapter/common/details/FeedStreams.h"
+#include "adapter/common/details/MarketFeedBase.h"
 #include "adapter/common/feed/FeedData.h"
 #include "adapter/common/feed/MarketFeedCallbacks.h"
-#include "adapter/common/feed/MarketFeedStats.h"
 #include "adapter/common/history/HistoryOutcome.h"
 #include "adapter/common/history/HistoryQuery.h"
 #include "adapter/common/rest/RestFetch.h"
@@ -31,6 +28,7 @@
 namespace scoof::adapter::okx {
     namespace details {
         class HistoryLoader;
+        struct FeedStream;
     }
 
     // What MarketFeed hands on, on the loop's thread.
@@ -47,10 +45,8 @@ namespace scoof::adapter::okx {
     // before then wait. Streams reconnect, and subscribe again, by themselves.
     //
     // Not thread-safe: use it on the loop's thread, or while no thread runs the loop.
-    class MarketFeed final {
+    class MarketFeed final: public adapter::details::MarketFeedBase<InstrumentLoadError, details::FeedStream, 2, details::HistoryLoader> {
     public:
-        using Callbacks = MarketFeedCallbacks;
-
         // The registries, which the loaded lists go into, must outlive it.
         MarketFeed(const io::IOContext& context, RestFetch fetch, Instruments& instruments, Currencies& currencies, MarketFeedConfig config,
                    MarketFeedCallbacks callbacks);
@@ -121,19 +117,9 @@ namespace scoof::adapter::okx {
         [[nodiscard]]
         bool request_trades(std::string_view instrument_id, HistoryQuery query, HistoryDone<TradeTick> done);
 
-        // The instrument lists are loaded and the streams may connect.
-        [[nodiscard]]
-        bool ready() const noexcept {
-            return _startup.ready();
-        }
-
-        [[nodiscard]]
-        const MarketFeedStats& stats() const noexcept {
-            return _stats;
-        }
-
     private:
-        struct Stream;
+        friend struct details::FeedStream; // a stream of one kind, of what it keeps of the feed
+        using Stream = details::FeedStream;
 
         // A bar type OKX has candles for, kept for good, with what it is in OKX's terms.
         struct CandleBars final {
@@ -157,16 +143,8 @@ namespace scoof::adapter::okx {
         // The instrument `inst_id` names; null if it is not loaded.
         const Instrument* loaded(std::string_view inst_id) const;
 
-        const io::IOContext& _context;
         Instruments& _instruments;
         MarketFeedConfig _config;
-        MarketFeedCallbacks _callbacks;
-        MarketFeedStats _stats;
-
         InstrumentLoader _loader;
-        std::unique_ptr<details::HistoryLoader> _history;
-        adapter::details::FeedStartup<InstrumentLoadError> _startup;
-        adapter::details::FeedStreams<Stream, 2> _streams; // by kind
-        adapter::details::BarSubscriptions _bars;
     };
 }
