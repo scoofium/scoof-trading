@@ -5,6 +5,7 @@
 
 #include "adapter/bybit/feed/Streams.h"
 #include "adapter/bybit/protocol/Requests.h"
+#include "adapter/common/details/PrivateDelivery.h"
 
 namespace scoof::adapter::bybit {
     namespace api = scoof::bybit;
@@ -66,12 +67,12 @@ namespace scoof::adapter::bybit {
             on_answer(*answer);
         } else if (const auto* orders = std::get_if<api::OrderUpdate>(&*message)) {
             for (const api::Order& order: orders->data) {
-                deliver(_tracker.on_order(order, ts_local));
+                adapter::details::deliver_events(_tracker.on_order(order, ts_local), _callbacks, _stats);
             }
         } else if (const auto* executions = std::get_if<api::ExecutionUpdate>(&*message)) {
             for (const api::Execution& execution: executions->data) {
                 if (!ExecutionTracker::is_funding(execution)) {
-                    deliver(_tracker.on_execution(execution, ts_local));
+                    adapter::details::deliver_events(_tracker.on_execution(execution, ts_local), _callbacks, _stats);
                 } else if (const auto payment = _tracker.on_funding(execution, ts_local)) {
                     ++_stats.funding;
                     if (_callbacks.on_funding) {
@@ -81,23 +82,11 @@ namespace scoof::adapter::bybit {
             }
         } else if (const auto* positions = std::get_if<api::PositionUpdate>(&*message)) {
             for (const api::Position& position: positions->data) {
-                const auto snapshot = _tracker.on_position(position, ts_local);
-                if (snapshot) {
-                    ++_stats.positions;
-                    if (_callbacks.on_position) {
-                        _callbacks.on_position(*snapshot);
-                    }
-                }
+                adapter::details::deliver_position(_tracker.on_position(position, ts_local), _callbacks, _stats);
             }
         } else if (const auto* wallets = std::get_if<api::WalletUpdate>(&*message)) {
             for (const api::Wallet& wallet: wallets->data) {
-                ++_stats.balances;
-                if (_callbacks.on_account_balances) {
-                    _callbacks.on_account_balances(_tracker.on_wallet(wallet));
-                }
-                if (_callbacks.on_balances) {
-                    _callbacks.on_balances(wallet);
-                }
+                adapter::details::deliver_balances(wallet, [&] { return _tracker.on_wallet(wallet); }, _callbacks, _stats);
             }
         }
     }
@@ -118,15 +107,6 @@ namespace scoof::adapter::bybit {
             ++_stats.rejected;
             // Bybit refuses the whole frame for a topic it has not.
             _connection.refused(answer.req_id);
-        }
-    }
-
-    void PrivateFeed::deliver(const std::vector<OrderEvent>& events) {
-        for (const OrderEvent& event: events) {
-            ++_stats.order_events;
-            if (_callbacks.on_order_event) {
-                _callbacks.on_order_event(event);
-            }
         }
     }
 }

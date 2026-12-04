@@ -28,16 +28,10 @@ namespace scoof::adapter::okx {
         if (tracked == nullptr) {
             return applied;
         }
-        const Order& order = tracked->order;
         const auto ts = update.updated_time;
 
         // OKX has it, so it was sent, and accepted: "orders" sends no rejections.
-        if (order.status() == OrderStatus::Initialized) {
-            apply(*tracked, OrderSubmitted{.client_order_id = *id, .ts_venue = ts, .ts_local = ts_local}, applied);
-        }
-        if (!order.venue_order_id()) {
-            apply(*tracked, OrderAccepted{.client_order_id = *id, .venue_order_id = *venue_id, .ts_venue = ts, .ts_local = ts_local}, applied);
-        }
+        acknowledged(*tracked, *venue_id, ts, ts_local, applied);
 
         // Amended. OKX sizes a spot market buy in the quote currency, so its size says nothing here.
         const auto size = details::sized_in_quote(update) ? std::nullopt : quantity_of(*found, update.size);
@@ -46,12 +40,8 @@ namespace scoof::adapter::okx {
 
         if (auto fill = details::to_fill(*found, _currencies, update, ts_local)) {
             ++_stats.executions;
-            const auto result = this->fill(tracked, spec, *fill);
-            if (!result && result.error() == OrderError::DuplicateFill) {
-                return applied;
-            }
-            if (result) {
-                applied.push_back(*fill);
+            if (!record_fill(tracked, spec, *fill, applied)) {
+                return applied; // had already: nothing more of the update is news
             }
         } else if (fill.error() != details::ExecutionSkip::no_fill) {
             ++_stats.skipped;
@@ -64,20 +54,8 @@ namespace scoof::adapter::okx {
     }
 
     std::optional<FundingPayment> ExecutionTracker::on_funding(const api::Bill& bill, const LocalTime ts_local) {
-        const Instrument* found = instrument(instrument_id(bill.inst_id));
-        if (found == nullptr) {
-            ++_stats.skipped;
-            return std::nullopt;
-        }
-        auto payment = details::to_funding_payment(*found, _currencies, bill, ts_local);
-        if (!payment) {
-            ++_stats.skipped;
-            return std::nullopt;
-        }
-        if (!apply_funding(*payment)) {
-            return std::nullopt;
-        }
-        return *payment;
+        return funding_update(instrument(instrument_id(bill.inst_id)),
+                              [&](const Instrument& of) { return details::to_funding_payment(of, _currencies, bill, ts_local); });
     }
 
     std::optional<PositionSnapshot> ExecutionTracker::on_position(const api::Position& update, const LocalTime ts_local) {

@@ -6,6 +6,7 @@
 #include "adapter/binance/feed/Streams.h"
 #include "adapter/binance/protocol/Endpoints.h"
 #include "adapter/binance/rest/SignedRest.h"
+#include "adapter/common/details/PrivateDelivery.h"
 
 namespace scoof::adapter::binance {
     namespace api = scoof::binance;
@@ -127,7 +128,7 @@ namespace scoof::adapter::binance {
         const auto ts_local = adapter::now(_config.clock);
 
         if (const auto* order = std::get_if<api::OrderUpdate>(&*message)) {
-            deliver(_tracker.on_order(*order, ts_local));
+            adapter::details::deliver_events(_tracker.on_order(*order, ts_local), _callbacks, _stats);
         } else if (const auto* account = std::get_if<api::AccountUpdate>(&*message)) {
             on_account(*account, ts_local);
         } else if (const auto* expired = std::get_if<api::ListenKeyExpired>(&*message)) {
@@ -141,31 +142,10 @@ namespace scoof::adapter::binance {
 
     void PrivateFeed::on_account(const api::AccountUpdate& update, const LocalTime ts_local) {
         for (const api::PositionChange& position: update.positions) {
-            if (const auto snapshot = _tracker.on_position(position, VenueTime(update.transaction_time), ts_local)) {
-                ++_stats.positions;
-                if (_callbacks.on_position) {
-                    _callbacks.on_position(*snapshot);
-                }
-            }
+            adapter::details::deliver_position(_tracker.on_position(position, VenueTime(update.transaction_time), ts_local), _callbacks, _stats);
         }
-        if (update.balances.empty()) {
-            return;
-        }
-        ++_stats.balances;
-        if (_callbacks.on_account_balances) {
-            _callbacks.on_account_balances(_tracker.on_balances(update.balances));
-        }
-        if (_callbacks.on_balances) {
-            _callbacks.on_balances(update);
-        }
-    }
-
-    void PrivateFeed::deliver(const std::vector<OrderEvent>& events) {
-        for (const OrderEvent& event: events) {
-            ++_stats.order_events;
-            if (_callbacks.on_order_event) {
-                _callbacks.on_order_event(event);
-            }
+        if (!update.balances.empty()) {
+            adapter::details::deliver_balances(update, [&] { return _tracker.on_balances(update.balances); }, _callbacks, _stats);
         }
     }
 }

@@ -20,12 +20,7 @@ namespace scoof::adapter::binance {
             return nullptr;
         }
         // Binance has it, so it was sent, and accepted: the stream sends no rejections.
-        if (tracked->order.status() == OrderStatus::Initialized) {
-            apply(*tracked, OrderSubmitted{.client_order_id = id, .ts_venue = ts, .ts_local = ts_local}, applied);
-        }
-        if (!tracked->order.venue_order_id()) {
-            apply(*tracked, OrderAccepted{.client_order_id = id, .venue_order_id = venue_id, .ts_venue = ts, .ts_local = ts_local}, applied);
-        }
+        acknowledged(*tracked, venue_id, ts, ts_local, applied);
         return tracked;
     }
 
@@ -66,12 +61,8 @@ namespace scoof::adapter::binance {
 
         if (auto fill = details::to_fill(*found, _currencies, update, ts_local)) {
             ++_stats.executions;
-            const auto result = this->fill(tracked, spec, *fill);
-            if (!result && result.error() == OrderError::DuplicateFill) {
-                return applied;
-            }
-            if (result) {
-                applied.push_back(*fill);
+            if (!record_fill(tracked, spec, *fill, applied)) {
+                return applied; // had already: nothing more of the update is news
             }
         } else if (fill.error() != details::ExecutionSkip::no_fill) {
             ++_stats.skipped;
@@ -131,18 +122,11 @@ namespace scoof::adapter::binance {
         Tracked* tracked = find(id);
         if (tracked != nullptr) {
             // Binance has it, so it was sent and accepted; and a stop that filled triggered.
-            if (tracked->order.status() == OrderStatus::Initialized) {
-                apply(*tracked, OrderSubmitted{.client_order_id = id, .ts_venue = trade.time, .ts_local = ts_local}, applied);
-            }
-            if (!tracked->order.venue_order_id()) {
-                apply(*tracked, OrderAccepted{.client_order_id = id, .venue_order_id = *venue_id, .ts_venue = trade.time, .ts_local = ts_local}, applied);
-            }
+            acknowledged(*tracked, *venue_id, trade.time, ts_local, applied);
             triggered(*tracked, trade.time, ts_local, applied);
         }
-        const auto result = this->fill(tracked, spec_of(*found), *fill);
-        if (result) {
-            applied.push_back(*fill);
-        }
+        // A fill had already changes nothing; a close it held for is still let go.
+        static_cast<void>(record_fill(tracked, spec_of(*found), *fill, applied));
         if (tracked != nullptr) {
             apply_held(*tracked, applied);
         }
@@ -185,18 +169,6 @@ namespace scoof::adapter::binance {
 
     std::optional<FundingPayment> ExecutionTracker::on_funding(const api::Income& income, const LocalTime ts_local) {
         const Instrument* found = income.symbol.empty() ? nullptr : instrument(instrument_id(income.symbol));
-        if (found == nullptr) {
-            ++_stats.skipped;
-            return std::nullopt;
-        }
-        auto payment = details::to_funding_payment(*found, _currencies, income, ts_local);
-        if (!payment) {
-            ++_stats.skipped;
-            return std::nullopt;
-        }
-        if (!apply_funding(*payment)) {
-            return std::nullopt;
-        }
-        return *payment;
+        return funding_update(found, [&](const Instrument& of) { return details::to_funding_payment(of, _currencies, income, ts_local); });
     }
 }

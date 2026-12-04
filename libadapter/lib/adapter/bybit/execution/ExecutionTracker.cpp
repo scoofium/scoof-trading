@@ -46,9 +46,7 @@ namespace scoof::adapter::bybit {
         const auto ts = update.updated_time;
 
         // Bybit has it, so it was sent.
-        if (order.status() == OrderStatus::Initialized) {
-            apply(*tracked, OrderSubmitted{.client_order_id = *id, .ts_venue = ts, .ts_local = ts_local}, applied);
-        }
+        submitted(*tracked, ts, ts_local, applied);
         if (update.status == api::OrderStatus::Rejected) {
             apply(*tracked, OrderRejected{.client_order_id = *id, .reason = update.reject_reason, .ts_venue = ts, .ts_local = ts_local}, applied);
             return applied;
@@ -92,8 +90,8 @@ namespace scoof::adapter::bybit {
 
         Tracked* tracked = find(fill->client_order_id);
         // Ours, filled before its first update came: Bybit has it, so it was sent.
-        if (tracked != nullptr && tracked->order.status() == OrderStatus::Initialized) {
-            apply(*tracked, OrderSubmitted{.client_order_id = fill->client_order_id, .ts_venue = fill->ts_venue, .ts_local = ts_local}, applied);
+        if (tracked != nullptr) {
+            submitted(*tracked, fill->ts_venue, ts_local, applied);
         }
         if (const auto result = this->fill(tracked, spec_of(*found), *fill); !result && result.error() == OrderError::DuplicateFill) {
             return applied;
@@ -117,20 +115,8 @@ namespace scoof::adapter::bybit {
 
     std::optional<FundingPayment> ExecutionTracker::on_funding(const api::Execution& execution, const LocalTime ts_local) {
         ++_stats.executions;
-        const Instrument* found = instrument(instrument_id(execution.category, execution.symbol));
-        if (found == nullptr) {
-            ++_stats.skipped;
-            return std::nullopt;
-        }
-        auto payment = details::to_funding_payment(*found, execution, ts_local);
-        if (!payment) {
-            ++_stats.skipped;
-            return std::nullopt;
-        }
-        if (!apply_funding(*payment)) {
-            return std::nullopt;
-        }
-        return *payment;
+        return funding_update(instrument(instrument_id(execution.category, execution.symbol)),
+                              [&](const Instrument& of) { return details::to_funding_payment(of, execution, ts_local); });
     }
 
     void ExecutionTracker::apply_waiting(Tracked& tracked, std::vector<OrderEvent>& applied) {

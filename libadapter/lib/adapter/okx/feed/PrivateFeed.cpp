@@ -4,6 +4,7 @@
 #include <utility>
 #include <variant>
 
+#include "adapter/common/details/PrivateDelivery.h"
 #include "adapter/okx/feed/Streams.h"
 #include "adapter/okx/protocol/Requests.h"
 
@@ -75,27 +76,15 @@ namespace scoof::adapter::okx {
             on_event(*event);
         } else if (const auto* orders = std::get_if<api::OrderUpdate>(&*message)) {
             for (const api::Order& order: orders->data) {
-                deliver(_tracker.on_order(order, ts_local));
+                adapter::details::deliver_events(_tracker.on_order(order, ts_local), _callbacks, _stats);
             }
         } else if (const auto* positions = std::get_if<api::PositionUpdate>(&*message)) {
             for (const api::Position& position: positions->data) {
-                const auto snapshot = _tracker.on_position(position, ts_local);
-                if (snapshot) {
-                    ++_stats.positions;
-                    if (_callbacks.on_position) {
-                        _callbacks.on_position(*snapshot);
-                    }
-                }
+                adapter::details::deliver_position(_tracker.on_position(position, ts_local), _callbacks, _stats);
             }
         } else if (const auto* accounts = std::get_if<api::AccountUpdate>(&*message)) {
             for (const api::Account& account: accounts->data) {
-                ++_stats.balances;
-                if (_callbacks.on_account_balances) {
-                    _callbacks.on_account_balances(_tracker.on_account(account));
-                }
-                if (_callbacks.on_balances) {
-                    _callbacks.on_balances(account);
-                }
+                adapter::details::deliver_balances(account, [&] { return _tracker.on_account(account); }, _callbacks, _stats);
             }
         }
     }
@@ -125,15 +114,6 @@ namespace scoof::adapter::okx {
         _connection.stop();
         if (_callbacks.on_login_failed) {
             _callbacks.on_login_failed(reason);
-        }
-    }
-
-    void PrivateFeed::deliver(const std::vector<OrderEvent>& events) {
-        for (const OrderEvent& event: events) {
-            ++_stats.order_events;
-            if (_callbacks.on_order_event) {
-                _callbacks.on_order_event(event);
-            }
         }
     }
 }

@@ -103,6 +103,13 @@ namespace scoof::adapter {
         // Applies `event` to `tracked`'s order, adding it to `applied`, or counts it refused.
         void apply(Tracked& tracked, const OrderEvent& event, std::vector<OrderEvent>& applied);
 
+        // The venue has `tracked`'s order, so it was sent: submitted, if it was not yet.
+        void submitted(Tracked& tracked, VenueTime ts_venue, LocalTime ts_local, std::vector<OrderEvent>& applied);
+
+        // The venue has `tracked`'s order as `venue_id`, so it was sent, and accepted: submitted
+        // and accepted, if it was not yet; for a venue whose pushes of orders bring no rejections.
+        void acknowledged(Tracked& tracked, const VenueOrderId& venue_id, VenueTime ts_venue, LocalTime ts_local, std::vector<OrderEvent>& applied);
+
         // Applies the order's new size, price and trigger price, those that changed, if it is
         // open: what the venue sends of an amended order. A size no greater than what has filled
         // is not one the order can take.
@@ -121,6 +128,12 @@ namespace scoof::adapter {
         // count twice, so is not applied to it; other refusals are counted.
         [[nodiscard]]
         std::expected<void, OrderError> fill(Tracked* tracked, const InstrumentSpec& spec, const OrderFilled& fill);
+
+        // Applies `fill` as fill() does, adding it to `applied` when the order took it, or the
+        // position alone, of an order not tracked. False for a fill the order has had already,
+        // which nothing took.
+        [[nodiscard]]
+        bool record_fill(Tracked* tracked, const InstrumentSpec& spec, const OrderFilled& fill, std::vector<OrderEvent>& applied);
 
         // Applies `payment` to the position of its instrument, which keeps it apart from its
         // profit; false, counting it skipped, for a position not kept here, or refused.
@@ -143,6 +156,28 @@ namespace scoof::adapter {
                 return std::nullopt;
             }
             return observe(*snapshot);
+        }
+
+        // Funding the venue charged or paid a position of `instrument`, made of it by `convert`
+        // (a std::optional or std::expected), applied to the position. Nothing, counting it
+        // skipped, for an instrument not loaded, funding `convert` makes nothing of, or that the
+        // position does not take.
+        template<typename Convert>
+        [[nodiscard]]
+        std::optional<FundingPayment> funding_update(const Instrument* instrument, Convert&& convert) {
+            if (instrument == nullptr) {
+                ++_stats.skipped;
+                return std::nullopt;
+            }
+            const auto payment = convert(*instrument);
+            if (!payment) {
+                ++_stats.skipped;
+                return std::nullopt;
+            }
+            if (!apply_funding(*payment)) {
+                return std::nullopt;
+            }
+            return *payment;
         }
 
         ExecutionTrackerStats _stats;

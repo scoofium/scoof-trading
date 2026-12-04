@@ -80,7 +80,6 @@ namespace scoof::adapter::okx {
         void on_message(std::string_view frame);
         void on_event(const scoof::okx::Event& event);
         void login_failed(std::string_view reason);
-        void deliver(const std::vector<OrderEvent>& events);
 
         PrivateFeedConfig _config;
         PrivateFeedCallbacks _callbacks;

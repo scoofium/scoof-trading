@@ -95,6 +95,21 @@ namespace scoof::adapter {
         }
     }
 
+    void ExecutionTrackerBase::submitted(Tracked& tracked, const VenueTime ts_venue, const LocalTime ts_local, std::vector<OrderEvent>& applied) {
+        if (tracked.order.status() == OrderStatus::Initialized) {
+            apply(tracked, OrderSubmitted{.client_order_id = tracked.order.client_order_id(), .ts_venue = ts_venue, .ts_local = ts_local}, applied);
+        }
+    }
+
+    void ExecutionTrackerBase::acknowledged(Tracked& tracked, const VenueOrderId& venue_id, const VenueTime ts_venue, const LocalTime ts_local,
+                                            std::vector<OrderEvent>& applied) {
+        submitted(tracked, ts_venue, ts_local, applied);
+        if (!tracked.order.venue_order_id()) {
+            apply(tracked, OrderAccepted{.client_order_id = tracked.order.client_order_id(), .venue_order_id = venue_id, .ts_venue = ts_venue, .ts_local = ts_local},
+                  applied);
+        }
+    }
+
     void ExecutionTrackerBase::amend(Tracked& tracked, const std::optional<Quantity>& size, const std::optional<Price>& price,
                                      const std::optional<Price>& trigger, const VenueTime ts_venue, const LocalTime ts_local,
                                      std::vector<OrderEvent>& applied) {
@@ -153,6 +168,14 @@ namespace scoof::adapter {
             ++_stats.refused;
         }
         return result;
+    }
+
+    bool ExecutionTrackerBase::record_fill(Tracked* tracked, const InstrumentSpec& spec, const OrderFilled& fill, std::vector<OrderEvent>& applied) {
+        const auto result = this->fill(tracked, spec, fill);
+        if (result) {
+            applied.push_back(fill);
+        }
+        return result || result.error() != OrderError::DuplicateFill;
     }
 
     std::optional<PositionSnapshot> ExecutionTrackerBase::observe(const PositionSnapshot& snapshot) {

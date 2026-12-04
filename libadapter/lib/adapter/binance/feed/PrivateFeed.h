@@ -98,7 +98,6 @@ namespace scoof::adapter::binance {
         void renew();
         void on_message(std::string_view frame);
         void on_account(const scoof::binance::AccountUpdate& update, LocalTime ts_local);
-        void deliver(const std::vector<OrderEvent>& events);
 
         const io::IOContext& _context;
         RestSend _send;

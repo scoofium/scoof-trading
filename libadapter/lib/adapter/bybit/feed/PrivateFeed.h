@@ -78,7 +78,6 @@ namespace scoof::adapter::bybit {
         std::string login() const;
         void on_message(std::string_view frame);
         void on_answer(const scoof::bybit::OpResponse& answer);
-        void deliver(const std::vector<OrderEvent>& events);
 
         PrivateFeedConfig _config;
         PrivateFeedCallbacks _callbacks;
