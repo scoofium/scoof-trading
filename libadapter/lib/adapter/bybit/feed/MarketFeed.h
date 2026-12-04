@@ -67,18 +67,26 @@ namespace scoof::adapter::bybit {
         // Each returns false, changing nothing, for a key that is not a Bybit instrument of a
         // modelled category, or a bar type Bybit has no klines for. Subscriptions are counted:
         // as many unsubscribes as subscribes end one.
+        [[nodiscard]]
         bool subscribe_quotes(std::string_view instrument_id);
+        [[nodiscard]]
         bool unsubscribe_quotes(std::string_view instrument_id);
+        [[nodiscard]]
         bool subscribe_trades(std::string_view instrument_id);
+        [[nodiscard]]
         bool unsubscribe_trades(std::string_view instrument_id);
+        [[nodiscard]]
         bool subscribe_bars(std::string_view bar_type);
+        [[nodiscard]]
         bool unsubscribe_bars(std::string_view bar_type);
 
         // The order book of `instrument_id`, to MarketFeedConfig::book_depth levels, as
         // OrderBookDeltas: a snapshot, then the changes. A book found out of sync, by an update
         // out of order, is subscribed to again, for a new snapshot, as it is on reconnecting.
         // False too for a depth Bybit does not serve.
+        [[nodiscard]]
         bool subscribe_book(std::string_view instrument_id);
+        [[nodiscard]]
         bool unsubscribe_book(std::string_view instrument_id);
 
         // The funding rate of `instrument_id`, from its ticker ("tickers."), each time the rate
@@ -86,13 +94,17 @@ namespace scoof::adapter::bybit {
         // its prices. Before the funding time the rate is Bybit's forecast; the next time
         // follows once it is charged. Linear and inverse contracts only: false for spot. A dated
         // future's ticker has no funding, so gives none.
+        [[nodiscard]]
         bool subscribe_funding(std::string_view instrument_id);
+        [[nodiscard]]
         bool unsubscribe_funding(std::string_view instrument_id);
 
         // The positions of `instrument_id` Bybit liquidates ("allLiquidation."), each as it
         // pushes it, every 500 ms when there are any; not all of them, as Bybit says, so a
         // sample. Linear and inverse contracts only: false for spot.
+        [[nodiscard]]
         bool subscribe_liquidations(std::string_view instrument_id);
+        [[nodiscard]]
         bool unsubscribe_liquidations(std::string_view instrument_id);
 
         // History, given to `done` once, oldest first, on the loop's thread; not if the feed is
@@ -100,9 +112,11 @@ namespace scoof::adapter::bybit {
         //
         // The closed bars of `bar_type` matching `query`, from Bybit's klines, which it pages
         // through 1000 at a time. Without a start or a limit, the latest 1000 at most.
+        [[nodiscard]]
         bool request_bars(std::string_view bar_type, HistoryQuery query, HistoryDone<Bar> done);
         // Bybit keeps only the latest trades for this, 1000 of each instrument, 60 for spot: those
         // of `instrument_id` matching `query`.
+        [[nodiscard]]
         bool request_trades(std::string_view instrument_id, HistoryQuery query, HistoryDone<TradeTick> done);
 
         // The instrument lists are loaded and the streams may connect.
@@ -129,7 +143,9 @@ namespace scoof::adapter::bybit {
         [[nodiscard]]
         std::optional<KlineBars> kline_bars(const BarType* type) const;
 
+        [[nodiscard]]
         bool change(std::string_view instrument_id, std::string_view topic_prefix, FeedData data, bool subscribe);
+        [[nodiscard]]
         bool change_book(std::string_view instrument_id, bool subscribe);
         Stream& stream(scoof::bybit::Category category);
         void on_message(Stream& stream, std::string_view frame);

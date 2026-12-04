@@ -7,8 +7,8 @@
 #include <string_view>
 #include <unordered_map>
 
-#include "adapter/common/details/StringHash.h"
 #include "model/bar/BarType.h"
+#include "tools/str/CStringMap.h"
 
 namespace scoof::adapter::details {
     // The bar types a market feed serves, and those subscribed to. A bar type is kept for good
@@ -31,6 +31,7 @@ namespace scoof::adapter::details {
         void subscribe(std::string_view topic, const BarType& type);
 
         // False, changing nothing, if `type` is not subscribed to on `topic`.
+        [[nodiscard]]
         bool unsubscribe(std::string_view topic, const BarType& type);
 
         // The bar types subscribed to on `topic`; null if none is.
@@ -44,7 +45,7 @@ namespace scoof::adapter::details {
 
     private:
         std::deque<BarType> _types;
-        StringMap<const BarType*> _by_key;
-        StringMap<Subscribed> _by_topic;
+        CStringMap<const BarType*> _by_key;
+        CStringMap<Subscribed> _by_topic;
     };
 }

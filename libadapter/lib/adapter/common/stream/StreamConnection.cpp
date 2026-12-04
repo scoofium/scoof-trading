@@ -75,7 +75,7 @@ namespace scoof::adapter {
             ++it->second;
             return;
         }
-        _topics.emplace(std::string(topic), 1);
+        _topics.emplace(CString<>(topic), 1);
         if (_state == State::Ready) {
             // Still subscribed when an unsubscribe has yet to go out.
             if (!remove(_to_unsubscribe, topic)) {
@@ -228,7 +228,7 @@ namespace scoof::adapter {
         _to_subscribe.clear();
         _to_subscribe.reserve(_topics.size());
         for (const auto& [topic, count]: _topics) {
-            _to_subscribe.push_back(topic);
+            _to_subscribe.emplace_back(topic);
         }
         std::ranges::sort(_to_subscribe);
         flush();

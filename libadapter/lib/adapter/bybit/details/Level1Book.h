@@ -13,6 +13,7 @@ namespace scoof::adapter::bybit::details {
     class Level1Book final {
     public:
         // Applies a push of the book; whether the best bid or ask changed.
+        [[nodiscard]]
         bool apply(const scoof::bybit::OrderBookUpdate& update) {
             const auto bid = _bid;
             const auto ask = _ask;
@@ -56,6 +57,7 @@ namespace scoof::adapter::bybit::details {
             }
         }
 
+        [[nodiscard]]
         static bool same(const std::optional<scoof::bybit::OrderBookLevel>& a, const std::optional<scoof::bybit::OrderBookLevel>& b) noexcept {
             if (!a || !b) {
                 return a.has_value() == b.has_value();

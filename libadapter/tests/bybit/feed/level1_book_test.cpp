@@ -34,14 +34,14 @@ TEST(Level1BookTest, SnapshotSetsBothSides) {
 
 TEST(Level1BookTest, SnapshotWithAnEmptySideClearsIt) {
     Level1Book book;
-    book.apply(update(api::UpdateType::Snapshot, {level(1000, 5)}, {level(1001, 7)}));
+    ASSERT_TRUE(book.apply(update(api::UpdateType::Snapshot, {level(1000, 5)}, {level(1001, 7)})));
     EXPECT_TRUE(book.apply(update(api::UpdateType::Snapshot, {level(1000, 5)}, {})));
     EXPECT_FALSE(book.ask());
 }
 
 TEST(Level1BookTest, DeltaReplacesOrRemovesTheBest) {
     Level1Book book;
-    book.apply(update(api::UpdateType::Snapshot, {level(1000, 5)}, {level(1001, 7)}));
+    ASSERT_TRUE(book.apply(update(api::UpdateType::Snapshot, {level(1000, 5)}, {level(1001, 7)})));
     EXPECT_TRUE(book.apply(update(api::UpdateType::Delta, {level(1000, 9)}, {})));
     EXPECT_EQ(book.bid()->size, Decimal(9, 3));
 
@@ -53,7 +53,7 @@ TEST(Level1BookTest, DeltaReplacesOrRemovesTheBest) {
 
 TEST(Level1BookTest, ClearForgetsTheBook) {
     Level1Book book;
-    book.apply(update(api::UpdateType::Snapshot, {level(1000, 5)}, {level(1001, 7)}));
+    ASSERT_TRUE(book.apply(update(api::UpdateType::Snapshot, {level(1000, 5)}, {level(1001, 7)})));
     book.clear();
     EXPECT_FALSE(book.bid());
     EXPECT_FALSE(book.ask());

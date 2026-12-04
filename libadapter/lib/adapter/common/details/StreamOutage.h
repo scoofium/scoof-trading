@@ -8,11 +8,11 @@
 #include <vector>
 
 #include "adapter/common/details/BarSubscriptions.h"
-#include "adapter/common/details/StringHash.h"
 #include "adapter/common/feed/FeedData.h"
 #include "adapter/common/feed/FeedOutage.h"
 #include "adapter/common/feed/FeedSubscription.h"
 #include "adapter/common/stream/StreamConnection.h"
+#include "tools/str/CStringMap.h"
 
 namespace scoof::adapter::details {
     // Whether a market feed's stream is down, and what it carries, as the feed's keys: what
@@ -49,7 +49,7 @@ namespace scoof::adapter::details {
 
     private:
         std::string _stream;
-        StringMap<std::vector<FeedSubscription>> _topics; // what each topic carries; of bars, no key
+        CStringMap<std::vector<FeedSubscription>> _topics; // what each topic carries; of bars, no key
         bool _connected = false;
         std::optional<std::chrono::milliseconds> _since; // the outage's start, while one lasts
         std::vector<FeedSubscription> _lost;              // what it took down

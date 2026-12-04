@@ -20,10 +20,10 @@
 #include "adapter/common/details/FundingChanges.h"
 #include "adapter/common/details/RestResponse.h"
 #include "adapter/common/details/StreamOutage.h"
-#include "adapter/common/details/StringHash.h"
 #include "adapter/common/history/HistoryErrc.h"
 #include "adapter/common/stream/StreamConnection.h"
 #include "connect/io/Timer.h"
+#include "tools/str/CStringMap.h"
 
 namespace scoof::adapter::binance {
     namespace {
@@ -78,7 +78,7 @@ namespace scoof::adapter::binance {
         adapter::details::StreamOutage outage; // before the connection, whose callbacks use it
         StreamConnection connection;
         api::WSParser parser;
-        adapter::details::StringMap<DepthBook> depth_books; // subscribe_book()'s, by symbol as Binance writes it
+        CStringMap<DepthBook> depth_books; // subscribe_book()'s, by symbol as Binance writes it
         adapter::details::FundingChanges funding;           // the rates passed on
     };
 
@@ -192,7 +192,7 @@ namespace scoof::adapter::binance {
             Stream& target = stream(MarketRoute::Public);
             // A book subscribed to anew starts unsynced, and fetches its snapshot once its
             // changes come.
-            target.depth_books.try_emplace(std::string(*symbol));
+            target.depth_books.try_emplace(CString<>(*symbol));
             target.connection.subscribe(topic);
             target.outage.track(topic, FeedData::Book, id->value());
             return true;
@@ -338,7 +338,7 @@ namespace scoof::adapter::binance {
         }
     }
 
-    void MarketFeed::fetch_snapshot(const std::string& symbol, DepthBook& book) {
+    void MarketFeed::fetch_snapshot(const CString<>& symbol, DepthBook& book) {
         book.sync.fetching();
         book.fetch = ++_snapshot_fetches;
         const std::weak_ptr<char> alive = _alive;
@@ -350,7 +350,7 @@ namespace scoof::adapter::binance {
         });
     }
 
-    void MarketFeed::on_snapshot(const std::string& symbol, const std::uint64_t fetch, const https::HttpsResult& result) {
+    void MarketFeed::on_snapshot(const CString<>& symbol, const std::uint64_t fetch, const https::HttpsResult& result) {
         Stream* stream = _streams.find(static_cast<std::size_t>(MarketRoute::Public));
         if (stream == nullptr) {
             return; // reset meanwhile

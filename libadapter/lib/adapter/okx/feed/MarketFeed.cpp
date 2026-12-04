@@ -12,7 +12,6 @@
 #include "adapter/common/details/FeedDelivery.h"
 #include "adapter/common/details/FundingChanges.h"
 #include "adapter/common/details/StreamOutage.h"
-#include "adapter/common/details/StringHash.h"
 #include "adapter/common/stream/StreamConnection.h"
 #include "adapter/okx/details/HistoryLoader.h"
 #include "adapter/okx/details/MarketConverter.h"
@@ -21,6 +20,7 @@
 #include "adapter/okx/instrument/Symbology.h"
 #include "adapter/okx/protocol/Channels.h"
 #include "adapter/okx/protocol/parser/WSParser.h"
+#include "tools/str/CStringMap.h"
 
 namespace scoof::adapter::okx {
     namespace api = scoof::okx;
@@ -99,9 +99,9 @@ namespace scoof::adapter::okx {
         adapter::details::StreamOutage outage; // before the connection, whose callbacks use it
         StreamConnection connection;
         api::WSParser parser;
-        adapter::details::StringMap<adapter::details::BookSync> books; // subscribe_book()'s, by inst_id
+        CStringMap<adapter::details::BookSync> books; // subscribe_book()'s, by inst_id
         adapter::details::FundingChanges funding;                      // the rates passed on
-        adapter::details::StringMap<std::size_t> liquidated;           // subscribe_liquidations()' counts, by inst_id
+        CStringMap<std::size_t> liquidated;           // subscribe_liquidations()' counts, by inst_id
     };
 
     MarketFeed::MarketFeed(const io::IOContext& context, RestFetch fetch, Instruments& instruments, Currencies& currencies, MarketFeedConfig config,
@@ -182,7 +182,7 @@ namespace scoof::adapter::okx {
             Stream& target = stream(StreamKind::Public);
             // A book subscribed to anew starts from a snapshot, even when an unsubscribe from it
             // has yet to go out, which the subscribe would only cancel.
-            const bool fresh = target.books.try_emplace(std::string(*inst)).second;
+            const bool fresh = target.books.try_emplace(CString<>(*inst)).second;
             target.connection.subscribe(named);
             target.outage.track(named, FeedData::Book, id->value());
             if (fresh) {
@@ -237,7 +237,7 @@ namespace scoof::adapter::okx {
             Stream& target = stream(StreamKind::Public);
             target.connection.subscribe(named);
             target.outage.track(named, FeedData::Liquidations, id->value());
-            ++target.liquidated.try_emplace(std::string(*inst), 0).first->second;
+            ++target.liquidated.try_emplace(CString<>(*inst), 0).first->second;
             return true;
         }
         // A stream never made has nothing to unsubscribe from; making it would connect it.

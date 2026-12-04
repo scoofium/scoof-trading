@@ -16,8 +16,8 @@
 #include "adapter/common/details/FeedDelivery.h"
 #include "adapter/common/details/FundingChanges.h"
 #include "adapter/common/details/StreamOutage.h"
-#include "adapter/common/details/StringHash.h"
 #include "adapter/common/stream/StreamConnection.h"
+#include "tools/str/CStringMap.h"
 
 namespace scoof::adapter::bybit {
     namespace {
@@ -95,9 +95,9 @@ namespace scoof::adapter::bybit {
         adapter::details::StreamOutage outage; // before the connection, whose callbacks use it
         StreamConnection connection;
         api::WSParser parser;
-        adapter::details::StringMap<details::Level1Book> books;                // the quotes', by symbol
-        adapter::details::StringMap<adapter::details::BookSync> depth_books; // subscribe_book()'s, by symbol
-        adapter::details::StringMap<details::FundingTicker> tickers;         // subscribe_funding()'s, by symbol
+        CStringMap<details::Level1Book> books;                // the quotes', by symbol
+        CStringMap<adapter::details::BookSync> depth_books; // subscribe_book()'s, by symbol
+        CStringMap<details::FundingTicker> tickers;         // subscribe_funding()'s, by symbol
         adapter::details::FundingChanges funding;                            // the rates passed on
     };
 
@@ -153,7 +153,7 @@ namespace scoof::adapter::bybit {
             // The quotes' book is kept from its subscription, so that a push of one no longer
             // subscribed to, sent before Bybit took the unsubscribe, keeps none.
             if (topic_prefix == QUOTES) {
-                target.books.try_emplace(std::string(symbol->symbol));
+                target.books.try_emplace(CString<>(symbol->symbol));
             }
             target.connection.subscribe(topic);
             target.outage.track(topic, data, id->value());
@@ -200,7 +200,7 @@ namespace scoof::adapter::bybit {
             Stream& target = stream(symbol->category);
             // A book subscribed to anew starts from a snapshot, even when an unsubscribe from it
             // has yet to go out, which the subscribe would only cancel.
-            const bool fresh = target.depth_books.try_emplace(std::string(symbol->symbol)).second;
+            const bool fresh = target.depth_books.try_emplace(CString<>(symbol->symbol)).second;
             target.connection.subscribe(topic);
             target.outage.track(topic, FeedData::Book, id->value());
             if (fresh) {
@@ -398,7 +398,7 @@ namespace scoof::adapter::bybit {
         if (found == stream.tickers.end() && ticker.type != api::UpdateType::Snapshot) {
             return; // a delta of nothing kept: unsubscribed from meanwhile, or its snapshot missed
         }
-        details::FundingTicker& kept = found != stream.tickers.end() ? found->second : stream.tickers[ticker.symbol];
+        details::FundingTicker& kept = found != stream.tickers.end() ? found->second : stream.tickers[CString<>(ticker.symbol)];
         kept.apply(ticker);
         const auto funding_time = kept.funding_time();
         if (!kept.rate() || !funding_time || !stream.funding.changed(ticker.symbol, adapter::details::to_rate(*kept.rate()), *funding_time)) {

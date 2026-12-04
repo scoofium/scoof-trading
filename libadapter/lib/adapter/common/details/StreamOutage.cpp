@@ -9,7 +9,7 @@ namespace scoof::adapter::details {
         FeedSubscription subscription{.data = data, .key = data == FeedData::Bars ? std::string() : std::string(key)};
         auto found = _topics.find(topic);
         if (found == _topics.end()) {
-            found = _topics.emplace(std::string(topic), std::vector<FeedSubscription>{}).first;
+            found = _topics.emplace(CString<>(topic), std::vector<FeedSubscription>{}).first;
         }
         if (!std::ranges::contains(found->second, subscription)) {
             found->second.push_back(std::move(subscription));

@@ -32,6 +32,7 @@ namespace scoof::adapter {
     public:
         // Tracks `order`, made here, to be submitted; false, changing nothing, if an order with
         // its client id is tracked already.
+        [[nodiscard]]
         bool track(Order order);
 
         // Applies `event`, from elsewhere than the venue's streams: the answer to a request, say.
@@ -40,6 +41,7 @@ namespace scoof::adapter {
 
         // Sets the tracker's position to the venue's, as after fills were missed; false for one
         // that does not fit the instrument.
+        [[nodiscard]]
         bool reset_position(const PositionSnapshot& snapshot);
 
         [[nodiscard]]
@@ -54,6 +56,7 @@ namespace scoof::adapter {
         std::vector<const Order*> open_orders() const;
 
         // Forgets the orders that are closed, with nothing waiting; how many.
+        [[nodiscard]]
         std::size_t forget_closed();
 
         [[nodiscard]]
@@ -87,11 +90,13 @@ namespace scoof::adapter {
         const Instrument* instrument(const std::optional<InstrumentId>& id) const;
 
         // The order of `id`, if it is tracked.
+        [[nodiscard]]
         Tracked* find(const ClientOrderId& id);
 
         // The order of `id`, tracked from now if it is not yet: one placed elsewhere, made of
         // `params` when the venue says it was `created`. Null, counting it skipped, if it is not
         // tracked and `params` makes no order.
+        [[nodiscard]]
         Tracked* find_or_adopt(const ClientOrderId& id, const InstrumentSpec& spec, const std::expected<OrderParams, details::ExecutionSkip>& params,
                                std::chrono::milliseconds created);
 
@@ -119,6 +124,7 @@ namespace scoof::adapter {
 
         // Applies `payment` to the position of its instrument, which keeps it apart from its
         // profit; false, counting it skipped, for a position not kept here, or refused.
+        [[nodiscard]]
         bool apply_funding(const FundingPayment& payment);
 
         // The venue's view of a position of `instrument`, made of it by `convert`:

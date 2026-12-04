@@ -4,8 +4,8 @@
 #include <string>
 #include <string_view>
 
-#include "adapter/common/details/StringHash.h"
 #include "model/domain/Rate.h"
+#include "tools/str/CStringMap.h"
 
 namespace scoof::adapter::details {
     // The funding rate last passed on of each instrument, by the venue's symbol, so that pushes
@@ -17,11 +17,10 @@ namespace scoof::adapter::details {
         [[nodiscard]]
         bool changed(const std::string_view symbol, const Rate rate, const std::chrono::milliseconds funding_time) {
             const auto it = _last.find(symbol);
-            if (it != _last.end() && it->second.rate.raw() == rate.raw() && it->second.rate.precision() == rate.precision()
-                && it->second.funding_time == funding_time) {
+            if (it != _last.end() && identical(it->second.rate, rate) && it->second.funding_time == funding_time) {
                 return false;
             }
-            _last.insert_or_assign(std::string(symbol), Last{.rate = rate, .funding_time = funding_time});
+            _last.insert_or_assign(CString<>(symbol), Last{.rate = rate, .funding_time = funding_time});
             return true;
         }
 
@@ -43,6 +42,6 @@ namespace scoof::adapter::details {
             std::chrono::milliseconds funding_time;
         };
 
-        StringMap<Last> _last;
+        CStringMap<Last> _last;
     };
 }

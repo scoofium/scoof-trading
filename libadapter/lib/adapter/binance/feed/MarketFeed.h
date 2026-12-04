@@ -30,6 +30,7 @@
 #include "model/domain/Timestamp.h"
 #include "model/instrument/Instruments.h"
 #include "model/tick/TradeTick.h"
+#include "tools/str/CString.h"
 
 namespace scoof::adapter::binance {
     namespace details {
@@ -73,11 +74,17 @@ namespace scoof::adapter::binance {
         // instrument, or a bar type Binance has no klines for. Subscriptions are counted: as many
         // unsubscribes as subscribes end one. Binance takes a stream of a symbol it has not,
         // sending it nothing, so none is refused.
+        [[nodiscard]]
         bool subscribe_quotes(std::string_view instrument_id);
+        [[nodiscard]]
         bool unsubscribe_quotes(std::string_view instrument_id);
+        [[nodiscard]]
         bool subscribe_trades(std::string_view instrument_id);
+        [[nodiscard]]
         bool unsubscribe_trades(std::string_view instrument_id);
+        [[nodiscard]]
         bool subscribe_bars(std::string_view bar_type);
+        [[nodiscard]]
         bool unsubscribe_bars(std::string_view bar_type);
 
         // The order book of `instrument_id` as OrderBookDeltas: a snapshot of
@@ -85,18 +92,24 @@ namespace scoof::adapter::binance {
         // each numbered by the last update it holds. A book found out of sync, by a change that
         // does not follow the one before, as on reconnecting, starts again from a new snapshot.
         // False too for a depth Binance does not serve.
+        [[nodiscard]]
         bool subscribe_book(std::string_view instrument_id);
+        [[nodiscard]]
         bool unsubscribe_book(std::string_view instrument_id);
 
         // The funding rate of `instrument_id`, from its mark price, pushed every second, each
         // time the rate or the time it is charged at changes. Before the funding time the rate is
         // Binance's estimate. A dated future has no funding, so gives none.
+        [[nodiscard]]
         bool subscribe_funding(std::string_view instrument_id);
+        [[nodiscard]]
         bool unsubscribe_funding(std::string_view instrument_id);
 
         // The positions of `instrument_id` Binance liquidates, as the orders it places to: the
         // largest of each second, so a sample.
+        [[nodiscard]]
         bool subscribe_liquidations(std::string_view instrument_id);
+        [[nodiscard]]
         bool unsubscribe_liquidations(std::string_view instrument_id);
 
         // History, given to `done` once, oldest first, on the loop's thread; not if the feed is
@@ -104,8 +117,10 @@ namespace scoof::adapter::binance {
         //
         // The closed bars of `bar_type` matching `query`, from Binance's klines, which it pages
         // through 1500 at a time. Without a start or a limit, the latest 1500 at most.
+        [[nodiscard]]
         bool request_bars(std::string_view bar_type, HistoryQuery query, HistoryDone<Bar> done);
         // Of the latest 1000 aggregate trades of `instrument_id`, those matching `query`.
+        [[nodiscard]]
         bool request_trades(std::string_view instrument_id, HistoryQuery query, HistoryDone<TradeTick> done);
 
         // The contracts are loaded and the streams may connect.
@@ -132,17 +147,20 @@ namespace scoof::adapter::binance {
         [[nodiscard]]
         std::optional<KlineBars> kline_bars(const BarType* type) const;
 
+        [[nodiscard]]
         bool change(std::string_view instrument_id, MarketRoute route, std::string (*stream_of)(std::string_view), FeedData data, bool subscribe);
+        [[nodiscard]]
         bool change_book(std::string_view instrument_id, bool subscribe);
         Stream& stream(MarketRoute route);
         void on_message(Stream& stream, std::string_view frame);
         void on_depth(Stream& stream, const scoof::binance::DepthUpdate& update, LocalTime ts_local);
         void on_mark_price(Stream& stream, const scoof::binance::MarkPrice& mark, LocalTime ts_local);
         // Fetches the snapshot of `symbol`'s book, whose changes have begun to come.
-        void fetch_snapshot(const std::string& symbol, DepthBook& book);
-        void on_snapshot(const std::string& symbol, std::uint64_t fetch, const https::HttpsResult& result);
+        void fetch_snapshot(const CString<>& symbol, DepthBook& book);
+        void on_snapshot(const CString<>& symbol, std::uint64_t fetch, const https::HttpsResult& result);
         // Hands on `update`, a change of the book, unless it does not fit the instrument; false
         // then, as the book misses it.
+        [[nodiscard]]
         bool deliver_change(const scoof::binance::DepthUpdate& update, LocalTime ts_local);
         // The spec of `symbol`; null if it is not loaded.
         const InstrumentSpec* loaded(std::string_view symbol) const;

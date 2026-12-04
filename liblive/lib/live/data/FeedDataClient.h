@@ -105,41 +105,42 @@ namespace scoof::live {
         }
 
         // Keys the feed rejects, and types it does not serve, are ignored: the engine's
-        // DataClient interface has no way to refuse a subscription.
+        // DataClient interface has no way to refuse a subscription, so what the feed answers
+        // has no one to go to.
         void change(const DataType<Ts...> type, const std::string_view key, const bool subscribe) {
             if constexpr (one_of<QuoteTick, Ts...>) {
                 if (type.template is<QuoteTick>()) {
-                    subscribe ? _feed.subscribe_quotes(key) : _feed.unsubscribe_quotes(key);
+                    static_cast<void>(subscribe ? _feed.subscribe_quotes(key) : _feed.unsubscribe_quotes(key)); // see above
                     return;
                 }
             }
             if constexpr (one_of<TradeTick, Ts...>) {
                 if (type.template is<TradeTick>()) {
-                    subscribe ? _feed.subscribe_trades(key) : _feed.unsubscribe_trades(key);
+                    static_cast<void>(subscribe ? _feed.subscribe_trades(key) : _feed.unsubscribe_trades(key)); // see above
                     return;
                 }
             }
             if constexpr (one_of<Bar, Ts...>) {
                 if (type.template is<Bar>()) {
-                    subscribe ? _feed.subscribe_bars(key) : _feed.unsubscribe_bars(key);
+                    static_cast<void>(subscribe ? _feed.subscribe_bars(key) : _feed.unsubscribe_bars(key)); // see above
                     return;
                 }
             }
             if constexpr (one_of<OrderBookDeltas, Ts...>) {
                 if (type.template is<OrderBookDeltas>()) {
-                    subscribe ? _feed.subscribe_book(key) : _feed.unsubscribe_book(key);
+                    static_cast<void>(subscribe ? _feed.subscribe_book(key) : _feed.unsubscribe_book(key)); // see above
                     return;
                 }
             }
             if constexpr (one_of<FundingRate, Ts...>) {
                 if (type.template is<FundingRate>()) {
-                    subscribe ? _feed.subscribe_funding(key) : _feed.unsubscribe_funding(key);
+                    static_cast<void>(subscribe ? _feed.subscribe_funding(key) : _feed.unsubscribe_funding(key)); // see above
                     return;
                 }
             }
             if constexpr (one_of<Liquidation, Ts...>) {
                 if (type.template is<Liquidation>()) {
-                    subscribe ? _feed.subscribe_liquidations(key) : _feed.unsubscribe_liquidations(key);
+                    static_cast<void>(subscribe ? _feed.subscribe_liquidations(key) : _feed.unsubscribe_liquidations(key)); // see above
                 }
             }
         }

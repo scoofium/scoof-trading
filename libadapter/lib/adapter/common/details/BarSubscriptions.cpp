@@ -10,7 +10,7 @@ namespace scoof::adapter::details {
             return nullptr;
         }
         const BarType& type = _types.emplace_back(*parsed);
-        _by_key.emplace(std::string(key), &type);
+        _by_key.emplace(CString<>(key), &type);
         return &type;
     }
 
@@ -22,7 +22,7 @@ namespace scoof::adapter::details {
     void BarSubscriptions::subscribe(const std::string_view topic, const BarType& type) {
         auto it = _by_topic.find(topic);
         if (it == _by_topic.end()) {
-            it = _by_topic.emplace(std::string(topic), Subscribed{}).first;
+            it = _by_topic.emplace(CString<>(topic), Subscribed{}).first;
         }
         ++it->second[&type];
     }

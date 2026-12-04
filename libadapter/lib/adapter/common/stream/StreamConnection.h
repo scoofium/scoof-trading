@@ -11,7 +11,6 @@
 #include <string_view>
 #include <vector>
 
-#include "adapter/common/details/StringHash.h"
 #include "adapter/common/stream/Backoff.h"
 #include "adapter/common/stream/StreamCallbacks.h"
 #include "adapter/common/stream/StreamOptions.h"
@@ -20,6 +19,7 @@
 #include "connect/io/Timer.h"
 #include "connect/ws/WSClient.h"
 #include "connect/ws/WSEndpoint.h"
+#include "tools/str/CStringMap.h"
 
 namespace scoof::adapter {
     // One stream of a venue, kept connected: it reconnects whenever the connection ends, with
@@ -156,7 +156,7 @@ namespace scoof::adapter {
         std::chrono::steady_clock::time_point _opened_at{};
 
         // Subscriptions per topic, and what changed while Ready that is yet to go out.
-        details::StringMap<std::size_t> _topics;
+        CStringMap<std::size_t> _topics;
         std::vector<std::string> _to_subscribe;
         std::vector<std::string> _to_unsubscribe;
         // The latest subscribe requests, oldest first, and the id of the next.

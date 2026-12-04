@@ -17,6 +17,7 @@ namespace scoof::adapter::details {
 
     // Adds those of `symbols` that `currencies` does not know, at DEFAULT_CURRENCY_PRECISION;
     // empty ones are none. False if one is too long for a Currency.
+    [[nodiscard]]
     inline bool add_currencies(Currencies& currencies, const std::span<const std::string_view> symbols) {
         bool known = true;
         for (const std::string_view symbol: symbols) {
