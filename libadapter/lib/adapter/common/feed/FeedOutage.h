@@ -18,7 +18,7 @@ namespace scoof::adapter {
     // only during the call.
     struct FeedOutage final {
         // The venue's name for the stream: Bybit's by category ("linear"), OKX's by kind
-        // ("public", "business").
+        // ("public", "business"), Binance's by route ("public", "market").
         std::string_view stream;
         std::chrono::milliseconds since;
         // When the stream was connected again, its subscriptions sent; none while it is down.

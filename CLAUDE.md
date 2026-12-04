@@ -214,7 +214,13 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   "allLiquidation", OKX's "liquidation-orders", one subscription of every instrument of a
   type, filtered to those subscribed to, Binance's "forceOrder" of each; and each stream's
   outages, as `FeedOutage`s of what it carried, from `on_disconnected` to `on_reconnected`).
-  Binance's books are a REST snapshot and the stream's changes after it, put together by
+  Each venue's `MarketFeed` derives from `common/details/MarketFeedBase.h`, what they all do
+  alike (loading the instruments before the streams connect, the streams, the bar types, the
+  history loader, starting, stopping and resetting), and its streams from `MarketStream`; what
+  is a venue's own, its subscriptions and what its pushes say, stays in its feed. Books whose
+  snapshots come on the stream (Bybit's, OKX's) go through `apply_pushed_book()`
+  (`common/details/BookUpdates.h`), which asks for a new snapshot when an update is missing or
+  does not fit. Binance's books are a REST snapshot and the stream's changes after it, put together by
   `common/details/DiffBookSync.h`, which a venue of such books shares; its streams are split
   in two routes (`MarketRoute`: the books on "public", the rest on "market"). Then execution
   tracking and the private feeds (`PrivateFeed`: login, then the account's orders,

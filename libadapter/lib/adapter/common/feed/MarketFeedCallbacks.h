@@ -30,6 +30,7 @@ namespace scoof::adapter {
         std::function<void(const Liquidation&)> on_liquidation{};
         // The venue has no `topic`, e.g. "orderbook.1.NOSUCHUSDT": of an instrument it does not
         // list, or not in that category. The subscription is dropped, and not asked for again.
+        // Binance refuses none: it takes a stream of a symbol it has not, and sends nothing on it.
         std::function<void(std::string_view topic)> on_refused{};
         // A load of the instrument lists failed; it is tried again after a delay.
         std::function<void(const LoadError&)> on_instrument_error{};
