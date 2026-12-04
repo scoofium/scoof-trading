@@ -68,7 +68,9 @@ namespace scoof::adapter::bybit {
                        public_stream_protocol(), {
                            // A new connection's first pushes are snapshots: the old books are stale.
                            .on_connected = [this, &owner] {
-                               books.clear();
+                               for (auto& [symbol, book]: books) {
+                                   book.clear();
+                               }
                                tickers.clear();
                                funding.clear(); // what the old connection passed on may have changed since
                                for (auto& [symbol, sync]: depth_books) {
@@ -148,6 +150,11 @@ namespace scoof::adapter::bybit {
         const std::string topic = std::string(topic_prefix) + std::string(symbol->symbol);
         if (subscribe) {
             Stream& target = stream(symbol->category);
+            // The quotes' book is kept from its subscription, so that a push of one no longer
+            // subscribed to, sent before Bybit took the unsubscribe, keeps none.
+            if (topic_prefix == QUOTES) {
+                target.books.try_emplace(std::string(symbol->symbol));
+            }
             target.connection.subscribe(topic);
             target.outage.track(topic, data, id->value());
             return true;
@@ -349,7 +356,11 @@ namespace scoof::adapter::bybit {
     }
 
     void MarketFeed::on_quote_book(Stream& stream, const api::OrderBookUpdate& update, const LocalTime ts_local) {
-        auto& book = stream.books[update.symbol];
+        const auto found = stream.books.find(update.symbol);
+        if (found == stream.books.end()) {
+            return; // unsubscribed from meanwhile
+        }
+        auto& book = found->second;
         if (!book.apply(update) || !book.bid() || !book.ask()) {
             return; // nothing new, or a side empty, which a quote cannot show
         }
@@ -365,31 +376,21 @@ namespace scoof::adapter::bybit {
         if (found == stream.depth_books.end()) {
             return; // unsubscribed from meanwhile
         }
-        auto& sync = found->second;
         // Bybit numbers each update of a book, from 1 again after a restart on its side, which
         // sends a snapshot.
         const bool snapshot = update.type == api::UpdateType::Snapshot;
-        if (snapshot) {
-            sync.snapshot(update.update_id);
-        } else if (!sync.update(std::nullopt, update.update_id)) {
-            // One went missing: ask for a snapshot, once; until it comes, updates are dropped.
-            if (sync.synced()) {
-                sync.lose();
-                ++_stats.book_resyncs;
-                stream.connection.resubscribe(api::orderbook_topic(update.depth, update.symbol));
-            }
-            return;
-        }
-        const InstrumentSpec* instrument = loaded(stream.category, update.symbol);
-        // As of a quote: two stamps of the venue's, so that spot's are a little later in its pipeline.
-        const auto ts_venue = update.cts.count() != 0 ? update.cts : update.ts;
-        const auto deltas = instrument ? adapter::details::to_book_deltas(*instrument, update.bids, update.asks, snapshot, update.update_id, ts_venue, ts_local,
-                                                                          adapter::details::quantity)
-                                       : std::nullopt;
-        if (!deltas) {
-            sync.lose(); // the book misses this update, so waits for the next snapshot
-        }
-        adapter::details::deliver(deltas, _callbacks.on_book, _stats.books, _stats);
+        // A push is of one book: there is nothing after it to leave unapplied.
+        static_cast<void>(adapter::details::apply_pushed_book(
+            found->second, snapshot, std::nullopt, update.update_id,
+            [&] {
+                const InstrumentSpec* instrument = loaded(stream.category, update.symbol);
+                // As of a quote: two stamps of the venue's, so that spot's are a little later in its pipeline.
+                const auto ts_venue = update.cts.count() != 0 ? update.cts : update.ts;
+                return instrument ? adapter::details::to_book_deltas(*instrument, update.bids, update.asks, snapshot, update.update_id, ts_venue, ts_local,
+                                                                     adapter::details::quantity)
+                                  : std::nullopt;
+            },
+            [&] { stream.connection.resubscribe(api::orderbook_topic(update.depth, update.symbol)); }, _callbacks.on_book, _stats));
     }
 
     void MarketFeed::on_ticker(Stream& stream, const api::Ticker& ticker, const LocalTime ts_local) {

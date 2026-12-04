@@ -368,6 +368,47 @@ TEST_F(MarketFeedTest, ABookOutOfSyncIsSubscribedToAgainForASnapshot) {
     EXPECT_EQ(server.received_on(0).size(), 3u);
 }
 
+TEST_F(MarketFeedTest, ABookMissingAnUpdateItCouldNotTakeIsSubscribedToAgain) {
+    auto& market = make();
+    ASSERT_TRUE(market.subscribe_book("BTCUSDT-LINEAR.BYBIT"));
+    market.start();
+    ASSERT_TRUE(run_until(context, [&] { return !server.received_on(0).empty(); }));
+    server.send(std::string(DEPTH_SNAPSHOT));
+    // A price finer than the prices' precision, which the book cannot take: it is a change short.
+    server.send(R"({"topic":"orderbook.50.BTCUSDT","type":"delta","ts":1672304485000,
+        "data":{"s":"BTCUSDT","b":[],"a":[["16612.005","0.500"]],"u":101,"seq":7961638725},"cts":1672304484999})");
+    ASSERT_TRUE(run_until(context, [&] { return server.received_on(0).size() == 3; }));
+    EXPECT_EQ(server.received_on(0)[1], R"({"op":"unsubscribe","args":["orderbook.50.BTCUSDT"]})");
+    EXPECT_EQ(server.received_on(0)[2], R"({"req_id":"2","op":"subscribe","args":["orderbook.50.BTCUSDT"]})");
+    EXPECT_EQ(market.stats().book_resyncs, 1u);
+    EXPECT_EQ(market.stats().unconvertible, 1u);
+
+    server.send(std::string(DEPTH_SNAPSHOT));
+    ASSERT_TRUE(run_until(context, [&] { return books.size() == 2; }));
+    EXPECT_TRUE(books.back().is_snapshot());
+}
+
+TEST_F(MarketFeedTest, QuotesSubscribedToAgainStartFromTheirFirstPush) {
+    auto& market = make();
+    ASSERT_TRUE(market.subscribe_quotes("BTCUSDT-LINEAR.BYBIT"));
+    market.start();
+    ASSERT_TRUE(run_until(context, [&] { return !server.received_on(0).empty(); }));
+    server.send(std::string(BOOK));
+    ASSERT_TRUE(run_until(context, [&] { return quotes.size() == 1; }));
+
+    ASSERT_TRUE(market.unsubscribe_quotes("BTCUSDT-LINEAR.BYBIT"));
+    ASSERT_TRUE(run_until(context, [&] { return server.received_on(0).size() == 2; }));
+    server.send(std::string(BOOK)); // pushed before Bybit took the unsubscribe: of no book kept
+    run_for(context, 50ms);
+
+    // The same top of the book as before is news to the new subscription.
+    ASSERT_TRUE(market.subscribe_quotes("BTCUSDT-LINEAR.BYBIT"));
+    ASSERT_TRUE(run_until(context, [&] { return server.received_on(0).size() == 3; }));
+    const auto before = quotes.size();
+    server.send(std::string(BOOK));
+    ASSERT_TRUE(run_until(context, [&] { return quotes.size() == before + 1; }));
+}
+
 TEST_F(MarketFeedTest, ReconnectingStartsBooksOver) {
     auto& market = make();
     ASSERT_TRUE(market.subscribe_book("BTCUSDT-LINEAR.BYBIT"));

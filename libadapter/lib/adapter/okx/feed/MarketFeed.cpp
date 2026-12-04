@@ -407,28 +407,21 @@ namespace scoof::adapter::okx {
         // "books5" numbers nothing, and sends only snapshots.
         const auto number = [](const std::optional<std::int64_t> id) { return id && *id >= 0 ? std::optional(static_cast<std::uint64_t>(*id)) : std::nullopt; };
         const bool snapshot = update.action == api::BookAction::Snapshot;
+        // An update that went missing, or OKX starting its numbering over, makes the book ask
+        // for a snapshot, as one it cannot take does.
+        const auto resync = [&] { stream.connection.resubscribe(topic(update.arg.channel, update.arg.inst_id)); };
         for (const auto& book: update.data) {
-            const auto sequence = number(book.seq_id).value_or(0);
-            if (snapshot) {
-                sync.snapshot(sequence);
-            } else if (book.seq_id && book.seq_id == book.prev_seq_id) {
+            if (!snapshot && book.seq_id && book.seq_id == book.prev_seq_id) {
                 continue; // nothing changed: OKX says the stream is still alive
-            } else if (!sync.update(number(book.prev_seq_id), sequence)) {
-                // One went missing, or OKX started its numbering over: ask for a snapshot, once;
-                // until it comes, updates are dropped.
-                if (sync.synced()) {
-                    sync.lose();
-                    ++_stats.book_resyncs;
-                    stream.connection.resubscribe(topic(update.arg.channel, update.arg.inst_id));
-                }
-                return;
             }
-            const auto deltas = instrument ? adapter::details::to_book_deltas(spec_of(*instrument), book.bids, book.asks, snapshot, sequence, book.ts, ts_local, size_of)
-                                           : std::nullopt;
-            if (!deltas) {
-                sync.lose(); // the book misses this update, so waits for the next snapshot
+            const auto sequence = number(book.seq_id).value_or(0);
+            const auto deltas = [&] {
+                return instrument ? adapter::details::to_book_deltas(spec_of(*instrument), book.bids, book.asks, snapshot, sequence, book.ts, ts_local, size_of)
+                                  : std::nullopt;
+            };
+            if (!adapter::details::apply_pushed_book(sync, snapshot, number(book.prev_seq_id), sequence, deltas, resync, _callbacks.on_book, _stats)) {
+                return; // out of sync: the rest of the push waits for the next snapshot too
             }
-            adapter::details::deliver(deltas, _callbacks.on_book, _stats.books, _stats);
         }
     }
 

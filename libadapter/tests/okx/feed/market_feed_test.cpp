@@ -304,6 +304,26 @@ TEST_F(OkxMarketFeedTest, ABookOutOfSyncIsSubscribedToAgainForASnapshot) {
     EXPECT_EQ(received().size(), 3u);
 }
 
+TEST_F(OkxMarketFeedTest, ABookMissingAnUpdateItCouldNotTakeIsSubscribedToAgain) {
+    auto& market = make();
+    ASSERT_TRUE(market.subscribe_book("BTC-USDT-SWAP.OKX"));
+    market.start();
+    ASSERT_TRUE(run_until(context, [&] { return received().size() == 1; }));
+    server.send(std::string(BOOK_SNAPSHOT));
+    // A price finer than the tick, which the book cannot take: it is an update short.
+    server.send(R"({"arg":{"channel":"books","instId":"BTC-USDT-SWAP"},"action":"update",
+        "data":[{"asks":[["65001.05","2","0","1"]],"bids":[],"ts":"1700000000100","checksum":1,"prevSeqId":123,"seqId":124}]})");
+    ASSERT_TRUE(run_until(context, [&] { return received().size() == 3; }));
+    EXPECT_EQ(received()[1], R"({"op":"unsubscribe","args":[{"channel":"books","instId":"BTC-USDT-SWAP"}]})");
+    EXPECT_EQ(received()[2], R"({"id":"2","op":"subscribe","args":[{"channel":"books","instId":"BTC-USDT-SWAP"}]})");
+    EXPECT_EQ(market.stats().book_resyncs, 1u);
+    EXPECT_EQ(market.stats().unconvertible, 1u);
+
+    server.send(std::string(BOOK_SNAPSHOT));
+    ASSERT_TRUE(run_until(context, [&] { return books.size() == 2; }));
+    EXPECT_TRUE(books.back().is_snapshot());
+}
+
 TEST_F(OkxMarketFeedTest, BooksOfTheQuotesChannelAreNotKept) {
     auto& market = make();
     EXPECT_FALSE(market.subscribe_book("BTCUSDT-LINEAR.BYBIT"));
