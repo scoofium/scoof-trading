@@ -30,15 +30,6 @@ namespace scoof::adapter::okx {
         constexpr std::string_view CANDLES = "candle";
         constexpr std::string_view FUNDING = "funding-rate";
 
-        // The inst_id of `instrument_id` if it is a perpetual swap's, the only instruments with
-        // funding; it views `instrument_id`.
-        [[nodiscard]]
-        std::optional<std::string_view> swap_of(const std::string_view instrument_id) {
-            const auto id = InstrumentId::from(instrument_id);
-            const auto inst = id ? okx::inst_id(*id) : std::nullopt;
-            return inst && inst->ends_with("-SWAP") ? std::optional(instrument_id.substr(0, inst->size())) : std::nullopt;
-        }
-
         // The type of instrument `inst_id` names, of those whose liquidations are followed: a
         // swap's ends in "-SWAP", a future's in its delivery day, as "BTC-USDT-251226". Nothing
         // for spot and margin, whose pushes may have no side, nor options, which are not modelled.
@@ -120,7 +111,8 @@ namespace scoof::adapter::okx {
     bool MarketFeed::change(const std::string_view instrument_id, const std::string_view channel, const StreamKind kind, const FeedData data, const bool subscribe) {
         const auto id = InstrumentId::from(instrument_id);
         const auto inst = id ? okx::inst_id(*id) : std::nullopt;
-        if (!inst) {
+        // Funding is of perpetual swaps alone.
+        if (!inst || (data == FeedData::Funding && !inst->ends_with("-SWAP"))) {
             return false;
         }
         const std::string named = topic(channel, *inst);
@@ -131,6 +123,11 @@ namespace scoof::adapter::okx {
         } else if (Stream* target = find_stream(static_cast<std::size_t>(kind))) {
             // A stream never made has nothing to unsubscribe from; making it would connect it.
             target->connection.unsubscribe(named);
+            // The rate goes with the last of the funding's subscriptions, so that one subscribed
+            // to again has its rate passed on again, as its first push.
+            if (data == FeedData::Funding && !target->connection.subscribed(named)) {
+                target->funding.forget(*inst);
+            }
         }
         return true;
     }
@@ -182,19 +179,11 @@ namespace scoof::adapter::okx {
     }
 
     bool MarketFeed::subscribe_funding(const std::string_view instrument_id) {
-        return swap_of(instrument_id) && change(instrument_id, FUNDING, StreamKind::Public, FeedData::Funding, true);
+        return change(instrument_id, FUNDING, StreamKind::Public, FeedData::Funding, true);
     }
 
     bool MarketFeed::unsubscribe_funding(const std::string_view instrument_id) {
-        const auto inst = swap_of(instrument_id);
-        if (!inst || !change(instrument_id, FUNDING, StreamKind::Public, FeedData::Funding, false)) {
-            return false;
-        }
-        // One subscribed to again has its rate passed on again, as its first push.
-        if (Stream* target = find_stream(static_cast<std::size_t>(StreamKind::Public)); target != nullptr && !target->connection.subscribed(topic(FUNDING, *inst))) {
-            target->funding.forget(*inst);
-        }
-        return true;
+        return change(instrument_id, FUNDING, StreamKind::Public, FeedData::Funding, false);
     }
 
     bool MarketFeed::change_liquidations(const std::string_view instrument_id, const bool subscribe) {

@@ -1,6 +1,6 @@
 #include "adapter/binance/feed/MarketFeed.h"
 
-#include <format>
+#include <optional>
 #include <random>
 #include <utility>
 #include <variant>
@@ -19,8 +19,6 @@
 #include "adapter/common/details/FeedDelivery.h"
 #include "adapter/common/details/FundingChanges.h"
 #include "adapter/common/details/MarketStream.h"
-#include "adapter/common/details/RestResponse.h"
-#include "adapter/common/history/HistoryErrc.h"
 #include "connect/io/Timer.h"
 #include "tools/str/CStringMap.h"
 
@@ -40,6 +38,21 @@ namespace scoof::adapter::binance {
         [[nodiscard]]
         std::string_view route_name(const MarketRoute route) noexcept {
             return route == MarketRoute::Public ? "public" : "market";
+        }
+
+        // The book a depth request was answered with; nothing for a failure to reach Binance, an
+        // answer of another status than 200, one that does not parse, or Binance's refusal.
+        [[nodiscard]]
+        std::optional<api::BookSnapshot> book_snapshot(const https::HttpsResult& result) {
+            if (!result || result->status != 200) {
+                return std::nullopt;
+            }
+            api::RestParser parser;
+            auto parsed = parser.depth(result->body);
+            if (!parsed || !parsed->ok()) {
+                return std::nullopt;
+            }
+            return std::move(parsed->result);
         }
     }
 
@@ -201,7 +214,7 @@ namespace scoof::adapter::binance {
         if (!symbol || !interval) {
             return std::nullopt;
         }
-        return KlineBars{.type = type, .symbol = *symbol, .stream = api::kline_stream(*symbol, *interval)};
+        return KlineBars{.type = type, .symbol = *symbol, .interval = *interval, .stream = api::kline_stream(*symbol, *interval)};
     }
 
     bool MarketFeed::subscribe_bars(const std::string_view bar_type) {
@@ -219,13 +232,11 @@ namespace scoof::adapter::binance {
     }
 
     bool MarketFeed::request_bars(const std::string_view bar_type, const HistoryQuery query, HistoryDone<Bar> done) {
-        const BarType* type = _bars.intern(bar_type, served);
-        const auto symbol = type ? binance_symbol(type->instrument_id()) : std::nullopt;
-        const auto interval = type ? kline_interval(type->spec()) : std::nullopt;
-        if (!symbol || !interval) {
+        const auto bars = kline_bars(_bars.intern(bar_type, served));
+        if (!bars) {
             return false;
         }
-        _history->bars(std::string(*symbol), *interval, *type, query, std::move(done));
+        _history->bars(std::string(bars->symbol), bars->interval, *bars->type, query, std::move(done));
         return true;
     }
 
@@ -333,31 +344,27 @@ namespace scoof::adapter::binance {
 
         // Binance's refusal of the request, or a failure to reach it, is not told: the book
         // only waits longer.
-        const auto body = adapter::details::body_of<HistoryErrc>(result);
-        api::RestParser parser;
-        auto parsed = body ? std::optional(parser.depth(*body)) : std::nullopt;
-        if (!parsed || !*parsed || !(*parsed)->ok()) {
+        const auto levels = book_snapshot(result);
+        if (!levels) {
             // Asked for again after a while, as Binance may be limiting the requests. The timer
-            // is the book's, so goes with it.
-            book.retry = _context.after(_config.snapshot_retry, [this, stream, symbol] {
-                const auto again = stream->depth_books.find(symbol);
-                again->second.sync.fetch_failed();
-                if (again->second.sync.needs_snapshot()) {
-                    fetch_snapshot(again->first, again->second);
+            // is the book's, so goes with it: the book is there when it fires.
+            book.retry = _context.after(_config.snapshot_retry, [this, &book, symbol] {
+                book.sync.fetch_failed();
+                if (book.sync.needs_snapshot()) {
+                    fetch_snapshot(symbol, book);
                 }
             });
             return;
         }
 
-        const api::BookSnapshot& levels = (**parsed).result;
-        auto after = book.sync.snapshot(levels.last_update_id);
+        auto after = book.sync.snapshot(levels->last_update_id);
         if (!after) {
             ++_stats.book_resyncs; // too old for the changes kept: another is fetched with the next
             return;
         }
         const InstrumentSpec* instrument = loaded(symbol);
         const auto ts_local = adapter::now(_config.clock);
-        const auto deltas = instrument ? adapter::details::to_book_deltas(*instrument, levels.bids, levels.asks, true, levels.last_update_id, levels.time,
+        const auto deltas = instrument ? adapter::details::to_book_deltas(*instrument, levels->bids, levels->asks, true, levels->last_update_id, levels->time,
                                                                           ts_local, adapter::details::quantity)
                                        : std::nullopt;
         if (!deltas) {

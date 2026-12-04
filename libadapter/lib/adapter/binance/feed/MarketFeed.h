@@ -11,6 +11,7 @@
 #include "adapter/binance/instrument/InstrumentLoadError.h"
 #include "adapter/binance/instrument/InstrumentLoader.h"
 #include "adapter/binance/instrument/Symbology.h"
+#include "adapter/binance/protocol/enums/KlineInterval.h"
 #include "adapter/binance/protocol/msg/DepthUpdate.h"
 #include "adapter/binance/protocol/msg/MarkPrice.h"
 #include "adapter/common/details/MarketFeedBase.h"
@@ -128,6 +129,7 @@ namespace scoof::adapter::binance {
         struct KlineBars final {
             const BarType* type;
             std::string_view symbol; // views `type`
+            scoof::binance::KlineInterval interval;
             std::string stream;
         };
         [[nodiscard]]

@@ -33,13 +33,6 @@ namespace scoof::adapter::bybit {
             return symbol && symbol->category != api::Category::Option ? symbol : std::nullopt;
         }
 
-        // Whether `instrument_id` is of a contract the feed serves: linear or inverse, not spot.
-        bool contract_of(const std::string_view instrument_id) noexcept {
-            const auto id = InstrumentId::from(instrument_id);
-            const auto symbol = id ? served_symbol(*id) : std::nullopt;
-            return symbol && symbol->category != api::Category::Spot;
-        }
-
         bool served(const BarType& type) noexcept {
             return served_symbol(type.instrument_id()) && kline_interval(type.spec());
         }
@@ -116,7 +109,9 @@ namespace scoof::adapter::bybit {
     bool MarketFeed::change(const std::string_view instrument_id, const std::string_view topic_prefix, const FeedData data, const bool subscribe) {
         const auto id = InstrumentId::from(instrument_id);
         const auto symbol = id ? served_symbol(*id) : std::nullopt;
-        if (!symbol) {
+        // Funding and liquidations are of contracts, linear or inverse, not of spot.
+        const bool of_contracts = data == FeedData::Funding || data == FeedData::Liquidations;
+        if (!symbol || (of_contracts && symbol->category == api::Category::Spot)) {
             return false;
         }
         const std::string topic = std::string(topic_prefix) + std::string(symbol->symbol);
@@ -200,19 +195,19 @@ namespace scoof::adapter::bybit {
     }
 
     bool MarketFeed::subscribe_funding(const std::string_view instrument_id) {
-        return contract_of(instrument_id) && change(instrument_id, TICKERS, FeedData::Funding, true);
+        return change(instrument_id, TICKERS, FeedData::Funding, true);
     }
 
     bool MarketFeed::unsubscribe_funding(const std::string_view instrument_id) {
-        return contract_of(instrument_id) && change(instrument_id, TICKERS, FeedData::Funding, false);
+        return change(instrument_id, TICKERS, FeedData::Funding, false);
     }
 
     bool MarketFeed::subscribe_liquidations(const std::string_view instrument_id) {
-        return contract_of(instrument_id) && change(instrument_id, LIQUIDATIONS, FeedData::Liquidations, true);
+        return change(instrument_id, LIQUIDATIONS, FeedData::Liquidations, true);
     }
 
     bool MarketFeed::unsubscribe_liquidations(const std::string_view instrument_id) {
-        return contract_of(instrument_id) && change(instrument_id, LIQUIDATIONS, FeedData::Liquidations, false);
+        return change(instrument_id, LIQUIDATIONS, FeedData::Liquidations, false);
     }
 
     bool MarketFeed::subscribe_trades(const std::string_view instrument_id) {
