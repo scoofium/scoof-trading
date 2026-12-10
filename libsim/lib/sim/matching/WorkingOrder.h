@@ -11,6 +11,7 @@
 #include "model/order/OrderType.h"
 #include "model/order/TimeInForce.h"
 #include "sim/matching/MatchRefusal.h"
+#include "tools/Overloaded.h"
 
 namespace scoof::sim {
     // An order as the matcher works it: what of it is still to fill, at what terms, and in which
@@ -82,20 +83,21 @@ namespace scoof::sim {
         // Its limit price, now or once triggered; nothing for one that takes the market's.
         [[nodiscard]]
         constexpr std::optional<Price> price() const noexcept {
-            if (const auto* resting = std::get_if<Resting>(&state)) {
-                return resting->price;
-            }
-            if (const auto* waiting = std::get_if<Waiting>(&state)) {
-                return waiting->limit;
-            }
-            return std::nullopt;
+            return std::visit(Overloaded{
+                [](const Waiting& waiting) { return waiting.limit; },
+                [](const Taking&) { return std::optional<Price>(); },
+                [](const Resting& resting) { return std::optional(resting.price); },
+            }, state);
         }
 
         // The trigger price it waits for; nothing once there is none to wait for.
         [[nodiscard]]
         constexpr std::optional<Price> trigger_price() const noexcept {
-            const auto* waiting = std::get_if<Waiting>(&state);
-            return waiting != nullptr ? std::optional(waiting->trigger) : std::nullopt;
+            return std::visit(Overloaded{
+                [](const Waiting& waiting) { return std::optional(waiting.trigger); },
+                [](const Taking&) { return std::optional<Price>(); },
+                [](const Resting&) { return std::optional<Price>(); },
+            }, state);
         }
     };
 }

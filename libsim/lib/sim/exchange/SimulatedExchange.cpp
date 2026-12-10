@@ -15,6 +15,7 @@
 #include "model/position/ClosingPrice.h"
 #include "model/position/PositionSide.h"
 #include "sim/exchange/Deposit.h"
+#include "tools/Overloaded.h"
 #include "tools/decimal/FixedScaled.h"
 
 namespace scoof::sim {
@@ -68,16 +69,22 @@ namespace scoof::sim {
             if (leaves) {
                 order.leaves = *leaves;
             }
-            if (auto* resting = std::get_if<WorkingOrder::Resting>(&order.state); resting != nullptr && price) {
-                resting->price = *price;
-            } else if (auto* waiting = std::get_if<WorkingOrder::Waiting>(&order.state)) {
-                if (price && waiting->limit) {
-                    waiting->limit = price;
-                }
-                if (trigger_price) {
-                    waiting->trigger = *trigger_price;
-                }
-            }
+            std::visit(Overloaded{
+                [&](WorkingOrder::Waiting& waiting) {
+                    if (price && waiting.limit) {
+                        waiting.limit = price;
+                    }
+                    if (trigger_price) {
+                        waiting.trigger = *trigger_price;
+                    }
+                },
+                [](WorkingOrder::Taking&) {}, // the market's price: no terms of its own
+                [&](WorkingOrder::Resting& resting) {
+                    if (price) {
+                        resting.price = *price;
+                    }
+                },
+            }, order.state);
             return order;
         }
 
@@ -382,15 +389,17 @@ namespace scoof::sim {
     void SimulatedExchange::record(const std::vector<MatchEvent>& events) {
         const auto now = _clock.now();
         for (const MatchEvent& event: events) {
-            if (const auto* fill = std::get_if<MatchFill>(&event)) {
-                record_fill(*fill);
-            } else if (const auto* trigger = std::get_if<MatchTrigger>(&event)) {
-                _outbox.emplace_back(OrderTriggered{.client_order_id = trigger->id, .ts_venue = venue_time(now), .ts_local = now});
-            } else if (const auto* cancel = std::get_if<MatchCancel>(&event)) {
-                _placed.erase(cancel->id);
-                _balances_changed = true;
-                _outbox.emplace_back(OrderCanceled{.client_order_id = cancel->id, .ts_venue = venue_time(now), .ts_local = now});
-            }
+            std::visit(Overloaded{
+                [&](const MatchFill& fill) { record_fill(fill); },
+                [&](const MatchTrigger& trigger) {
+                    _outbox.emplace_back(OrderTriggered{.client_order_id = trigger.id, .ts_venue = venue_time(now), .ts_local = now});
+                },
+                [&](const MatchCancel& cancel) {
+                    _placed.erase(cancel.id);
+                    _balances_changed = true;
+                    _outbox.emplace_back(OrderCanceled{.client_order_id = cancel.id, .ts_venue = venue_time(now), .ts_local = now});
+                },
+            }, event);
         }
     }
 

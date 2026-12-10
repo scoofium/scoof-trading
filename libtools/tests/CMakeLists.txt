@@ -13,3 +13,4 @@ add_test_executable(cstream_test          str/cstream_test.cpp              LIBS
 add_test_executable(whole_number_test     str/whole_number_test.cpp         LIBS tools)
 add_test_executable(host_port_test        net/host_port_test.cpp            LIBS tools)
 add_test_executable(day_text_test         time/day_text_test.cpp            LIBS tools)
+add_test_executable(overloaded_test       overloaded_test.cpp               LIBS tools)

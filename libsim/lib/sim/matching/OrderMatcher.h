@@ -140,6 +140,12 @@ namespace scoof::sim {
         // Works the resting orders against what the market did.
         void on_market(const Tick& tick, std::vector<MatchEvent>& out);
 
+        // Works `order` on `tick`, as on_market() does each in turn, by its state: a stop whose
+        // trigger is reached triggered, and executed; what is marketable filled. True if it
+        // stays; `given` as for resting_fill().
+        [[nodiscard]]
+        bool work(WorkingOrder& order, const Tick& tick, FixedValue& given, std::vector<MatchEvent>& out) const;
+
         // Whether `order`, `resting` at its price, fills on `tick`, and how much of it; a trade
         // at its price moves it up its queue. `given` is what of a trade at the price went to
         // the orders before it, which it adds its own to.
