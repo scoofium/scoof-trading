@@ -7,7 +7,7 @@
 #include "model/domain/InstrumentId.h"
 #include "sim/exchange/Deposit.h"
 #include "sim/exchange/Fees.h"
-#include "sim/matching/OrderMatcher.h"
+#include "sim/matching/MatchingOptions.h"
 
 namespace scoof::sim {
     struct SimulatedExchangeConfig final {

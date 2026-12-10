@@ -28,6 +28,8 @@ namespace scoof::sim {
     //
     // A reader that can fail keeps why; reader() reaches it after the backtest, which ends for
     // this source where its reader stopped.
+    //
+    // Of the thread that runs the backtest, which reads it; `stats`, if given, are counted there.
     template<typename R, MarketData... Ts>
         requires ItemReader<R, Ts...> && one_of<QuoteTick, Ts...> && one_of<OrderBookDeltas, Ts...>
     class BookQuoteSource final: public DataSource<Ts...> {

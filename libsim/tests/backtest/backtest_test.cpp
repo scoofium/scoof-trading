@@ -348,3 +348,22 @@ TEST(Backtest, TheEquityCurveHasAPointAtEachFundingCharge) {
     EXPECT_EQ(result.venues[0].equity[1].balance, Money(999935000000, 8));
     EXPECT_EQ(result.venues[0].equity[2].balance, Money(999870000000, 8));
 }
+
+TEST(Backtest, FundingChargedAfterTheLastItemHasItsPointToo) {
+    FundingBacktest backtest(scoof::sim::test::instruments(), {.end = 20s});
+    backtest.add_venue("BYBIT", {.deposits = {{.currency = usdt(), .amount = Money(10000, 0)}}});
+    // Bought at 1s; a forecast at 3s, charged at its time, 6s, as the clock runs on to the end.
+    backtest.add_data(std::vector<FundingBacktest::Data>{quote(650000, 650005, 1s),
+                                                         scoof::FundingRate(btc(), scoof::Rate(1, 4), 6s, Price(650000, 1), 3s, 3s)});
+    backtest.add_strategy(std::make_unique<Hold>(backtest.context()));
+
+    const auto result = backtest.run();
+    ASSERT_EQ(result.venues.size(), 1u);
+    EXPECT_EQ(result.venues[0].stats.funding_payments, 1u);
+    std::vector<std::chrono::milliseconds> times;
+    for (const auto& point: result.venues[0].equity) {
+        times.push_back(point.ts);
+    }
+    EXPECT_EQ(times, (std::vector<std::chrono::milliseconds>{1s, 6s, 20s}));
+    EXPECT_EQ(result.venues[0].equity[1].balance, Money(999935000000, 8));
+}

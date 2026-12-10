@@ -5,18 +5,9 @@
 #include <cstdint>
 
 #include "model/domain/Money.h"
+#include "tools/decimal/FixedDouble.h"
 
 namespace scoof::sim {
-    namespace {
-        double number(const Money value) noexcept {
-            double out = static_cast<double>(value.raw());
-            for (auto digits = value.precision(); digits > 0; --digits) {
-                out /= 10.0;
-            }
-            return out;
-        }
-    }
-
     TradeStats trade_stats(const std::span<const RoundTrip> trades) {
         TradeStats stats;
         std::int64_t held = 0;
@@ -25,12 +16,12 @@ namespace scoof::sim {
                 ++stats.open;
                 continue;
             }
-            const double net = trade.net() ? number(*trade.net()) : number(trade.profit) - number(trade.commission);
+            const double net = trade.net() ? to_double(*trade.net()) : to_double(trade.profit) - to_double(trade.commission);
             stats.best = stats.closed == 0 ? net : std::max(stats.best, net);
             stats.worst = stats.closed == 0 ? net : std::min(stats.worst, net);
             ++stats.closed;
             stats.net += net;
-            stats.commissions += number(trade.commission);
+            stats.commissions += to_double(trade.commission);
             held += trade.duration().count();
             if (net > 0.0) {
                 ++stats.won;

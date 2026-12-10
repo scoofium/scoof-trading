@@ -7,7 +7,8 @@
 
 namespace scoof::robot {
     // The values given for a strategy's own options, by name, as text: each strategy reads its
-    // own, so that what takes them, a command line or a test, needs to know none.
+    // own, so that what takes them, a command line or a test, needs to know none. A value, of
+    // whichever thread holds it.
     class StrategyValues final {
     public:
         // The last value set for a name is the one kept.

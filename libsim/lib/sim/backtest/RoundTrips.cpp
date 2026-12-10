@@ -2,30 +2,26 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <optional>
 #include <unordered_map>
+#include <variant>
 
 #include "model/domain/InstrumentId.h"
 #include "model/domain/Money.h"
 #include "model/domain/Quantity.h"
+#include "model/instrument/CurrencyPair.h"
 #include "model/order/OrderSide.h"
 #include "model/position/Position.h"
 #include "model/position/PositionSide.h"
+#include "tools/decimal/FixedDouble.h"
+#include "tools/decimal/FixedScaled.h"
 #include "tools/decimal/FixedValue.h"
 
 namespace scoof::sim {
     namespace {
-        // A value as a double, for the averages, which are for reading.
-        template<typename F>
-        double number(const F value) noexcept {
-            double out = static_cast<double>(value.raw());
-            for (auto digits = value.precision(); digits > 0; --digits) {
-                out /= 10.0;
-            }
-            return out;
-        }
-
         // An instrument's position, and the trip it is on, if any.
         struct Kept final {
+            const Instrument* instrument = nullptr;
             Position position;
             std::size_t trip = 0;      // its place among the trips, while `on`
             bool on = false;
@@ -43,6 +39,19 @@ namespace scoof::sim {
             }
             const double shared = static_cast<double>(amount.raw()) * (static_cast<double>(part) / static_cast<double>(whole));
             return Money(static_cast<SignedFixedValue>(shared), amount.precision());
+        }
+
+        // What `fill` was charged, in the currency its profit is in: a pair's commission in the
+        // base currency it bought, which its position took out of what it holds, valued at the
+        // fill's price in the quote currency, rounded half away from zero once; zero if that does
+        // not fit, as a profit that does not fit is left out.
+        Money charged(const OrderFilled& fill, const Instrument& instrument) {
+            const auto* pair = std::get_if<CurrencyPair>(&instrument);
+            if (pair == nullptr || fill.commission_currency.symbol() != pair->base_currency().symbol()) {
+                return fill.commission;
+            }
+            const FixedPrecision precision = pair->quote_currency().precision();
+            return product_at<Money>(precision, fill.commission, fill.last_price).value_or(Money(0, precision));
         }
 
         // `total` plus `amount`, at the precision of `total`; `total` if it does not fit.
@@ -64,7 +73,7 @@ namespace scoof::sim {
                 if (instrument == nullptr) {
                     continue;
                 }
-                it = kept.emplace(fill.instrument_id, Kept{.position = Position::of(*instrument)}).first;
+                it = kept.emplace(fill.instrument_id, Kept{.instrument = instrument, .position = Position::of(*instrument)}).first;
             }
             Kept& state = it->second;
 
@@ -80,7 +89,8 @@ namespace scoof::sim {
             // What of the fill closes the position held, and what opens or adds to one.
             const FixedValue closing = reduces ? std::min(size, held_before) : 0;
             const FixedValue opening = size - closing;
-            const double price = number(fill.last_price);
+            const double price = to_double(fill.last_price);
+            const Money commission = charged(fill, *state.instrument);
 
             if (closing != 0 && state.on) {
                 RoundTrip& trip = trips[state.trip];
@@ -88,10 +98,10 @@ namespace scoof::sim {
                 if (made) {
                     trip.profit = plus(trip.profit, *made);
                 }
-                trip.commission = plus(trip.commission, share(fill.commission, closing, size));
+                trip.commission = plus(trip.commission, share(commission, closing, size));
                 trip.closed = fill.ts_venue.since_epoch();
                 ++trip.fills;
-                const double closed_size = number(Quantity(closing, fill.last_quantity.precision()));
+                const double closed_size = to_double(Quantity(closing, fill.last_quantity.precision()));
                 state.left_value += price * closed_size;
                 state.left_size += closed_size;
                 trip.exit_price = state.left_value / state.left_size;
@@ -111,16 +121,16 @@ namespace scoof::sim {
                                               .opened = fill.ts_venue.since_epoch(),
                                               .closed = fill.ts_venue.since_epoch(),
                                               .profit = Money(0, realized_before.precision()),
-                                              .commission = Money(0, fill.commission.precision()),
+                                              .commission = Money(0, commission.precision()),
                                               .open = true});
                 }
                 RoundTrip& trip = trips[state.trip];
                 // A fill that reversed counted once already, with the trip it closed.
-                trip.commission = plus(trip.commission, closing != 0 ? Money(fill.commission.raw() - share(fill.commission, closing, size).raw(), fill.commission.precision())
-                                                                    : fill.commission);
+                trip.commission = plus(trip.commission, closing != 0 ? Money(commission.raw() - share(commission, closing, size).raw(), commission.precision())
+                                                                    : commission);
                 trip.closed = fill.ts_venue.since_epoch();
                 ++trip.fills;
-                const double opened_size = number(Quantity(opening, fill.last_quantity.precision()));
+                const double opened_size = to_double(Quantity(opening, fill.last_quantity.precision()));
                 state.entered_value += price * opened_size;
                 state.entered_size += opened_size;
                 trip.entry_price = state.entered_value / state.entered_size;

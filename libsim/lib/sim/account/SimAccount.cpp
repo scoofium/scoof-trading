@@ -1,6 +1,7 @@
 #include "sim/account/SimAccount.h"
 
 #include <algorithm>
+#include <cassert>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -96,7 +97,8 @@ namespace scoof::sim {
         }
         for (const Change& changed: changes) {
             if (changed.amount.raw() != 0) {
-                add(*changed.currency, changed.amount, fill.ts_venue.since_epoch());
+                [[maybe_unused]] const bool added = add(*changed.currency, changed.amount, fill.ts_venue.since_epoch());
+                assert(added && "a change worked out to fit did not");
             }
         }
         return true;
@@ -119,7 +121,8 @@ namespace scoof::sim {
         kept->second = std::move(position);
         _funding.insert_or_assign(std::string(payment.currency.symbol()), *total);
         if (payment.amount.raw() != 0) {
-            add(payment.currency, payment.amount, payment.ts_venue.since_epoch());
+            [[maybe_unused]] const bool added = add(payment.currency, payment.amount, payment.ts_venue.since_epoch());
+            assert(added && "a payment worked out to fit did not");
         }
         return true;
     }

@@ -15,7 +15,8 @@ namespace scoof::sim {
         return std::visit([](const auto& item) { return item.ts_venue(); }, data);
     }
 
-    // Market data for a backtest, in the order it happened: by ts_venue, never decreasing.
+    // Market data for a backtest, in the order it happened: by ts_venue, never decreasing. Of
+    // the thread that runs the backtest, which reads it.
     template<MarketData... Ts>
     class DataSource {
     public:

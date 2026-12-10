@@ -25,6 +25,8 @@ namespace scoof::sim {
     //
     // Keeps the newest `keep` items record() is given of each type and key, the oldest dropped
     // first, so that a replay of any length takes the memory of that many; none with 0.
+    //
+    // Of the backtest's thread, as its data engine is.
     template<MarketData... Ts>
     class BacktestDataClient final: public DataClient<Ts...> {
         using Base = DataClient<Ts...>;

@@ -26,20 +26,23 @@ namespace scoof::sim {
     // what changed hands moves the balances of both its currencies, neither of which may go
     // below zero. A commission comes out of the currency it was charged in. Funding goes to,
     // or comes out of, the currency it is paid in, and is kept apart too. Margin is not kept:
-    // the balances of contracts' currencies may go below zero. Not thread-safe.
+    // the balances of contracts' currencies may go below zero. Of one thread, its venue's.
     class SimAccount final {
     public:
         // Adds `amount` to the balance of `currency`, at its precision; false if it does not fit.
+        [[nodiscard]]
         bool deposit(const Currency& currency, Money amount, std::chrono::milliseconds ts = {});
 
         // Applies `fill` to its position in `instrument`, made if new, and what it moved to the
         // balances, its commission among them, `settlement` being the currency the instrument
         // settles in; false, changing nothing, if the position refuses it, the balances cannot
         // hold it, or it is of a pair whose balances it would take below zero.
+        [[nodiscard]]
         bool apply(const Instrument& instrument, const Currency& settlement, const OrderFilled& fill);
 
         // Applies `payment` to the position of its instrument and to the balance of its currency;
         // false, changing nothing, for an instrument no fill moved, or if it does not fit.
+        [[nodiscard]]
         bool apply(const FundingPayment& payment);
 
         // Nothing for a currency never held.
@@ -95,6 +98,9 @@ namespace scoof::sim {
         void clear();
 
     private:
+        // Adds `amount` to the balance of `currency`, and writes the change down; false if it
+        // does not fit.
+        [[nodiscard]]
         bool add(const Currency& currency, Money amount, std::chrono::milliseconds ts);
 
         // The balance `balance` of `currency`, the pairs' positions at cost: see BalanceChange.

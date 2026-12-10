@@ -317,15 +317,13 @@ TEST_F(SimulatedExchangeTest, NoPositionPaysNoFunding) {
 }
 
 namespace {
-    // A spot pair: prices at 0.1, sizes at 0.000001 BTC.
-    const scoof::InstrumentId BTC_SPOT = *scoof::InstrumentId::from("BTCUSDT-SPOT.BYBIT");
-    const scoof::Currency BTC = *scoof::Currency::from(8, "BTC");
+    const scoof::InstrumentId BTC_SPOT = scoof::sim::test::btc_spot();
+    const scoof::Currency& BTC = scoof::sim::test::btc_coin();
 
     class SpotExchangeTest: public SimulatedExchangeTest {
     protected:
         void SetUp() override {
-            const auto spec = *scoof::InstrumentSpec::from(BTC_SPOT, Price(1, 1), Quantity(1, 6), Quantity(1, 6));
-            instruments.add(*scoof::CurrencyPair::from(spec, BTC, usdt()));
+            instruments.add(scoof::sim::test::spot_pair());
         }
 
         // An order of BTC_SPOT of `quantity` millionths; at `price` tenths for a limit.
@@ -337,6 +335,18 @@ namespace {
                                                    .quantity = Quantity(quantity, 6),
                                                    .price = price ? std::optional(Price(*price, 1)) : std::nullopt,
                                                    .time_in_force = price ? TimeInForce::GoodTillCancel : TimeInForce::ImmediateOrCancel},
+                                clock.now());
+        }
+
+        // A stop-limit order of BTC_SPOT of `quantity` millionths, at `price` tenths once the market reaches `trigger` tenths.
+        Order spot_stop(const std::string_view id, const OrderSide side, const std::uint64_t quantity, const std::int64_t price, const std::int64_t trigger) const {
+            return *Order::from(scoof::spec_of(*instruments.find(BTC_SPOT)),
+                                scoof::OrderParams{.client_order_id = *ClientOrderId::from(id),
+                                                   .side = side,
+                                                   .type = OrderType::StopLimit,
+                                                   .quantity = Quantity(quantity, 6),
+                                                   .price = Price(price, 1),
+                                                   .trigger_price = Price(trigger, 1)},
                                 clock.now());
         }
 
@@ -415,4 +425,56 @@ TEST_F(SimulatedExchangeTest, AVenueOfContractsAloneReportsNoBalances) {
     venue->process(quote(650000, 650005));
     submit(make("b1", OrderSide::Buy, 100));
     EXPECT_EQ(execution.balance("BYBIT", "USDT"), nullptr);
+}
+
+TEST_F(SpotExchangeTest, AStopLimitBuyLocksAtItsPriceWhateverItsTriggerIsMovedTo) {
+    venue_with(dollars(1000));
+    venue->process(spot_quote(650000, 650005));
+    submit(spot_stop("b1", OrderSide::Buy, 10000, 670000, 660000)); // 0.01 at 67000.0, once at 66000.0
+    ASSERT_EQ(order("b1").status(), OrderStatus::Accepted);
+    EXPECT_EQ(execution.balance("BYBIT", "USDT")->locked(), Money(67000000000, 8)); // 670
+
+    // A new trigger alone leaves the price it would buy at, and so what it locks.
+    ASSERT_TRUE(execution.modify({.client_order_id = *ClientOrderId::from("b1"), .trigger_price = Price(665000, 1)}));
+    ASSERT_EQ(order("b1").trigger_price(), Price(665000, 1));
+    EXPECT_EQ(execution.balance("BYBIT", "USDT")->locked(), Money(67000000000, 8));
+
+    // A new price is what it locks at.
+    ASSERT_TRUE(execution.modify({.client_order_id = *ClientOrderId::from("b1"), .price = Price(680000, 1)}));
+    EXPECT_EQ(execution.balance("BYBIT", "USDT")->locked(), Money(68000000000, 8));
+}
+
+TEST_F(SimulatedExchangeTest, ADepositItsCurrencyCannotHoldIsCounted) {
+    // 10^11 USDT is past what a balance of hundred-millionths can count.
+    venue_with({.deposits = {{.currency = usdt(), .amount = Money(1000, 0)}, {.currency = usdt(), .amount = Money(100000000000, 0)}}});
+    EXPECT_EQ(venue->account().balance("USDT"), Money(100000000000, 8));
+    EXPECT_EQ(venue->stats().deposits_refused, 1u);
+
+    // And again when it starts over.
+    venue->reset();
+    EXPECT_EQ(venue->account().balance("USDT"), Money(100000000000, 8));
+    EXPECT_EQ(venue->stats().deposits_refused, 1u);
+}
+
+TEST_F(SpotExchangeTest, NewTermsTheBalanceCannotPayForAreRefused) {
+    venue_with(dollars(1000));
+    venue->process(spot_quote(650000, 650005));
+    submit(spot("b1", OrderSide::Buy, 10000, 640000)); // 640, resting
+    ASSERT_EQ(execution.balance("BYBIT", "USDT")->locked(), Money(64000000000, 8));
+
+    // 1280 of the 1000 held: kept as it was.
+    ASSERT_TRUE(execution.modify({.client_order_id = *ClientOrderId::from("b1"), .quantity = Quantity(20000, 6)}));
+    EXPECT_EQ(venue->stats().modifies_refused, 1u);
+    EXPECT_EQ(execution.balance("BYBIT", "USDT")->locked(), Money(64000000000, 8));
+    EXPECT_EQ(venue->matcher(BTC_SPOT)->find(*ClientOrderId::from("b1"))->leaves, Quantity(10000, 6));
+
+    // 960, of the 1000 its own 640 is part of.
+    ASSERT_TRUE(execution.modify({.client_order_id = *ClientOrderId::from("b1"), .quantity = Quantity(15000, 6)}));
+    EXPECT_EQ(venue->stats().modifies_refused, 1u);
+    EXPECT_EQ(execution.balance("BYBIT", "USDT")->locked(), Money(96000000000, 8));
+
+    // A higher price is paid for too: 15 at 67000.0 is 1005.
+    ASSERT_TRUE(execution.modify({.client_order_id = *ClientOrderId::from("b1"), .price = Price(670000, 1)}));
+    EXPECT_EQ(venue->stats().modifies_refused, 2u);
+    EXPECT_EQ(venue->matcher(BTC_SPOT)->find(*ClientOrderId::from("b1"))->price(), Price(640000, 1));
 }

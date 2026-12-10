@@ -10,7 +10,8 @@
 #include "sim/data/DataSource.h"
 
 namespace scoof::sim {
-    // Items held in memory, put in time order, those of one time in the order given.
+    // Items held in memory, put in time order, those of one time in the order given, each given
+    // once. Of the thread that runs the backtest, which reads it.
     template<MarketData... Ts>
     class VectorSource final: public DataSource<Ts...> {
     public:
@@ -26,7 +27,7 @@ namespace scoof::sim {
             if (_next == _items.size()) {
                 return std::nullopt;
             }
-            return _items[_next++];
+            return std::move(_items[_next++]); // given once: what is left of it is never read
         }
 
     private:

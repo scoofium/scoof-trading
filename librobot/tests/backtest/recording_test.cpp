@@ -212,3 +212,13 @@ TEST_F(BacktestRecordingTest, AFileThatCannotBeReadEndsItsKindsReplay) {
     EXPECT_TRUE(said.said(ReportLevel::error, "(3 files) stopped after 5 trades: " + (directory / "SOLUSDT-PERP_trades_20261007_11.parquet").string() + ": "))
         << said.lines(ReportLevel::error).back();
 }
+
+TEST_F(BacktestRecordingTest, ADepositItsCurrencyCannotHoldIsRefused) {
+    record_trades();
+    save_instruments("perp");
+    // 10^11 USDT is past what a balance of hundred-millionths can count: the account would start
+    // with nothing.
+    EXPECT_EQ(run({.deposit = "100000000000"}), 2);
+    EXPECT_TRUE(said.said(ReportLevel::error, "error: 100000000000 is no amount to deposit")) << (said.lines(ReportLevel::error).empty() ? "" : said.lines(ReportLevel::error).front());
+    EXPECT_FALSE(said.said(ReportLevel::info, "items replayed"));
+}

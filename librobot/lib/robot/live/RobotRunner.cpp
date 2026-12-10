@@ -40,16 +40,6 @@ namespace scoof::robot {
             return VenueCredentials{.key = *key, .secret = *secret, .passphrase = *passphrase};
         }
 
-        // The plan's instruments, named for the user.
-        std::string traded(const TradingPlan& plan) {
-            std::string out;
-            for (const InstrumentId& instrument: plan.instruments) {
-                out += out.empty() ? "" : ", ";
-                out += instrument.value();
-            }
-            return out.empty() ? "no instrument" : out;
-        }
-
         // The variables an API key is read from, named for the user.
         std::string names_of(const VenueKeyVariables& variables) {
             return variables.passphrase.empty() ? std::format("{} and {}", variables.key, variables.secret)
@@ -155,7 +145,7 @@ namespace scoof::robot {
             deadline = context.after(options.duration, shutdown);
         }
 
-        reporter.info("trading on {} {}: {} with {} (Ctrl+C to stop)", venue.name, to_string(options.environment), traded(*plan), plan->strategy->name);
+        reporter.info("trading on {} {}: {} with {} (Ctrl+C to stop)", venue.name, to_string(options.environment), plan->traded(), plan->strategy->name);
         if (!node.start([&reporter] { reporter.info("ready: instruments loaded, logged in, account synced; strategy started"); })) {
             reporter.error("error: the engines would not start");
             return 1;

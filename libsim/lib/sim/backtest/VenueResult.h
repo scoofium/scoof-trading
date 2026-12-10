@@ -7,7 +7,7 @@
 
 #include "model/domain/Money.h"
 #include "sim/backtest/EquityPoint.h"
-#include "sim/exchange/SimulatedExchange.h"
+#include "sim/exchange/SimulatedExchangeStats.h"
 
 namespace scoof::sim {
     // What one venue's account came to.

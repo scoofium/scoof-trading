@@ -1,4 +1,3 @@
-#include "sim/exchange/Deposit.h"
 #include "sim/exchange/SimulatedExchange.h"
 
 #include <algorithm>
@@ -15,19 +14,10 @@
 #include "model/instrument/InstrumentSpec.h"
 #include "model/position/ClosingPrice.h"
 #include "model/position/PositionSide.h"
+#include "sim/exchange/Deposit.h"
 #include "tools/decimal/FixedScaled.h"
 
 namespace scoof::sim {
-    const Currency& settlement_of(const Instrument& instrument) {
-        return std::visit([](const auto& kind) -> const Currency& {
-            if constexpr (requires { kind.settlement_currency(); }) {
-                return kind.settlement_currency();
-            } else {
-                return kind.quote_currency();
-            }
-        }, instrument);
-    }
-
     namespace {
         // A simulated venue's clock is the backtest's: what it stamps is that time.
         [[nodiscard]]
@@ -64,6 +54,33 @@ namespace scoof::sim {
             return received && position.side() == PositionSide::Long ? checked_sub(Money(0, currency.precision()), *received) : received;
         }
 
+        // The price an order of a pair is paid for at, and locks at while it works: its limit
+        // price, now or once triggered, else its trigger price; nothing for a market order.
+        [[nodiscard]]
+        std::optional<Price> lock_price(const WorkingOrder& order) noexcept {
+            return order.price() ? order.price() : order.trigger_price();
+        }
+
+        // `order` with the new terms given, as OrderMatcher::modify() would make it, for what it
+        // would cost; terms it has no place for are left out, as the matcher refuses them.
+        [[nodiscard]]
+        WorkingOrder with_terms(WorkingOrder order, const std::optional<Quantity> leaves, const std::optional<Price> price, const std::optional<Price> trigger_price) {
+            if (leaves) {
+                order.leaves = *leaves;
+            }
+            if (auto* resting = std::get_if<WorkingOrder::Resting>(&order.state); resting != nullptr && price) {
+                resting->price = *price;
+            } else if (auto* waiting = std::get_if<WorkingOrder::Waiting>(&order.state)) {
+                if (price && waiting->limit) {
+                    waiting->limit = price;
+                }
+                if (trigger_price) {
+                    waiting->trigger = *trigger_price;
+                }
+            }
+            return order;
+        }
+
         // Halfway between `bid` and `ask`, exactly, at one more digit; nothing out of range.
         std::optional<Price> midpoint(const Price bid, const Price ask) {
             const auto sum = bid.precision() == ask.precision() && bid.precision() + 1 < PRECISION_LIMIT ? checked_add(bid, ask) : std::nullopt;
@@ -78,9 +95,7 @@ namespace scoof::sim {
         _instruments(instruments),
         _clock(clock),
         _config(std::move(config)) {
-        for (const Deposit& deposit: _config.deposits) {
-            _account.deposit(deposit.currency, deposit.amount, _clock.now().since_epoch());
-        }
+        deposit_all();
     }
 
     void SimulatedExchange::start() {
@@ -104,8 +119,14 @@ namespace scoof::sim {
         _account.clear();
         _stats = {};
         _balances_changed = true;
+        deposit_all();
+    }
+
+    void SimulatedExchange::deposit_all() {
         for (const Deposit& deposit: _config.deposits) {
-            _account.deposit(deposit.currency, deposit.amount, _clock.now().since_epoch());
+            if (!_account.deposit(deposit.currency, deposit.amount, _clock.now().since_epoch())) {
+                ++_stats.deposits_refused;
+            }
         }
     }
 
@@ -244,7 +265,7 @@ namespace scoof::sim {
         }
         const OrderSide side = order.side;
         const Quantity quantity = order.leaves;
-        const auto locks_at = order.price() ? order.price() : order.trigger_price();
+        const auto locks_at = lock_price(order);
         std::vector<MatchEvent> events;
         if (const auto added = matcher->add(std::move(order), events); !added) {
             return reject(std::string(to_string(added.error())));
@@ -290,6 +311,16 @@ namespace scoof::sim {
             return;
         }
 
+        // Of a pair, the new terms are paid for as a new order's are, its own lock given back.
+        const Instrument* traded = _instruments.find(instrument);
+        if (const auto* pair = traded ? std::get_if<CurrencyPair>(traded) : nullptr; pair != nullptr) {
+            const WorkingOrder* working = matcher->find(command.client_order_id);
+            if (working != nullptr && !covered(*pair, instrument, with_terms(*working, leaves, price, trigger_price), command.client_order_id)) {
+                ++_stats.modifies_refused;
+                return;
+            }
+        }
+
         std::vector<MatchEvent> events;
         if (!matcher->modify(command.client_order_id, leaves, price, trigger_price, events)) {
             ++_stats.modifies_refused;
@@ -298,8 +329,9 @@ namespace scoof::sim {
         if (quantity) {
             it->second.quantity = *quantity;
         }
-        if (price || trigger_price) {
-            it->second.price = price ? price : trigger_price;
+        // What it locks at, as when placed: a new trigger alone leaves a stop limit's price.
+        if (const WorkingOrder* working = matcher->find(command.client_order_id)) {
+            it->second.price = lock_price(*working);
         }
         _balances_changed = true;
         _outbox.emplace_back(OrderUpdated{.client_order_id = command.client_order_id,
@@ -400,7 +432,7 @@ namespace scoof::sim {
             const InstrumentId traded = placed.instrument;
             _placed.erase(it);
             if (OrderMatcher* matcher = matcher_for(traded)) {
-                matcher->cancel(match.id); // gone already, if it was all of it
+                static_cast<void>(matcher->cancel(match.id)); // false if gone already, as when the fill was all of it
             }
             _outbox.emplace_back(OrderCanceled{.client_order_id = match.id, .ts_venue = venue_time(now), .ts_local = now});
             return;
@@ -453,14 +485,15 @@ namespace scoof::sim {
         }
     }
 
-    bool SimulatedExchange::covered(const CurrencyPair& pair, const InstrumentId& instrument, const WorkingOrder& order) const {
+    bool SimulatedExchange::covered(const CurrencyPair& pair, const InstrumentId& instrument, const WorkingOrder& order,
+                                    const std::optional<ClientOrderId>& replaced) const {
         const bool buy = order.side == OrderSide::Buy;
         const Currency& spent = buy ? pair.quote_currency() : pair.base_currency();
         const Money held = _account.balance(spent.symbol()).value_or(Money(0, spent.precision()));
-        const auto free = checked_sub(held, locked(spent));
+        const auto free = checked_sub(held, locked(spent, replaced));
         std::optional<Money> cost = as_money(order.leaves);
         if (buy) {
-            std::optional<Price> at = order.price() ? order.price() : order.trigger_price();
+            std::optional<Price> at = lock_price(order);
             if (const OrderMatcher* market = matcher(instrument); !at && market != nullptr) {
                 at = market->ask() ? market->ask() : market->last();
             }
@@ -473,9 +506,12 @@ namespace scoof::sim {
         return free && cost && *cost <= *free;
     }
 
-    Money SimulatedExchange::locked(const Currency& currency) const {
+    Money SimulatedExchange::locked(const Currency& currency, const std::optional<ClientOrderId>& except) const {
         Money total(0, currency.precision());
         for (const auto& [id, placed]: _placed) {
+            if (except && id == *except) {
+                continue;
+            }
             const Instrument* instrument = _instruments.find(placed.instrument);
             const auto* pair = instrument ? std::get_if<CurrencyPair>(instrument) : nullptr;
             if (pair == nullptr) {

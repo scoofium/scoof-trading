@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string>
 #include <vector>
 
 #include "engine/risk/RiskConfig.h"
@@ -23,5 +24,17 @@ namespace scoof::robot {
         std::vector<InstrumentId> instruments{};
         RiskConfig risk{};
         bool venue_bars = false;
+
+        // Its instruments, named for the user, as "BTCUSDT-LINEAR.BYBIT, ETHUSDT-LINEAR.BYBIT";
+        // "no instrument" without any. What both runners say they trade.
+        [[nodiscard]]
+        std::string traded() const {
+            std::string out;
+            for (const InstrumentId& instrument: instruments) {
+                out += out.empty() ? "" : ", ";
+                out += instrument.value();
+            }
+            return out.empty() ? "no instrument" : out;
+        }
     };
 }

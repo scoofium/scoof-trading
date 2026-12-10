@@ -52,6 +52,17 @@ namespace {
                            .ts_local = std::chrono::seconds(at)};
     }
 
+    // A fill of the BTC pair: `size` millionths at `price` whole dollars, charged `commission`
+    // hundred-millionths of `currency`, `at` seconds.
+    OrderFilled spot_fill(const OrderSide side, const std::uint64_t size, const std::int64_t price, const std::int64_t commission, const scoof::Currency& currency,
+                          const int at) {
+        OrderFilled made = fill(side, 0, price, 0, at, scoof::sim::test::btc_spot());
+        made.last_quantity = Quantity(size, 6);
+        made.commission = Money(commission, 8);
+        made.commission_currency = currency;
+        return made;
+    }
+
     Money dollars(const std::int64_t whole) {
         return Money(whole * 10000, 4); // as a position of the perpetual counts its profit
     }
@@ -160,4 +171,21 @@ TEST(RoundTripsTest, TripsComeInTheOrderTheyOpenedAndUnknownInstrumentsAreLeftOu
     EXPECT_EQ(trips[0].opened, 1s);
     EXPECT_EQ(trips[1].opened, 4s);
     EXPECT_TRUE(round_trips({}, scoof::sim::test::instruments()).empty());
+}
+
+TEST(RoundTripsTest, APairsFeeInTheCoinItBoughtIsCountedAtTheFillsPrice) {
+    scoof::Instruments instruments;
+    instruments.add(scoof::sim::test::spot_pair());
+    const std::vector<OrderFilled> fills{
+        spot_fill(OrderSide::Buy, 100000, 65000, 10000, scoof::sim::test::btc_coin(), 1), // 0.1 BTC, charged 0.0001 BTC of it
+        spot_fill(OrderSide::Sell, 99900, 66000, 659340000, usdt(), 2),                   // the 0.0999 left, charged 6.5934 USDT
+    };
+    const auto trips = round_trips(fills, instruments);
+    ASSERT_EQ(trips.size(), 1u);
+    EXPECT_FALSE(trips[0].open);
+    EXPECT_EQ(trips[0].profit, Money(999000000, 7)); // 0.0999 up by 1000.0
+    // The 0.0001 BTC at the 65000.0 it was bought at is 6.5 USDT, and the sale's 6.5934 besides.
+    EXPECT_EQ(trips[0].commission, Money(1309340000, 8));
+    ASSERT_TRUE(trips[0].net());
+    EXPECT_EQ(*trips[0].net(), Money(8680660000, 8)); // what the dollars made: 6593.4 - 6.5934 - 6500.0
 }

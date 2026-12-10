@@ -15,6 +15,8 @@ namespace scoof::sim {
     // what runs it asks `progress`, which must outlive the reader, whether each file was read
     // through. The reader counts what it gave with count(), says why it stopped with error(),
     // and, if it leaves rows out, how many with skipped().
+    //
+    // Of the thread that reads it, the backtest's; `progress` is read once the backtest is done.
     template<typename Reader>
     class TrackedReader final {
     public:

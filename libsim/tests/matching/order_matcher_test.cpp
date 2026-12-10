@@ -281,6 +281,31 @@ TEST_F(OrderMatcherTest, ACanceledOrderIsGone) {
     EXPECT_EQ(on_quote(980, 985), Events{});
 }
 
+TEST_F(OrderMatcherTest, WhatCannotBeWorkedIsRefused) {
+    EXPECT_EQ(add(make("m1", OrderSide::Buy, OrderType::Market, 1000)), Events{"refused: no market to trade against"});
+    on_quote(1000, 1005);
+    EXPECT_EQ(add(limit("z1", OrderSide::Buy, 0, 990)), Events{"refused: nothing to fill"});
+    EXPECT_EQ(add(limit("b1", OrderSide::Buy, 1000, 990)), Events{});
+    EXPECT_EQ(add(limit("b1", OrderSide::Sell, 1000, 1010)), Events{"refused: an order of that id is working"});
+    EXPECT_EQ(matcher.size(), 1u);
+}
+
+TEST_F(OrderMatcherTest, ARefusedModifyKeepsTheOrdersTerms) {
+    on_quote(1000, 1005);
+    add(limit("b1", OrderSide::Buy, 1000, 990));
+    add(make("up", OrderSide::Buy, OrderType::StopMarket, 1000, std::nullopt, 1010));
+    std::vector<MatchEvent> out;
+
+    EXPECT_EQ(matcher.modify(*ClientOrderId::from("b1"), Quantity(0, 3), std::nullopt, std::nullopt, out).error(), scoof::sim::MatchRefusal::nothing_to_fill);
+    EXPECT_EQ(matcher.find(*ClientOrderId::from("b1"))->leaves, Quantity(1000, 3));
+    // A limit order has no trigger to move.
+    EXPECT_EQ(matcher.modify(*ClientOrderId::from("b1"), std::nullopt, std::nullopt, Price(980, 1), out).error(), scoof::sim::MatchRefusal::prices_unfit);
+    // A trigger the ask has reached already.
+    EXPECT_EQ(matcher.modify(*ClientOrderId::from("up"), std::nullopt, std::nullopt, Price(1005, 1), out).error(), scoof::sim::MatchRefusal::trigger_reached);
+    EXPECT_EQ(matcher.find(*ClientOrderId::from("up"))->trigger_price(), Price(1010, 1));
+    EXPECT_TRUE(out.empty());
+}
+
 TEST(TouchFillTest, IsNamedBothWays) {
     using scoof::sim::TouchFill;
     for (const TouchFill touch: {TouchFill::Never, TouchFill::Queue, TouchFill::Always}) {

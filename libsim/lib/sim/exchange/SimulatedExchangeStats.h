@@ -13,6 +13,7 @@ namespace scoof::sim {
         std::uint64_t cancels_too_late = 0;  // of orders no longer working
         std::uint64_t funding_payments = 0;  // funding charged to, or paid to, an open position
         std::uint64_t funding_unpriced = 0;  // funding times an open position passed uncharged: no price to value it at, or too large to count
+        std::uint64_t deposits_refused = 0;  // deposits too large for their currency's balance to hold, left out
         std::uint64_t balances_untaken = 0;  // reports of the balances the engine could not take all of, as with no price to seed a pair's position at
     };
 }

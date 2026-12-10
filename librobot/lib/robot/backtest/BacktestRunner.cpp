@@ -25,8 +25,6 @@
 #include "model/position/PositionSide.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
-#include "tools/decimal/DecimalText.h"
-#include "tools/decimal/FixedCast.h"
 #include "sim/backtest/Backtest.h"
 #include "sim/backtest/EquityStats.h"
 #include "sim/backtest/ResultFiles.h"
@@ -39,21 +37,24 @@
 #include "sim/data/ReadProgress.h"
 #include "sim/data/ReaderSource.h"
 #include "sim/data/TrackedReader.h"
-#include "store/reader/BookReader.h"
-#include "store/reader/FundingReader.h"
-#include "store/reader/LiquidationReader.h"
-#include "store/reader/QuoteReader.h"
+#include "sim/exchange/Settlement.h"
 #include "store/StoreError.h"
-#include "store/reader/TradeReader.h"
 #include "store/columns/BookColumns.h"
 #include "store/columns/FundingColumns.h"
 #include "store/columns/LiquidationColumns.h"
 #include "store/columns/QuoteColumns.h"
 #include "store/columns/TradeColumns.h"
+#include "store/reader/BookReader.h"
 #include "store/reader/ChainedReader.h"
+#include "store/reader/FundingReader.h"
+#include "store/reader/LiquidationReader.h"
+#include "store/reader/QuoteReader.h"
+#include "store/reader/TradeReader.h"
 #include "store/recording/RecordedData.h"
 #include "store/recording/RecordingFiles.h"
 #include "store/recording/RecordingLayout.h"
+#include "tools/decimal/DecimalText.h"
+#include "tools/decimal/FixedCast.h"
 
 namespace scoof::robot {
     namespace {
@@ -196,16 +197,6 @@ namespace scoof::robot {
             return std::chrono::sys_time<std::chrono::minutes>(day);
         }
 
-        // The plan's instruments, named for the user.
-        std::string traded(const TradingPlan& plan) {
-            std::string out;
-            for (const InstrumentId& instrument: plan.instruments) {
-                out += out.empty() ? "" : ", ";
-                out += instrument.value();
-            }
-            return out.empty() ? "no instrument" : out;
-        }
-
         // Why the risk engine denied what it did, each reason with how often, the most first:
         // ": 12 submit rate, 3 position limit"; empty if it denied nothing.
         std::string denials_of(const RiskStats& stats) {
@@ -292,7 +283,7 @@ namespace scoof::robot {
     }
 
     void report(const sim::BacktestResult& result, const TradingPlan& plan, output::Reporter& reporter) {
-        reporter.info("backtest of {}: {} items replayed, {} to {}", traded(plan), result.items, timestamp(result.start), timestamp(result.end));
+        reporter.info("backtest of {}: {} items replayed, {} to {}", plan.traded(), result.items, timestamp(result.start), timestamp(result.end));
         reporter.info("orders: {} submitted, {} fills", result.execution.orders, result.fills.size());
         if (result.risk) {
             reporter.info("risk: {} checked, {} denied{}", result.risk->checked, result.risk->denied, denials_of(*result.risk));
@@ -361,7 +352,7 @@ namespace scoof::robot {
         }
         // The files are one instrument's trades, so one is all a backtest of them can trade.
         if (plan->instruments.size() != 1) {
-            reporter.error("error: the files of trades are one instrument's, and the strategy {} trades {}", plan->strategy->name, traded(*plan));
+            reporter.error("error: the files of trades are one instrument's, and the strategy {} trades {}", plan->strategy->name, plan->traded());
             return 2;
         }
         const InstrumentId& traded_instrument = plan->instruments.front();
@@ -465,9 +456,12 @@ namespace scoof::robot {
         const Currency settlement = sim::settlement_of(instrument);
         reporter.info("{}: prices at {}, sizes at {}, at least {}, settled in {}; {}", traded_instrument.value(), spec.price_increment(), spec.size_increment(),
                       spec.min_quantity(), settlement.symbol(), listed);
-        const auto deposit = parse_decimal(options.deposit);
-        if (!deposit || deposit->raw() < 0) {
-            reporter.error("error: {} is no amount to deposit", options.deposit);
+        // At the precision of the balance it goes to, which must hold it: one it cannot would
+        // leave the account with nothing.
+        const auto parsed = parse_decimal(options.deposit);
+        const auto deposit = parsed && parsed->raw() >= 0 ? rescale(fixed_cast<Money>(*parsed), settlement.precision()) : std::nullopt;
+        if (!deposit) {
+            reporter.error("error: {} is no amount to deposit of {}", options.deposit, settlement.symbol());
             return 2;
         }
 
@@ -507,7 +501,7 @@ namespace scoof::robot {
         sim::SimulatedExchangeConfig terms{.latency = options.latency,
                                            .matching = {.touch = options.touch, .slippage_ticks = options.slippage_ticks},
                                            .fees = {.maker_ppm = options.maker_fee_ppm, .taker_ppm = options.taker_fee_ppm},
-                                           .deposits = {{.currency = settlement, .amount = fixed_cast<Money>(*deposit)}}};
+                                           .deposits = {{.currency = settlement, .amount = *deposit}}};
         const auto result = run_plan(*plan, std::move(*instruments), std::move(terms), std::move(data), reporter);
         if (!result) {
             reporter.error("error: {}", result.error().detail);

@@ -54,13 +54,14 @@ namespace scoof::sim {
     // A trade at the price, by an aggressor of the other side, moves it up by the trade's size,
     // and what the trade has left after the queue fills it, in part if need be; orders of one
     // price are filled in the order they came. What is ahead is never more than the price shows
-    // now, so orders cancelled ahead of it move it up once the level is smaller than its place.
+    // now, so orders canceled ahead of it move it up once the level is smaller than its place.
     // An order that changes its price, or grows, joins the back again.
     //
     // Orders are worked in the order they came: every order the market reaches fills. Prices
     // and sizes must be at the instrument's precisions; the market's are taken at them, and a
     // trade of no price, or of no size, is left out, as none the market made. What
-    // happens comes out as MatchEvents, in order, appended to `out`. Not thread-safe.
+    // happens comes out as MatchEvents, in order, appended to `out`. Of one thread, its
+    // venue's.
     class OrderMatcher final {
     public:
         explicit OrderMatcher(const InstrumentSpec& spec, MatchingOptions options = {}) noexcept:
@@ -107,6 +108,7 @@ namespace scoof::sim {
                                                 std::optional<Price> trigger_price, std::vector<MatchEvent>& out);
 
         // Takes a working order off; false if there is none of that id.
+        [[nodiscard]]
         bool cancel(const ClientOrderId& id);
 
         [[nodiscard]]

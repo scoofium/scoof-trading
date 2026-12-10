@@ -9,3 +9,5 @@ add_test_executable(round_trips_test        backtest/round_trips_test.cpp       
 add_test_executable(queue_position_test     matching/queue_position_test.cpp     LIBS sim)
 add_test_executable(backtest_queue_test     backtest/queue_test.cpp              LIBS sim)
 add_test_executable(backtest_stats_test     backtest/stats_test.cpp              LIBS sim)
+add_test_executable(sim_account_test        account/sim_account_test.cpp         LIBS sim)
+add_test_executable(backtest_data_client_test data/backtest_data_client_test.cpp LIBS sim)

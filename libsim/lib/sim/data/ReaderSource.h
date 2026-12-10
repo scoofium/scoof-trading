@@ -16,7 +16,8 @@ namespace scoof::sim {
     };
 
     // Items as a reader reads them. A reader that can fail keeps why; reader() reaches it after
-    // the backtest, which ends for this source where its reader stopped.
+    // the backtest, which ends for this source where its reader stopped. Of the thread that runs
+    // the backtest, which reads it.
     template<typename R, MarketData... Ts>
         requires ItemReader<R, Ts...>
     class ReaderSource final: public DataSource<Ts...> {

@@ -24,7 +24,7 @@ namespace scoof::sim {
     // instruments are the backtest's too, known from the start, so those it is asked to trade
     // must be among them.
     //
-    // `backtest` must outlive it.
+    // Of the backtest's thread. `backtest` must outlive it.
     template<MarketData... Ts>
     class SimVenue final: public Venue<Ts...> {
     public:

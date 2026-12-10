@@ -10,10 +10,12 @@
 namespace scoof::robot {
     // The strategies a program offers, by name. The first added is the one run when none is
     // asked for. A factory stays where it is once added, so plans may point at it for as long
-    // as the registry lives.
+    // as the registry lives. Filled on one thread before anything is made of it; read on any
+    // once it is, as nothing then changes it.
     class StrategyRegistry final {
     public:
         // Takes `factory`; false, taking nothing, if one of its name is there already.
+        [[nodiscard]]
         bool add(StrategyFactory factory);
 
         // Null for a name it has not.

@@ -47,14 +47,17 @@ namespace scoof::sim {
     // moves, and with SimulatedExchanges for venues.
     //
     // Set it up with the venues, by add_venue() or as SimVenues attached to node(), the data and
-    // the strategies, made with context(), then run() it, once. For each item, in time order (that of the source added first, of items of one
-    // time), run() moves the clock to its time, firing the timers due, gives it to the venues,
-    // which work their orders against it, and then publishes it through the data engine to the
-    // strategies. So what a strategy does on seeing an item trades against the market as the
+    // the strategies, made with context(), then run() it, once. For each item, in time order
+    // (that of the source added first, of items of one time), run() moves the clock to its
+    // time, firing the timers due, gives it to the venues, which work their orders against it,
+    // and then publishes it through the data engine to the strategies. So what a strategy does on seeing an item trades against the market as the
     // item left it, never before; and an order resting on the venue trades on what comes next.
     //
     // Each venue's equity curve has a point at the start, after each fill, at each funding
     // charge, at its funding time, every BacktestConfig::equity_every, and at the end.
+    //
+    // Of the thread that runs it, which its clock's timers, its venues and its strategies are
+    // all of.
     //
     // The data engine's clients are the node's InternalBars, with bars among Ts, which builds
     // bars from the ticks, and a BacktestDataClient, the default, which answers history
@@ -185,6 +188,7 @@ namespace scoof::sim {
             }
             if (_config.end) {
                 _clock.advance_to(*_config.end);
+                value_funding(); // charged on the way, with no item after it
             }
 
             _node.stop();
@@ -235,8 +239,8 @@ namespace scoof::sim {
             _clock.advance_to(time_of(item).since_epoch());
             // Funding a venue charged at a time passed on the way, on its timers, is valued
             // there, before the item moves the market.
-            if (publish && funding_charged() != _funding_valued) {
-                sample(last_funding());
+            if (publish) {
+                value_funding();
             }
             std::visit([&](const auto& typed) {
                 using T = std::decay_t<decltype(typed)>;
@@ -266,6 +270,14 @@ namespace scoof::sim {
                 _next_sample = at + _config.equity_every;
             }
             sample(at);
+        }
+
+        // Values the accounts at the time of the last funding charged, if any was since they
+        // were last valued: what a venue charges on its timers, as the clock passes the time.
+        void value_funding() {
+            if (funding_charged() != _funding_valued) {
+                sample(last_funding());
+            }
         }
 
         // Adds a point at `at` to each venue's equity curve, for each currency it holds; a

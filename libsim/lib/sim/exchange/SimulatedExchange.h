@@ -19,6 +19,7 @@
 #include "model/domain/Identifier.h"
 #include "model/domain/InstrumentId.h"
 #include "model/domain/Money.h"
+#include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
 #include "model/domain/Timestamp.h"
 #include "model/funding/FundingRate.h"
@@ -29,11 +30,11 @@
 #include "model/order/OrderSide.h"
 #include "model/order/event/OrderEvent.h"
 #include "model/position/Position.h"
-#include "model/domain/Price.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
 #include "sim/account/SimAccount.h"
 #include "sim/exchange/Fees.h"
+#include "sim/exchange/Settlement.h"
 #include "sim/exchange/SimulatedExchangeConfig.h"
 #include "sim/exchange/SimulatedExchangeStats.h"
 #include "sim/matching/MatchRefusal.h"
@@ -41,11 +42,6 @@
 #include "sim/matching/WorkingOrder.h"
 
 namespace scoof::sim {
-    // The currency a fill on `instrument` settles in, and so what an account trading it holds:
-    // a derivative's settlement currency, a pair's quote currency.
-    [[nodiscard]]
-    const Currency& settlement_of(const Instrument& instrument);
-
     // A venue in a backtest: the ExecutionClient of its venue's instruments, which works their
     // orders in OrderMatchers against the market data process() is given, and reports what
     // becomes of them to the execution engine, as the venue would.
@@ -53,14 +49,15 @@ namespace scoof::sim {
     // A command reaches the venue `latency` after it is sent, on the clock's timers; at once,
     // from inside the call, if there is none. Fills are charged their Fees, in the currency the
     // instrument settles in, and go to the account; one the account cannot hold, as out of
-    // range, is no fill, and cancels its order. A reduce-only order is refused unless it
-    // reduces the account's position, whatever other orders would do.
+    // range, is no fill, and cancels its order; a deposit it cannot hold is left out, and
+    // counted. A reduce-only order is refused unless it reduces the account's position,
+    // whatever other orders would do.
     //
     // A pair trades as on a spot account, as Bybit's and OKX's do: its fills are cash, a buy's
     // fee is charged in the base currency it receives and a sell's in the quote currency, and
     // an order is refused that the balance it spends cannot pay for, less what the open orders
     // have locked of it: a buy valued at its price, else its trigger price, else the ask, else
-    // the last trade. A venue that trades pairs reports its balances to the engine as a real
+    // the last trade. New terms for one are refused likewise, its own lock given back. A venue that trades pairs reports its balances to the engine as a real
     // one does: when the engine starts it, and as fills and orders move them.
     //
     // Funding is charged to the open positions at each funding time, at the last rate given for
@@ -74,7 +71,8 @@ namespace scoof::sim {
     // listener that sends a command from inside one, with no latency, finds the venue as it was
     // left, and its own reports come after those before them.
     //
-    // Single-threaded. `instruments` and `clock` must outlive it, and its timers too.
+    // Of one thread, the backtest's, which its clock's timers fire on too. `instruments` and
+    // `clock` must outlive it, and its timers too.
     class SimulatedExchange final: public ExecutionClient {
     public:
         SimulatedExchange(std::string_view venue, const Instruments& instruments, Clock& clock, SimulatedExchangeConfig config = {});
@@ -183,14 +181,19 @@ namespace scoof::sim {
         [[nodiscard]]
         bool reduces(const InstrumentId& instrument, OrderSide side, Quantity quantity) const;
 
-        // Of a pair, whether the balance an order spends pays for `order`, of `instrument`: see above.
+        // Of a pair, whether the balance an order spends pays for `order`, of `instrument`: see
+        // above; with the lock of the order it would replace, `replaced`, given back.
         [[nodiscard]]
-        bool covered(const CurrencyPair& pair, const InstrumentId& instrument, const WorkingOrder& order) const;
+        bool covered(const CurrencyPair& pair, const InstrumentId& instrument, const WorkingOrder& order,
+                     const std::optional<ClientOrderId>& replaced = std::nullopt) const;
 
         // What the open orders of pairs have locked of `currency`, at its precision: the base
-        // currency of sells, the quote currency of buys at their prices.
+        // currency of sells, the quote currency of buys at their prices; but for `except`.
         [[nodiscard]]
-        Money locked(const Currency& currency) const;
+        Money locked(const Currency& currency, const std::optional<ClientOrderId>& except = std::nullopt) const;
+
+        // Puts the config's deposits in the account, counting those it cannot hold.
+        void deposit_all();
 
         // The account's balances, with what is locked of each, to the engine.
         void report_balances();

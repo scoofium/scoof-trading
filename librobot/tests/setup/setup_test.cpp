@@ -11,6 +11,7 @@
 
 #include "engine/node/VenueErrc.h"
 #include "model/bar/Bar.h"
+#include "model/domain/InstrumentId.h"
 #include "model/domain/Quantity.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
@@ -21,6 +22,7 @@
 #include "robot/setup/Setup.h"
 #include "robot/setup/StrategyFile.h"
 #include "robot/setup/StrategyOptions.h"
+#include "robot/setup/TradingPlan.h"
 #include "robot/strategy/StrategyRegistry.h"
 #include "sim/backtest/Backtest.h"
 #include "sim/backtest/SimVenue.h"
@@ -131,4 +133,11 @@ TEST(RobotSetupTest, AVenueThatRefusesIsSaidAndNoStrategyAdded) {
     backtest.add_data(scoof::robot::test::trades_of(plan->instruments[0], 3));
     EXPECT_TRUE(backtest.run().fills.empty());
     EXPECT_TRUE(said.lines().empty());
+}
+
+TEST(TradingPlanTest, NamesWhatItTrades) {
+    scoof::robot::TradingPlan plan;
+    EXPECT_EQ(plan.traded(), "no instrument");
+    plan.instruments = {*scoof::InstrumentId::from(PERP), *scoof::InstrumentId::from("BTCUSDT-PERP.BINANCE")};
+    EXPECT_EQ(plan.traded(), "SOLUSDT-PERP.BINANCE, BTCUSDT-PERP.BINANCE");
 }

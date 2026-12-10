@@ -12,6 +12,7 @@
 #include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
 #include "model/instrument/CryptoPerpetual.h"
+#include "model/instrument/CurrencyPair.h"
 #include "model/instrument/Instruments.h"
 #include "model/tick/AggressorSide.h"
 #include "model/tick/QuoteTick.h"
@@ -38,6 +39,24 @@ namespace scoof::sim::test {
         Instruments out;
         out.add(Instrument(*CryptoPerpetual::from(btc_spec(), *Currency::from(8, "BTC"), usdt(), usdt())));
         return out;
+    }
+
+    inline constexpr std::string_view BTC_SPOT = "BTCUSDT-SPOT.BYBIT"; // a pair: prices at 0.1, sizes at 0.000001 BTC
+
+    // The coin BTC_SPOT buys, which its buys are charged their fees in.
+    inline const Currency& btc_coin() {
+        static const Currency currency = *Currency::from(8, "BTC");
+        return currency;
+    }
+
+    inline InstrumentId btc_spot() {
+        return *InstrumentId::from(BTC_SPOT);
+    }
+
+    // BTC_SPOT, of BTC against USDT.
+    inline Instrument spot_pair() {
+        const auto spec = *InstrumentSpec::from(btc_spot(), Price(1, 1), Quantity(1, 6), Quantity(1, 6));
+        return Instrument(*CurrencyPair::from(spec, btc_coin(), usdt()));
     }
 
     // A quote of BTC_PERPETUAL at `bid` and `ask` tenths, of a thousandth each, at `at`.
