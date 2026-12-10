@@ -110,14 +110,9 @@ namespace scoof::sim {
     }
 
     void SimulatedExchange::submit(const Order& order) {
-        SubmitCommand command{.order = WorkingOrder{.id = order.client_order_id(),
-                                                    .side = order.side(),
-                                                    .type = order.type(),
-                                                    .leaves = order.leaves_quantity(),
-                                                    .price = order.price(),
-                                                    .trigger_price = order.trigger_price(),
-                                                    .time_in_force = order.time_in_force(),
-                                                    .post_only = order.post_only()},
+        SubmitCommand command{.client_order_id = order.client_order_id(),
+                              .order = WorkingOrder::from(order.client_order_id(), order.side(), order.type(), order.leaves_quantity(), order.price(),
+                                                          order.trigger_price(), order.time_in_force(), order.post_only()),
                               .instrument = order.instrument_id(),
                               .reduce_only = order.reduce_only()};
         send([this, command = std::move(command)]() mutable { act_submit(std::move(command)); });
@@ -222,7 +217,7 @@ namespace scoof::sim {
     void SimulatedExchange::act_submit(SubmitCommand command) {
         ++_stats.orders;
         const auto now = _clock.now();
-        const ClientOrderId id = command.order.id;
+        const ClientOrderId id = command.client_order_id;
         const auto reject = [&](std::string reason) {
             ++_stats.rejected;
             _outbox.emplace_back(OrderRejected{.client_order_id = id, .reason = std::move(reason), .ts_venue = venue_time(now), .ts_local = now});
@@ -236,18 +231,22 @@ namespace scoof::sim {
         if (_placed.contains(id)) {
             return reject("an order of that client id is working");
         }
-        if (command.reduce_only && !reduces(command.instrument, command.order.side, command.order.leaves)) {
+        if (!command.order) {
+            return reject(std::string(to_string(command.order.error())));
+        }
+        WorkingOrder& order = *command.order;
+        if (command.reduce_only && !reduces(command.instrument, order.side, order.leaves)) {
             return reject("a reduce-only order would not reduce the position");
         }
         const Instrument* instrument = _instruments.find(command.instrument);
-        if (const auto* pair = instrument ? std::get_if<CurrencyPair>(instrument) : nullptr; pair != nullptr && !covered(*pair, command)) {
+        if (const auto* pair = instrument ? std::get_if<CurrencyPair>(instrument) : nullptr; pair != nullptr && !covered(*pair, command.instrument, order)) {
             return reject("insufficient balance");
         }
-        const OrderSide side = command.order.side;
-        const Quantity quantity = command.order.leaves;
-        const auto locks_at = command.order.price ? command.order.price : command.order.trigger_price;
+        const OrderSide side = order.side;
+        const Quantity quantity = order.leaves;
+        const auto locks_at = order.price() ? order.price() : order.trigger_price();
         std::vector<MatchEvent> events;
-        if (const auto added = matcher->add(std::move(command.order), events); !added) {
+        if (const auto added = matcher->add(std::move(order), events); !added) {
             return reject(std::string(to_string(added.error())));
         }
 
@@ -454,16 +453,15 @@ namespace scoof::sim {
         }
     }
 
-    bool SimulatedExchange::covered(const CurrencyPair& pair, const SubmitCommand& command) const {
-        const WorkingOrder& order = command.order;
+    bool SimulatedExchange::covered(const CurrencyPair& pair, const InstrumentId& instrument, const WorkingOrder& order) const {
         const bool buy = order.side == OrderSide::Buy;
         const Currency& spent = buy ? pair.quote_currency() : pair.base_currency();
         const Money held = _account.balance(spent.symbol()).value_or(Money(0, spent.precision()));
         const auto free = checked_sub(held, locked(spent));
         std::optional<Money> cost = as_money(order.leaves);
         if (buy) {
-            std::optional<Price> at = order.price ? order.price : order.trigger_price;
-            if (const OrderMatcher* market = matcher(command.instrument); !at && market != nullptr) {
+            std::optional<Price> at = order.price() ? order.price() : order.trigger_price();
+            if (const OrderMatcher* market = matcher(instrument); !at && market != nullptr) {
                 at = market->ask() ? market->ask() : market->last();
             }
             if (!at) {

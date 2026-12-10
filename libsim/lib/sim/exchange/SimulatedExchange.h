@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstdint>
 #include <deque>
+#include <expected>
 #include <functional>
 #include <map>
 #include <optional>
@@ -35,7 +36,9 @@
 #include "sim/exchange/Fees.h"
 #include "sim/exchange/SimulatedExchangeConfig.h"
 #include "sim/exchange/SimulatedExchangeStats.h"
+#include "sim/matching/MatchRefusal.h"
 #include "sim/matching/OrderMatcher.h"
+#include "sim/matching/WorkingOrder.h"
 
 namespace scoof::sim {
     // The currency a fill on `instrument` settles in, and so what an account trading it holds:
@@ -158,7 +161,9 @@ namespace scoof::sim {
         };
 
         struct SubmitCommand final {
-            WorkingOrder order;
+            ClientOrderId client_order_id;
+            // Refused only by prices that do not fit its type, which an Order never has.
+            std::expected<WorkingOrder, MatchRefusal> order;
             InstrumentId instrument;
             bool reduce_only = false;
         };
@@ -178,9 +183,9 @@ namespace scoof::sim {
         [[nodiscard]]
         bool reduces(const InstrumentId& instrument, OrderSide side, Quantity quantity) const;
 
-        // Of a pair, whether the balance an order spends pays for `command`'s: see above.
+        // Of a pair, whether the balance an order spends pays for `order`, of `instrument`: see above.
         [[nodiscard]]
-        bool covered(const CurrencyPair& pair, const SubmitCommand& command) const;
+        bool covered(const CurrencyPair& pair, const InstrumentId& instrument, const WorkingOrder& order) const;
 
         // What the open orders of pairs have locked of `currency`, at its precision: the base
         // currency of sells, the quote currency of buys at their prices.

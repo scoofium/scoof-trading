@@ -56,9 +56,7 @@ namespace {
         // A limit order come to rest, or what it did at once.
         Fills rest(const std::string_view id, const OrderSide side, const std::uint64_t size, const std::int64_t price) {
             std::vector<MatchEvent> out;
-            EXPECT_TRUE(matcher.add(WorkingOrder{.id = *ClientOrderId::from(id), .side = side, .type = scoof::OrderType::Limit, .leaves = Quantity(size, 3),
-                                                 .price = Price(price, 1)},
-                                    out));
+            EXPECT_TRUE(matcher.add(WorkingOrder::from(*ClientOrderId::from(id), side, scoof::OrderType::Limit, Quantity(size, 3), Price(price, 1), std::nullopt).value(), out));
             return fills(out);
         }
 
@@ -80,7 +78,8 @@ namespace {
         [[nodiscard]]
         std::optional<std::uint64_t> ahead(const std::string_view id) const {
             const WorkingOrder* order = matcher.find(*ClientOrderId::from(id));
-            return order != nullptr && order->ahead ? std::optional<std::uint64_t>(order->ahead->raw()) : std::nullopt;
+            const auto* resting = order != nullptr ? std::get_if<WorkingOrder::Resting>(&order->state) : nullptr;
+            return resting != nullptr && resting->ahead ? std::optional<std::uint64_t>(resting->ahead->raw()) : std::nullopt;
         }
 
         // As "<id> <quantity>@<price>", every one as a maker.

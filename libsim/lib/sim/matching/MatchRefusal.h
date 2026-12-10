@@ -7,7 +7,7 @@ namespace scoof::sim {
     // Why an OrderMatcher refuses an order, or new terms for one.
     enum class MatchRefusal: std::uint8_t {
         nothing_to_fill,      // no quantity left to fill
-        prices_unfit,         // a price or trigger price the order's type has not, or lacks
+        prices_unfit,         // a price or trigger price the order has not, or lacks: of its type, or once triggered
         duplicate_id,         // an order of that id is working
         unknown_order,        // no order of that id is working
         trigger_reached,      // a stop whose trigger the market has reached already

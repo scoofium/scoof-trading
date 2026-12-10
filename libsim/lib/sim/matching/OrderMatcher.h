@@ -13,7 +13,6 @@
 #include "model/domain/Quantity.h"
 #include "model/instrument/InstrumentSpec.h"
 #include "model/order/OrderSide.h"
-#include "model/order/OrderType.h"
 #include "model/tick/AggressorSide.h"
 #include "model/tick/QuoteTick.h"
 #include "model/tick/TradeTick.h"
@@ -132,18 +131,18 @@ namespace scoof::sim {
             AggressorSide aggressor = AggressorSide::NoAggressor;
         };
 
-        // Works `order`, active (not a stop waiting for its trigger), on `tick`: fills what is
-        // marketable; true if it is done with, false if it rests.
-        bool execute(WorkingOrder& order, const Tick& tick, std::vector<MatchEvent>& out) const;
+        // Works `order`, Taking or Resting (not Waiting for its trigger), on `tick`: fills what
+        // is marketable; true if it is done with, false if it stays.
+        bool execute(const WorkingOrder& order, const Tick& tick, std::vector<MatchEvent>& out) const;
 
         // Works the resting orders against what the market did.
         void on_market(const Tick& tick, std::vector<MatchEvent>& out);
 
-        // Whether a resting limit `order` fills on `tick`, and how much of it; a trade at its
-        // price moves it up its queue. `given` is what of a trade at the price went to the
-        // orders before it, which it adds its own to.
+        // Whether `order`, `resting` at its price, fills on `tick`, and how much of it; a trade
+        // at its price moves it up its queue. `given` is what of a trade at the price went to
+        // the orders before it, which it adds its own to.
         [[nodiscard]]
-        std::optional<Quantity> resting_fill(WorkingOrder& order, const Tick& tick, FixedValue& given) const;
+        std::optional<Quantity> resting_fill(const WorkingOrder& order, WorkingOrder::Resting& resting, const Tick& tick, FixedValue& given) const;
 
         // What `price` shows on the side an order of `side` rests on: its level in the book, if
         // there is one, and nothing where the book has none within its levels; without a book,
@@ -152,15 +151,16 @@ namespace scoof::sim {
         [[nodiscard]]
         std::optional<Quantity> shown_at(OrderSide side, Price price) const;
 
-        // Puts `order`, come to rest, at the back of its price's queue.
+        // Puts `order`, come to rest, at the back of its price's queue; nothing if it is not
+        // Resting.
         void seat(WorkingOrder& order) const;
 
         // Takes what the market now shows into the resting orders' queues.
         void settle();
 
-        // Whether the stop `order`'s trigger is reached, by `tick` or the book.
+        // Whether a stop on `side` at `trigger` is reached, by `tick` or the book.
         [[nodiscard]]
-        bool reached(const WorkingOrder& order, const Tick& tick) const;
+        bool reached(OrderSide side, Price trigger, const Tick& tick) const;
 
         // The price a taker on `side` trades at on `tick`, the slippage aside: the other side's
         // best, else the last trade's; on a trade, no better than it, which a stale quote may be.
@@ -174,11 +174,6 @@ namespace scoof::sim {
         // Whether a limit order on `side` at `price` can trade on `tick`.
         [[nodiscard]]
         bool marketable(OrderSide side, Price price, const Tick& tick) const;
-
-        [[nodiscard]]
-        bool active(const WorkingOrder& order) const noexcept {
-            return !has_trigger(order.type) || order.triggered;
-        }
 
         // `price` at the instrument's precision, rounded if finer.
         [[nodiscard]]

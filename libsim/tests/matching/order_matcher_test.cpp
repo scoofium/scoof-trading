@@ -47,14 +47,10 @@ namespace {
     WorkingOrder make(const std::string_view id, const OrderSide side, const OrderType type, const std::uint64_t quantity,
                       const std::optional<std::int64_t> price = std::nullopt, const std::optional<std::int64_t> trigger = std::nullopt,
                       const TimeInForce time_in_force = TimeInForce::GoodTillCancel, const bool post_only = false) {
-        return WorkingOrder{.id = *ClientOrderId::from(id),
-                            .side = side,
-                            .type = type,
-                            .leaves = Quantity(quantity, 3),
-                            .price = price ? std::optional(Price(*price, 1)) : std::nullopt,
-                            .trigger_price = trigger ? std::optional(Price(*trigger, 1)) : std::nullopt,
-                            .time_in_force = time_in_force,
-                            .post_only = post_only};
+        // value() throws, failing the test, for prices that do not fit the type.
+        return WorkingOrder::from(*ClientOrderId::from(id), side, type, Quantity(quantity, 3), price ? std::optional(Price(*price, 1)) : std::nullopt,
+                                  trigger ? std::optional(Price(*trigger, 1)) : std::nullopt, time_in_force, post_only)
+            .value();
     }
 
     WorkingOrder limit(const std::string_view id, const OrderSide side, const std::uint64_t quantity, const std::int64_t price,
@@ -229,6 +225,37 @@ TEST_F(OrderMatcherTest, AStopLimitTriggersIntoALimitThatMayRest) {
     EXPECT_EQ(on_quote(996, 999), Events{"fill s1 1000@995 maker"});
 }
 
+TEST_F(OrderMatcherTest, AStopWaitsThenRestsAtItsLimitWithNoTriggerLeft) {
+    on_quote(1000, 1005);
+    add(make("s1", OrderSide::Sell, OrderType::StopLimit, 1000, 995, 990, TimeInForce::GoodTillCancel, true));
+    const auto state = [&] { return matcher.find(*ClientOrderId::from("s1"))->state; };
+    EXPECT_EQ(state(), WorkingOrder::State(WorkingOrder::Waiting{.trigger = Price(990, 1), .limit = Price(995, 1), .post_only = true}));
+
+    // While it waits, both its prices may move; its limit is what it rests at once triggered.
+    std::vector<MatchEvent> out;
+    ASSERT_TRUE(matcher.modify(*ClientOrderId::from("s1"), std::nullopt, Price(994, 1), Price(989, 1), out));
+    EXPECT_EQ(on_trade(989), Events{"trigger s1"});
+    const auto* resting = std::get_if<WorkingOrder::Resting>(&matcher.find(*ClientOrderId::from("s1"))->state);
+    ASSERT_NE(resting, nullptr);
+    EXPECT_EQ(resting->price, Price(994, 1));
+    EXPECT_TRUE(resting->post_only);
+
+    // Triggered, it has no trigger price to move, and keeps its terms.
+    EXPECT_EQ(matcher.modify(*ClientOrderId::from("s1"), std::nullopt, std::nullopt, Price(980, 1), out).error(), scoof::sim::MatchRefusal::prices_unfit);
+    EXPECT_EQ(matcher.find(*ClientOrderId::from("s1"))->trigger_price(), std::nullopt);
+    EXPECT_TRUE(out.empty());
+}
+
+TEST_F(OrderMatcherTest, APriceOnlyForAnOrderThatHasOne) {
+    on_quote(1000, 1005);
+    add(make("up", OrderSide::Buy, OrderType::StopMarket, 1000, std::nullopt, 1010));
+    std::vector<MatchEvent> out;
+    // A stop market order takes the market's price once triggered: it has no limit to move.
+    EXPECT_EQ(matcher.modify(*ClientOrderId::from("up"), std::nullopt, Price(1020, 1), std::nullopt, out).error(), scoof::sim::MatchRefusal::prices_unfit);
+    EXPECT_EQ(matcher.find(*ClientOrderId::from("up"))->price(), std::nullopt);
+    EXPECT_TRUE(out.empty());
+}
+
 TEST_F(OrderMatcherTest, AModifyMayMoveAnOrderIntoTheMarket) {
     on_quote(1000, 1005);
     add(limit("b1", OrderSide::Buy, 1000, 990));
@@ -237,7 +264,7 @@ TEST_F(OrderMatcherTest, AModifyMayMoveAnOrderIntoTheMarket) {
 
     EXPECT_FALSE(matcher.modify(*ClientOrderId::from("nope"), std::nullopt, Price(1000, 1), std::nullopt, out));
     EXPECT_EQ(matcher.modify(*ClientOrderId::from("p1"), std::nullopt, Price(1005, 1), std::nullopt, out).error(), scoof::sim::MatchRefusal::would_take_liquidity);
-    EXPECT_EQ(matcher.find(*ClientOrderId::from("p1"))->price, Price(990, 1)); // kept
+    EXPECT_EQ(matcher.find(*ClientOrderId::from("p1"))->price(), Price(990, 1)); // kept
 
     ASSERT_TRUE(matcher.modify(*ClientOrderId::from("b1"), Quantity(500, 3), std::nullopt, std::nullopt, out));
     EXPECT_TRUE(out.empty());

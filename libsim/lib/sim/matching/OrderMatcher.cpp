@@ -57,23 +57,21 @@ namespace scoof::sim {
         if (order.leaves.raw() == 0) {
             return std::unexpected(MatchRefusal::nothing_to_fill);
         }
-        if (has_price(order.type) != order.price.has_value() || has_trigger(order.type) != order.trigger_price.has_value()) {
-            return std::unexpected(MatchRefusal::prices_unfit);
-        }
         if (find(order.id) != nullptr) {
             return std::unexpected(MatchRefusal::duplicate_id);
         }
-        if (!active(order)) {
-            if (reached(order, Tick{})) {
+        if (const auto* waiting = std::get_if<WorkingOrder::Waiting>(&order.state)) {
+            if (reached(order.side, waiting->trigger, Tick{})) {
                 return std::unexpected(MatchRefusal::trigger_reached);
             }
             _orders.push_back(std::move(order));
             return {};
         }
-        if (!order.price && !touch(order.side, Tick{})) {
+        if (std::holds_alternative<WorkingOrder::Taking>(order.state) && !touch(order.side, Tick{})) {
             return std::unexpected(MatchRefusal::no_market);
         }
-        if (order.price && order.post_only && marketable(order.side, *order.price, Tick{})) {
+        if (const auto* resting = std::get_if<WorkingOrder::Resting>(&order.state);
+            resting != nullptr && resting->post_only && marketable(order.side, resting->price, Tick{})) {
             return std::unexpected(MatchRefusal::would_take_liquidity);
         }
         if (!execute(order, Tick{}, out)) {
@@ -99,31 +97,38 @@ namespace scoof::sim {
             reseated = *leaves > changed.leaves;
             changed.leaves = *leaves;
         }
+        auto* waiting = std::get_if<WorkingOrder::Waiting>(&changed.state);
+        auto* resting = std::get_if<WorkingOrder::Resting>(&changed.state);
         if (price) {
-            if (!has_price(changed.type)) {
+            // A price only for an order that has one, now or once triggered.
+            if (resting != nullptr) {
+                reseated = reseated || *price != resting->price;
+                resting->price = *price;
+            } else if (waiting != nullptr && waiting->limit) {
+                waiting->limit = price;
+            } else {
                 return std::unexpected(MatchRefusal::prices_unfit);
             }
-            reseated = reseated || price != changed.price;
-            changed.price = price;
         }
         if (trigger_price) {
-            if (!has_trigger(changed.type) || changed.triggered) {
+            // A trigger price only for a stop still waiting for its trigger.
+            if (waiting == nullptr) {
                 return std::unexpected(MatchRefusal::prices_unfit);
             }
-            changed.trigger_price = trigger_price;
+            waiting->trigger = *trigger_price;
         }
-        if (!active(changed)) {
-            if (reached(changed, Tick{})) {
+        if (waiting != nullptr) {
+            if (reached(changed.side, waiting->trigger, Tick{})) {
                 return std::unexpected(MatchRefusal::trigger_reached);
             }
             *it = std::move(changed);
             return {};
         }
-        if (changed.price && changed.post_only && marketable(changed.side, *changed.price, Tick{})) {
-            return std::unexpected(MatchRefusal::would_take_liquidity);
-        }
-        if (changed.price && marketable(changed.side, *changed.price, Tick{})) {
-            out.push_back(MatchFill{.id = changed.id, .quantity = changed.leaves, .price = *taker_price(changed.side, Tick{}, changed.price), .liquidity = LiquiditySide::Taker});
+        if (resting != nullptr && marketable(changed.side, resting->price, Tick{})) {
+            if (resting->post_only) {
+                return std::unexpected(MatchRefusal::would_take_liquidity);
+            }
+            out.push_back(MatchFill{.id = changed.id, .quantity = changed.leaves, .price = *taker_price(changed.side, Tick{}, resting->price), .liquidity = LiquiditySide::Taker});
             _orders.erase(it);
             return {};
         }
@@ -143,8 +148,12 @@ namespace scoof::sim {
         return it == _orders.end() ? nullptr : &*it;
     }
 
-    bool OrderMatcher::execute(WorkingOrder& order, const Tick& tick, std::vector<MatchEvent>& out) const {
-        if (!order.price) {
+    bool OrderMatcher::execute(const WorkingOrder& order, const Tick& tick, std::vector<MatchEvent>& out) const {
+        const auto* resting = std::get_if<WorkingOrder::Resting>(&order.state);
+        if (resting == nullptr) {
+            if (!std::holds_alternative<WorkingOrder::Taking>(order.state)) {
+                return false; // Waiting, which is never executed: it waits
+            }
             // A market order, or a stop market one triggered: there is a market, or it waits for one.
             const auto price = taker_price(order.side, tick, std::nullopt);
             if (!price) {
@@ -153,12 +162,12 @@ namespace scoof::sim {
             out.push_back(MatchFill{.id = order.id, .quantity = order.leaves, .price = *price, .liquidity = LiquiditySide::Taker});
             return true;
         }
-        if (marketable(order.side, *order.price, tick)) {
-            if (order.post_only) {
+        if (marketable(order.side, resting->price, tick)) {
+            if (resting->post_only) {
                 out.push_back(MatchCancel{.id = order.id}); // a stop limit triggered into the market
                 return true;
             }
-            out.push_back(MatchFill{.id = order.id, .quantity = order.leaves, .price = *taker_price(order.side, tick, order.price), .liquidity = LiquiditySide::Taker});
+            out.push_back(MatchFill{.id = order.id, .quantity = order.leaves, .price = *taker_price(order.side, tick, resting->price), .liquidity = LiquiditySide::Taker});
             return true;
         }
         if (order.time_in_force != TimeInForce::GoodTillCancel) {
@@ -178,12 +187,17 @@ namespace scoof::sim {
         std::swap(_worked, _orders);
         FixedValue given = 0; // of a trade at their price, to the resting orders so far
         for (auto& order: _worked) {
-            if (!active(order)) {
-                if (!reached(order, tick)) {
+            if (const auto* waiting = std::get_if<WorkingOrder::Waiting>(&order.state)) {
+                if (!reached(order.side, waiting->trigger, tick)) {
                     _orders.push_back(std::move(order));
                     continue;
                 }
-                order.triggered = true;
+                // Triggered: from now on a limit order at its limit, or a market order.
+                if (waiting->limit) {
+                    order.state = WorkingOrder::Resting{.price = *waiting->limit, .post_only = waiting->post_only};
+                } else {
+                    order.state = WorkingOrder::Taking{};
+                }
                 out.push_back(MatchTrigger{.id = order.id});
                 if (!execute(order, tick, out)) {
                     seat(order);
@@ -191,12 +205,21 @@ namespace scoof::sim {
                 }
                 continue;
             }
-            const auto filled = resting_fill(order, tick, given);
+            auto* resting = std::get_if<WorkingOrder::Resting>(&order.state);
+            if (resting == nullptr) {
+                // Taking, waiting for a market to take: there is one whenever a trigger is
+                // reached, so this is only for safety's sake.
+                if (!execute(order, tick, out)) {
+                    _orders.push_back(std::move(order));
+                }
+                continue;
+            }
+            const auto filled = resting_fill(order, *resting, tick, given);
             if (!filled) {
                 _orders.push_back(std::move(order));
                 continue;
             }
-            out.push_back(MatchFill{.id = order.id, .quantity = *filled, .price = *order.price, .liquidity = LiquiditySide::Maker});
+            out.push_back(MatchFill{.id = order.id, .quantity = *filled, .price = resting->price, .liquidity = LiquiditySide::Maker});
             order.leaves = order.leaves - *filled;
             if (order.leaves.raw() != 0) {
                 _orders.push_back(std::move(order));
@@ -204,11 +227,8 @@ namespace scoof::sim {
         }
     }
 
-    std::optional<Quantity> OrderMatcher::resting_fill(WorkingOrder& order, const Tick& tick, FixedValue& given) const {
-        if (!order.price) {
-            return std::nullopt; // a triggered stop market order, waiting for a market
-        }
-        const Price limit = *order.price;
+    std::optional<Quantity> OrderMatcher::resting_fill(const WorkingOrder& order, WorkingOrder::Resting& resting, const Tick& tick, FixedValue& given) const {
+        const Price limit = resting.price;
         const bool buy = is_buy(order.side);
         if (tick.trade) {
             const Price trade = *tick.trade;
@@ -232,13 +252,13 @@ namespace scoof::sim {
                 given += fill;
                 return Quantity(fill, order.leaves.precision());
             }
-            if (!order.ahead) {
+            if (!resting.ahead) {
                 return std::nullopt;
             }
             // The trade takes what is ahead first; of what it has left, the orders that came
             // before this one at the price had theirs.
-            const FixedValue passed = std::min(order.ahead->raw(), size);
-            order.ahead = Quantity(order.ahead->raw() - passed, order.ahead->precision());
+            const FixedValue passed = std::min(resting.ahead->raw(), size);
+            resting.ahead = Quantity(resting.ahead->raw() - passed, resting.ahead->precision());
             const FixedValue left = size - passed;
             const FixedValue fill = std::min(order.leaves.raw(), left > given ? left - given : 0);
             if (fill == 0) {
@@ -287,32 +307,34 @@ namespace scoof::sim {
     }
 
     void OrderMatcher::seat(WorkingOrder& order) const {
-        order.ahead = order.price && active(order) ? shown_at(order.side, *order.price) : std::nullopt;
+        if (auto* resting = std::get_if<WorkingOrder::Resting>(&order.state)) {
+            resting->ahead = shown_at(order.side, resting->price);
+        }
     }
 
     void OrderMatcher::settle() {
         for (WorkingOrder& order: _orders) {
-            if (!order.price || !active(order)) {
+            auto* resting = std::get_if<WorkingOrder::Resting>(&order.state);
+            if (resting == nullptr) {
                 continue;
             }
-            const auto shown = shown_at(order.side, *order.price);
+            const auto shown = shown_at(order.side, resting->price);
             if (!shown) {
                 continue;
             }
             // Joining what its price first shows; thereafter no further back than all it shows.
-            if (!order.ahead || *shown < *order.ahead) {
-                order.ahead = shown;
+            if (!resting->ahead || *shown < *resting->ahead) {
+                resting->ahead = shown;
             }
         }
     }
 
-    bool OrderMatcher::reached(const WorkingOrder& order, const Tick& tick) const {
-        const Price trigger = *order.trigger_price;
-        const bool buy = is_buy(order.side);
+    bool OrderMatcher::reached(const OrderSide side, const Price trigger, const Tick& tick) const {
+        const bool buy = is_buy(side);
         if (tick.trade) {
             return buy ? *tick.trade >= trigger : *tick.trade <= trigger;
         }
-        const auto price = touch(order.side, tick);
+        const auto price = touch(side, tick);
         return price && (buy ? *price >= trigger : *price <= trigger);
     }
 
