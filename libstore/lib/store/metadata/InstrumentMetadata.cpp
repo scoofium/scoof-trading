@@ -2,7 +2,6 @@
 
 #include <format>
 #include <string>
-#include <type_traits>
 #include <utility>
 #include <variant>
 
@@ -17,6 +16,7 @@
 #include "store/StoreErrc.h"
 #include "tools/decimal/FixedValue.h"
 #include "tools/str/WholeNumber.h"
+#include "tools/Overloaded.h"
 
 namespace scoof::store {
     namespace {
@@ -157,14 +157,10 @@ namespace scoof::store {
         Writer writer;
         const InstrumentSpec& spec = spec_of(instrument);
         writer.put("version", std::string(INSTRUMENT_METADATA_VERSION));
-        writer.put("kind", std::visit([]<typename K>(const K&) -> std::string {
-                       if constexpr (std::is_same_v<K, CurrencyPair>) {
-                           return "pair";
-                       } else {
-                           static_assert(std::is_same_v<K, CryptoPerpetual>);
-                           return "perpetual";
-                       }
-                   }, instrument));
+        writer.put("kind", std::visit(Overloaded{
+            [](const CurrencyPair&) { return std::string("pair"); },
+            [](const CryptoPerpetual&) { return std::string("perpetual"); },
+        }, instrument));
         writer.put("id", std::string(spec.id().value()));
         writer.put("price_increment", std::format("{}", spec.price_increment()));
         writer.put("size_increment", std::format("{}", spec.size_increment()));
@@ -172,13 +168,17 @@ namespace scoof::store {
         writer.put_optional("max_quantity", spec.max_quantity());
         writer.put_optional("max_market_quantity", spec.max_market_quantity());
         writer.put_optional("min_notional", spec.min_notional());
-        std::visit([&writer]<typename K>(const K& kind) {
-            writer.put_currency("base_currency", kind.base_currency());
-            writer.put_currency("quote_currency", kind.quote_currency());
-            if constexpr (!std::is_same_v<K, CurrencyPair>) {
-                writer.put_currency("settlement_currency", kind.settlement_currency());
-                writer.put("contract_size", std::format("{}", kind.contract_size()));
-            }
+        std::visit(Overloaded{
+            [&](const CurrencyPair& pair) {
+                writer.put_currency("base_currency", pair.base_currency());
+                writer.put_currency("quote_currency", pair.quote_currency());
+            },
+            [&](const CryptoPerpetual& perpetual) {
+                writer.put_currency("base_currency", perpetual.base_currency());
+                writer.put_currency("quote_currency", perpetual.quote_currency());
+                writer.put_currency("settlement_currency", perpetual.settlement_currency());
+                writer.put("contract_size", std::format("{}", perpetual.contract_size()));
+            },
         }, instrument);
         return std::move(writer.metadata);
     }

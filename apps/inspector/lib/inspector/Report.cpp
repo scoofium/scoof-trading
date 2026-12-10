@@ -8,7 +8,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <type_traits>
 #include <variant>
 
 #include "model/domain/InstrumentId.h"
@@ -16,6 +15,7 @@
 #include "store/metadata/BarTypeMetadata.h"
 #include "store/metadata/ColumnTimes.h"
 #include "store/metadata/InstrumentMetadata.h"
+#include "tools/Overloaded.h"
 
 namespace scoof::inspector {
     namespace {
@@ -63,13 +63,9 @@ namespace scoof::inspector {
         }
 
         std::string kind_of(const Instrument& instrument) {
-            return std::visit([]<typename Kind>(const Kind&) -> std::string {
-                if constexpr (std::is_same_v<Kind, CurrencyPair>) {
-                    return "pair";
-                } else {
-                    static_assert(std::is_same_v<Kind, CryptoPerpetual>);
-                    return "perpetual";
-                }
+            return std::visit(Overloaded{
+                [](const CurrencyPair&) { return std::string("pair"); },
+                [](const CryptoPerpetual&) { return std::string("perpetual"); },
             }, instrument);
         }
 

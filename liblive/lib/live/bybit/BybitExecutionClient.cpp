@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <array>
 #include <format>
-#include <type_traits>
 #include <unordered_set>
 #include <utility>
 #include <variant>
@@ -13,6 +12,7 @@
 #include "adapter/bybit/protocol/trade/TradeRequests.h"
 #include "adapter/bybit/rest/SignedRest.h"
 #include "live/bybit/details/OrderConverter.h"
+#include "tools/Overloaded.h"
 
 namespace scoof::live::bybit {
     namespace {
@@ -57,10 +57,9 @@ namespace scoof::live::bybit {
                     continue;
                 }
                 Scope scope{.category = symbol->category, .settle_coin = {}};
-                std::visit([&]<typename K>(const K& kind) {
-                    if constexpr (!std::is_same_v<K, CurrencyPair>) {
-                        scope.settle_coin = std::string(kind.settlement_currency().symbol());
-                    }
+                std::visit(Overloaded{
+                    [](const CurrencyPair&) {}, // the spot account's: no settle coin
+                    [&](const CryptoPerpetual& perpetual) { scope.settle_coin = std::string(perpetual.settlement_currency().symbol()); },
                 }, instrument);
                 if (!std::ranges::contains(out, scope)) {
                     out.push_back(std::move(scope));

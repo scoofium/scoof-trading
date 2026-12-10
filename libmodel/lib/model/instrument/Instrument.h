@@ -9,6 +9,7 @@
 #include "model/instrument/CryptoPerpetual.h"
 #include "model/instrument/CurrencyPair.h"
 #include "model/instrument/InstrumentSpec.h"
+#include "tools/Overloaded.h"
 
 namespace scoof {
     // Any instrument; each kind holds an InstrumentSpec, see spec_of().
@@ -30,12 +31,9 @@ namespace scoof {
     // has no contracts.
     [[nodiscard]]
     constexpr std::optional<Quantity> contract_size_of(const Instrument& instrument) noexcept {
-        return std::visit([](const auto& kind) -> std::optional<Quantity> {
-            if constexpr (requires { kind.contract_size(); }) {
-                return kind.contract_size();
-            } else {
-                return std::nullopt;
-            }
+        return std::visit(Overloaded{
+            [](const CurrencyPair&) { return std::optional<Quantity>(); },
+            [](const CryptoPerpetual& perpetual) { return std::optional(perpetual.contract_size()); },
         }, instrument);
     }
 }

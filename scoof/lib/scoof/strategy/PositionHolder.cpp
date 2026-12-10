@@ -3,7 +3,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
-#include <type_traits>
 #include <utility>
 #include <variant>
 
@@ -13,6 +12,8 @@
 #include "model/order/OrderSide.h"
 #include "model/position/PositionSide.h"
 #include "tools/decimal/details/MathUtils.h"
+#include "tools/OneOf.h"
+#include "tools/Overloaded.h"
 
 namespace scoof::strategies {
     PositionHolder::PositionHolder(const std::string_view id, const RobotContext context, Reporter& reporter, const InstrumentId instrument, const Quantity qty):
@@ -63,19 +64,24 @@ namespace scoof::strategies {
     }
 
     void PositionHolder::on_order_event(const Order& order, const OrderEvent& event) {
-        std::visit([&]<typename E>(const E& concrete) {
-            if constexpr (std::is_same_v<E, OrderFilled>) {
-                _reporter.info("  order {} filled {} at {}", order.client_order_id().value(), concrete.last_quantity, concrete.last_price);
-                if (_pair && concrete.commission_currency.symbol() == _base && concrete.commission.raw() > 0) {
-                    _fees_taken += in_steps(concrete.commission);
+        std::visit(Overloaded{
+            [&](const OrderFilled& filled) {
+                _reporter.info("  order {} filled {} at {}", order.client_order_id().value(), filled.last_quantity, filled.last_price);
+                if (_pair && filled.commission_currency.symbol() == _base && filled.commission.raw() > 0) {
+                    _fees_taken += in_steps(filled.commission);
                 }
-            } else if constexpr (std::is_same_v<E, OrderRejected>) {
-                _reporter.info("  order {} rejected: {}", order.client_order_id().value(), concrete.reason);
-            } else if constexpr (std::is_same_v<E, OrderCanceled>) {
+            },
+            [&](const OrderRejected& rejected) {
+                _reporter.info("  order {} rejected: {}", order.client_order_id().value(), rejected.reason);
+            },
+            [&](const OrderCanceled&) {
                 _reporter.info("  order {} canceled", order.client_order_id().value());
-            } else if constexpr (std::is_same_v<E, OrderAccepted>) {
-                _reporter.info("  order {} accepted as {}", order.client_order_id().value(), concrete.venue_order_id.value());
-            }
+            },
+            [&](const OrderAccepted& accepted) {
+                _reporter.info("  order {} accepted as {}", order.client_order_id().value(), accepted.venue_order_id.value());
+            },
+            // Steps on the way, of no news to whoever watches the position.
+            [](const OneOf<OrderSubmitted, OrderTriggered, OrderUpdated, OrderExpired> auto&) {},
         }, event);
     }
 
