@@ -33,7 +33,7 @@
 
 namespace scoof {
     // Routes subscriptions and historical requests to data clients, and fans the data they
-    // produce out to the cache and the message bus, in the spirit of nautilus_trader's DataEngine.
+    // produce out to the cache and the message bus.
     //
     // - Live data for type T with key K is published on topic "data.<DataTraits<T>::name>.<K>".
     // - Commands and requests are routed to the explicit client id if given (no fallback), else
