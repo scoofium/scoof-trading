@@ -26,7 +26,8 @@ namespace scoof::robot {
 
     // Takes the option at args[i] if it is --config, reading the file it names into `options`,
     // and leaves `i` at the file's name: true then; false, taking nothing, for any other
-    // argument. Why not: no file named, a second --config, or what read_strategy_file() says.
+    // argument. Why not: no file named (an option is none, see has_value()), a second --config,
+    // or what read_strategy_file() says.
     [[nodiscard]]
     std::expected<bool, OptionError> take_strategy_option(std::span<const std::string_view> args, std::size_t& i, StrategyOptions& options);
 }

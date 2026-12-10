@@ -106,10 +106,11 @@ namespace scoof::robot {
 
     // The options `args` give, the program's name not among them, the strategy and its
     // parameters as the file --config names has them. Why not, for an argument it does not
-    // know, a value missing or not a number or a day, a strategy file that cannot be read, no
-    // recording and no file of trades, quotes or books, a recording together with files, days
-    // without a recording or the last before the first, quotes together with books, or saved
-    // instruments together with options that make one.
+    // know, a value missing (an option is none, see has_value()) or not a number or a day, a
+    // strategy file that cannot be read; and, unless --help is among them, no recording and no
+    // file of trades, quotes or books, a recording together with files, days without a
+    // recording or the last before the first, quotes together with books, or saved instruments
+    // together with options that make one.
     [[nodiscard]]
     std::expected<BacktestOptions, OptionError> parse_backtest_options(std::span<const std::string_view> args);
 }

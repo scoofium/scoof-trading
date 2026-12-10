@@ -7,6 +7,7 @@
 #include <string>
 #include <string_view>
 
+#include "robot/setup/OptionValue.h"
 #include "tools/decimal/DecimalText.h"
 #include "tools/decimal/FixedCast.h"
 #include "tools/net/HostPort.h"
@@ -67,7 +68,7 @@ namespace scoof::robot {
             if (*strategy) {
                 continue;
             }
-            if (i + 1 == args.size()) {
+            if (!has_value(args, i)) {
                 return std::unexpected(OptionError{OptionErrc::missing_value, std::format("{} needs a value, or is no option", arg)});
             }
             const std::string_view value = args[++i];
@@ -117,6 +118,10 @@ namespace scoof::robot {
             } else {
                 return std::unexpected(OptionError{OptionErrc::unknown_option, std::format("{}: no such option", arg)});
             }
+        }
+        // Help is given whatever else is amiss of what was read: what goes together matters only to a run.
+        if (options.help) {
+            return options;
         }
         if (prefixed && options.tsdb_host.empty()) {
             return std::unexpected(OptionError{OptionErrc::conflict, "--tsdb-prefix names tables, but no --tsdb says where to write them"});

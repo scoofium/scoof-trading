@@ -5,6 +5,7 @@
 #include <format>
 #include <string>
 
+#include "robot/setup/OptionValue.h"
 #include "tools/str/WholeNumber.h"
 #include "tools/time/DayText.h"
 
@@ -28,7 +29,7 @@ namespace scoof::robot {
             if (*strategy) {
                 continue;
             }
-            if (i + 1 == args.size()) {
+            if (!has_value(args, i)) {
                 return std::unexpected(OptionError{OptionErrc::missing_value, std::format("{} needs a value, or is no option", arg)});
             }
             const std::string_view value = args[++i];

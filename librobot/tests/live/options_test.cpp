@@ -123,3 +123,22 @@ TEST(RobotOptionsTest, TheMarketIsWrittenUnlessToldNot) {
     // Nowhere to write: a conflict, as --tsdb-prefix alone is.
     EXPECT_EQ(parse(std::to_array<std::string_view>({"--tsdb-no-market"})).error().errc, OptionErrc::conflict);
 }
+
+TEST(RobotOptionsTest, HelpIsGivenWhateverOptionsDoNotGoTogether) {
+    // --tsdb-prefix without --tsdb, which only matters to a run, which help is not.
+    const auto options = parse(std::to_array<std::string_view>({"--tsdb-prefix", "demo_", "--help"}));
+    ASSERT_TRUE(options) << options.error().detail;
+    EXPECT_TRUE(options->help);
+    EXPECT_TRUE(parse(std::to_array<std::string_view>({"--tsdb-no-market", "--help"}))->help);
+}
+
+TEST(RobotOptionsTest, AnOptionIsNoValueOfTheOneBefore) {
+    // Else --help would be a strategy file, or a log file, of that name.
+    for (const std::string_view option: {"--config", "--log", "--venue", "--tsdb-prefix"}) {
+        const auto refused = parse(std::to_array<std::string_view>({option, "--help"}));
+        ASSERT_FALSE(refused) << option;
+        EXPECT_EQ(refused.error().errc, OptionErrc::missing_value) << option;
+    }
+    // A value of one "-" is taken, for its option to refuse as it would any other.
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--seconds", "-5"})).error().errc, OptionErrc::invalid_value);
+}

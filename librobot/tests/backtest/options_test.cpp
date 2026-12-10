@@ -161,3 +161,14 @@ TEST(OptionErrcTest, NamesEachError) {
         EXPECT_NE(to_string(static_cast<OptionErrc>(i)), "?") << int{i};
     }
 }
+
+TEST(BacktestOptionsTest, AnOptionIsNoValueOfTheOneBefore) {
+    // Else --help would be a strategy file, or a directory to write results into, of that name.
+    for (const std::string_view option: {"--config", "--out", "--trades", "--data"}) {
+        const auto refused = parse(std::to_array<std::string_view>({option, "--help"}));
+        ASSERT_FALSE(refused) << option;
+        EXPECT_EQ(refused.error().errc, OptionErrc::missing_value) << option;
+    }
+    // A value of one "-" is taken, as a rebate is.
+    EXPECT_EQ(parse(std::to_array<std::string_view>({"--trades", "a.parquet", "--maker-fee-ppm", "-50"}))->maker_fee_ppm, -50);
+}

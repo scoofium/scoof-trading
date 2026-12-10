@@ -55,8 +55,9 @@ namespace scoof::robot {
 
     // The options `args` give, the program's name not among them, the strategy and its
     // parameters as the file --config names has them: what they are worth is told when the
-    // plan is made of them. Why not, for an argument it does not know, a value missing or not
-    // a number, or a strategy file that cannot be read.
+    // plan is made of them. Why not, for an argument it does not know, a value missing (an
+    // option is none, see has_value()) or not a number, a strategy file that cannot be read, or
+    // options that do not go together, unless --help is among them.
     [[nodiscard]]
     std::expected<RobotOptions, OptionError> parse_options(std::span<const std::string_view> args);
 }

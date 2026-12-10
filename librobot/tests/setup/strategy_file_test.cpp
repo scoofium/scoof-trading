@@ -133,6 +133,13 @@ TEST(StrategyFileTest, AFileThatCannotBeUsedIsSaidWithItsName) {
     ASSERT_FALSE(no_name);
     EXPECT_EQ(no_name.error().errc, OptionErrc::missing_value);
 
+    // An option is no file's name: --help is asked for, not a file of that name.
+    i = 0;
+    const std::array<std::string_view, 2> option{"--config", "--help"};
+    const auto not_a_name = take_strategy_option(option, i, options);
+    ASSERT_FALSE(not_a_name);
+    EXPECT_EQ(not_a_name.error().errc, OptionErrc::missing_value);
+
     i = 0;
     const std::array<std::string_view, 2> nowhere{"--config", "/no/such/strategy.json"};
     const auto unreadable = take_strategy_option(nowhere, i, options);

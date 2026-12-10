@@ -2,6 +2,7 @@
 
 #include <utility>
 
+#include "robot/setup/OptionValue.h"
 #include "robot/setup/StrategyFile.h"
 
 namespace scoof::robot {
@@ -9,7 +10,7 @@ namespace scoof::robot {
         if (args[i] != "--config") {
             return false;
         }
-        if (i + 1 == args.size()) {
+        if (!has_value(args, i)) {
             return std::unexpected(OptionError{OptionErrc::missing_value, "--config needs the strategy's JSON file"});
         }
         // A file read before, even one that set nothing, as {} does.
