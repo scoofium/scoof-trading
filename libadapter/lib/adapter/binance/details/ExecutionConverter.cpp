@@ -8,6 +8,7 @@
 
 #include "adapter/common/details/Decimals.h"
 #include "adapter/common/details/InstrumentConversion.h"
+#include "tools/Overloaded.h"
 
 namespace scoof::adapter::binance::details {
     namespace {
@@ -33,12 +34,9 @@ namespace scoof::adapter::binance::details {
 
         // The settlement currency of `instrument`, a contract's; the quote currency of a pair.
         const Currency& settlement_of(const Instrument& instrument) noexcept {
-            return std::visit([](const auto& kind) -> const Currency& {
-                if constexpr (std::is_same_v<std::decay_t<decltype(kind)>, CurrencyPair>) {
-                    return kind.quote_currency();
-                } else {
-                    return kind.settlement_currency();
-                }
+            return std::visit(Overloaded{
+                [](const CurrencyPair& pair) -> const Currency& { return pair.quote_currency(); },
+                [](const CryptoPerpetual& perpetual) -> const Currency& { return perpetual.settlement_currency(); },
             }, instrument);
         }
 

@@ -7,6 +7,8 @@
 #include "adapter/common/details/PrivateDelivery.h"
 #include "adapter/okx/feed/Streams.h"
 #include "adapter/okx/protocol/Requests.h"
+#include "tools/OneOf.h"
+#include "tools/Overloaded.h"
 
 namespace scoof::adapter::okx {
     namespace api = scoof::okx;
@@ -72,21 +74,30 @@ namespace scoof::adapter::okx {
         }
         const auto ts_local = adapter::now(_config.clock);
 
-        if (const auto* event = std::get_if<api::Event>(&*message)) {
-            on_event(*event);
-        } else if (const auto* orders = std::get_if<api::OrderUpdate>(&*message)) {
-            for (const api::Order& order: orders->data) {
-                adapter::details::deliver_events(_tracker.on_order(order, ts_local), _callbacks, _stats);
-            }
-        } else if (const auto* positions = std::get_if<api::PositionUpdate>(&*message)) {
-            for (const api::Position& position: positions->data) {
-                adapter::details::deliver_position(_tracker.on_position(position, ts_local), _callbacks, _stats);
-            }
-        } else if (const auto* accounts = std::get_if<api::AccountUpdate>(&*message)) {
-            for (const api::Account& account: accounts->data) {
-                adapter::details::deliver_balances(account, [&] { return _tracker.on_account(account); }, _callbacks, _stats);
-            }
-        }
+        std::visit(Overloaded{
+            [&](const api::Event& event) {
+                on_event(event);
+            },
+            [&](const api::OrderUpdate& orders) {
+                for (const api::Order& order: orders.data) {
+                    adapter::details::deliver_events(_tracker.on_order(order, ts_local), _callbacks, _stats);
+                }
+            },
+            [&](const api::PositionUpdate& positions) {
+                for (const api::Position& position: positions.data) {
+                    adapter::details::deliver_position(_tracker.on_position(position, ts_local), _callbacks, _stats);
+                }
+            },
+            [&](const api::AccountUpdate& accounts) {
+                for (const api::Account& account: accounts.data) {
+                    adapter::details::deliver_balances(account, [&] { return _tracker.on_account(account); }, _callbacks, _stats);
+                }
+            },
+            // The public and business streams', which MarketFeed reads.
+            [](const OneOf<api::TickerUpdate, api::TradeUpdate, api::BookUpdate, api::CandleUpdate, api::FundingRateUpdate, api::LiquidationUpdate> auto&) {},
+            // The answer to the stream's "ping", which only keeps the connection from going quiet.
+            [](const api::Pong&) {},
+        }, *message);
     }
 
     void PrivateFeed::on_event(const api::Event& event) {

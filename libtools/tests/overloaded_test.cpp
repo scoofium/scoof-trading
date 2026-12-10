@@ -5,6 +5,7 @@
 #include <string>
 #include <variant>
 
+#include "tools/OneOf.h"
 #include "tools/Overloaded.h"
 
 TEST(OverloadedTest, EachAlternativeGoesToTheLambdaThatTakesIt) {
@@ -32,3 +33,19 @@ TEST(OverloadedTest, ALambdaMayChangeWhatItIsGiven) {
     std::visit(grow, value);
     EXPECT_EQ(std::get<std::string>(value), "hi!");
 }
+
+TEST(OverloadedTest, OneLambdaMayTakeSeveralAlternativesNamed) {
+    const auto kind = [](const std::variant<int, long, std::string>& value) {
+        return std::visit(scoof::Overloaded{
+            [](const scoof::OneOf<int, long> auto&) { return "number"; },
+            [](const std::string&) { return "text"; },
+        }, value);
+    };
+    EXPECT_STREQ(kind(1), "number");
+    EXPECT_STREQ(kind(1L), "number");
+    EXPECT_STREQ(kind(std::string("one")), "text");
+}
+
+static_assert(scoof::OneOf<const int&, long, int>);
+static_assert(!scoof::OneOf<double, long, int>);
+static_assert(!scoof::OneOf<int>); // of none, nothing is one

@@ -7,6 +7,8 @@
 #include "adapter/binance/protocol/Endpoints.h"
 #include "adapter/binance/rest/SignedRest.h"
 #include "adapter/common/details/PrivateDelivery.h"
+#include "tools/OneOf.h"
+#include "tools/Overloaded.h"
 
 namespace scoof::adapter::binance {
     namespace api = scoof::binance;
@@ -127,17 +129,25 @@ namespace scoof::adapter::binance {
         }
         const auto ts_local = adapter::now(_config.clock);
 
-        if (const auto* order = std::get_if<api::OrderUpdate>(&*message)) {
-            adapter::details::deliver_events(_tracker.on_order(*order, ts_local), _callbacks, _stats);
-        } else if (const auto* account = std::get_if<api::AccountUpdate>(&*message)) {
-            on_account(*account, ts_local);
-        } else if (const auto* expired = std::get_if<api::ListenKeyExpired>(&*message)) {
-            // Nothing more comes on this stream: the key is asked for again, and Binance makes a
-            // new one. One of a key before, late, is no reason to leave the stream of this one.
-            if (expired->listen_key.empty() || expired->listen_key == _listen_key) {
-                renew();
-            }
-        }
+        std::visit(Overloaded{
+            [&](const api::OrderUpdate& order) {
+                adapter::details::deliver_events(_tracker.on_order(order, ts_local), _callbacks, _stats);
+            },
+            [&](const api::AccountUpdate& account) {
+                on_account(account, ts_local);
+            },
+            [&](const api::ListenKeyExpired& expired) {
+                // Nothing more comes on this stream: the key is asked for again, and Binance makes a
+                // new one. One of a key before, late, is no reason to leave the stream of this one.
+                if (expired.listen_key.empty() || expired.listen_key == _listen_key) {
+                    renew();
+                }
+            },
+            // The market streams', which MarketFeed reads.
+            [](const OneOf<api::StreamResponse, api::AggTrade, api::BookTicker, api::DepthUpdate, api::MarkPrice, api::ForceOrder, api::KlineUpdate> auto&) {},
+            // Pushes of the user data stream the adapter has no use for.
+            [](const api::OtherEvent&) {},
+        }, *message);
     }
 
     void PrivateFeed::on_account(const api::AccountUpdate& update, const LocalTime ts_local) {

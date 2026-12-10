@@ -18,6 +18,8 @@
 #include "adapter/okx/instrument/Symbology.h"
 #include "adapter/okx/protocol/Channels.h"
 #include "adapter/okx/protocol/parser/WSParser.h"
+#include "tools/OneOf.h"
+#include "tools/Overloaded.h"
 #include "tools/str/CStringMap.h"
 
 namespace scoof::adapter::okx {
@@ -278,67 +280,80 @@ namespace scoof::adapter::okx {
 
         const auto ts_local = adapter::now(_config.clock);
 
-        if (const auto* event = std::get_if<api::Event>(&*message)) {
-            if (!event->ok()) {
-                ++_stats.rejected;
-            }
-            if (event->code == UNKNOWN_CHANNEL) {
-                stream.connection.refused(event->id);
-            }
-        } else if (const auto* book = std::get_if<api::BookUpdate>(&*message)) {
-            if (book->arg.channel == to_string(_config.book_depth)) {
-                on_book(stream, *book, ts_local);
-            }
-            if (book->arg.channel != QUOTES) {
-                return;
-            }
-            const Instrument* instrument = loaded(book->arg.inst_id);
-            for (const auto& top: book->data) {
-                const auto quote = instrument ? details::to_quote(*instrument, top, ts_local) : std::nullopt;
-                adapter::details::deliver(quote, _callbacks.on_quote, _stats.quotes, _stats);
-            }
-        } else if (const auto* trades = std::get_if<api::TradeUpdate>(&*message)) {
-            for (const auto& trade: trades->data) {
-                const Instrument* instrument = loaded(trade.inst_id);
-                adapter::details::deliver(instrument ? details::to_trade(*instrument, trade, ts_local) : std::nullopt, _callbacks.on_trade,
-                                          _stats.trades, _stats);
-            }
-        } else if (const auto* funding = std::get_if<api::FundingRateUpdate>(&*message)) {
-            for (const auto& rate: funding->data) {
-                if (rate.funding_rate && !stream.funding.changed(rate.inst_id, adapter::details::to_rate(*rate.funding_rate), rate.funding_time)) {
-                    continue; // as pushed last: OKX pushes it whether it changed or not
+        std::visit(Overloaded{
+            [&](const api::Event& event) {
+                if (!event.ok()) {
+                    ++_stats.rejected;
                 }
-                const Instrument* instrument = loaded(rate.inst_id);
-                adapter::details::deliver(instrument ? details::to_funding(spec_of(*instrument), rate, ts_local) : std::nullopt, _callbacks.on_funding, _stats.funding_rates, _stats);
-            }
-        } else if (const auto* liquidations = std::get_if<api::LiquidationUpdate>(&*message)) {
-            for (const auto& order: liquidations->data) {
-                if (!stream.liquidated.contains(order.inst_id)) {
-                    continue; // of another instrument of the type: the channel carries them all
+                if (event.code == UNKNOWN_CHANNEL) {
+                    stream.connection.refused(event.id);
                 }
-                const Instrument* instrument = loaded(order.inst_id);
-                for (const auto& detail: order.details) {
-                    adapter::details::deliver(instrument ? details::to_liquidation(*instrument, detail, ts_local) : std::nullopt, _callbacks.on_liquidation,
-                                              _stats.liquidations, _stats);
+            },
+            [&](const api::BookUpdate& book) {
+                if (book.arg.channel == to_string(_config.book_depth)) {
+                    on_book(stream, book, ts_local);
                 }
-            }
-        } else if (const auto* candles = std::get_if<api::CandleUpdate>(&*message)) {
-            const auto* subscribed = _bars.subscribed(topic(candle_channel(candles->bar), candles->arg.inst_id));
-            if (subscribed == nullptr) {
-                return;
-            }
-            const Instrument* instrument = loaded(candles->arg.inst_id);
-            for (const auto& candle: candles->data) {
-                if (!candle.confirm) {
-                    continue; // still open: the bar is made when it closes
+                if (book.arg.channel != QUOTES) {
+                    return;
                 }
-                for (const auto& [type, count]: *subscribed) {
-                    const auto bar = instrument ? details::to_bar(*instrument, *type, candle, type->spec().interval(), ts_local)
-                                                : std::nullopt;
-                    adapter::details::deliver(bar, _callbacks.on_bar, _stats.bars, _stats);
+                const Instrument* instrument = loaded(book.arg.inst_id);
+                for (const auto& top: book.data) {
+                    const auto quote = instrument ? details::to_quote(*instrument, top, ts_local) : std::nullopt;
+                    adapter::details::deliver(quote, _callbacks.on_quote, _stats.quotes, _stats);
                 }
-            }
-        }
+            },
+            [&](const api::TradeUpdate& trades) {
+                for (const auto& trade: trades.data) {
+                    const Instrument* instrument = loaded(trade.inst_id);
+                    adapter::details::deliver(instrument ? details::to_trade(*instrument, trade, ts_local) : std::nullopt, _callbacks.on_trade,
+                                              _stats.trades, _stats);
+                }
+            },
+            [&](const api::FundingRateUpdate& funding) {
+                for (const auto& rate: funding.data) {
+                    if (rate.funding_rate && !stream.funding.changed(rate.inst_id, adapter::details::to_rate(*rate.funding_rate), rate.funding_time)) {
+                        continue; // as pushed last: OKX pushes it whether it changed or not
+                    }
+                    const Instrument* instrument = loaded(rate.inst_id);
+                    adapter::details::deliver(instrument ? details::to_funding(spec_of(*instrument), rate, ts_local) : std::nullopt, _callbacks.on_funding, _stats.funding_rates, _stats);
+                }
+            },
+            [&](const api::LiquidationUpdate& liquidations) {
+                for (const auto& order: liquidations.data) {
+                    if (!stream.liquidated.contains(order.inst_id)) {
+                        continue; // of another instrument of the type: the channel carries them all
+                    }
+                    const Instrument* instrument = loaded(order.inst_id);
+                    for (const auto& detail: order.details) {
+                        adapter::details::deliver(instrument ? details::to_liquidation(*instrument, detail, ts_local) : std::nullopt, _callbacks.on_liquidation,
+                                                  _stats.liquidations, _stats);
+                    }
+                }
+            },
+            [&](const api::CandleUpdate& candles) {
+                const auto* subscribed = _bars.subscribed(topic(candle_channel(candles.bar), candles.arg.inst_id));
+                if (subscribed == nullptr) {
+                    return;
+                }
+                const Instrument* instrument = loaded(candles.arg.inst_id);
+                for (const auto& candle: candles.data) {
+                    if (!candle.confirm) {
+                        continue; // still open: the bar is made when it closes
+                    }
+                    for (const auto& [type, count]: *subscribed) {
+                        const auto bar = instrument ? details::to_bar(*instrument, *type, candle, type->spec().interval(), ts_local)
+                                                    : std::nullopt;
+                        adapter::details::deliver(bar, _callbacks.on_bar, _stats.bars, _stats);
+                    }
+                }
+            },
+            // The private stream's, which PrivateFeed reads.
+            [](const OneOf<api::OrderUpdate, api::AccountUpdate, api::PositionUpdate> auto&) {},
+            // Tickers, of a channel never subscribed to: funding comes on its own.
+            [](const api::TickerUpdate&) {},
+            // The answer to the stream's "ping", which only keeps the connection from going quiet.
+            [](const api::Pong&) {},
+        }, *message);
     }
 
     void MarketFeed::on_book(Stream& stream, const api::BookUpdate& update, const LocalTime ts_local) {

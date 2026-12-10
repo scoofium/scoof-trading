@@ -16,6 +16,8 @@
 #include "adapter/common/details/FeedDelivery.h"
 #include "adapter/common/details/FundingChanges.h"
 #include "adapter/common/details/MarketStream.h"
+#include "tools/OneOf.h"
+#include "tools/Overloaded.h"
 #include "tools/str/CStringMap.h"
 
 namespace scoof::adapter::bybit {
@@ -271,47 +273,56 @@ namespace scoof::adapter::bybit {
         const auto spec = [&](const std::string_view symbol) { return loaded(stream.category, symbol); };
         const auto ts_local = adapter::now(_config.clock);
 
-        if (const auto* response = std::get_if<api::OpResponse>(&*message)) {
-            if (!response->success) {
-                ++_stats.rejected;
-            }
-            if (unknown_topic(*response)) {
-                stream.connection.refused(response->req_id);
-            }
-        } else if (const auto* update = std::get_if<api::OrderBookUpdate>(&*message)) {
-            if (update->depth == 1) {
-                on_quote_book(stream, *update, ts_local);
-            } else if (update->depth == _config.book_depth) {
-                on_depth_book(stream, *update, ts_local);
-            }
-        } else if (const auto* trades = std::get_if<api::PublicTrades>(&*message)) {
-            for (const auto& trade: trades->trades) {
-                const InstrumentSpec* instrument = spec(trade.symbol);
-                adapter::details::deliver(instrument ? details::to_trade(*instrument, trade, ts_local) : std::nullopt, _callbacks.on_trade, _stats.trades, _stats);
-            }
-        } else if (const auto* ticker = std::get_if<api::Ticker>(&*message)) {
-            on_ticker(stream, *ticker, ts_local);
-        } else if (const auto* liquidations = std::get_if<api::Liquidations>(&*message)) {
-            for (const auto& liquidation: liquidations->data) {
-                const InstrumentSpec* instrument = spec(liquidation.symbol);
-                adapter::details::deliver(instrument ? details::to_liquidation(*instrument, liquidation, ts_local) : std::nullopt, _callbacks.on_liquidation,
-                                          _stats.liquidations, _stats);
-            }
-        } else if (const auto* klines = std::get_if<api::KlineUpdate>(&*message)) {
-            const auto* subscribed = _bars.subscribed(api::kline_topic(klines->interval, klines->symbol));
-            if (subscribed == nullptr) {
-                return;
-            }
-            const InstrumentSpec* instrument = spec(klines->symbol);
-            for (const auto& kline: klines->klines) {
-                if (!kline.confirm) {
-                    continue; // still open: the bar is made when it closes
+        std::visit(Overloaded{
+            [&](const api::OpResponse& response) {
+                if (!response.success) {
+                    ++_stats.rejected;
                 }
-                for (const auto& [type, count]: *subscribed) {
-                    adapter::details::deliver(instrument ? details::to_bar(*instrument, *type, kline, ts_local) : std::nullopt, _callbacks.on_bar, _stats.bars, _stats);
+                if (unknown_topic(response)) {
+                    stream.connection.refused(response.req_id);
                 }
-            }
-        }
+            },
+            [&](const api::OrderBookUpdate& update) {
+                if (update.depth == 1) {
+                    on_quote_book(stream, update, ts_local);
+                } else if (update.depth == _config.book_depth) {
+                    on_depth_book(stream, update, ts_local);
+                }
+            },
+            [&](const api::PublicTrades& trades) {
+                for (const auto& trade: trades.trades) {
+                    const InstrumentSpec* instrument = spec(trade.symbol);
+                    adapter::details::deliver(instrument ? details::to_trade(*instrument, trade, ts_local) : std::nullopt, _callbacks.on_trade, _stats.trades, _stats);
+                }
+            },
+            [&](const api::Ticker& ticker) {
+                on_ticker(stream, ticker, ts_local);
+            },
+            [&](const api::Liquidations& liquidations) {
+                for (const auto& liquidation: liquidations.data) {
+                    const InstrumentSpec* instrument = spec(liquidation.symbol);
+                    adapter::details::deliver(instrument ? details::to_liquidation(*instrument, liquidation, ts_local) : std::nullopt, _callbacks.on_liquidation,
+                                              _stats.liquidations, _stats);
+                }
+            },
+            [&](const api::KlineUpdate& klines) {
+                const auto* subscribed = _bars.subscribed(api::kline_topic(klines.interval, klines.symbol));
+                if (subscribed == nullptr) {
+                    return;
+                }
+                const InstrumentSpec* instrument = spec(klines.symbol);
+                for (const auto& kline: klines.klines) {
+                    if (!kline.confirm) {
+                        continue; // still open: the bar is made when it closes
+                    }
+                    for (const auto& [type, count]: *subscribed) {
+                        adapter::details::deliver(instrument ? details::to_bar(*instrument, *type, kline, ts_local) : std::nullopt, _callbacks.on_bar, _stats.bars, _stats);
+                    }
+                }
+            },
+            // The private stream's, which PrivateFeed reads.
+            [](const OneOf<api::OrderUpdate, api::ExecutionUpdate, api::PositionUpdate, api::WalletUpdate> auto&) {},
+        }, *message);
     }
 
     void MarketFeed::on_quote_book(Stream& stream, const api::OrderBookUpdate& update, const LocalTime ts_local) {

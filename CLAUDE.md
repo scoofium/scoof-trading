@@ -81,7 +81,8 @@ a folder named for the library with its sources and headers), `tests/`, and opti
 
 - **libtools** (`tools`, header-only): shared utilities, e.g. `tools/str/CString.h`,
   `tools/Overloaded.h` (lambdas as one visitor, for a `std::visit` that handles every
-  alternative, a lambda each, where a chain of `std::get_if` would pass a new one over),
+  alternative, a lambda each, where a chain of `std::get_if` would pass a new one over;
+  `tools/OneOf.h`, a concept, for one lambda of several named alternatives alike),
   `tools/net/HostPort.h` (a `HOST[:PORT]` option, which the robot and the collector take),
   `tools/time/DayText.h` (`parse_day()`, a day as 2026-10-01, for the programs' `--from` and
   `--to`, refusing one no month has, which `std::chrono::parse` into `sys_days` does not with

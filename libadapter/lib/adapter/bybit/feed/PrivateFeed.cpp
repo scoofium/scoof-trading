@@ -6,6 +6,8 @@
 #include "adapter/bybit/feed/Streams.h"
 #include "adapter/bybit/protocol/Requests.h"
 #include "adapter/common/details/PrivateDelivery.h"
+#include "tools/OneOf.h"
+#include "tools/Overloaded.h"
 
 namespace scoof::adapter::bybit {
     namespace api = scoof::bybit;
@@ -63,32 +65,40 @@ namespace scoof::adapter::bybit {
         }
         const auto ts_local = adapter::now(_config.clock);
 
-        if (const auto* answer = std::get_if<api::OpResponse>(&*message)) {
-            on_answer(*answer);
-        } else if (const auto* orders = std::get_if<api::OrderUpdate>(&*message)) {
-            for (const api::Order& order: orders->data) {
-                adapter::details::deliver_events(_tracker.on_order(order, ts_local), _callbacks, _stats);
-            }
-        } else if (const auto* executions = std::get_if<api::ExecutionUpdate>(&*message)) {
-            for (const api::Execution& execution: executions->data) {
-                if (!ExecutionTracker::is_funding(execution)) {
-                    adapter::details::deliver_events(_tracker.on_execution(execution, ts_local), _callbacks, _stats);
-                } else if (const auto payment = _tracker.on_funding(execution, ts_local)) {
-                    ++_stats.funding;
-                    if (_callbacks.on_funding) {
-                        _callbacks.on_funding(*payment);
+        std::visit(Overloaded{
+            [&](const api::OpResponse& answer) {
+                on_answer(answer);
+            },
+            [&](const api::OrderUpdate& orders) {
+                for (const api::Order& order: orders.data) {
+                    adapter::details::deliver_events(_tracker.on_order(order, ts_local), _callbacks, _stats);
+                }
+            },
+            [&](const api::ExecutionUpdate& executions) {
+                for (const api::Execution& execution: executions.data) {
+                    if (!ExecutionTracker::is_funding(execution)) {
+                        adapter::details::deliver_events(_tracker.on_execution(execution, ts_local), _callbacks, _stats);
+                    } else if (const auto payment = _tracker.on_funding(execution, ts_local)) {
+                        ++_stats.funding;
+                        if (_callbacks.on_funding) {
+                            _callbacks.on_funding(*payment);
+                        }
                     }
                 }
-            }
-        } else if (const auto* positions = std::get_if<api::PositionUpdate>(&*message)) {
-            for (const api::Position& position: positions->data) {
-                adapter::details::deliver_position(_tracker.on_position(position, ts_local), _callbacks, _stats);
-            }
-        } else if (const auto* wallets = std::get_if<api::WalletUpdate>(&*message)) {
-            for (const api::Wallet& wallet: wallets->data) {
-                adapter::details::deliver_balances(wallet, [&] { return _tracker.on_wallet(wallet); }, _callbacks, _stats);
-            }
-        }
+            },
+            [&](const api::PositionUpdate& positions) {
+                for (const api::Position& position: positions.data) {
+                    adapter::details::deliver_position(_tracker.on_position(position, ts_local), _callbacks, _stats);
+                }
+            },
+            [&](const api::WalletUpdate& wallets) {
+                for (const api::Wallet& wallet: wallets.data) {
+                    adapter::details::deliver_balances(wallet, [&] { return _tracker.on_wallet(wallet); }, _callbacks, _stats);
+                }
+            },
+            // The public streams', which MarketFeed reads.
+            [](const OneOf<api::OrderBookUpdate, api::PublicTrades, api::Ticker, api::KlineUpdate, api::Liquidations> auto&) {},
+        }, *message);
     }
 
     void PrivateFeed::on_answer(const api::OpResponse& answer) {

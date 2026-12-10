@@ -8,6 +8,7 @@
 #include "adapter/okx/instrument/ContractSizing.h"
 #include "adapter/okx/protocol/Endpoints.h"
 #include "model/instrument/CryptoPerpetual.h"
+#include "tools/Overloaded.h"
 
 namespace scoof::adapter::okx::details {
     namespace {
@@ -43,12 +44,9 @@ namespace scoof::adapter::okx::details {
 
         // Where a fee goes when OKX names no currency for it.
         const Currency& default_fee_currency(const Instrument& instrument) noexcept {
-            return std::visit([](const auto& kind) -> const Currency& {
-                if constexpr (std::is_same_v<std::decay_t<decltype(kind)>, CurrencyPair>) {
-                    return kind.quote_currency();
-                } else {
-                    return kind.settlement_currency();
-                }
+            return std::visit(Overloaded{
+                [](const CurrencyPair& pair) -> const Currency& { return pair.quote_currency(); },
+                [](const CryptoPerpetual& perpetual) -> const Currency& { return perpetual.settlement_currency(); },
             }, instrument);
         }
     }

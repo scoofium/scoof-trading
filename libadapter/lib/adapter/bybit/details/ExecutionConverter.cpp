@@ -3,10 +3,10 @@
 #include <algorithm>
 #include <limits>
 #include <string>
-#include <type_traits>
 #include <variant>
 
 #include "adapter/common/details/Decimals.h"
+#include "tools/Overloaded.h"
 
 namespace scoof::adapter::bybit::details {
     namespace {
@@ -31,12 +31,10 @@ namespace scoof::adapter::bybit::details {
 
         // The coin Bybit takes a fee on `execution` of `instrument` in.
         const Currency& fee_currency(const Instrument& instrument, const api::Execution& execution) noexcept {
-            return std::visit([&](const auto& kind) -> const Currency& {
-                if constexpr (std::is_same_v<std::decay_t<decltype(kind)>, CurrencyPair>) {
-                    return execution.side == api::Side::Buy ? kind.base_currency() : kind.quote_currency();
-                } else {
-                    return kind.settlement_currency();
-                }
+            return std::visit(Overloaded{
+                // What a fill on a pair receives.
+                [&](const CurrencyPair& pair) -> const Currency& { return execution.side == api::Side::Buy ? pair.base_currency() : pair.quote_currency(); },
+                [](const CryptoPerpetual& perpetual) -> const Currency& { return perpetual.settlement_currency(); },
             }, instrument);
         }
     }
