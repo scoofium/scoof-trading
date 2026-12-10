@@ -15,8 +15,8 @@
 namespace scoof::adapter::okx {
     struct MarketFeedConfig final {
         // The instrument lists loaded at start, before any stream connects: what can be
-        // subscribed to. Margin is spot again, and options are not modelled yet.
-        std::vector<scoof::okx::InstType> inst_types{scoof::okx::InstType::Spot, scoof::okx::InstType::Swap, scoof::okx::InstType::Futures};
+        // subscribed to. Margin is spot again, and dated futures and options are not modelled.
+        std::vector<scoof::okx::InstType> inst_types{scoof::okx::InstType::Spot, scoof::okx::InstType::Swap};
         // The channel of the order books subscribe_book() keeps: "books", 400 levels, a snapshot
         // then the changes every 100 ms; or "books5", a snapshot of 5 levels every 100 ms. The
         // tick-by-tick channels need a login, which the public stream does not make, so OKX

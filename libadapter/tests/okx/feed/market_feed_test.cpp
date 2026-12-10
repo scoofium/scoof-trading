@@ -436,13 +436,15 @@ TEST_F(OkxMarketFeedTest, LiquidationsOfTheInstrumentsSubscribedToArePassedOn) {
     EXPECT_EQ(received()[1], R"({"op":"unsubscribe","args":[{"channel":"liquidation-orders","instType":"SWAP"}]})");
 }
 
-TEST_F(OkxMarketFeedTest, OnlySwapsAndFuturesHaveLiquidations) {
+TEST_F(OkxMarketFeedTest, OnlySwapsHaveLiquidations) {
     auto& market = make();
     EXPECT_FALSE(market.subscribe_liquidations("BTC-USDT.OKX"));
     EXPECT_FALSE(market.subscribe_liquidations("BTC-USD-241227-50000-C.OKX"));
     EXPECT_FALSE(market.subscribe_liquidations("BTC-USDT-SWAP.BYBIT"));
     EXPECT_FALSE(market.unsubscribe_liquidations("BTC-USDT.OKX"));
-    EXPECT_TRUE(market.subscribe_liquidations("BTC-USDT-241227.OKX"));
+    // Dated futures are not modelled, so none are followed.
+    EXPECT_FALSE(market.subscribe_liquidations("BTC-USDT-241227.OKX"));
+    EXPECT_TRUE(market.subscribe_liquidations("BTC-USDT-SWAP.OKX"));
 }
 
 TEST_F(OkxMarketFeedTest, AnOutageTellsOfTheLiquidationsOfEachInstrumentOnTheTypesChannel) {

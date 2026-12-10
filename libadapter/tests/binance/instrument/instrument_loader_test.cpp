@@ -1,6 +1,5 @@
 #include <gtest/gtest.h>
 
-#include <chrono>
 #include <expected>
 #include <optional>
 #include <string>
@@ -14,7 +13,6 @@
 
 namespace {
     using scoof::Currencies;
-    using scoof::CryptoFuture;
     using scoof::CryptoPerpetual;
     using scoof::InstrumentId;
     using scoof::Instruments;
@@ -29,7 +27,6 @@ namespace {
     using scoof::adapter::test::BINANCE_EXCHANGE_INFO;
     using scoof::https::HttpsResponse;
     using scoof::https::HttpsResult;
-    using namespace std::chrono_literals;
 
     using Outcome = std::expected<InstrumentLoadSummary, InstrumentLoadError>;
 
@@ -58,11 +55,11 @@ namespace {
     };
 }
 
-TEST_F(BinanceInstrumentLoaderTest, LoadsEveryContractOfExchangeInfo) {
+TEST_F(BinanceInstrumentLoaderTest, LoadsEveryPerpetualOfExchangeInfo) {
     const auto outcome = load();
     ASSERT_TRUE(outcome);
-    EXPECT_EQ(outcome->loaded, 2u);
-    EXPECT_EQ(outcome->skipped, 1u); // the one settling
+    EXPECT_EQ(outcome->loaded, 1u);
+    EXPECT_EQ(outcome->skipped, 2u); // the one settling, and the dated future, which the model does not take
     EXPECT_EQ(targets, std::vector<std::string>{"/fapi/v1/exchangeInfo"});
 
     const auto* perpetual = std::get_if<CryptoPerpetual>(instruments.find(*InstrumentId::from("BTCUSDT-LINEAR.BINANCE")));
@@ -75,12 +72,7 @@ TEST_F(BinanceInstrumentLoaderTest, LoadsEveryContractOfExchangeInfo) {
     EXPECT_EQ(perpetual->base_currency().symbol(), "BTC");
     EXPECT_EQ(perpetual->settlement_currency().symbol(), "USDT");
 
-    const auto* future = std::get_if<CryptoFuture>(instruments.find(*InstrumentId::from("BTCUSDT_261225-LINEAR.BINANCE")));
-    ASSERT_NE(future, nullptr);
-    EXPECT_EQ(future->activation(), 1790409600000ms);
-    EXPECT_EQ(future->expiration(), 1798185600000ms);
-    EXPECT_FALSE(future->spec().max_market_quantity());
-
+    EXPECT_EQ(instruments.find(*InstrumentId::from("BTCUSDT_261225-LINEAR.BINANCE")), nullptr);
     EXPECT_EQ(instruments.find(*InstrumentId::from("GONEUSDT-LINEAR.BINANCE")), nullptr);
 }
 
@@ -101,7 +93,7 @@ TEST_F(BinanceInstrumentLoaderTest, ReadsASavedResponse) {
     InstrumentLoader loader({}, instruments, currencies);
     const auto read = loader.read_saved(BINANCE_EXCHANGE_INFO);
     ASSERT_TRUE(read);
-    EXPECT_EQ(read->loaded, 2u);
+    EXPECT_EQ(read->loaded, 1u); // the perpetual; the dated future is skipped
     EXPECT_NE(instruments.find(*InstrumentId::from("BTCUSDT-LINEAR.BINANCE")), nullptr);
 
     const auto other = loader.read_saved(R"({"list":[]})");

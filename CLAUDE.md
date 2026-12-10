@@ -106,10 +106,11 @@ a folder named for the library with its sources and headers), `tests/`, and opti
   and the liquidations venues push (`Liquidation`: the side of the position, its bankruptcy
   price and size; a sample, as venues leave some out). Nothing runs here. A pair's `Position` holds its base currency (`Position::of()`): a fee
   charged in it comes out of the quantity, and what is finer than the size precision is kept
-  as `dust()`. Contracts (`CryptoPerpetual`, `CryptoFuture`) are linear only, settled in the
+  as `dust()`. Contracts are perpetuals (`CryptoPerpetual`), linear only, settled in the
   quote currency and sized in the base currency: a venue that sizes them in contracts converts
   by the instrument's `contract_size()` (OKX's, in `adapter/okx/instrument/ContractSizing.h`).
-  Inverse ones are not modelled, and the adapters skip them. `schema/`: a type's `Schema<T>`, kept with the type (TradeTick, QuoteTick,
+  Inverse ones are not modelled, nor dated futures, as nothing would settle them at their
+  delivery: the adapters skip both, and libstore refuses a file's instrument of kind "future". `schema/`: a type's `Schema<T>`, kept with the type (TradeTick, QuoteTick,
   Bar, OrderBookDeltas, FundingRate, OrderFilled, `Order`, its state after an event, and
   `MarkedPosition`, a position valued at a mark at its `ts_local`): its fields' names and getters (`Field`, `EnumField`) and, for types that can be built
   back, `make()` through the type's own checks, given first what an item needs besides its

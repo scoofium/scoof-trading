@@ -10,7 +10,6 @@ namespace {
     namespace api = scoof::bybit;
     using scoof::Currencies;
     using scoof::Currency;
-    using scoof::CryptoFuture;
     using scoof::CryptoPerpetual;
     using scoof::CurrencyPair;
     using scoof::Money;
@@ -91,19 +90,14 @@ TEST_F(InstrumentConverterTest, SpotPairKeepsAFinerMaximum) {
     EXPECT_EQ(pair->quote_currency().symbol(), "USDT");
 }
 
-TEST_F(InstrumentConverterTest, LinearFutureExpires) {
+TEST_F(InstrumentConverterTest, DatedFuturesAreUnsupported) {
+    // Listed in the linear category beside the perpetuals, but nothing would settle them.
     api::InstrumentInfo info = linear_btc();
     info.symbol = "BTCUSDT-28MAR25";
     info.contract_type = api::ContractType::LinearFutures;
     info.launch_time = 1724227200000ms;
     info.delivery_time = 1743148800000ms;
-    const auto instrument = to_instrument(api::Category::Linear, info, currencies);
-    ASSERT_TRUE(instrument);
-    const auto* future = std::get_if<CryptoFuture>(&*instrument);
-    ASSERT_NE(future, nullptr);
-    EXPECT_EQ(future->settlement_currency().symbol(), "USDT");
-    EXPECT_EQ(future->activation(), 1724227200000ms);
-    EXPECT_EQ(future->expiration(), 1743148800000ms);
+    EXPECT_EQ(to_instrument(api::Category::Linear, info, currencies).error(), SkipReason::unsupported);
 }
 
 TEST_F(InstrumentConverterTest, InverseContractsAreUnsupported) {
@@ -131,10 +125,6 @@ TEST_F(InstrumentConverterTest, WhatIsSkippedAndWhy) {
     api::InstrumentInfo unknown_coin = linear_btc();
     unknown_coin.base_coin = "DOGE";
     EXPECT_EQ(to_instrument(api::Category::Linear, unknown_coin, currencies).error(), SkipReason::invalid);
-
-    api::InstrumentInfo undated = linear_btc();
-    undated.contract_type = api::ContractType::LinearFutures; // without a delivery time
-    EXPECT_EQ(to_instrument(api::Category::Linear, undated, currencies).error(), SkipReason::invalid);
 
     api::InstrumentInfo negative = linear_btc();
     negative.min_order_qty = decimal(-1, 3);

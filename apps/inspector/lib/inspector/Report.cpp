@@ -66,10 +66,9 @@ namespace scoof::inspector {
             return std::visit([]<typename Kind>(const Kind&) -> std::string {
                 if constexpr (std::is_same_v<Kind, CurrencyPair>) {
                     return "pair";
-                } else if constexpr (std::is_same_v<Kind, CryptoPerpetual>) {
-                    return "perpetual";
                 } else {
-                    return "future";
+                    static_assert(std::is_same_v<Kind, CryptoPerpetual>);
+                    return "perpetual";
                 }
             }, instrument);
         }

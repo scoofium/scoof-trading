@@ -1,6 +1,5 @@
 #include "adapter/okx/feed/MarketFeed.h"
 
-#include <algorithm>
 #include <cstddef>
 #include <optional>
 #include <random>
@@ -31,18 +30,11 @@ namespace scoof::adapter::okx {
         constexpr std::string_view FUNDING = "funding-rate";
 
         // The type of instrument `inst_id` names, of those whose liquidations are followed: a
-        // swap's ends in "-SWAP", a future's in its delivery day, as "BTC-USDT-251226". Nothing
-        // for spot and margin, whose pushes may have no side, nor options, which are not modelled.
+        // swap, whose id ends in "-SWAP". Nothing for spot and margin, whose pushes may have no
+        // side, nor dated futures and options, which are not modelled.
         [[nodiscard]]
         std::optional<api::InstType> liquidated_type(const std::string_view inst) noexcept {
-            if (inst.ends_with("-SWAP")) {
-                return api::InstType::Swap;
-            }
-            const auto dash = inst.rfind('-');
-            const std::string_view day = dash == std::string_view::npos ? std::string_view() : inst.substr(dash + 1);
-            const bool dated = day.size() == 6 && std::ranges::all_of(day, [](const char c) { return c >= '0' && c <= '9'; });
-            // Base, quote and day: an option has its strike and kind after the day.
-            return dated && std::ranges::count(inst, '-') == 2 ? std::optional(api::InstType::Futures) : std::nullopt;
+            return inst.ends_with("-SWAP") ? std::optional(api::InstType::Swap) : std::nullopt;
         }
 
         std::string candle_channel(const std::string_view bar) {

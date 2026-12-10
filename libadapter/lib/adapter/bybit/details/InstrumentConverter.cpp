@@ -65,11 +65,8 @@ namespace scoof::adapter::bybit::details {
         switch (*info.contract_type) {
             case api::ContractType::LinearPerpetual:
                 return made(CryptoPerpetual::from(*spec, *base, *quote, *settlement));
+            // Dated futures are not modelled: nothing would settle them at their delivery.
             case api::ContractType::LinearFutures:
-                if (!info.launch_time || !info.delivery_time) {
-                    return std::unexpected(SkipReason::invalid);
-                }
-                return made(CryptoFuture::from(*spec, *base, *quote, *settlement, *info.launch_time, *info.delivery_time));
             case api::ContractType::InversePerpetual:
             case api::ContractType::InverseFutures:
                 return std::unexpected(SkipReason::unsupported);

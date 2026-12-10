@@ -12,8 +12,6 @@
 #include "model/domain/Money.h"
 #include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
-#include "model/domain/Timestamp.h"
-#include "model/instrument/CryptoFuture.h"
 #include "model/instrument/CryptoPerpetual.h"
 #include "model/instrument/CurrencyPair.h"
 #include "model/instrument/Instrument.h"
@@ -48,11 +46,6 @@ namespace {
         return *CryptoPerpetual::from(*spec, BTC, USDT, USDT, Quantity(1, 2));
     }
 
-    Instrument future() {
-        const auto spec = InstrumentSpec::from(*InstrumentId::from("BTCUSDT-27MAR27.BYBIT"), Price(5, 1), Quantity(1, 3), Quantity(1, 3), Quantity(1000, 0));
-        return *CryptoFuture::from(*spec, BTC, USDT, USDT, VenueTime(1'790'000'000'000ms), VenueTime(1'806'134'400'000ms));
-    }
-
     // `metadata` with `key`'s value replaced, or the key left out where `value` is none.
     FileMetadata with(FileMetadata metadata, const std::string& key, const std::optional<std::string>& value) {
         std::erase_if(metadata, [&](const auto& pair) { return pair.first == key && !value; });
@@ -77,7 +70,7 @@ namespace {
 }
 
 TEST(InstrumentMetadataTest, EveryKindReadsBackAsItWas) {
-    for (const Instrument& instrument: {pair(), perpetual(), future()}) {
+    for (const Instrument& instrument: {pair(), perpetual()}) {
         const auto read = store::instrument_from_metadata(store::instrument_metadata(instrument));
         ASSERT_TRUE(read) << read.error().detail;
         ASSERT_TRUE(*read);
@@ -106,15 +99,12 @@ TEST(InstrumentMetadataTest, ItsKeysAreAsTheyAreDocumented) {
     EXPECT_FALSE(value("settlement_currency"));
     EXPECT_FALSE(value("contract_size"));
 
-    // Of a perpetual, its contract and none of the limits it has not; of a future, its dates.
+    // Of a perpetual, its contract and none of the limits it has not.
     const FileMetadata swap = store::instrument_metadata(perpetual());
     EXPECT_EQ(store::metadata_value(swap, "scoof.instrument.contract_size"), "0.01");
     EXPECT_EQ(store::metadata_value(swap, "scoof.instrument.price_increment"), "0.10");
+    EXPECT_EQ(store::metadata_value(swap, "scoof.instrument.kind"), "perpetual");
     EXPECT_FALSE(store::metadata_value(swap, "scoof.instrument.max_quantity"));
-    EXPECT_FALSE(store::metadata_value(swap, "scoof.instrument.activation"));
-    const FileMetadata dated = store::instrument_metadata(future());
-    EXPECT_EQ(store::metadata_value(dated, "scoof.instrument.kind"), "future");
-    EXPECT_EQ(store::metadata_value(dated, "scoof.instrument.expiration"), "1806134400000");
 }
 
 TEST(InstrumentMetadataTest, NoInstrumentsKeysIsNoInstrument) {
@@ -143,10 +133,16 @@ TEST(InstrumentMetadataTest, WhatIsNotAsWrittenIsRefusedByItsKey) {
     // What the model refuses: a step of zero, a settlement of another currency.
     EXPECT_FALSE(refused(with(good, "scoof.instrument.price_increment", "0.00")).empty());
     EXPECT_FALSE(refused(with(good, "scoof.instrument.settlement_currency", "BTC")).empty());
-    // Of a future, dates out of order, or none.
-    const FileMetadata dated = store::instrument_metadata(future());
-    EXPECT_FALSE(refused(with(dated, "scoof.instrument.expiration", "1790000000000")).empty());
-    EXPECT_NE(refused(with(dated, "scoof.instrument.activation", "soon")).find("scoof.instrument.activation"), std::string::npos);
+}
+
+TEST(InstrumentMetadataTest, ADatedFutureWrittenOnceIsRefusedAsSuch) {
+    // As a dated future's keys were written, when the model had them: a contract's, and its dates.
+    FileMetadata dated = with(store::instrument_metadata(perpetual()), "scoof.instrument.kind", "future");
+    dated.emplace_back("scoof.instrument.activation", "1790000000000");
+    dated.emplace_back("scoof.instrument.expiration", "1806134400000");
+    const std::string why = refused(dated);
+    EXPECT_NE(why.find("scoof.instrument.kind"), std::string::npos) << why;
+    EXPECT_NE(why.find("dated future"), std::string::npos) << why;
 }
 
 TEST(InstrumentMetadataTest, AWrittenFileSaysWhatItIsOf) {

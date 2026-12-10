@@ -19,7 +19,7 @@ namespace scoof::adapter::bybit::details {
     std::array<std::string_view, 3> currency_symbols(const scoof::bybit::InstrumentInfo& info) noexcept;
 
     // `info`, listed in `category`, as the model's instrument: a CurrencyPair for spot, a
-    // CryptoPerpetual or CryptoFuture for linear contracts; inverse contracts and options are
+    // CryptoPerpetual for a linear perpetual; dated futures, inverse contracts and options are
     // unsupported.
     // Its currencies come from `currencies`, which must hold every one of currency_symbols(info).
     [[nodiscard]]

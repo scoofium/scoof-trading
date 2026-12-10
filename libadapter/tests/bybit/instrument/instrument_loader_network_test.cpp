@@ -43,8 +43,9 @@ TEST(BybitInstrumentLoaderNetworkTest, LoadsLinearInverseAndSpot) {
     ASSERT_TRUE(*outcome) << outcome->error().detail;
     std::printf("loaded %zu instruments, skipped %zu, %zu currencies\n", (*outcome)->loaded, (*outcome)->skipped, currencies.size());
     EXPECT_GT((*outcome)->loaded, 200u);
-    // Nothing listed as trading should be rejected by the model.
-    EXPECT_LT((*outcome)->skipped, (*outcome)->loaded / 100);
+    // Nothing listed as trading should be rejected by the model but the linear category's dated
+    // futures, which it does not take: a few dozen beside hundreds of perpetuals and pairs.
+    EXPECT_LT((*outcome)->skipped, (*outcome)->loaded / 10);
     const auto* btc = instruments.find_as<scoof::CryptoPerpetual>("BTCUSDT-LINEAR.BYBIT");
     ASSERT_NE(btc, nullptr);
     EXPECT_EQ(btc->settlement_currency().symbol(), "USDT");

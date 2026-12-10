@@ -2,7 +2,6 @@
 
 #include <gtest/gtest.h>
 
-#include <chrono>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -15,7 +14,6 @@
 namespace {
     using scoof::Currencies;
     using scoof::Currency;
-    using scoof::CryptoFuture;
     using scoof::CryptoPerpetual;
     using scoof::CurrencyPair;
     using scoof::InstrumentId;
@@ -24,7 +22,6 @@ namespace {
     using scoof::Money;
     using scoof::Price;
     using scoof::Quantity;
-    using namespace std::chrono_literals;
 
     InstrumentId id(const char* value) {
         return *InstrumentId::from(value);
@@ -131,10 +128,8 @@ TEST(Instrument, QuoteCurrencyOfAnyKind) {
 TEST(Instrument, ContractSizeOfAContractOnly) {
     const scoof::Instrument pair = *CurrencyPair::from(linear_spec("BTCUSDT-SPOT.BYBIT"), BTC, USDT);
     const scoof::Instrument perpetual = *CryptoPerpetual::from(linear_spec(), BTC, USDT, USDT, Quantity(1, 2));
-    const scoof::Instrument future = *CryptoFuture::from(linear_spec("BTCUSDT-250328.OKX"), BTC, USDT, USDT, 1000ms, 2000ms);
     EXPECT_EQ(scoof::contract_size_of(pair), std::nullopt);
     EXPECT_EQ(scoof::contract_size_of(perpetual), Quantity(1, 2));
-    EXPECT_EQ(scoof::contract_size_of(future), Quantity(1, 0));
 }
 
 TEST(CryptoPerpetual, SettlesInTheQuoteCurrency) {
@@ -156,16 +151,6 @@ TEST(CryptoPerpetual, HasAContractSizeAboveZero) {
     ASSERT_TRUE(okx);
     EXPECT_EQ(okx->contract_size(), Quantity(1, 2));
     EXPECT_FALSE(CryptoPerpetual::from(linear_spec(), BTC, USDT, USDT, Quantity(0, 2)));
-}
-
-TEST(CryptoFuture, ExpiresAfterItStarts) {
-    const auto future = CryptoFuture::from(linear_spec("BTCUSDT-28MAR25.BYBIT"), BTC, USDT, USDT, 1724227200000ms, 1743148800000ms);
-    ASSERT_TRUE(future);
-    EXPECT_EQ(future->activation(), 1724227200000ms);
-    EXPECT_EQ(future->expiration(), 1743148800000ms);
-    EXPECT_FALSE(CryptoFuture::from(linear_spec(), BTC, USDT, USDT, 1000ms, 1000ms));
-    EXPECT_FALSE(CryptoFuture::from(linear_spec(), BTC, USD, BTC, 1000ms, 2000ms)); // inverse
-    EXPECT_FALSE(CryptoFuture::from(linear_spec(), BTC, USDT, USDT, 1000ms, 2000ms, Quantity(0, 0)));
 }
 
 TEST(Instruments, FindsByIdAndByKind) {

@@ -72,7 +72,9 @@ namespace scoof::adapter::okx::details {
     }
 
     std::expected<Instrument, SkipReason> to_instrument(const api::InstrumentInfo& info, const Currencies& currencies) {
-        if (info.inst_type == api::InstType::Margin || info.inst_type == api::InstType::Option || info.state == api::InstrumentState::Test) {
+        // Dated futures are not modelled: nothing would settle them at their delivery.
+        if (info.inst_type == api::InstType::Margin || info.inst_type == api::InstType::Option || info.inst_type == api::InstType::Futures
+            || info.state == api::InstrumentState::Test) {
             return std::unexpected(SkipReason::unsupported);
         }
         const auto [base_symbol, quote_symbol, settle_symbol] = currency_symbols(info);
@@ -100,12 +102,6 @@ namespace scoof::adapter::okx::details {
         if (!contract_size) {
             return std::unexpected(SkipReason::invalid);
         }
-        if (info.inst_type == api::InstType::Swap) {
-            return made(CryptoPerpetual::from(*spec, *base, *quote, *settlement, *contract_size));
-        }
-        if (!info.list_time || !info.expiry_time) {
-            return std::unexpected(SkipReason::invalid);
-        }
-        return made(CryptoFuture::from(*spec, *base, *quote, *settlement, *info.list_time, *info.expiry_time, *contract_size));
+        return made(CryptoPerpetual::from(*spec, *base, *quote, *settlement, *contract_size));
     }
 }

@@ -171,10 +171,31 @@ if (ARROW_C_COMPILER)
     set(ARROW_C_COMPILER_ARG -DCMAKE_C_COMPILER=${ARROW_C_COMPILER})
 endif ()
 
+# Arrow's build, and those of its dependencies within it, each keep in their caches the tools
+# they found themselves by path, such as MSVC's linker and lib.exe, and never look for them
+# again: after the toolset is updated, they would go on with tools the update removed, the
+# compiler alone given anew. So a build of other tools than those it was made with starts over,
+# its configure step's stamps with it, so that it is configured again whatever else changed.
+set(ARROW_BINARY_DIR ${CMAKE_BINARY_DIR}/_deps/arrow-build)
+set(ARROW_TOOLCHAIN_FILE ${CMAKE_BINARY_DIR}/_deps/arrow-toolchain.txt)
+# One line, as file(WRITE) ends lines with CRLF on Windows, which file(READ) gives back.
+set(ARROW_TOOLCHAIN "${ARROW_C_COMPILER}|${ARROW_CXX_COMPILER}|${CMAKE_CXX_COMPILER_VERSION}|${CMAKE_LINKER}|${CMAKE_AR}")
+set(arrow_built_with)
+if (EXISTS ${ARROW_TOOLCHAIN_FILE})
+    file(READ ${ARROW_TOOLCHAIN_FILE} arrow_built_with)
+endif ()
+if (NOT arrow_built_with STREQUAL ARROW_TOOLCHAIN)
+    if (EXISTS ${ARROW_BINARY_DIR})
+        message(STATUS "Arrow: the toolchain changed, so it is built again from the start")
+    endif ()
+    file(REMOVE_RECURSE ${ARROW_BINARY_DIR} ${CMAKE_BINARY_DIR}/arrow_build-prefix)
+    file(WRITE ${ARROW_TOOLCHAIN_FILE} "${ARROW_TOOLCHAIN}")
+endif ()
+
 ExternalProject_Add(
         arrow_build
         SOURCE_DIR ${arrow_SOURCE_DIR}/cpp
-        BINARY_DIR ${CMAKE_BINARY_DIR}/_deps/arrow-build
+        BINARY_DIR ${ARROW_BINARY_DIR}
         INSTALL_DIR ${ARROW_INSTALL_DIR}
         DOWNLOAD_COMMAND "" # step 1 did
         UPDATE_COMMAND ""

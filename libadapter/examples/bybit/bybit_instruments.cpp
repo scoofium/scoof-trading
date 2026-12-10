@@ -2,7 +2,7 @@
 // each category.
 //
 // Usage: bybit_instruments [--symbol SYMBOL] [category ...]
-//   categories: linear, spot (inverse contracts and options are not modelled)
+//   categories: linear, spot (dated futures, inverse contracts and options are not modelled)
 //   defaults:   --symbol BTCUSDT linear spot
 
 #include <expected>
@@ -40,11 +40,7 @@ namespace {
             if constexpr (std::is_same_v<Kind, scoof::CurrencyPair>) {
                 std::println("{}: spot, {} for {}", spec.id().value(), kind.base_currency().symbol(), kind.quote_currency().symbol());
             } else {
-                std::println("{}: linear {}, settled in {}", spec.id().value(), std::is_same_v<Kind, scoof::CryptoPerpetual> ? "perpetual" : "future",
-                             kind.settlement_currency().symbol());
-                if constexpr (std::is_same_v<Kind, scoof::CryptoFuture>) {
-                    std::println("  expires at {} ms", kind.expiration().since_epoch().count());
-                }
+                std::println("{}: linear perpetual, settled in {}", spec.id().value(), kind.settlement_currency().symbol());
             }
             print_spec(spec, kind.quote_currency());
         }, instrument);

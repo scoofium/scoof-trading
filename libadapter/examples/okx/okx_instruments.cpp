@@ -1,9 +1,9 @@
 // Loads OKX's instrument lists into the model's registries and prints what one or more
-// instruments are, with what a contract of each linear swap and future is worth.
+// instruments are, with what a contract of each linear swap is worth.
 //
 // Usage: okx_instruments [--id INST_ID ...] [type ...]
-//   types:    spot, swap, futures (margin is spot again; options are not modelled yet)
-//   defaults: --id BTC-USDT --id BTC-USDT-SWAP --id BTC-USD-SWAP spot swap futures
+//   types:    spot, swap (margin is spot again; dated futures and options are not modelled)
+//   defaults: --id BTC-USDT --id BTC-USDT-SWAP --id BTC-USD-SWAP spot swap
 
 #include <algorithm>
 #include <cctype>
@@ -42,11 +42,7 @@ namespace {
             if constexpr (std::is_same_v<Kind, scoof::CurrencyPair>) {
                 std::println("{}: spot, {} for {}", spec.id().value(), kind.base_currency().symbol(), kind.quote_currency().symbol());
             } else {
-                std::println("{}: linear {}, settled in {}", spec.id().value(), std::is_same_v<Kind, scoof::CryptoPerpetual> ? "swap" : "future",
-                             kind.settlement_currency().symbol());
-                if constexpr (std::is_same_v<Kind, scoof::CryptoFuture>) {
-                    std::println("  expires at {} ms", kind.expiration().since_epoch().count());
-                }
+                std::println("{}: linear swap, settled in {}", spec.id().value(), kind.settlement_currency().symbol());
                 // OKX sizes contracts; the model sizes them in the base currency.
                 std::println("  a contract is {} {}: sizes below are in {}", kind.contract_size(), kind.base_currency().symbol(), kind.base_currency().symbol());
             }
@@ -70,10 +66,10 @@ int main(const int argc, char** argv) {
         const std::string_view arg = argv[i];
         if (arg == "--id" && i + 1 < argc) {
             ids.emplace_back(argv[++i]);
-        } else if (const auto type = inst_type(arg); type && *type != api::InstType::Margin && *type != api::InstType::Option) {
+        } else if (const auto type = inst_type(arg); type && (*type == api::InstType::Spot || *type == api::InstType::Swap)) {
             types.push_back(*type);
         } else {
-            std::println(stderr, "usage: okx_instruments [--id INST_ID ...] [spot|swap|futures ...]");
+            std::println(stderr, "usage: okx_instruments [--id INST_ID ...] [spot|swap ...]");
             return 2;
         }
     }
@@ -81,7 +77,7 @@ int main(const int argc, char** argv) {
         ids = {"BTC-USDT", "BTC-USDT-SWAP", "BTC-USD-SWAP"};
     }
     if (types.empty()) {
-        types = {api::InstType::Spot, api::InstType::Swap, api::InstType::Futures};
+        types = {api::InstType::Spot, api::InstType::Swap};
     }
 
     const scoof::io::IOContext context;

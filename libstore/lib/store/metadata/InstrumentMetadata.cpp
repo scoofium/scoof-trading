@@ -1,7 +1,5 @@
 #include "store/metadata/InstrumentMetadata.h"
 
-#include <chrono>
-#include <cstdint>
 #include <format>
 #include <string>
 #include <type_traits>
@@ -13,8 +11,6 @@
 #include "model/domain/Money.h"
 #include "model/domain/Price.h"
 #include "model/domain/Quantity.h"
-#include "model/domain/Timestamp.h"
-#include "model/instrument/CryptoFuture.h"
 #include "model/instrument/CryptoPerpetual.h"
 #include "model/instrument/CurrencyPair.h"
 #include "model/instrument/InstrumentSpec.h"
@@ -123,19 +119,6 @@ namespace scoof::store {
                 }
                 return *currency;
             }
-
-            [[nodiscard]]
-            std::expected<VenueTime, StoreError> time(const std::string_view name) const {
-                const auto value = text(name);
-                if (!value) {
-                    return std::unexpected(value.error());
-                }
-                const auto milliseconds = whole_number<std::int64_t>(*value);
-                if (!milliseconds) {
-                    return std::unexpected(invalid(name, std::format("'{}' is no time in milliseconds", *value)));
-                }
-                return VenueTime(std::chrono::milliseconds(*milliseconds));
-            }
         };
 
         // The spec every kind has.
@@ -177,10 +160,9 @@ namespace scoof::store {
         writer.put("kind", std::visit([]<typename K>(const K&) -> std::string {
                        if constexpr (std::is_same_v<K, CurrencyPair>) {
                            return "pair";
-                       } else if constexpr (std::is_same_v<K, CryptoPerpetual>) {
-                           return "perpetual";
                        } else {
-                           return "future";
+                           static_assert(std::is_same_v<K, CryptoPerpetual>);
+                           return "perpetual";
                        }
                    }, instrument));
         writer.put("id", std::string(spec.id().value()));
@@ -196,10 +178,6 @@ namespace scoof::store {
             if constexpr (!std::is_same_v<K, CurrencyPair>) {
                 writer.put_currency("settlement_currency", kind.settlement_currency());
                 writer.put("contract_size", std::format("{}", kind.contract_size()));
-            }
-            if constexpr (std::is_same_v<K, CryptoFuture>) {
-                writer.put("activation", std::format("{}", kind.activation().since_epoch().count()));
-                writer.put("expiration", std::format("{}", kind.expiration().since_epoch().count()));
             }
         }, instrument);
         return std::move(writer.metadata);
@@ -244,8 +222,12 @@ namespace scoof::store {
             }
             return std::optional<Instrument>(*pair);
         }
-        if (*kind != "perpetual" && *kind != "future") {
-            return std::unexpected(invalid("kind", std::format("'{}', not pair, perpetual or future", *kind)));
+        // Dated futures were written once, of kind "future": the model no longer takes them.
+        if (*kind == "future") {
+            return std::unexpected(invalid("kind", "'future', a dated future, which the model does not take"));
+        }
+        if (*kind != "perpetual") {
+            return std::unexpected(invalid("kind", std::format("'{}', not pair or perpetual", *kind)));
         }
         const auto settlement = reader.currency("settlement_currency");
         if (!settlement) {
@@ -255,26 +237,11 @@ namespace scoof::store {
         if (!contract_size) {
             return std::unexpected(contract_size.error());
         }
-        if (*kind == "perpetual") {
-            const auto perpetual = CryptoPerpetual::from(*spec, *base, *quote, *settlement, *contract_size);
-            if (!perpetual) {
-                return std::unexpected(invalid("settlement_currency", "the model refuses it: of other than the quote currency, or of a contract size of zero"));
-            }
-            return std::optional<Instrument>(*perpetual);
+        const auto perpetual = CryptoPerpetual::from(*spec, *base, *quote, *settlement, *contract_size);
+        if (!perpetual) {
+            return std::unexpected(invalid("settlement_currency", "the model refuses it: of other than the quote currency, or of a contract size of zero"));
         }
-        const auto activation = reader.time("activation");
-        if (!activation) {
-            return std::unexpected(activation.error());
-        }
-        const auto expiration = reader.time("expiration");
-        if (!expiration) {
-            return std::unexpected(expiration.error());
-        }
-        const auto future = CryptoFuture::from(*spec, *base, *quote, *settlement, *activation, *expiration, *contract_size);
-        if (!future) {
-            return std::unexpected(invalid("expiration", "the model refuses it: before its activation, of other than the quote currency, or of a contract size of zero"));
-        }
-        return std::optional<Instrument>(*future);
+        return std::optional<Instrument>(*perpetual);
     }
 
     std::expected<std::optional<Instrument>, StoreError> read_instrument(const std::filesystem::path& path) {

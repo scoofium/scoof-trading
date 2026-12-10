@@ -12,15 +12,15 @@
 namespace scoof::store {
     // An instrument, as the metadata of a Parquet file of its data, so that the file says what
     // it is of as the venue listed it when it was written: its tick and lot sizes, its limits,
-    // its currencies, of a contract its contract size, of a future its dates. A backtest of the
-    // file then needs no list of the venue's instruments beside it, nor the venue's own reader
-    // of one.
+    // its currencies, of a perpetual its contract size. A backtest of the file then needs no
+    // list of the venue's instruments beside it, nor the venue's own reader of one.
     //
     // A key each, under INSTRUMENT_METADATA_PREFIX, so that any reader of Parquet's shows them
     // as they are, pyarrow's read_metadata() among them:
     //
     //   scoof.instrument.version             1, of the keys as they are here
-    //   scoof.instrument.kind                pair, perpetual or future
+    //   scoof.instrument.kind                pair or perpetual; "future", of a dated future
+    //                                         written once, is refused
     //   scoof.instrument.id                  BTCUSDT-LINEAR.BYBIT
     //   scoof.instrument.price_increment     0.10, at its precision: every digit is kept
     //   scoof.instrument.size_increment      0.001
@@ -29,10 +29,8 @@ namespace scoof::store {
     //   scoof.instrument.max_market_quantity 500.000
     //   scoof.instrument.min_notional        5
     //   scoof.instrument.base_currency       BTC, with base_currency_precision 8; so quote_,
-    //                                         and settlement_, of a contract
-    //   scoof.instrument.contract_size       1, of a contract
-    //   scoof.instrument.activation          of a future, in milliseconds since the epoch;
-    //   scoof.instrument.expiration          so its expiration
+    //                                         and settlement_, of a perpetual
+    //   scoof.instrument.contract_size       1, of a perpetual
     inline constexpr std::string_view INSTRUMENT_METADATA_PREFIX = "scoof.instrument.";
     inline constexpr std::string_view INSTRUMENT_METADATA_VERSION = "1";
 

@@ -28,7 +28,6 @@ namespace {
     using scoof::adapter::okx::quantity_of;
     using scoof::https::HttpsResponse;
     using scoof::https::HttpsResult;
-    using namespace std::chrono_literals;
 
     using Outcome = std::expected<InstrumentLoadSummary, InstrumentLoadError>;
 
@@ -75,10 +74,10 @@ namespace {
 TEST_F(OkxInstrumentLoaderTest, LoadsEachTypeIntoTheRegistries) {
     const auto outcome = load({api::InstType::Spot, api::InstType::Swap, api::InstType::Futures, api::InstType::Option});
     ASSERT_TRUE(outcome);
-    EXPECT_EQ(outcome->loaded, 3u);
-    EXPECT_EQ(outcome->skipped, 3u); // the test instrument, the inverse swap and the option
+    EXPECT_EQ(outcome->loaded, 2u);
+    EXPECT_EQ(outcome->skipped, 4u); // the test instrument, the inverse swap, the dated future and the option
     EXPECT_EQ(targets.size(), 4u);
-    EXPECT_EQ(instruments.size(), 3u);
+    EXPECT_EQ(instruments.size(), 2u);
     EXPECT_NE(currencies.find("BTC"), nullptr);
     EXPECT_NE(currencies.find("USDT"), nullptr);
     EXPECT_NE(currencies.find("USD"), nullptr);
@@ -121,13 +120,13 @@ TEST_F(OkxInstrumentLoaderTest, InverseContractsAreSkipped) {
     EXPECT_EQ(instruments.find("BTC-USD-SWAP.OKX"), nullptr);
 }
 
-TEST_F(OkxInstrumentLoaderTest, FuturesExpire) {
-    ASSERT_TRUE(load({api::InstType::Futures}));
-    const auto& future = find<scoof::CryptoFuture>("BTC-USDT-250328.OKX");
-    EXPECT_EQ(future.activation(), 1727424000000ms);
-    EXPECT_EQ(future.expiration(), 1743148800000ms);
-    EXPECT_EQ(future.spec().size_increment(), Quantity(1, 3));
-    EXPECT_EQ(future.contract_size(), Quantity(1, 2));
+TEST_F(OkxInstrumentLoaderTest, DatedFuturesAreUnsupported) {
+    // A linear one, which would be sized as a swap is, but nothing would settle it.
+    const auto outcome = load({api::InstType::Futures});
+    ASSERT_TRUE(outcome);
+    EXPECT_EQ(outcome->loaded, 0u);
+    EXPECT_EQ(outcome->skipped, 1u);
+    EXPECT_EQ(instruments.find("BTC-USDT-250328.OKX"), nullptr);
 }
 
 TEST_F(OkxInstrumentLoaderTest, FailuresSayWhereAndWhy) {

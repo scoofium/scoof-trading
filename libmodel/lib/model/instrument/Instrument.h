@@ -6,14 +6,13 @@
 #include "model/domain/Currency.h"
 #include "model/domain/Quantity.h"
 
-#include "model/instrument/CryptoFuture.h"
 #include "model/instrument/CryptoPerpetual.h"
 #include "model/instrument/CurrencyPair.h"
 #include "model/instrument/InstrumentSpec.h"
 
 namespace scoof {
     // Any instrument; each kind holds an InstrumentSpec, see spec_of().
-    using Instrument = std::variant<CurrencyPair, CryptoPerpetual, CryptoFuture>;
+    using Instrument = std::variant<CurrencyPair, CryptoPerpetual>;
 
     // What every kind of instrument has.
     [[nodiscard]]

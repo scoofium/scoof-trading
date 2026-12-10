@@ -26,7 +26,7 @@ namespace scoof::adapter::okx::test {
          "maxLmtSz":"1000000","maxMktSz":"5000","minSz":"1","optType":"","quoteCcy":"","settleCcy":"BTC","state":"live",
          "stk":"","tickSz":"0.1","uly":"BTC-USD"}]})";
 
-    // BTC-USDT-250328, a linear future like the swap.
+    // BTC-USDT-250328, a linear future like the swap, which the model does not take.
     inline constexpr std::string_view FUTURES_INSTRUMENTS = R"({"code":"0","msg":"","data":[
         {"alias":"quarter","baseCcy":"","category":"1","ctMult":"1","ctType":"linear","ctVal":"0.01","ctValCcy":"BTC",
          "expTime":"1743148800000","instFamily":"BTC-USDT","instId":"BTC-USDT-250328","instType":"FUTURES","lever":"100",

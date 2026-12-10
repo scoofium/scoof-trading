@@ -78,11 +78,12 @@ namespace scoof::adapter::binance::details {
             case api::ContractType::TradifiPerpetual:
             case api::ContractType::PerpetualDelivering: // a perpetual being delisted, at its delivery date
                 return made(CryptoPerpetual::from(*spec, *base, *quote, *settlement));
+            // Dated futures are not modelled: nothing would settle them at their delivery.
             case api::ContractType::CurrentMonth:
             case api::ContractType::NextMonth:
             case api::ContractType::CurrentQuarter:
             case api::ContractType::NextQuarter:
-                return made(CryptoFuture::from(*spec, *base, *quote, *settlement, info.onboard_date, info.delivery_date));
+                return std::unexpected(SkipReason::unsupported);
         }
         return std::unexpected(SkipReason::invalid);
     }
