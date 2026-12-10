@@ -158,3 +158,38 @@ TEST(ResultFilesTest, ADirectoryThatCannotBeMadeIsSaid) {
     EXPECT_EQ(refused.error().errc, scoof::sim::ResultsErrc::unwritable_directory);
     std::filesystem::remove(blocker);
 }
+
+TEST(ResultFilesTest, AFileThatCannotBeWrittenLeavesTheResultsBeforeAsTheyWere) {
+    // A run's results, and a directory in the way of the next one's curve, as a full disk would
+    // fail it midway: neither of the files before is replaced, nor cut short.
+    const auto directory = std::filesystem::temp_directory_path() / std::format("libsim_results_{:08x}", std::random_device{}());
+    std::filesystem::create_directories(directory / "equity.csv.part");
+    std::ofstream(directory / "trades.csv", std::ios::binary) << "the trades before\n";
+    std::ofstream(directory / "equity.csv", std::ios::binary) << "the curve before\n";
+    scoof::sim::BacktestResult result;
+    result.trades = {trip(1000, 100, 10s)};
+
+    const auto refused = scoof::sim::write_results(directory, result);
+    ASSERT_FALSE(refused);
+    EXPECT_EQ(refused.error().errc, scoof::sim::ResultsErrc::unwritable_file);
+    EXPECT_EQ(contents_of(directory / "trades.csv"), "the trades before\n");
+    EXPECT_EQ(contents_of(directory / "equity.csv"), "the curve before\n");
+    EXPECT_FALSE(std::filesystem::exists(directory / "trades.csv.part")); // given up, not left behind
+    EXPECT_TRUE(std::filesystem::is_directory(directory / "equity.csv.part")); // not its to remove
+    std::filesystem::remove_all(directory);
+}
+
+TEST(ResultFilesTest, ResultsThereAlreadyAreReplaced) {
+    const auto directory = std::filesystem::temp_directory_path() / std::format("libsim_results_{:08x}", std::random_device{}());
+    std::filesystem::create_directories(directory);
+    std::ofstream(directory / "trades.csv", std::ios::binary) << "the trades before\n";
+    std::ofstream(directory / "equity.csv", std::ios::binary) << "the curve before\n";
+
+    const auto written = scoof::sim::write_results(directory, scoof::sim::BacktestResult{});
+    ASSERT_TRUE(written) << written.error().detail;
+    EXPECT_EQ(contents_of(directory / "trades.csv"), "instrument,side,quantity,opened_ms,closed_ms,opened,closed,entry_price,exit_price,profit,commission,net,fills,open\n");
+    EXPECT_EQ(contents_of(directory / "equity.csv"), "venue,ts_ms,time,currency,balance,equity\n");
+    EXPECT_FALSE(std::filesystem::exists(directory / "trades.csv.part"));
+    EXPECT_FALSE(std::filesystem::exists(directory / "equity.csv.part"));
+    std::filesystem::remove_all(directory);
+}
