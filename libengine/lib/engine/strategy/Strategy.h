@@ -290,11 +290,7 @@ namespace scoof {
             if (!order) {
                 return std::unexpected(ExecutionEngineError::InvalidOrder);
             }
-            const auto submitted = _context.execution.submit(std::move(*order), _id);
-            if (!submitted) {
-                return std::unexpected(submitted.error());
-            }
-            return params.client_order_id;
+            return _context.execution.submit(std::move(*order), _id).transform([&] { return params.client_order_id; });
         }
 
         OrderResult market(const InstrumentId& instrument, const OrderSide side, const Quantity quantity, const bool reduce_only = false) {

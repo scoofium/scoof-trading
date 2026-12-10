@@ -636,6 +636,13 @@ Conventions visible across the code:
   `[[nodiscard]]`, of this repository or of another library (`std::filesystem::remove()`,
   Asio's, GLFW's, ImGui's), is called bare, without the cast: there is nothing for it to
   silence, and the compiler says when that changes.
+- A `std::expected` or a `std::optional` turned into another in one step goes through its own
+  `transform()` (the value), `transform_error()` (the error, as one of this layer's type),
+  `and_then()` (a step that may fail in turn, of the same error) or `or_else()` / `value_or()`
+  (what stands in for it): `return parse(text).transform(to_price);`, not a test and a return of
+  its error. What is made of several results, or must leave the function or the loop on the
+  way (a `continue`, a count, a report), tests each and returns early, as nesting lambdas to
+  carry the results before would hide what it is made of; there is no portable `?` to shorten it.
 - Library code calls the `std::filesystem` functions that take a `std::error_code`, never those
   that throw: an error is a `std::expected` (see the conventions above), and an exception from
   deep in a reader is a crash, not something to tell. Tests may use the throwing ones.

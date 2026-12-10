@@ -352,10 +352,6 @@ namespace scoof::store::details {
     }
 
     std::expected<bool, StoreError> ParquetRows::flag(const std::size_t column) const {
-        const auto value = value_of(column);
-        if (!value) {
-            return std::unexpected(value.error());
-        }
-        return static_cast<const arrow::BooleanArray&>(*value->array).Value(value->index);
+        return value_of(column).transform([](const auto& value) { return static_cast<const arrow::BooleanArray&>(*value.array).Value(value.index); });
     }
 }

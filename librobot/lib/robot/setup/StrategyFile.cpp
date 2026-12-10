@@ -122,10 +122,9 @@ namespace scoof::robot {
         if (file.bad()) {
             return std::unexpected(OptionError{OptionErrc::unreadable_file, std::format("{} cannot be read", path.string())});
         }
-        auto options = parse_strategy_json(text);
-        if (!options) {
-            return std::unexpected(OptionError{options.error().errc, std::format("{}: {}", path.string(), options.error().detail)});
-        }
-        return options;
+        return parse_strategy_json(text).transform_error([&](OptionError error) {
+            error.detail = std::format("{}: {}", path.string(), error.detail);
+            return error;
+        });
     }
 }

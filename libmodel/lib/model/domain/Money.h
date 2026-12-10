@@ -28,11 +28,9 @@ namespace scoof {
         if (precision >= PRECISION_LIMIT || !details::checked_mul(details::magnitude(price.raw()), quantity.raw(), product)) {
             return std::nullopt;
         }
-        const auto raw = details::with_sign<SignedFixedValue>(product, price.raw() < 0);
-        if (!raw) {
-            return std::nullopt;
-        }
-        return Money(*raw, static_cast<FixedPrecision>(precision));
+        return details::with_sign<SignedFixedValue>(product, price.raw() < 0).transform([precision](const SignedFixedValue raw) {
+            return Money(raw, static_cast<FixedPrecision>(precision));
+        });
     }
 
     // Exact: 65000.00 times 0.00150000 is 97.5000000000, at the sum of the two precisions;

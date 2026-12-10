@@ -16,11 +16,9 @@ namespace scoof::store {
         // A first row group of deletes alone would set the size column's scale by them.
         options.scales.try_emplace(CString<>(field_name<BookRow>("price")), price_precision);
         options.scales.try_emplace(CString<>(field_name<BookRow>("size")), size_precision);
-        auto writer = ParquetWriter<BookRow>::create(path, std::move(options));
-        if (!writer) {
-            return std::unexpected(std::move(writer.error()));
-        }
-        return BookWriter(std::move(*writer), price_precision, size_precision);
+        return ParquetWriter<BookRow>::create(path, std::move(options)).transform([&](ParquetWriter<BookRow>&& writer) {
+            return BookWriter(std::move(writer), price_precision, size_precision);
+        });
     }
 
     BookWriter::BookWriter(ParquetWriter<BookRow> writer, const FixedPrecision price_precision, const FixedPrecision size_precision) noexcept:

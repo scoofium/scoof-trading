@@ -63,12 +63,9 @@ namespace scoof {
                 return std::nullopt;
             }
             // (bid + ask) / 2 one digit finer is (bid + ask) * 5.
-            const auto sum = checked_add(bid(), ask());
-            const auto mid = sum ? checked_mul(*sum, 5) : std::nullopt;
-            if (!mid) {
-                return std::nullopt;
-            }
-            return Price(mid->raw(), static_cast<FixedPrecision>(_price_precision + 1));
+            return checked_add(bid(), ask())
+                .and_then([](const Price sum) { return checked_mul(sum, 5); })
+                .transform([this](const Price mid) { return Price(mid.raw(), static_cast<FixedPrecision>(_price_precision + 1)); });
         }
 
         [[nodiscard]]

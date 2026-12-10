@@ -71,12 +71,14 @@ namespace {
         if (options.log.empty()) {
             return std::make_unique<AsyncReporter>(std::make_unique<scoof::output::StdoutSink>(), AsyncReporter::Options{.least = least});
         }
-        auto file = scoof::output::FileSink::open(options.log, scoof::output::FileMode::Append);
-        if (!file) {
-            return std::unexpected(scoof::robot::OptionError{scoof::robot::OptionErrc::unwritable_file, std::format("--log {}: {}", options.log, file.error().message())});
-        }
-        return std::make_unique<AsyncReporter>(std::move(*file),
-                                               AsyncReporter::Options{.least = least, .errors = AsyncReporter::Errors::stderr_and_sink, .stamped = true});
+        return scoof::output::FileSink::open(options.log, scoof::output::FileMode::Append)
+            .transform([&](auto&& file) {
+                return std::make_unique<AsyncReporter>(std::forward<decltype(file)>(file),
+                                                       AsyncReporter::Options{.least = least, .errors = AsyncReporter::Errors::stderr_and_sink, .stamped = true});
+            })
+            .transform_error([&](const auto& error) {
+                return scoof::robot::OptionError{scoof::robot::OptionErrc::unwritable_file, std::format("--log {}: {}", options.log, error.message())};
+            });
     }
 
     // The value of the environment variable `name`, or empty when it is not set.

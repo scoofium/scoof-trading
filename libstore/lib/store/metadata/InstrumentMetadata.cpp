@@ -91,11 +91,7 @@ namespace scoof::store {
                 if (!find(name)) {
                     return std::optional<F>{};
                 }
-                auto value = decimal<F>(name);
-                if (!value) {
-                    return std::unexpected(value.error());
-                }
-                return std::optional<F>(*value);
+                return decimal<F>(name).transform([](const F value) { return std::optional(value); });
             }
 
             [[nodiscard]]
@@ -249,10 +245,9 @@ namespace scoof::store {
         if (!metadata) {
             return std::unexpected(metadata.error());
         }
-        auto instrument = instrument_from_metadata(*metadata);
-        if (!instrument) {
-            return std::unexpected(StoreError{instrument.error().errc, std::format("{}: {}", path.string(), instrument.error().detail)});
-        }
-        return instrument;
+        return instrument_from_metadata(*metadata).transform_error([&](StoreError error) {
+            error.detail = std::format("{}: {}", path.string(), error.detail);
+            return error;
+        });
     }
 }

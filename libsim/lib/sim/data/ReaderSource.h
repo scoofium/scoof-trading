@@ -29,11 +29,7 @@ namespace scoof::sim {
 
         [[nodiscard]]
         std::optional<Data> next() override {
-            auto item = _reader.next();
-            if (!item) {
-                return std::nullopt;
-            }
-            return Data(std::move(*item));
+            return _reader.next().transform([](auto&& item) { return Data(std::forward<decltype(item)>(item)); });
         }
 
         [[nodiscard]]

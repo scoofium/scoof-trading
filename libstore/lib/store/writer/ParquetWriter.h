@@ -48,11 +48,9 @@ namespace scoof::store {
         // Opens `path` to write; one already there is replaced.
         [[nodiscard]]
         static std::expected<ParquetWriter, StoreError> create(const std::filesystem::path& path, ParquetWriterOptions options = {}) {
-            auto sink = details::ParquetSink::create(path, columns(), std::move(options));
-            if (!sink) {
-                return std::unexpected(std::move(sink.error()));
-            }
-            return ParquetWriter(std::move(*sink));
+            return details::ParquetSink::create(path, columns(), std::move(options)).transform([](std::unique_ptr<details::ParquetSink>&& sink) {
+                return ParquetWriter(std::move(sink));
+            });
         }
 
         ParquetWriter(ParquetWriter&&) noexcept = default;

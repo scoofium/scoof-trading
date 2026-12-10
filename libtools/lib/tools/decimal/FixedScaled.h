@@ -35,11 +35,8 @@ namespace scoof {
             const auto small_numerator = numerator.narrow();
             const auto small_divisor = divisor.narrow();
             const auto magnitude = small_numerator && small_divisor ? std::optional(divide_half_up(*small_numerator, *small_divisor)) : divide_half_up(numerator, divisor);
-            const auto raw = magnitude ? with_sign<Raw>(*magnitude, negative) : std::nullopt;
-            if (!raw) {
-                return std::nullopt;
-            }
-            return R(*raw, precision);
+            return magnitude.and_then([negative](const FixedValue value) { return with_sign<Raw>(value, negative); })
+                .transform([precision](const Raw raw) { return R(raw, precision); });
         }
     }
 

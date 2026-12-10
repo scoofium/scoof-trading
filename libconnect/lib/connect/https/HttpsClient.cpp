@@ -25,11 +25,12 @@ namespace scoof::https {
         if (!options.tls) {
             return HttpsClient(std::make_shared<detail::Session>(impl, std::move(endpoint), std::move(options), nullptr));
         }
-        auto tls = boost::asio::use_service<tls::TlsCache>(impl.io).get(options.ca_certificates);
-        if (!tls) {
-            return std::unexpected(make_error_code(tls::to_errc<errc>(tls.error().failure)));
-        }
-        return HttpsClient(std::make_shared<detail::Session>(impl, std::move(endpoint), std::move(options), std::move(*tls)));
+        return boost::asio::use_service<tls::TlsCache>(impl.io)
+            .get(options.ca_certificates)
+            .transform([&](auto&& ssl) {
+                return HttpsClient(std::make_shared<detail::Session>(impl, std::move(endpoint), std::move(options), std::forward<decltype(ssl)>(ssl)));
+            })
+            .transform_error([](const auto& error) { return make_error_code(tls::to_errc<errc>(error.failure)); });
     }
 
     void HttpsClient::request(HttpsRequest request, HttpsHandler handler) const {

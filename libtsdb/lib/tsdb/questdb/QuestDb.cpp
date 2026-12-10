@@ -22,12 +22,11 @@ namespace scoof::tsdb::questdb {
 
     std::expected<std::unique_ptr<TableMaker>, std::error_code> QuestDb::table_maker(const io::IOContext& home, const ilp::IlpEndpoint& endpoint,
                                                                                      const ilp::IlpOptions& options) const {
-        auto client = https::HttpsClient::create(home, {.host = endpoint.host, .port = endpoint.port},
-                                                 {.tls = options.tls, .connect_timeout = options.connect_timeout, .request_timeout = options.request_timeout,
-                                                  .ca_certificates = options.ca_certificates});
-        if (!client) {
-            return std::unexpected(client.error());
-        }
-        return std::make_unique<ExecTableMaker>(std::move(*client), ilp::ilp_authorization(options), _options);
+        return https::HttpsClient::create(home, {.host = endpoint.host, .port = endpoint.port},
+                                          {.tls = options.tls, .connect_timeout = options.connect_timeout, .request_timeout = options.request_timeout,
+                                           .ca_certificates = options.ca_certificates})
+            .transform([&](https::HttpsClient&& client) -> std::unique_ptr<TableMaker> {
+                return std::make_unique<ExecTableMaker>(std::move(client), ilp::ilp_authorization(options), _options);
+            });
     }
 }

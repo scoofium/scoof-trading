@@ -25,10 +25,6 @@ namespace scoof::store {
     }
 
     std::expected<std::optional<BarType>, StoreError> read_bar_type(const std::filesystem::path& path) {
-        const auto metadata = read_file_metadata(path);
-        if (!metadata) {
-            return std::unexpected(metadata.error());
-        }
-        return bar_type_from_metadata(*metadata);
+        return read_file_metadata(path).and_then(bar_type_from_metadata);
     }
 }

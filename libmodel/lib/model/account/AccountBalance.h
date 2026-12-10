@@ -31,11 +31,7 @@ namespace scoof {
             if (!valid(currency, free, locked)) {
                 return std::nullopt;
             }
-            const auto total = checked_add(free, locked);
-            if (!total) {
-                return std::nullopt;
-            }
-            return AccountBalance(currency, total->raw(), locked.raw());
+            return checked_add(free, locked).transform([&](const Money total) { return AccountBalance(currency, total.raw(), locked.raw()); });
         }
 
         [[nodiscard]]

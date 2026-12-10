@@ -137,11 +137,10 @@ namespace scoof::robot {
         template<typename Source, typename Reader, typename Columns, typename... Stats>
         [[nodiscard]]
         std::expected<std::unique_ptr<BacktestData>, store::StoreError> source_of(Replayed& files, Columns columns, Stats&... stats) {
-            auto reader = store::ChainedReader<Reader, Columns>::open(files.paths, std::move(columns));
-            if (!reader) {
-                return std::unexpected(std::move(reader.error()));
-            }
-            return std::make_unique<Source>(Files<Reader, Columns>(std::move(*reader), files.read), stats...);
+            using Chained = store::ChainedReader<Reader, Columns>;
+            return Chained::open(files.paths, std::move(columns)).transform([&](Chained&& reader) -> std::unique_ptr<BacktestData> {
+                return std::make_unique<Source>(Files<Reader, Columns>(std::move(reader), files.read), stats...);
+            });
         }
 
         // Currencies are kept to hundred-millionths, as the venues' are.

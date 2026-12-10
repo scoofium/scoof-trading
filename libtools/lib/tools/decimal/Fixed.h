@@ -83,11 +83,7 @@ namespace scoof {
             if (!magnitude || *magnitude > static_cast<FixedValue>(std::numeric_limits<Raw>::max())) {
                 return std::nullopt;
             }
-            const auto raw = details::with_sign<Raw>(*magnitude, negative);
-            if (!raw) {
-                return std::nullopt;
-            }
-            return Fixed(*raw, precision);
+            return details::with_sign<Raw>(*magnitude, negative).transform([precision](const Raw raw) { return Fixed(raw, precision); });
         }
 
         Raw _raw;

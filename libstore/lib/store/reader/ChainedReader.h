@@ -37,11 +37,9 @@ namespace scoof::store {
             if (paths.empty()) {
                 return std::unexpected(StoreError{StoreErrc::open_failed, "no file to read"});
             }
-            auto first = Reader::open(paths.front(), columns, context...);
-            if (!first) {
-                return std::unexpected(std::move(first.error()));
-            }
-            return ChainedReader(std::move(paths), std::move(columns), std::tuple<Context...>(std::move(context)...), std::move(*first));
+            return Reader::open(paths.front(), columns, context...).transform([&](Reader&& first) {
+                return ChainedReader(std::move(paths), std::move(columns), std::tuple<Context...>(std::move(context)...), std::move(first));
+            });
         }
 
         // The next item, of the file being read or of those after it; nothing once there is

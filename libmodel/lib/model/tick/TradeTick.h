@@ -31,11 +31,7 @@ namespace scoof {
         // Nothing for a trade id that is empty, or longer than MAX_TRADE_ID_LEN.
         [[nodiscard]]
         static std::optional<TradeTick> from(const InstrumentId& instrument_id, const Price price, const Quantity size, const AggressorSide aggressor, const std::string_view trade_id, const VenueTime ts_venue, const LocalTime ts_local) noexcept {
-            const auto id = TradeId::from(trade_id);
-            if (!id) {
-                return std::nullopt;
-            }
-            return TradeTick(instrument_id, price, size, aggressor, *id, ts_venue, ts_local);
+            return TradeId::from(trade_id).transform([&](const TradeId& id) { return TradeTick(instrument_id, price, size, aggressor, id, ts_venue, ts_local); });
         }
 
         [[nodiscard]]

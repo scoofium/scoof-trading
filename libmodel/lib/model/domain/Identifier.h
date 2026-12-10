@@ -22,11 +22,7 @@ namespace scoof {
             if (value.empty()) {
                 return std::nullopt;
             }
-            const auto held = CString<N>::from(value);
-            if (!held) {
-                return std::nullopt;
-            }
-            return Identifier(*held);
+            return CString<N>::from(value).transform([](const CString<N>& held) { return Identifier(held); });
         }
 
         [[nodiscard]]

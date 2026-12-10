@@ -337,12 +337,9 @@ namespace scoof {
         if (const Position* position = _execution.position(order.instrument_id()); position != nullptr && position->is_open()) {
             (position->reduced_by(order.side()) ? opposite : same) = position->quantity();
         }
-        const auto pending = pending_on_side(order, leaves);
-        const auto total = pending ? checked_add(same, *pending) : std::nullopt;
-        if (!total) {
-            return std::nullopt;
-        }
-        return *total <= opposite ? zero : *total - opposite;
+        return pending_on_side(order, leaves)
+            .and_then([&](const Quantity pending) { return checked_add(same, pending); })
+            .transform([&](const Quantity total) { return total <= opposite ? zero : total - opposite; });
     }
 
     void RiskEngine::on_position(const Position& position) {

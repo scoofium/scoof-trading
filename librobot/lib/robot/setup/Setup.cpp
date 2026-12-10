@@ -24,17 +24,15 @@ namespace scoof::robot {
             }
         }
         StrategyValues values = strategy->resolve(options.params, default_instrument);
-        auto needs = strategy->needs(values);
-        if (!needs) {
-            return std::unexpected(needs.error());
-        }
-        return TradingPlan{
-            .strategy = strategy,
-            .params = std::move(values),
-            .instruments = std::move(needs->instruments),
-            .risk = std::move(needs->risk),
-            .venue_bars = needs->venue_bars,
-        };
+        return strategy->needs(values).transform([&](StrategyNeeds&& needs) {
+            return TradingPlan{
+                .strategy = strategy,
+                .params = std::move(values),
+                .instruments = std::move(needs.instruments),
+                .risk = std::move(needs.risk),
+                .venue_bars = needs.venue_bars,
+            };
+        });
     }
 
     std::expected<void, VenueError> set_up(Node& node, Venue& venue, const TradingPlan& plan, output::Reporter& reporter) {
