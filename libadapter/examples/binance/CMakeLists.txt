@@ -1,0 +1,11 @@
+add_executable(binance_instruments binance_instruments.cpp)
+strict_build_mode(binance_instruments)
+target_link_libraries(binance_instruments PRIVATE adapter_binance)
+
+add_executable(binance_stream binance_stream.cpp)
+strict_build_mode(binance_stream)
+target_link_libraries(binance_stream PRIVATE adapter_binance)
+
+add_executable(binance_feed binance_feed.cpp)
+strict_build_mode(binance_feed)
+target_link_libraries(binance_feed PRIVATE adapter_binance)
