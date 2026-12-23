@@ -33,6 +33,9 @@ namespace scoof::adapter::binance {
             return id ? binance_symbol(*id) : std::nullopt;
         }
 
+        // Not of a temporary, which would be gone before the symbol viewing it is read.
+        std::optional<std::string_view> symbol_of(std::optional<InstrumentId>&& id) = delete;
+
         bool served(const BarType& type) noexcept {
             return binance_symbol(type.instrument_id()) && kline_interval(type.spec());
         }
@@ -243,7 +246,8 @@ namespace scoof::adapter::binance {
     }
 
     bool MarketFeed::request_trades(const std::string_view instrument_id, const HistoryQuery query, HistoryDone<TradeTick> done) {
-        const auto symbol = symbol_of(InstrumentId::from(instrument_id));
+        const auto id = InstrumentId::from(instrument_id);
+        const auto symbol = symbol_of(id);
         if (!symbol) {
             return false;
         }
