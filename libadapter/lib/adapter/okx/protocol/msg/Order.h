@@ -7,9 +7,7 @@
 #include "adapter/okx/protocol/enums/InstType.h"
 #include "adapter/okx/protocol/enums/OrderState.h"
 #include "adapter/okx/protocol/enums/OrderType.h"
-#include "adapter/okx/protocol/enums/PositionSide.h"
 #include "adapter/okx/protocol/enums/Side.h"
-#include "adapter/okx/protocol/enums/TradeMode.h"
 #include "adapter/okx/protocol/msg/Push.h"
 #include "tools/protocol/DecimalText.h"
 
@@ -26,11 +24,7 @@ namespace scoof::okx {
         protocol::Decimal size{0, 0};
         OrderType ord_type = OrderType::Limit;
         Side side = Side::Buy;
-        std::optional<PositionSide> pos_side; // absent for spot
-        TradeMode td_mode = TradeMode::Cash;
         OrderState state = OrderState::Live;
-        protocol::Decimal acc_fill_size{0, 0};
-        std::optional<protocol::Decimal> avg_price;
 
         // The fill this push reports, if any.
         std::string trade_id;
@@ -41,10 +35,6 @@ namespace scoof::okx {
         std::optional<std::chrono::milliseconds> fill_time;
         std::string exec_type; // "T" taker, "M" maker; empty without a fill
 
-        std::optional<protocol::Decimal> fee; // all fills', negative when charged
-        std::string fee_ccy;
-        std::optional<protocol::Decimal> pnl;
-        std::optional<protocol::Decimal> leverage;
         bool reduce_only = false;
         std::chrono::milliseconds created_time{};
         std::chrono::milliseconds updated_time{};

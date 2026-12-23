@@ -23,13 +23,10 @@ protected:
 TEST_F(BinanceWSParserTest, AggTrade) {
     const auto trade = parse_as<binance::AggTrade>(parser, R"({"e":"aggTrade","E":1796204246620,"s":"BTCUSDT","a":3562474692,
         "p":"59800.00","q":"0.001","nq":"0.001","f":8370897045,"l":8370897045,"T":1796204246619,"m":true,"st":1})");
-    EXPECT_EQ(trade.event_time, 1796204246620ms);
     EXPECT_EQ(trade.symbol, "BTCUSDT");
     EXPECT_EQ(trade.id, 3562474692u);
     expect_decimal(trade.price, 5980000, 2);
     expect_decimal(trade.quantity, 1, 3);
-    EXPECT_EQ(trade.first_trade_id, 8370897045u);
-    EXPECT_EQ(trade.last_trade_id, 8370897045u);
     EXPECT_EQ(trade.time, 1796204246619ms);
     EXPECT_TRUE(trade.buyer_maker);
 }
@@ -37,7 +34,6 @@ TEST_F(BinanceWSParserTest, AggTrade) {
 TEST_F(BinanceWSParserTest, BookTicker) {
     const auto ticker = parse_as<binance::BookTicker>(parser, R"({"e":"bookTicker","u":400900217,"E":1568014460893,"T":1568014460891,
         "s":"BNBUSDT","b":"25.35190000","B":"31.21000000","a":"25.36520000","A":"40.66000000"})");
-    EXPECT_EQ(ticker.update_id, 400900217u);
     EXPECT_EQ(ticker.time, 1568014460891ms);
     EXPECT_EQ(ticker.symbol, "BNBUSDT");
     expect_decimal(ticker.bid_price, 2535190000, 8);
@@ -47,7 +43,6 @@ TEST_F(BinanceWSParserTest, BookTicker) {
 TEST_F(BinanceWSParserTest, DepthUpdate) {
     const auto update = parse_as<binance::DepthUpdate>(parser, R"({"e":"depthUpdate","E":123456789,"T":123456788,"s":"BTCUSDT",
         "U":157,"u":160,"pu":149,"b":[["0.0024","10"]],"a":[["0.0026","100"],["0.0027","0"]]})");
-    EXPECT_EQ(update.event_time, 123456789ms);
     EXPECT_EQ(update.time, 123456788ms);
     EXPECT_EQ(update.first_update_id, 157u);
     EXPECT_EQ(update.final_update_id, 160u);
@@ -78,7 +73,6 @@ TEST_F(BinanceWSParserTest, ForceOrder) {
     EXPECT_EQ(order.side, binance::Side::Sell);
     expect_decimal(order.quantity, 14, 3);
     expect_decimal(order.price, 9910, 0);
-    EXPECT_EQ(order.status, binance::OrderStatus::Filled);
     EXPECT_EQ(order.time, 1568014460893ms);
 }
 
@@ -87,12 +81,10 @@ TEST_F(BinanceWSParserTest, Kline) {
         "T":1638747719999,"s":"BTCUSDT","i":"1m","f":100,"L":200,"o":"0.0010","c":"0.0020","h":"0.0025","l":"0.0015","v":"1000",
         "n":100,"x":true,"q":"1.0000","V":"500","Q":"0.500","B":"123456"}})");
     EXPECT_EQ(update.symbol, "BTCUSDT");
-    EXPECT_EQ(update.kline.start, 1638747660000ms);
     EXPECT_EQ(update.kline.end, 1638747719999ms);
     EXPECT_EQ(update.kline.interval, binance::KlineInterval::Minute1);
     expect_decimal(update.kline.high, 25, 4);
     expect_decimal(update.kline.volume, 1000, 0);
-    EXPECT_EQ(update.kline.trades, 100u);
     EXPECT_TRUE(update.kline.closed);
 }
 
@@ -102,14 +94,12 @@ TEST_F(BinanceWSParserTest, OrderTradeUpdateOfATrade) {
         "X":"PARTIALLY_FILLED","i":8886774,"l":"0.001","z":"0.001","L":"9910","N":"USDT","n":"0.00198200","T":1568879465650,
         "t":1234,"b":"0","a":"9.91","m":true,"R":false,"wt":"CONTRACT_PRICE","ot":"LIMIT","ps":"BOTH","cp":false,"rp":"0.5",
         "pP":false,"si":0,"ss":0,"V":"EXPIRE_TAKER","pm":"NONE","gtd":0,"er":"0"}})");
-    EXPECT_EQ(update.event_time, 1568879465651ms);
     EXPECT_EQ(update.symbol, "BTCUSDT");
     EXPECT_EQ(update.client_order_id, "scoof-1");
     EXPECT_EQ(update.side, binance::Side::Sell);
     EXPECT_EQ(update.order_type, binance::OrderType::Limit);
     EXPECT_EQ(update.time_in_force, binance::TimeInForce::Gtc);
     EXPECT_EQ(update.execution_type, binance::ExecutionType::Trade);
-    EXPECT_EQ(update.status, binance::OrderStatus::PartiallyFilled);
     EXPECT_EQ(update.order_id, 8886774u);
     expect_decimal(update.last_filled_quantity, 1, 3);
     expect_decimal(update.last_filled_price, 9910, 0);
@@ -118,7 +108,6 @@ TEST_F(BinanceWSParserTest, OrderTradeUpdateOfATrade) {
     EXPECT_EQ(update.trade_id, 1234u);
     EXPECT_TRUE(update.maker);
     EXPECT_EQ(update.position_side, binance::PositionSide::Both);
-    expect_decimal(update.realized_profit, 5, 1);
 }
 
 TEST_F(BinanceWSParserTest, OrderTradeUpdateOfAnOrderNotYetTraded) {
@@ -137,7 +126,6 @@ TEST_F(BinanceWSParserTest, AccountUpdate) {
     const auto update = parse_as<binance::AccountUpdate>(parser, R"({"e":"ACCOUNT_UPDATE","E":1564745798939,"T":1564745798938,"a":{
         "m":"ORDER","B":[{"a":"USDT","wb":"122624.12345678","cw":"100.12345678","bc":"50.12345678"}],
         "P":[{"s":"BTCUSDT","pa":"-0.003","ep":"7000.0","bep":"7001.0","cr":"200","up":"-1.5","mt":"isolated","iw":"0","ps":"BOTH"}]}})");
-    EXPECT_EQ(update.reason, "ORDER");
     ASSERT_EQ(update.balances.size(), 1u);
     EXPECT_EQ(update.balances[0].asset, "USDT");
     expect_decimal(update.balances[0].wallet_balance, 12262412345678, 8);
@@ -145,13 +133,11 @@ TEST_F(BinanceWSParserTest, AccountUpdate) {
     EXPECT_EQ(update.positions[0].symbol, "BTCUSDT");
     expect_decimal(update.positions[0].amount, -3, 3);
     expect_decimal(update.positions[0].entry_price, 70000, 1);
-    EXPECT_EQ(update.positions[0].margin_type, "isolated");
 }
 
 TEST_F(BinanceWSParserTest, AccountUpdateOfFundingHasNoPositions) {
     const auto update = parse_as<binance::AccountUpdate>(parser, R"({"e":"ACCOUNT_UPDATE","E":1,"T":1,"a":{"m":"FUNDING_FEE",
         "B":[{"a":"USDT","wb":"100","cw":"100","bc":"0"}]}})");
-    EXPECT_EQ(update.reason, "FUNDING_FEE");
     EXPECT_TRUE(update.positions.empty());
 }
 
@@ -182,6 +168,16 @@ TEST_F(BinanceWSParserTest, ACombinedStreamsPushIsUnwrapped) {
     const auto trade = parse_as<binance::AggTrade>(parser, R"({"stream":"btcusdt@aggTrade","data":{"e":"aggTrade","E":1,"s":"BTCUSDT",
         "a":1,"p":"1.0","q":"2","f":1,"l":1,"T":1,"m":false}})");
     EXPECT_EQ(trade.symbol, "BTCUSDT");
+}
+
+TEST_F(BinanceWSParserTest, WhatIsNotReadMayBeMissingOrUnreadable) {
+    // Fields nothing uses are not read, so that Binance changing them loses no message.
+    const auto trade = parse_as<binance::AggTrade>(parser, R"({"e":"aggTrade","s":"BTCUSDT","a":1,"p":"1.0","q":"2","T":1,"m":false})");
+    EXPECT_EQ(trade.id, 1u);
+
+    const auto order = parse_as<binance::ForceOrder>(parser, R"({"e":"forceOrder","o":{"s":"BTCUSDT","S":"SELL","q":"0.014","p":"9910",
+        "X":"SOME_NEW_STATUS","T":1568014460893}})");
+    EXPECT_EQ(order.symbol, "BTCUSDT");
 }
 
 TEST_F(BinanceWSParserTest, Errors) {

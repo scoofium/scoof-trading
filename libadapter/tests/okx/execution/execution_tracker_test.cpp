@@ -316,7 +316,7 @@ namespace {
     // A funding bill of the account, as GET /api/v5/account/bills gives it.
     api::Bill funding_bill(const std::string_view inst_id, const std::string_view inst_type, const std::string_view type = "8") {
         return {.bal_chg = *scoof::protocol::parse_decimal("-0.0325"), .bill_id = "b1", .ccy = "USDT", .inst_id = std::string(inst_id),
-                .inst_type = std::string(inst_type), .px = std::nullopt, .sub_type = "173", .sz = std::nullopt, .ts = 8h, .type = std::string(type)};
+                .inst_type = std::string(inst_type), .ts = 8h, .type = std::string(type)};
     }
 }
 

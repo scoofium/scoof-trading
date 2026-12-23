@@ -4,7 +4,6 @@
 #include <cstdint>
 #include <string>
 
-#include "adapter/binance/protocol/enums/PositionSide.h"
 #include "adapter/binance/protocol/enums/Side.h"
 #include "tools/protocol/DecimalText.h"
 
@@ -16,7 +15,6 @@ namespace scoof::binance {
         std::uint64_t id = 0; // the trade's
         std::uint64_t order_id = 0;
         Side side = Side::Buy;
-        PositionSide position_side = PositionSide::Both;
         protocol::Decimal price{0, 0};
         protocol::Decimal quantity{0, 0};
         protocol::Decimal commission{0, 0}; // what was charged, as the stream's trades say it

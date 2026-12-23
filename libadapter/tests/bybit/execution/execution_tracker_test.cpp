@@ -189,7 +189,6 @@ TEST_F(ExecutionTrackerTest, AWalletIsTheBalancesOfTheCoinsKnown) {
         return out;
     };
     scoof::bybit::Wallet wallet;
-    wallet.account_type = "UNIFIED";
     // 0.0245754 BTC, 0.01 of it in a spot sell; USDT finer than its precision, which is not rounded up.
     wallet.coins.push_back(coin("BTC", scoof::protocol::Decimal(245754, 7), scoof::protocol::Decimal(1, 2)));
     wallet.coins.push_back(coin("USDT", scoof::protocol::Decimal(1234567899, 9)));

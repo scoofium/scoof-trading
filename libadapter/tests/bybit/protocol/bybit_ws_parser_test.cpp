@@ -32,7 +32,6 @@ TEST_F(BybitParserTest, SubscribeAnswer) {
     EXPECT_TRUE(response.success);
     EXPECT_EQ(response.ret_msg, "subscribe");
     EXPECT_EQ(response.req_id, "10001");
-    EXPECT_EQ(response.conn_id, "2324d924-aa4d-45b0-a858-7b8be29ab52b");
 }
 
 TEST_F(BybitParserTest, FailedSubscribeAnswer) {
@@ -42,13 +41,11 @@ TEST_F(BybitParserTest, FailedSubscribeAnswer) {
     EXPECT_EQ(response.ret_msg, "error:handler not found");
 }
 
-TEST_F(BybitParserTest, PrivatePongHasArgsAndNoSuccess) {
+TEST_F(BybitParserTest, PrivatePongHasNoSuccess) {
     const auto response = parse_as<bybit::OpResponse>(parser,
         R"({"req_id":"","op":"pong","args":["1675418560633"],"conn_id":"cfcb4ocsvfriu23r3er0-1b"})");
     EXPECT_EQ(response.op, "pong");
     EXPECT_TRUE(response.success);
-    ASSERT_EQ(response.args.size(), 1u);
-    EXPECT_EQ(response.args[0], "1675418560633");
 }
 
 // Public topics
@@ -70,7 +67,6 @@ TEST_F(BybitParserTest, OrderBookSnapshot) {
     ASSERT_EQ(book.asks.size(), 1u);
     expect_decimal(book.asks[0].price, 1661100, 2);
     EXPECT_EQ(book.update_id, 18521288u);
-    EXPECT_EQ(book.seq, 7961638724u);
 }
 
 TEST_F(BybitParserTest, OrderBookDeltaMayHaveEmptySidesAndNoCts) {
@@ -90,7 +86,6 @@ TEST_F(BybitParserTest, PublicTrades) {
         "topic":"publicTrade.BTCUSDT","type":"snapshot","ts":1672304486868,
         "data":[{"T":1672304486865,"s":"BTCUSDT","S":"Buy","v":"0.001","p":"16578.50","L":"PlusTick","i":"20f43950-d8dd-5b31-9112-a178eb6023af","BT":false,"seq":1783284617},
                 {"T":1672304486866,"s":"BTCUSDT","S":"Sell","v":"2","p":"16578","i":"b2"}]})");
-    EXPECT_EQ(trades.ts, 1672304486868ms);
     ASSERT_EQ(trades.trades.size(), 2u);
 
     const auto& first = trades.trades[0];
@@ -99,15 +94,10 @@ TEST_F(BybitParserTest, PublicTrades) {
     EXPECT_EQ(first.side, bybit::Side::Buy);
     expect_decimal(first.size, 1, 3);
     expect_decimal(first.price, 1657850, 2);
-    EXPECT_EQ(first.tick_direction, bybit::TickDirection::PlusTick);
     EXPECT_EQ(first.trade_id, "20f43950-d8dd-5b31-9112-a178eb6023af");
-    EXPECT_FALSE(first.block_trade);
-    EXPECT_EQ(first.seq, 1783284617u);
 
     const auto& second = trades.trades[1];
     EXPECT_EQ(second.side, bybit::Side::Sell);
-    EXPECT_FALSE(second.tick_direction);
-    EXPECT_EQ(second.seq, 0u);
 }
 
 TEST_F(BybitParserTest, Liquidations) {
@@ -116,7 +106,6 @@ TEST_F(BybitParserTest, Liquidations) {
         "topic":"allLiquidation.ENAUSDT","type":"snapshot","ts":1794063706848,
         "data":[{"T":1794063706448,"s":"ENAUSDT","S":"Buy","v":"14225","p":"0.15831"},
                 {"T":1794063706500,"s":"ENAUSDT","S":"Sell","v":"0.5","p":"0.16"}]})");
-    EXPECT_EQ(liquidations.ts, 1794063706848ms);
     ASSERT_EQ(liquidations.data.size(), 2u);
 
     const auto& first = liquidations.data[0];
@@ -146,35 +135,19 @@ TEST_F(BybitParserTest, LinearTickerSnapshot) {
     EXPECT_EQ(ticker.symbol, "BTCUSDT");
     EXPECT_EQ(ticker.type, bybit::UpdateType::Snapshot);
     EXPECT_EQ(ticker.ts, 1673272861686ms);
-    EXPECT_EQ(ticker.cross_seq, 24987956059u);
-    EXPECT_EQ(ticker.tick_direction, bybit::TickDirection::PlusTick);
-    expect_decimal(ticker.last_price, 1721600, 2);
-    expect_decimal(ticker.bid1_price, 1721550, 2);
-    expect_decimal(ticker.ask1_size, 83020, 3);
     expect_decimal(ticker.funding_rate, -212, 6);
     expect_decimal(ticker.mark_price, 1721733, 2);
     EXPECT_EQ(ticker.next_funding_time, 1673280000000ms);
-    EXPECT_FALSE(ticker.usd_index_price);
 }
 
 TEST_F(BybitParserTest, TickerDeltaHasOnlyWhatChanged) {
     const auto ticker = parse_as<bybit::Ticker>(parser, R"({
         "topic":"tickers.BTCUSDT","type":"delta",
-        "data":{"symbol":"BTCUSDT","bid1Price":"17215.00"},"cs":24987956060,"ts":1673272861700})");
+        "data":{"symbol":"BTCUSDT","markPrice":"17215.00"},"cs":24987956060,"ts":1673272861700})");
     EXPECT_EQ(ticker.type, bybit::UpdateType::Delta);
-    expect_decimal(ticker.bid1_price, 1721500, 2);
-    EXPECT_FALSE(ticker.last_price);
-    EXPECT_FALSE(ticker.ask1_price);
+    expect_decimal(ticker.mark_price, 1721500, 2);
+    EXPECT_FALSE(ticker.funding_rate);
     EXPECT_FALSE(ticker.next_funding_time);
-}
-
-TEST_F(BybitParserTest, OptionTickerBestBidAndAskAreReadIntoBid1AndAsk1) {
-    const auto ticker = parse_as<bybit::Ticker>(parser, R"({
-        "topic":"tickers.BTC-6JAN23-17500-C","type":"snapshot","ts":1672917511074,
-        "data":{"symbol":"BTC-6JAN23-17500-C","bidPrice":"0","bidSize":"0","askPrice":"10","askSize":"5.1","lastPrice":"10"}})");
-    expect_decimal(ticker.bid1_price, 0, 0);
-    expect_decimal(ticker.ask1_price, 10, 0);
-    expect_decimal(ticker.ask1_size, 51, 1);
 }
 
 TEST_F(BybitParserTest, Kline) {
@@ -185,14 +158,11 @@ TEST_F(BybitParserTest, Kline) {
         "ts":1672324988882,"type":"snapshot"})");
     EXPECT_EQ(update.symbol, "BTCUSDT");
     EXPECT_EQ(update.interval, bybit::KlineInterval::Minute5);
-    EXPECT_EQ(update.ts, 1672324988882ms);
     ASSERT_EQ(update.klines.size(), 1u);
     const auto& kline = update.klines[0];
-    EXPECT_EQ(kline.start, 1672324800000ms);
     EXPECT_EQ(kline.end, 1672325099999ms);
     expect_decimal(kline.open, 166495, 1);
     expect_decimal(kline.close, 16677, 0);
-    expect_decimal(kline.turnover, 346664005, 4);
     EXPECT_FALSE(kline.confirm);
 }
 
@@ -207,9 +177,6 @@ TEST_F(BybitParserTest, Order) {
                  "cumExecValue":"75","avgPrice":"75","blockTradeId":"","positionIdx":0,"cumExecFee":"0.358635","closedPnl":"0",
                  "createdTime":"1672364262444","updatedTime":"1672364262457","rejectReason":"EC_NoError","stopOrderType":"",
                  "tpslMode":"","triggerPrice":"","takeProfit":"","stopLoss":"","category":"option","placeType":"price","smpType":"None"}]})");
-    EXPECT_EQ(update.id, "5923240c6880ab-c59f-420b-9adb-3639adc9dd90");
-    EXPECT_EQ(update.topic, "order");
-    EXPECT_EQ(update.creation_time, 1672364262474ms);
     ASSERT_EQ(update.data.size(), 1u);
 
     const auto& order = update.data[0];
@@ -223,12 +190,8 @@ TEST_F(BybitParserTest, Order) {
     EXPECT_EQ(order.status, bybit::OrderStatus::Filled);
     expect_decimal(order.price, 725, 1);
     expect_decimal(order.qty, 1, 0);
-    expect_decimal(order.avg_price, 75, 0);
-    EXPECT_FALSE(order.leaves_qty); // ""
     EXPECT_FALSE(order.trigger_price);
-    expect_decimal(order.cum_exec_fee, 358635, 6);
     EXPECT_FALSE(order.reduce_only);
-    EXPECT_EQ(order.cancel_type, "UNKNOWN");
     EXPECT_EQ(order.reject_reason, "EC_NoError");
     EXPECT_EQ(order.created_time, 1672364262444ms);
     EXPECT_EQ(order.updated_time, 1672364262457ms);
@@ -256,10 +219,6 @@ TEST_F(BybitParserTest, Execution) {
     EXPECT_FALSE(execution.is_maker);
     EXPECT_EQ(execution.exec_time, 1672364174443ms);
     EXPECT_EQ(execution.exec_type, "Trade");
-    EXPECT_EQ(execution.order_type, bybit::OrderType::Market);
-    EXPECT_FALSE(execution.index_price);
-    EXPECT_FALSE(execution.closed_size);
-    EXPECT_EQ(execution.seq, 4688002127u);
 }
 
 TEST_F(BybitParserTest, FastExecutionHasOnlyTheCoreFields) {
@@ -268,8 +227,6 @@ TEST_F(BybitParserTest, FastExecutionHasOnlyTheCoreFields) {
         "data":[{"category":"linear","symbol":"ICPUSDT","execId":"3510f361-0add-5c7b-a2e7-9679810944fc","execPrice":"12.015",
                  "execQty":"3000","orderId":"443d63fa-b4c3-4297-b7b1-23bca88b04dc","isMaker":false,"orderLinkId":"test-00001",
                  "side":"Sell","execTime":"1716800399334","seq":34771365464}]})");
-    EXPECT_EQ(update.topic, "execution.fast");
-    EXPECT_EQ(update.id, "");
     ASSERT_EQ(update.data.size(), 1u);
     EXPECT_EQ(update.data[0].order_link_id, "test-00001");
     EXPECT_FALSE(update.data[0].exec_fee);
@@ -292,12 +249,8 @@ TEST_F(BybitParserTest, Position) {
     EXPECT_FALSE(position.side); // "": no position
     expect_decimal(position.size, 0, 0);
     EXPECT_EQ(position.position_idx, 2);
-    expect_decimal(position.leverage, 10, 0);
     expect_decimal(position.cum_realised_pnl, -2506579337, 8);
     EXPECT_FALSE(position.liq_price);
-    EXPECT_EQ(position.position_status, "Normal");
-    EXPECT_EQ(position.created_time, 1694402496913ms);
-    EXPECT_EQ(position.seq, 8172241024u);
 }
 
 TEST_F(BybitParserTest, Wallet) {
@@ -312,24 +265,18 @@ TEST_F(BybitParserTest, Wallet) {
                           "bonus":"0","collateralSwitch":true,"marginCollateral":true,"locked":"0"}]}]})");
     ASSERT_EQ(update.data.size(), 1u);
     const auto& wallet = update.data[0];
-    EXPECT_EQ(wallet.account_type, "UNIFIED");
-    expect_decimal(wallet.total_equity, 1026291335023, 8);
-    expect_decimal(wallet.total_available_balance, 95566056555, 7);
     ASSERT_EQ(wallet.coins.size(), 1u);
     EXPECT_EQ(wallet.coins[0].coin, "BTC");
     expect_decimal(wallet.coins[0].wallet_balance, 102964, 8);
-    EXPECT_FALSE(wallet.coins[0].total_order_im);
-    expect_decimal(wallet.coins[0].cum_realised_pnl, -973, 8);
 }
 
-TEST_F(BybitParserTest, CategoryTopicIsKept) {
+TEST_F(BybitParserTest, AWalletMayHaveNoCoinsAndATopicItsCategory) {
     const auto update = parse_as<bybit::WalletUpdate>(parser,
         R"({"id":"x","topic":"wallet","creationTime":1,"data":[{"accountType":"UNIFIED"}]})");
     ASSERT_EQ(update.data.size(), 1u);
     EXPECT_TRUE(update.data[0].coins.empty());
 
     const auto orders = parse_as<bybit::OrderUpdate>(parser, R"({"id":"y","topic":"order.linear","creationTime":2,"data":[]})");
-    EXPECT_EQ(orders.topic, "order.linear");
     EXPECT_TRUE(orders.data.empty());
 }
 
@@ -367,8 +314,8 @@ TEST_F(BybitParserTest, InvalidFieldIsNamed) {
     EXPECT_EQ(parse_error(parser, R"({"topic":"orderbook.x.BTCUSDT","type":"snapshot","ts":1,"data":{"s":"BTCUSDT","b":[],"a":[]}})"),
               (ParseError{ParseErrc::invalid_field, "topic"}));
     // A time that is not a number.
-    EXPECT_EQ(parse_error(parser, R"({"topic":"order","creationTime":"soon","data":[]})"),
-              (ParseError{ParseErrc::invalid_field, "creationTime"}));
+    EXPECT_EQ(parse_error(parser, R"({"topic":"publicTrade.BTCUSDT","data":[{"T":"soon","s":"BTCUSDT","S":"Buy","v":"1","p":"1","i":"x"}]})"),
+              (ParseError{ParseErrc::invalid_field, "T"}));
 }
 
 TEST_F(BybitParserTest, DepthMustBeAWholeNumber) {
@@ -386,9 +333,13 @@ TEST_F(BybitParserTest, LevelMustBeAPair) {
 TEST_F(BybitParserTest, CountsUseTheWholeUnsignedRange) {
     const auto book = parse_as<bybit::OrderBookUpdate>(parser, R"({
         "topic":"orderbook.1.BTCUSDT","type":"delta","ts":1,
-        "data":{"s":"BTCUSDT","b":[],"a":[],"u":18446744073709551615,"seq":"9223372036854775808"}})");
+        "data":{"s":"BTCUSDT","b":[],"a":[],"u":18446744073709551615,"seq":1}})");
     EXPECT_EQ(book.update_id, 18446744073709551615u);
-    EXPECT_EQ(book.seq, 9223372036854775808u);
+
+    // Written as text, as Bybit does of some.
+    const auto text = parse_as<bybit::OrderBookUpdate>(parser, R"({
+        "topic":"orderbook.1.BTCUSDT","type":"delta","ts":1,"data":{"s":"BTCUSDT","b":[],"a":[],"u":"9223372036854775808"}})");
+    EXPECT_EQ(text.update_id, 9223372036854775808u);
 
     EXPECT_EQ(parse_error(parser, R"({"topic":"orderbook.1.BTCUSDT","type":"delta","ts":1,"data":{"s":"BTCUSDT","b":[],"a":[],"u":-1}})"),
               (ParseError{ParseErrc::invalid_field, "u"}));
@@ -399,7 +350,6 @@ TEST_F(BybitParserTest, FieldsAreFoundInAnyOrder) {
     const auto trades = parse_as<bybit::PublicTrades>(parser, R"({
         "data":[{"seq":7,"BT":true,"i":"t1","L":"MinusTick","p":"2.5","v":"3","S":"Sell","s":"ETHUSDT","T":5}],
         "ts":9,"topic":"publicTrade.ETHUSDT"})");
-    EXPECT_EQ(trades.ts, 9ms);
     ASSERT_EQ(trades.trades.size(), 1u);
     const auto& trade = trades.trades[0];
     EXPECT_EQ(trade.time, 5ms);
@@ -407,19 +357,29 @@ TEST_F(BybitParserTest, FieldsAreFoundInAnyOrder) {
     EXPECT_EQ(trade.side, bybit::Side::Sell);
     expect_decimal(trade.size, 3, 0);
     expect_decimal(trade.price, 25, 1);
-    EXPECT_EQ(trade.tick_direction, bybit::TickDirection::MinusTick);
     EXPECT_EQ(trade.trade_id, "t1");
-    EXPECT_TRUE(trade.block_trade);
-    EXPECT_EQ(trade.seq, 7u);
 }
 
 TEST_F(BybitParserTest, NullIsAbsent) {
-    EXPECT_EQ(parse_error(parser, R"({"topic":"publicTrade.BTCUSDT","ts":null,"data":[]})"),
+    EXPECT_EQ(parse_error(parser, R"({"topic":"tickers.BTCUSDT","type":"delta","data":{"symbol":"BTCUSDT"},"ts":null})"),
               (ParseError{ParseErrc::missing_field, "ts"}));
     const auto ticker = parse_as<bybit::Ticker>(parser,
-        R"({"topic":"tickers.BTCUSDT","type":"delta","data":{"symbol":"BTCUSDT","lastPrice":null},"cs":null,"ts":1})");
-    EXPECT_FALSE(ticker.last_price);
-    EXPECT_EQ(ticker.cross_seq, 0u);
+        R"({"topic":"tickers.BTCUSDT","type":"delta","data":{"symbol":"BTCUSDT","markPrice":null},"cs":null,"ts":1})");
+    EXPECT_FALSE(ticker.mark_price);
+}
+
+TEST_F(BybitParserTest, WhatIsNotReadMayBeMissingOrUnreadable) {
+    // Fields nothing uses are not read, so that Bybit changing them loses no message.
+    const auto trades = parse_as<bybit::PublicTrades>(parser, R"({"topic":"publicTrade.BTCUSDT",
+        "data":[{"T":1,"s":"BTCUSDT","S":"Buy","v":"1","p":"2","L":"SomeNewTick","i":"x","BT":"maybe","seq":"none"}]})");
+    EXPECT_EQ(trades.trades.size(), 1u);
+
+    const auto klines = parse_as<bybit::KlineUpdate>(parser, R"({"topic":"kline.5.BTCUSDT",
+        "data":[{"end":1672325099999,"open":"1","close":"1","high":"1","low":"1","volume":"2","confirm":true}]})");
+    EXPECT_EQ(klines.klines.size(), 1u);
+
+    const auto orders = parse_as<bybit::OrderUpdate>(parser, R"({"topic":"order","data":[]})");
+    EXPECT_TRUE(orders.data.empty());
 }
 
 TEST_F(BybitParserTest, ParserIsReusedAcrossFramesOfAnySize) {

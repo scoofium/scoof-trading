@@ -20,6 +20,5 @@ namespace scoof::bybit {
         std::vector<OrderBookLevel> bids; // best first
         std::vector<OrderBookLevel> asks; // best first
         std::uint64_t update_id = 0;
-        std::uint64_t seq = 0; // cross sequence, to line the book up with other books
     };
 }

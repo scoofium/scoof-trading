@@ -41,7 +41,6 @@ TEST_F(OkxParserTest, SubscribeEventNamesTheChannel) {
     EXPECT_EQ(event.event, okx::EventType::Subscribe);
     EXPECT_TRUE(event.ok());
     EXPECT_EQ(event.id, "1512");
-    EXPECT_EQ(event.conn_id, "accb8e21");
     ASSERT_TRUE(event.arg);
     EXPECT_EQ(event.arg->channel, "tickers");
     EXPECT_EQ(event.arg->inst_id, "BTC-USDT");
@@ -68,8 +67,6 @@ TEST_F(OkxParserTest, LoginAndNoticeEvents) {
 
     const auto count = parse_as<okx::Event>(parser, R"({"event":"channel-conn-count","channel":"orders","connCount":"2","connId":"abcd1234"})");
     EXPECT_EQ(count.event, okx::EventType::ChannelConnCount);
-    EXPECT_EQ(count.channel, "orders");
-    EXPECT_EQ(count.conn_count, 2u);
 }
 
 // Public channels
@@ -82,21 +79,8 @@ TEST_F(OkxParserTest, Tickers) {
     EXPECT_EQ(update.arg.channel, "tickers");
     ASSERT_EQ(update.data.size(), 1u);
     const auto& ticker = update.data[0];
-    EXPECT_EQ(ticker.inst_type, okx::InstType::Spot);
     EXPECT_EQ(ticker.inst_id, "BTC-USDT");
     expect_decimal(ticker.last_price, 999999, 2);
-    expect_decimal(ticker.ask_size, 11, 0);
-    expect_decimal(ticker.bid_price, 888888, 2);
-    EXPECT_EQ(ticker.ts, 1597026383085ms);
-}
-
-TEST_F(OkxParserTest, TickerWithoutBidsHasNoBid) {
-    const auto update = parse_as<okx::TickerUpdate>(parser, R"({"arg":{"channel":"tickers","instId":"X-USDT"},
-        "data":[{"instType":"SPOT","instId":"X-USDT","last":"1","lastSz":"1","askPx":"1.1","askSz":"2","bidPx":"","bidSz":"",
-                 "open24h":"1","high24h":"1","low24h":"1","volCcy24h":"0","vol24h":"0","ts":"1"}]})");
-    ASSERT_EQ(update.data.size(), 1u);
-    EXPECT_FALSE(update.data[0].bid_price);
-    EXPECT_FALSE(update.data[0].bid_size);
 }
 
 TEST_F(OkxParserTest, FundingRates) {
@@ -110,13 +94,8 @@ TEST_F(OkxParserTest, FundingRates) {
     ASSERT_EQ(update.data.size(), 1u);
     const auto& funding = update.data[0];
     EXPECT_EQ(funding.inst_id, "BTC-USD-SWAP");
-    EXPECT_EQ(funding.inst_type, okx::InstType::Swap);
     expect_decimal(funding.funding_rate, 1875391284828, 16);
     EXPECT_EQ(funding.funding_time, 1700726400000ms);
-    expect_decimal(funding.max_funding_rate, 375, 5);
-    expect_decimal(funding.min_funding_rate, -375, 5);
-    EXPECT_FALSE(funding.next_funding_rate);
-    EXPECT_EQ(funding.next_funding_time, 1700755200000ms);
     EXPECT_EQ(funding.ts, 1700724675402ms);
 }
 
@@ -131,8 +110,6 @@ TEST_F(OkxParserTest, LiquidationOrders) {
     ASSERT_EQ(update.data.size(), 1u);
     const auto& order = update.data[0];
     EXPECT_EQ(order.inst_id, "PUMP-USDT-SWAP");
-    EXPECT_EQ(order.inst_type, okx::InstType::Swap);
-    EXPECT_EQ(order.inst_family, "PUMP-USDT");
     ASSERT_EQ(order.details.size(), 2u);
 
     const auto& first = order.details[0];
@@ -146,7 +123,7 @@ TEST_F(OkxParserTest, LiquidationOrders) {
 }
 
 TEST_F(OkxParserTest, AMarginLiquidationMayLeaveItsSidesAndPriceEmpty) {
-    // As OKX pushed it: of margin, a loss to 16 decimals, rounded, and no side or price.
+    // As OKX pushed it: of margin, no side or price, and a loss, which is not read, to 16 decimals.
     const auto update = parse_as<okx::LiquidationUpdate>(parser, R"({"arg":{"channel":"liquidation-orders","instType":"MARGIN"},
         "data":[{"details":[{"bkLoss":"-1.4640019240075755","bkPx":"","ccy":"USDT","dealAmount":"8.9573","posSide":"","side":"",
                              "sz":"10.4213019240075755","ts":"1794063555000"}],"instId":"PUMP-USDT","instType":"MARGIN","uly":""}]})");
@@ -156,9 +133,6 @@ TEST_F(OkxParserTest, AMarginLiquidationMayLeaveItsSidesAndPriceEmpty) {
     EXPECT_FALSE(detail.bk_px);
     EXPECT_FALSE(detail.pos_side);
     EXPECT_FALSE(detail.side);
-    EXPECT_TRUE(detail.bk_loss);
-    EXPECT_EQ(detail.ccy, "USDT");
-    EXPECT_TRUE(update.data[0].inst_family.empty());
 }
 
 TEST_F(OkxParserTest, Trades) {
@@ -172,15 +146,13 @@ TEST_F(OkxParserTest, Trades) {
     expect_decimal(trade.size, 12060306, 8);
     EXPECT_EQ(trade.side, okx::Side::Buy);
     EXPECT_EQ(trade.ts, 1630048897897ms);
-    EXPECT_EQ(trade.count, 3u);
 }
 
-TEST_F(OkxParserTest, UnmergedTradesHaveACountOfOne) {
+TEST_F(OkxParserTest, AllTrades) {
     const auto update = parse_as<okx::TradeUpdate>(parser, R"({"arg":{"channel":"trades-all","instId":"BTC-USDT"},
         "data":[{"instId":"BTC-USDT","tradeId":"1","px":"1","sz":"1","side":"sell","source":"0","ts":"1"}]})");
     ASSERT_EQ(update.data.size(), 1u);
     EXPECT_EQ(update.data[0].side, okx::Side::Sell);
-    EXPECT_EQ(update.data[0].count, 1u);
 }
 
 TEST_F(OkxParserTest, BookSnapshot) {
@@ -193,11 +165,9 @@ TEST_F(OkxParserTest, BookSnapshot) {
     ASSERT_EQ(book.asks.size(), 2u);
     expect_decimal(book.asks[0].price, 847698, 2);
     expect_decimal(book.asks[0].size, 415, 0);
-    EXPECT_EQ(book.asks[0].orders, 13u);
     ASSERT_EQ(book.bids.size(), 2u);
     expect_decimal(book.bids[1].price, 847555, 2);
     EXPECT_EQ(book.ts, 1597026383085ms);
-    EXPECT_EQ(book.checksum, -855196043);
     EXPECT_EQ(book.prev_seq_id, -1);
     EXPECT_EQ(book.seq_id, 123456);
 }
@@ -213,12 +183,11 @@ TEST_F(OkxParserTest, BookUpdateRemovesLevelsOfZero) {
     EXPECT_EQ(update.data[0].prev_seq_id, 123456);
 }
 
-TEST_F(OkxParserTest, Books5AndBboAreSnapshotsWithoutChecksum) {
+TEST_F(OkxParserTest, Books5AndBboAreSnapshots) {
     const auto books5 = parse_as<okx::BookUpdate>(parser, R"({"arg":{"channel":"books5","instId":"BCH-USDT-SWAP"},
         "data":[{"asks":[["111.06","55154","0","2"]],"bids":[["111.05","57745","0","2"]],"instId":"BCH-USDT-SWAP","ts":"1670324386802","seqId":363996337}]})");
     EXPECT_EQ(books5.action, okx::BookAction::Snapshot);
     ASSERT_EQ(books5.data.size(), 1u);
-    EXPECT_FALSE(books5.data[0].checksum);
     EXPECT_EQ(books5.data[0].seq_id, 363996337);
 
     const auto bbo = parse_as<okx::BookUpdate>(parser, R"({"arg":{"channel":"bbo-tbt","instId":"BCH-USDT-SWAP"},
@@ -241,7 +210,6 @@ TEST_F(OkxParserTest, Candles) {
     expect_decimal(candle.close, 854826, 2);
     expect_decimal(candle.volume, 45247, 0);
     expect_decimal(candle.volume_ccy, 5295858061, 7);
-    expect_decimal(candle.volume_ccy_quote, 521, 2);
     EXPECT_FALSE(candle.confirm);
 }
 
@@ -255,7 +223,6 @@ TEST_F(OkxParserTest, OrderWithAFill) {
                  "fillFeeCcy":"BTC","execType":"M","accFillSz":"1","fillNotionalUsd":"","avgPx":"999","state":"partially_filled",
                  "lever":"","feeCcy":"BTC","fee":"-0.001","rebateCcy":"BTC","rebate":"0","pnl":"0","source":"","category":"normal",
                  "uTime":"1597026383085","cTime":"1597026383000","reqId":"","amendResult":"","reduceOnly":"false","code":"0","msg":""}]})");
-    EXPECT_EQ(update.arg.uid, "614488474791936");
     ASSERT_EQ(update.data.size(), 1u);
     const auto& order = update.data[0];
     EXPECT_EQ(order.ord_id, "312269865356374016");
@@ -264,16 +231,12 @@ TEST_F(OkxParserTest, OrderWithAFill) {
     expect_decimal(order.size, 3, 0);
     EXPECT_EQ(order.ord_type, okx::OrderType::Limit);
     EXPECT_EQ(order.side, okx::Side::Buy);
-    EXPECT_FALSE(order.pos_side); // "" for spot
-    EXPECT_EQ(order.td_mode, okx::TradeMode::Cash);
     EXPECT_EQ(order.state, okx::OrderState::PartiallyFilled);
     EXPECT_EQ(order.trade_id, "5");
     expect_decimal(order.fill_size, 1, 0);
     expect_decimal(order.fill_fee, -1, 3);
     EXPECT_EQ(order.fill_time, 1597026383085ms);
     EXPECT_EQ(order.exec_type, "M");
-    expect_decimal(order.acc_fill_size, 1, 0);
-    EXPECT_FALSE(order.leverage);
     EXPECT_FALSE(order.reduce_only);
     EXPECT_EQ(order.created_time, 1597026383000ms);
 }
@@ -287,10 +250,7 @@ TEST_F(OkxParserTest, MarketOrderHasNoPrice) {
     ASSERT_EQ(update.data.size(), 1u);
     const auto& order = update.data[0];
     EXPECT_FALSE(order.price);
-    EXPECT_FALSE(order.avg_price);
     EXPECT_FALSE(order.fill_time);
-    EXPECT_EQ(order.pos_side, okx::PositionSide::Net);
-    expect_decimal(order.leverage, 10, 0);
     EXPECT_TRUE(order.reduce_only);
 }
 
@@ -298,21 +258,18 @@ TEST_F(OkxParserTest, Account) {
     const auto update = parse_as<okx::AccountUpdate>(parser, R"({"arg":{"channel":"account","uid":"44705892343619584"},
         "data":[{"uTime":"1614846244194","totalEq":"91884.8502560037982063","isoEq":"0","adjEq":"91884.8502560037982063",
                  "ordFroz":"0","imr":"0","mmr":"0","borrowFroz":"","notionalUsd":"0","mgnRatio":"100000","upl":"",
-                 "details":[{"availBal":"","availEq":"1","borrowFroz":"","cashBal":"1","ccy":"BTC","coinUsdPrice":"60000",
+                 "details":[{"availBal":"","availEq":"1","borrowFroz":"","cashBal":"1.0037982063918848502","ccy":"BTC","coinUsdPrice":"60000",
                              "crossLiab":"0","disEq":"60000","eq":"1","eqUsd":"60000","fixedBal":"0","frozenBal":"0","imr":"0",
                              "interest":"0","isoEq":"0","isoLiab":"0","isoUpl":"0","liab":"0","maxLoan":"","mgnRatio":"",
                              "mmr":"0","notionalLever":"0","ordFrozen":"0","spotInUseAmt":"","stgyEq":"0","twap":"0",
                              "uTime":"1614846244194","upl":"0","uplLiab":"0"}]}]})");
     ASSERT_EQ(update.data.size(), 1u);
     const auto& account = update.data[0];
-    EXPECT_EQ(account.updated_time, 1614846244194ms);
-    expect_decimal(account.total_equity, 918848502560037982, 13); // 20 digits, rounded to the 18 a Decimal holds
     ASSERT_EQ(account.details.size(), 1u);
     const auto& btc = account.details[0];
     EXPECT_EQ(btc.ccy, "BTC");
-    expect_decimal(btc.equity, 1, 0);
-    expect_decimal(btc.equity_usd, 60000, 0);
-    EXPECT_FALSE(btc.available_balance);
+    expect_decimal(btc.cash_balance, 100379820639188485, 17); // 20 digits, rounded to the 18 a Decimal holds
+    expect_decimal(btc.frozen_balance, 0, 0);
 }
 
 TEST_F(OkxParserTest, Position) {
@@ -326,12 +283,23 @@ TEST_F(OkxParserTest, Position) {
     const auto& position = update.data[0];
     EXPECT_EQ(position.inst_type, okx::InstType::Futures);
     EXPECT_EQ(position.inst_id, "ETH-USD-210430");
-    EXPECT_EQ(position.margin_mode, okx::MarginMode::Isolated);
     EXPECT_EQ(position.pos_side, okx::PositionSide::Net);
     expect_decimal(position.pos, -1, 0);
     expect_decimal(position.avg_price, 256631, 2);
-    EXPECT_FALSE(position.imr);
     EXPECT_EQ(position.updated_time, 1619507761462ms);
+}
+
+TEST_F(OkxParserTest, WhatIsNotReadMayBeMissingOrUnreadable) {
+    // Fields nothing uses are not read, so that OKX changing them loses no message.
+    const auto orders = parse_as<okx::OrderUpdate>(parser, R"({"arg":{"channel":"orders","instType":"ANY"},
+        "data":[{"instType":"SWAP","instId":"BTC-USDT-SWAP","ordId":"1","px":"","sz":"2","ordType":"market","side":"sell",
+                 "posSide":"some_new_side","tdMode":"some_new_mode","state":"live","uTime":"2","cTime":"1"}]})");
+    EXPECT_EQ(orders.data.size(), 1u);
+
+    const auto books = parse_as<okx::BookUpdate>(parser, R"({"arg":{"channel":"books","instId":"X"},"action":"snapshot",
+        "data":[{"asks":[["2","1","0","many"]],"bids":[],"ts":"1","checksum":"none"}]})");
+    ASSERT_EQ(books.data.size(), 1u);
+    EXPECT_EQ(books.data[0].asks.size(), 1u);
 }
 
 // Failures

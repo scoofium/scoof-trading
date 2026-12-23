@@ -1,7 +1,6 @@
 #pragma once
 
 #include <chrono>
-#include <cstdint>
 #include <optional>
 #include <string>
 
@@ -20,21 +19,10 @@ namespace scoof::bybit {
         int position_idx = 0;
         std::optional<protocol::Decimal> entry_price;
         std::optional<protocol::Decimal> mark_price;
-        std::optional<protocol::Decimal> position_value;
-        std::optional<protocol::Decimal> leverage;
         std::optional<protocol::Decimal> liq_price;
-        std::optional<protocol::Decimal> bust_price;
-        std::optional<protocol::Decimal> position_im;
-        std::optional<protocol::Decimal> position_mm;
-        std::optional<protocol::Decimal> take_profit;
-        std::optional<protocol::Decimal> stop_loss;
         std::optional<protocol::Decimal> unrealised_pnl;
-        std::optional<protocol::Decimal> cur_realised_pnl;
         std::optional<protocol::Decimal> cum_realised_pnl;
-        std::string position_status; // "Normal", "Liq" or "Adl"
-        std::optional<std::chrono::milliseconds> created_time;
         std::optional<std::chrono::milliseconds> updated_time;
-        std::uint64_t seq = 0; // 0 if absent
     };
 
     using PositionUpdate = PrivateUpdate<Position>;

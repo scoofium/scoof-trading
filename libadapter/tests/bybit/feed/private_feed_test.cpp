@@ -165,7 +165,6 @@ TEST_F(BybitPrivateFeedTest, TurnsPushesIntoOrderEventsPositionsAndBalances) {
     ASSERT_EQ(positions.size(), 1u);
     EXPECT_EQ(positions[0].side, PositionSide::Long);
     EXPECT_EQ(positions[0].quantity, Quantity(4, 3));
-    EXPECT_EQ(wallets[0].account_type, "UNIFIED");
     ASSERT_EQ(balances.size(), 1u);
     EXPECT_EQ(balances[0].total(), scoof::Money(10050000000, 8));
     EXPECT_EQ(private_feed.tracker().order(*scoof::ClientOrderId::from("my-1"))->filled_quantity(), Quantity(4, 3));

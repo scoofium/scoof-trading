@@ -39,7 +39,6 @@ namespace {
     // An ORDER_TRADE_UPDATE of our buy limit order for 0.020 BTC at 65000.0, as it was accepted.
     api::OrderUpdate pushed() {
         api::OrderUpdate update;
-        update.event_time = 1001ms;
         update.transaction_time = 1000ms;
         update.symbol = "BTCUSDT";
         update.client_order_id = "my1";
@@ -54,13 +53,11 @@ namespace {
     }
 
     // The same, with a fill of `size` thousandths at 65000.0, maker, charged 0.13 USDT.
-    api::OrderUpdate traded(const std::uint64_t trade_id, const std::int64_t size, const std::int64_t total) {
+    api::OrderUpdate traded(const std::uint64_t trade_id, const std::int64_t size) {
         api::OrderUpdate update = pushed();
         update.transaction_time = 2000ms;
         update.execution_type = api::ExecutionType::Trade;
-        update.status = total == 20 ? api::OrderStatus::Filled : api::OrderStatus::PartiallyFilled;
         update.last_filled_quantity = Decimal(size, 3);
-        update.filled_quantity = Decimal(total, 3);
         update.last_filled_price = Decimal(650000, 1);
         update.commission_asset = "USDT";
         update.commission = Decimal(13, 2);
@@ -106,7 +103,7 @@ namespace {
 
     api::PositionChange position_of(const std::int64_t amount, const api::PositionSide side = api::PositionSide::Both) {
         return {.symbol = "BTCUSDT", .amount = Decimal(amount, 3), .entry_price = Decimal(650000, 1), .unrealized_profit = Decimal(-15, 1),
-                .margin_type = "cross", .position_side = side};
+                .position_side = side};
     }
 
     // What each of `events` is, in a word, to compare at a glance.
@@ -168,7 +165,7 @@ TEST_F(BinanceExecutionTrackerTest, OurOrderMovesThroughItsLife) {
     EXPECT_EQ(order->venue_order_id()->value(), "8886774");
 
     // The push of a trade is the fill too.
-    const auto events = tracker.on_order(traded(1234, 10, 10), NOW);
+    const auto events = tracker.on_order(traded(1234, 10), NOW);
     ASSERT_EQ(kinds(events), (Kinds{"filled"}));
     const auto& fill = std::get<scoof::OrderFilled>(events[0]);
     EXPECT_EQ(fill.instrument_id, PERP);
@@ -182,7 +179,7 @@ TEST_F(BinanceExecutionTrackerTest, OurOrderMovesThroughItsLife) {
     EXPECT_EQ(fill.ts_local, NOW);
     EXPECT_EQ(order->status(), OrderStatus::PartiallyFilled);
 
-    EXPECT_EQ(kinds(tracker.on_order(traded(1235, 10, 20), NOW)), (Kinds{"filled"}));
+    EXPECT_EQ(kinds(tracker.on_order(traded(1235, 10), NOW)), (Kinds{"filled"}));
     EXPECT_EQ(order->status(), OrderStatus::Filled);
     const auto* position = tracker.position(PERP);
     ASSERT_NE(position, nullptr);
@@ -223,11 +220,9 @@ TEST_F(BinanceExecutionTrackerTest, AnAmendmentUpdatesTheOrder) {
 TEST_F(BinanceExecutionTrackerTest, CancelsAndExpiriesCloseTheOrder) {
     track_mine();
     static_cast<void>(tracker.on_order(pushed(), NOW));
-    static_cast<void>(tracker.on_order(traded(1234, 10, 10), NOW));
+    static_cast<void>(tracker.on_order(traded(1234, 10), NOW));
     api::OrderUpdate canceled = pushed();
     canceled.execution_type = api::ExecutionType::Canceled;
-    canceled.status = api::OrderStatus::Canceled;
-    canceled.filled_quantity = Decimal(10, 3);
     EXPECT_EQ(kinds(tracker.on_order(canceled, NOW)), (Kinds{"canceled"}));
     EXPECT_EQ(tracker.order(id("my1"))->status(), OrderStatus::Canceled);
     EXPECT_EQ(tracker.order(id("my1"))->filled_quantity(), btc(10));
@@ -239,7 +234,6 @@ TEST_F(BinanceExecutionTrackerTest, CancelsAndExpiriesCloseTheOrder) {
     expired.time_in_force = api::TimeInForce::Gtx;
     static_cast<void>(tracker.on_order(expired, NOW));
     expired.execution_type = api::ExecutionType::Expired;
-    expired.status = api::OrderStatus::Expired;
     EXPECT_EQ(kinds(tracker.on_order(expired, NOW)), (Kinds{"expired"}));
     EXPECT_EQ(tracker.order(id("my2"))->status(), OrderStatus::Expired);
 }
@@ -247,8 +241,8 @@ TEST_F(BinanceExecutionTrackerTest, CancelsAndExpiriesCloseTheOrder) {
 TEST_F(BinanceExecutionTrackerTest, APushSentTwiceCountsOnce) {
     track_mine();
     static_cast<void>(tracker.on_order(pushed(), NOW));
-    ASSERT_EQ(tracker.on_order(traded(1234, 10, 10), NOW).size(), 1u);
-    EXPECT_TRUE(tracker.on_order(traded(1234, 10, 10), NOW).empty());
+    ASSERT_EQ(tracker.on_order(traded(1234, 10), NOW).size(), 1u);
+    EXPECT_TRUE(tracker.on_order(traded(1234, 10), NOW).empty());
     EXPECT_EQ(tracker.position(PERP)->quantity(), btc(10));
 }
 
@@ -281,7 +275,7 @@ TEST_F(BinanceExecutionTrackerTest, AStopThatFillsAtOnceTriggersBeforeItsFill) {
     stop.stop_price = Decimal(660000, 1);
     static_cast<void>(tracker.on_order(stop, NOW));
 
-    api::OrderUpdate fill = traded(1234, 20, 20);
+    api::OrderUpdate fill = traded(1234, 20);
     fill.client_order_id = "stop1";
     fill.order_type = api::OrderType::StopMarket; // as if the push of the trigger was missed
     fill.original_type = api::OrderType::StopMarket;
@@ -306,7 +300,7 @@ TEST_F(BinanceExecutionTrackerTest, AFillTheOrderRefusesStillMovesThePositionAnd
     static_cast<void>(tracker.on_order(pushed(), NOW));
     // 0.030 of an order of 0.020: more than the order holds, but traded all the same, so the
     // engine's position must take it as the tracker's does.
-    const auto events = tracker.on_order(traded(1234, 30, 30), NOW);
+    const auto events = tracker.on_order(traded(1234, 30), NOW);
     EXPECT_EQ(kinds(events), (Kinds{"filled"}));
     EXPECT_EQ(tracker.position(PERP)->quantity(), btc(30));
     EXPECT_EQ(tracker.stats().refused, 1u);

@@ -53,7 +53,8 @@ namespace {
         "lever":"10","liab":"","liqPx":"","markPx":"65100.0","margin":"","mgnMode":"cross","mgnRatio":"","mmr":"","notionalUsd":"",
         "pos":"1","posCcy":"","posId":"1","posSide":"net","uTime":"3000","upl":"0.1","uplRatio":""}]})";
     constexpr std::string_view ACCOUNT = R"({"arg":{"channel":"account","uid":"1"},"data":[{"uTime":"1614846244194","totalEq":"100",
-        "isoEq":"0","adjEq":"100","ordFroz":"0","imr":"0","mmr":"0","notionalUsd":"0","mgnRatio":"100000","details":[]}]})";
+        "isoEq":"0","adjEq":"100","ordFroz":"0","imr":"0","mmr":"0","notionalUsd":"0","mgnRatio":"100000",
+        "details":[{"cashBal":"100","ccy":"USDT","frozenBal":"0"}]}]})";
 
     constexpr std::string_view SUBSCRIBE =
         R"({"id":"1","op":"subscribe","args":[{"channel":"account"},{"channel":"orders","instType":"ANY"},{"channel":"positions","instType":"ANY"}]})";
@@ -162,7 +163,8 @@ TEST_F(OkxPrivateFeedTest, TurnsPushesIntoOrderEventsPositionsAndBalances) {
     ASSERT_EQ(positions.size(), 1u);
     EXPECT_EQ(positions[0].side, PositionSide::Long);
     EXPECT_EQ(positions[0].quantity, Quantity(10, 3));
-    ASSERT_TRUE(accounts[0].total_equity);
+    ASSERT_EQ(accounts[0].details.size(), 1u);
+    EXPECT_EQ(accounts[0].details[0].ccy, "USDT");
     EXPECT_EQ(private_feed.stats().rejected, 0u); // confirmations and counts are no refusals
     EXPECT_EQ(private_feed.stats().unreadable, 0u);
 }

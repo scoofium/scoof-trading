@@ -1,6 +1,5 @@
 #pragma once
 
-#include <chrono>
 #include <optional>
 #include <string>
 
@@ -14,20 +13,14 @@ namespace scoof::binance {
     // notice, so that one contract does not fail the whole list.
     struct SymbolInfo final {
         std::string symbol; // "BTCUSDT", or "BTCUSDT_261225" for a future of that delivery
-        std::string pair;
         std::optional<ContractType> contract_type{};
-        std::chrono::milliseconds delivery_date{}; // far ahead for a perpetual
-        std::chrono::milliseconds onboard_date{};
         std::optional<ContractStatus> status{};
         std::string base_asset;
         std::string quote_asset;
         std::string margin_asset;
-        std::string underlying_type; // COIN for a crypto, EQUITY, COMMODITY and others otherwise
 
         // PRICE_FILTER
         protocol::Decimal tick_size{0, 0};
-        std::optional<protocol::Decimal> min_price{};
-        std::optional<protocol::Decimal> max_price{};
         // LOT_SIZE, of a limit order
         protocol::Decimal step_size{0, 0};
         protocol::Decimal min_quantity{0, 0};

@@ -1,7 +1,6 @@
 #include <charconv>
 #include <chrono>
 #include <cstdint>
-#include <limits>
 #include <string_view>
 
 #include "adapter/okx/protocol/details/Readers.h"
@@ -9,8 +8,8 @@
 
 namespace scoof::okx::details {
     namespace {
-        // A level, [price, size, "0", orders]: the third is deprecated, the fourth is absent
-        // from some channels.
+        // A level, [price, size, "0", orders]: the third is deprecated, and the fourth, how many
+        // orders are there, is absent from some channels and of no use here.
         SCOOF_FLATTEN
         void read_levels(Fields& fields, const dom::array levels, const std::string_view key, std::vector<BookLevel>& out) {
             out.reserve(levels.size());
@@ -28,15 +27,7 @@ namespace scoof::okx::details {
                 if (!parsed_price || !parsed_size) {
                     return fields.fail(ParseErrc::invalid_field, key);
                 }
-                std::uint64_t orders = 0;
-                std::string_view orders_text;
-                if (entries.size() >= 4) {
-                    if (entries.at(3).get_string().get(orders_text) != simdjson::SUCCESS
-                        || std::from_chars(orders_text.data(), orders_text.data() + orders_text.size(), orders).ptr != orders_text.data() + orders_text.size()) {
-                        return fields.fail(ParseErrc::invalid_field, key);
-                    }
-                }
-                out.push_back({*parsed_price, *parsed_size, orders});
+                out.push_back({*parsed_price, *parsed_size});
             }
         }
 
@@ -57,53 +48,30 @@ namespace scoof::okx::details {
         out.inst_type = fields.optional_string(arg, "instType");
         out.inst_family = fields.optional_string(arg, "instFamily");
         out.inst_id = fields.optional_string(arg, "instId");
-        out.uid = fields.optional_string(arg, "uid");
         return out;
     }
 
     void read_ticker(Fields& fields, Object& item, Ticker& out) {
-        out.inst_type = fields.enumeration<InstType>(item, "instType");
         out.inst_id = fields.string(item, "instId");
         out.last_price = fields.optional_decimal(item, "last");
-        out.last_size = fields.optional_decimal(item, "lastSz");
-        out.ask_price = fields.optional_decimal(item, "askPx");
-        out.ask_size = fields.optional_decimal(item, "askSz");
-        out.bid_price = fields.optional_decimal(item, "bidPx");
-        out.bid_size = fields.optional_decimal(item, "bidSz");
-        out.open_24h = fields.optional_decimal(item, "open24h");
-        out.high_24h = fields.optional_decimal(item, "high24h");
-        out.low_24h = fields.optional_decimal(item, "low24h");
-        out.volume_ccy_24h = fields.optional_rounded_decimal(item, "volCcy24h");
-        out.volume_24h = fields.optional_rounded_decimal(item, "vol24h");
-        out.ts = fields.time(item, "ts");
     }
 
     void read_funding_rate(Fields& fields, Object& item, FundingRate& out) {
         out.funding_rate = fields.optional_rounded_decimal(item, "fundingRate");
         out.funding_time = fields.time(item, "fundingTime");
         out.inst_id = fields.string(item, "instId");
-        out.inst_type = fields.enumeration<InstType>(item, "instType");
-        out.max_funding_rate = fields.optional_rounded_decimal(item, "maxFundingRate");
-        out.min_funding_rate = fields.optional_rounded_decimal(item, "minFundingRate");
-        out.next_funding_rate = fields.optional_rounded_decimal(item, "nextFundingRate");
-        out.next_funding_time = fields.optional_time(item, "nextFundingTime");
         out.ts = fields.time(item, "ts");
     }
 
     void read_liquidation_order(Fields& fields, Object& item, LiquidationOrder& out) {
         fields.objects(item, "details", out.details, [](Fields& in, Object& detail, LiquidationDetail& liquidation) {
-            liquidation.bk_loss = in.optional_rounded_decimal(detail, "bkLoss");
             liquidation.bk_px = in.optional_decimal(detail, "bkPx");
-            liquidation.ccy = in.optional_string(detail, "ccy");
             liquidation.pos_side = in.optional_enum<PositionSide>(detail, "posSide");
             liquidation.side = in.optional_enum<Side>(detail, "side");
             liquidation.sz = in.decimal(detail, "sz");
             liquidation.ts = in.time(detail, "ts");
         });
-        out.inst_family = fields.optional_string(item, "instFamily");
         out.inst_id = fields.string(item, "instId");
-        out.inst_type = fields.enumeration<InstType>(item, "instType");
-        out.uly = fields.optional_string(item, "uly");
     }
 
     void read_trade(Fields& fields, Object& item, Trade& out) {
@@ -113,9 +81,6 @@ namespace scoof::okx::details {
         out.size = fields.decimal(item, "sz");
         out.side = fields.enumeration<Side>(item, "side");
         out.ts = fields.time(item, "ts");
-        if (const auto count = fields.optional_count(item, "count"); count != 0) {
-            out.count = count;
-        }
     }
 
     void read_book(Fields& fields, Object& item, Book& out) {
@@ -127,13 +92,6 @@ namespace scoof::okx::details {
         read_levels(fields, asks, "asks", out.asks);
         read_levels(fields, bids, "bids", out.bids);
         out.ts = fields.time(item, "ts");
-        if (const auto checksum = fields.optional_integer(item, "checksum")) {
-            if (*checksum < std::numeric_limits<std::int32_t>::min() || *checksum > std::numeric_limits<std::int32_t>::max()) {
-                fields.fail(ParseErrc::invalid_field, "checksum");
-            } else {
-                out.checksum = static_cast<std::int32_t>(*checksum);
-            }
-        }
         out.prev_seq_id = fields.optional_integer(item, "prevSeqId");
         out.seq_id = fields.optional_integer(item, "seqId");
     }
@@ -159,7 +117,6 @@ namespace scoof::okx::details {
         out.close = candle_decimal(fields, candle, 4);
         out.volume = candle_decimal(fields, candle, 5, true);
         out.volume_ccy = candle_decimal(fields, candle, 6, true);
-        out.volume_ccy_quote = candle_decimal(fields, candle, 7, true);
         out.confirm = confirm == "1";
     }
 }

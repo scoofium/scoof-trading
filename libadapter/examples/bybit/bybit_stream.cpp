@@ -55,8 +55,8 @@ namespace {
         // A delta has only what changed: the rest is "-".
         void operator()(const api::Ticker& ticker) const {
             const auto value = [](const auto& field) { return field ? std::format("{}", *field) : std::string("-"); };
-            std::println("ticker {} {:<8} last {} mark {} funding {} next at {}", ticker.symbol, to_string(ticker.type),
-                         value(ticker.last_price), value(ticker.mark_price), value(ticker.funding_rate),
+            std::println("ticker {} {:<8} mark {} funding {} next at {}", ticker.symbol, to_string(ticker.type),
+                         value(ticker.mark_price), value(ticker.funding_rate),
                          ticker.next_funding_time ? std::format("{} ms", ticker.next_funding_time->count()) : std::string("-"));
         }
 
@@ -100,9 +100,9 @@ namespace {
 
         void operator()(const api::WalletUpdate& update) const {
             for (const auto& wallet: update.data) {
-                std::println("wallet {} equity {}, available {}", wallet.account_type, optional(wallet.total_equity), optional(wallet.total_available_balance));
+                std::println("wallet");
                 for (const auto& coin: wallet.coins) {
-                    std::println("  {} balance {}, equity {}", coin.coin, optional(coin.wallet_balance), optional(coin.equity));
+                    std::println("  {} balance {}, locked {}", coin.coin, optional(coin.wallet_balance), optional(coin.locked));
                 }
             }
         }

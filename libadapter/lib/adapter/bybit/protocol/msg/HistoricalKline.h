@@ -12,7 +12,6 @@ namespace scoof::bybit {
         protocol::Decimal high{0, 0};
         protocol::Decimal low{0, 0};
         protocol::Decimal close{0, 0};
-        protocol::Decimal volume{0, 0};   // in the base coin, or contracts for inverse
-        protocol::Decimal turnover{0, 0}; // in the quote coin, or the base coin for inverse
+        protocol::Decimal volume{0, 0}; // in the base coin, or contracts for inverse
     };
 }

@@ -44,20 +44,16 @@ TEST_F(BinanceRestParserTest, ExchangeInfo) {
     const auto response = parser.exchange_info(EXCHANGE_INFO);
     ASSERT_TRUE(response) << to_string(response.error().errc) << " at " << response.error().field;
     ASSERT_TRUE(response->ok());
-    EXPECT_EQ(response->result.server_time, 1796203882979ms);
     ASSERT_EQ(response->result.symbols.size(), 2u);
 
     const auto& btc = response->result.symbols[0];
     EXPECT_EQ(btc.symbol, "BTCUSDT");
     EXPECT_EQ(btc.contract_type, binance::ContractType::Perpetual);
     EXPECT_EQ(btc.status, binance::ContractStatus::Trading);
-    EXPECT_EQ(btc.onboard_date, 1567965300000ms);
     EXPECT_EQ(btc.base_asset, "BTC");
     EXPECT_EQ(btc.quote_asset, "USDT");
     EXPECT_EQ(btc.margin_asset, "USDT");
-    EXPECT_EQ(btc.underlying_type, "COIN");
     expect_decimal(btc.tick_size, 10, 2);
-    expect_decimal(btc.min_price, 55680, 2);
     expect_decimal(btc.step_size, 1, 3);
     expect_decimal(btc.min_quantity, 1, 3);
     expect_decimal(btc.max_quantity, 1000, 0);
@@ -185,7 +181,6 @@ TEST_F(BinanceRestParserTest, AccountTrades) {
     EXPECT_EQ(trade.id, 698759u);
     EXPECT_EQ(trade.order_id, 25851813u);
     EXPECT_EQ(trade.side, binance::Side::Sell);
-    EXPECT_EQ(trade.position_side, binance::PositionSide::Both);
     expect_decimal(trade.price, 781901, 2);
     expect_decimal(trade.quantity, 2, 3);
     expect_decimal(trade.commission, -7819010, 8);

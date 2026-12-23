@@ -18,34 +18,15 @@ namespace scoof::bybit {
             OpResponse out;
             out.success = fields.optional_bool(message, "success", true);
             out.ret_msg = fields.optional_string(message, "ret_msg");
-            out.conn_id = fields.optional_string(message, "conn_id");
             out.req_id = fields.optional_string(message, "req_id");
             out.op = fields.string(message, "op");
-            if (const auto element = message.find("args")) {
-                const dom::array args = fields.array(*element, "args");
-                if (fields.failed()) {
-                    return out;
-                }
-                out.args.reserve(args.size());
-                for (const dom::element arg: args) {
-                    std::string_view text;
-                    if (arg.get_string().get(text) != simdjson::SUCCESS) {
-                        fields.fail(ParseErrc::invalid_field, "args");
-                        break;
-                    }
-                    out.args.emplace_back(text);
-                }
-            }
             return out;
         }
 
-        // A private push: its envelope, and each item of "data" read by `read`.
+        // A private push: each item of its "data" read by `read`.
         template<typename T, typename Read>
-        PrivateUpdate<T> read_private(Fields& fields, Object& message, const std::string_view topic, Read read) {
+        PrivateUpdate<T> read_private(Fields& fields, Object& message, Read read) {
             PrivateUpdate<T> out;
-            out.topic = topic;
-            out.id = fields.optional_string(message, "id");
-            out.creation_time = fields.time(message, "creationTime");
             fields.objects(message, "data", out.data, read);
             return out;
         }
@@ -78,16 +59,16 @@ namespace scoof::bybit {
                 return out;
             }
             if (kind == "order") {
-                return read_private<Order>(fields, message, topic, details::read_order);
+                return read_private<Order>(fields, message, details::read_order);
             }
             if (kind == "execution") {
-                return read_private<Execution>(fields, message, topic, details::read_execution);
+                return read_private<Execution>(fields, message, details::read_execution);
             }
             if (kind == "position") {
-                return read_private<Position>(fields, message, topic, details::read_position);
+                return read_private<Position>(fields, message, details::read_position);
             }
             if (kind == "wallet") {
-                return read_private<Wallet>(fields, message, topic, details::read_wallet);
+                return read_private<Wallet>(fields, message, details::read_wallet);
             }
             fields.fail(ParseErrc::unknown_topic, "topic");
             return OpResponse{};

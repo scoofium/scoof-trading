@@ -2,7 +2,6 @@
 
 #include <string_view>
 #include <utility>
-#include <vector>
 
 #include "adapter/common/protocol/details/JsonDocument.h"
 #include "adapter/okx/protocol/Channels.h"
@@ -38,9 +37,6 @@ namespace scoof::okx {
             }
             out.code = fields.optional_number<int>(message, "code").value_or(0); // as "60012"; absent on success
             out.msg = fields.optional_string(message, "msg");
-            out.channel = fields.optional_string(message, "channel");
-            out.conn_count = fields.optional_count(message, "connCount");
-            out.conn_id = fields.optional_string(message, "connId");
             return out;
         }
 
