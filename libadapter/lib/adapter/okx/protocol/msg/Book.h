@@ -12,7 +12,7 @@ namespace scoof::okx {
         std::vector<BookLevel> asks; // best first
         std::vector<BookLevel> bids; // best first
         std::chrono::milliseconds ts{};
-        // The number of this push; absent for "books5" and "bbo-tbt".
+        // The number of this push, which an update names as its prev_seq_id.
         std::optional<std::int64_t> seq_id;
         // The seq_id of the push before; -1 for a snapshot. An update whose prev_seq_id is not
         // the last seq_id means one was missed. Absent for "books5" and "bbo-tbt".

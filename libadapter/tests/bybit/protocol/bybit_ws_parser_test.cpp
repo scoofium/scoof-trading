@@ -270,12 +270,14 @@ TEST_F(BybitParserTest, Wallet) {
     expect_decimal(wallet.coins[0].wallet_balance, 102964, 8);
 }
 
-TEST_F(BybitParserTest, AWalletMayHaveNoCoinsAndATopicItsCategory) {
+TEST_F(BybitParserTest, AWalletMayHaveNoCoins) {
     const auto update = parse_as<bybit::WalletUpdate>(parser,
         R"({"id":"x","topic":"wallet","creationTime":1,"data":[{"accountType":"UNIFIED"}]})");
     ASSERT_EQ(update.data.size(), 1u);
     EXPECT_TRUE(update.data[0].coins.empty());
+}
 
+TEST_F(BybitParserTest, APrivateTopicMayNameItsCategory) {
     const auto orders = parse_as<bybit::OrderUpdate>(parser, R"({"id":"y","topic":"order.linear","creationTime":2,"data":[]})");
     EXPECT_TRUE(orders.data.empty());
 }
@@ -336,7 +338,7 @@ TEST_F(BybitParserTest, CountsUseTheWholeUnsignedRange) {
         "data":{"s":"BTCUSDT","b":[],"a":[],"u":18446744073709551615,"seq":1}})");
     EXPECT_EQ(book.update_id, 18446744073709551615u);
 
-    // Written as text, as Bybit does of some.
+    // Written as text, it reads the same.
     const auto text = parse_as<bybit::OrderBookUpdate>(parser, R"({
         "topic":"orderbook.1.BTCUSDT","type":"delta","ts":1,"data":{"s":"BTCUSDT","b":[],"a":[],"u":"9223372036854775808"}})");
     EXPECT_EQ(text.update_id, 9223372036854775808u);

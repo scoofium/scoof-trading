@@ -53,8 +53,6 @@ namespace scoof::okx {
             out.contract_type = fields.optional_enum<ContractType>(item, "ctType");
             out.contract_value = fields.optional_decimal(item, "ctVal");
             out.contract_value_ccy = fields.optional_string(item, "ctValCcy");
-            if (const auto expiry = fields.optional_time(item, "expTime"); expiry && expiry->count() != 0) {
-            }
             out.inst_id = fields.string(item, "instId");
             out.inst_type = fields.enumeration<InstType>(item, "instType");
             out.lot_size = fields.optional_decimal(item, "lotSz").value_or(protocol::Decimal(0, 0));
