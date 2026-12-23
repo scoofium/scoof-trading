@@ -11,7 +11,6 @@ namespace scoof::binance {
     // /fapi/v1/depth. The changes after it come on "<symbol>@depth".
     struct BookSnapshot final {
         std::uint64_t last_update_id = 0;
-        std::chrono::milliseconds event_time{};
         std::chrono::milliseconds time{}; // of the last change, by the matching engine
         std::vector<BookLevel> bids;      // best first
         std::vector<BookLevel> asks;      // best first

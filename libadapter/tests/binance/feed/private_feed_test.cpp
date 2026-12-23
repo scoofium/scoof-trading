@@ -188,7 +188,6 @@ TEST_F(BinancePrivateFeedTest, HandsOnOrdersPositionsAndBalances) {
     EXPECT_EQ(positions[0].ts_venue, scoof::VenueTime(2000ms));
     ASSERT_EQ(account_balances.size(), 1u);
     EXPECT_EQ(account_balances[0].currency().symbol(), "USDT");
-    EXPECT_EQ(accounts[0].reason, "ORDER");
 
     const auto& stats = private_feed.stats();
     EXPECT_EQ(stats.messages, 2u);

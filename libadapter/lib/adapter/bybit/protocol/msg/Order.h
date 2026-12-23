@@ -14,7 +14,7 @@
 
 namespace scoof::bybit {
     // An order as of a change to it, from topic "order". Bybit sends an empty string for a
-    // field that does not apply, such as the average price before any fill; those are absent.
+    // field that does not apply; those are absent.
     struct Order final {
         Category category = Category::Linear;
         std::string symbol;
@@ -26,17 +26,10 @@ namespace scoof::bybit {
         OrderStatus status = OrderStatus::New;
         std::optional<protocol::Decimal> price; // zero for market orders
         protocol::Decimal qty{0, 0};
-        std::optional<protocol::Decimal> avg_price;
-        std::optional<protocol::Decimal> leaves_qty;
         std::optional<protocol::Decimal> cum_exec_qty;
-        std::optional<protocol::Decimal> cum_exec_value;
-        std::optional<protocol::Decimal> cum_exec_fee;
         std::optional<protocol::Decimal> trigger_price;
         bool reduce_only = false;
-        int position_idx = 0; // 0 one-way; 1 buy side and 2 sell side of hedge mode
-        std::string cancel_type;    // e.g. "CancelByUser", "UNKNOWN"
-        std::string reject_reason;  // "EC_NoError" unless rejected
-        std::string stop_order_type; // empty for an ordinary order
+        std::string reject_reason; // "EC_NoError" unless rejected
         std::chrono::milliseconds created_time{};
         std::chrono::milliseconds updated_time{};
     };

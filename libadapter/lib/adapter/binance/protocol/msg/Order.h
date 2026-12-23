@@ -21,7 +21,6 @@ namespace scoof::binance {
         OrderStatus status = OrderStatus::New;
         std::string client_order_id;
         protocol::Decimal price{0, 0};
-        std::optional<protocol::Decimal> average_price{};
         protocol::Decimal quantity{0, 0};
         protocol::Decimal executed_quantity{0, 0};
         std::optional<TimeInForce> time_in_force{};

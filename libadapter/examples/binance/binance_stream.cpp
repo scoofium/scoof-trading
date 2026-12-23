@@ -57,8 +57,7 @@ namespace {
         }
 
         void operator()(const api::BookTicker& ticker) const {
-            std::println("best  {} {} x {} / {} x {} (update {})", ticker.symbol, ticker.bid_price, ticker.bid_size, ticker.ask_price, ticker.ask_size,
-                         ticker.update_id);
+            std::println("best  {} {} x {} / {} x {}", ticker.symbol, ticker.bid_price, ticker.bid_size, ticker.ask_price, ticker.ask_size);
         }
 
         // A change of the book, not the book: a book starts from GET /fapi/v1/depth.
@@ -69,8 +68,7 @@ namespace {
 
         // The side is the taker's: a buyer that made was sold to.
         void operator()(const api::AggTrade& trade) const {
-            std::println("trade {} {:<4} {} at {}{}", trade.symbol, trade.buyer_maker ? "SELL" : "BUY", trade.quantity, trade.price,
-                         trade.last_trade_id > trade.first_trade_id ? std::format(" ({} merged)", trade.last_trade_id - trade.first_trade_id + 1) : std::string());
+            std::println("trade {} {:<4} {} at {}", trade.symbol, trade.buyer_maker ? "SELL" : "BUY", trade.quantity, trade.price);
         }
 
         void operator()(const api::MarkPrice& mark) const {
@@ -80,7 +78,7 @@ namespace {
 
         // The side is the liquidating order's: a sell closes a long.
         void operator()(const api::ForceOrder& order) const {
-            std::println("liquidation {} {} {} at {}, {}", order.symbol, to_string(order.side), order.quantity, order.price, to_string(order.status));
+            std::println("liquidation {} {} {} at {}", order.symbol, to_string(order.side), order.quantity, order.price);
         }
 
         void operator()(const api::KlineUpdate& update) const {
@@ -92,16 +90,15 @@ namespace {
         // The user data stream's, which come only on a connection of a listen key: printed all
         // the same.
         void operator()(const api::OrderUpdate& order) const {
-            std::println("order {} {} {} {} {} at {} {} ({}), filled {}{}", order.symbol, order.client_order_id.empty() ? std::to_string(order.order_id) : order.client_order_id,
-                         to_string(order.side), to_string(order.order_type), order.quantity, order.price, to_string(order.status), to_string(order.execution_type),
-                         order.filled_quantity,
+            std::println("order {} {} {} {} {} at {} ({}){}", order.symbol, order.client_order_id.empty() ? std::to_string(order.order_id) : order.client_order_id,
+                         to_string(order.side), to_string(order.order_type), order.quantity, order.price, to_string(order.execution_type),
                          order.trade_id == 0 ? std::string() : std::format(", this fill {} at {}", order.last_filled_quantity, order.last_filled_price));
         }
 
         void operator()(const api::AccountUpdate& update) const {
-            std::println("account update, {}", update.reason);
+            std::println("account update");
             for (const auto& balance: update.balances) {
-                std::println("  {} wallet {}, cross {}", balance.asset, balance.wallet_balance, balance.cross_wallet_balance);
+                std::println("  {} wallet {}", balance.asset, balance.wallet_balance);
             }
             for (const auto& position: update.positions) {
                 std::println("  position {} {} {} at {}, unrealised {}", position.symbol, to_string(position.position_side), position.amount,

@@ -50,10 +50,7 @@ namespace scoof::bybit::details {
             out.side = fields.enumeration<Side>(item, "S");
             out.size = fields.decimal(item, "v");
             out.price = fields.decimal(item, "p");
-            out.tick_direction = fields.optional_enum<TickDirection>(item, "L");
             out.trade_id = fields.string(item, "i");
-            out.block_trade = fields.optional_bool(item, "BT", false);
-            out.seq = fields.optional_count(item, "seq");
         }
 
         void read_liquidation(Fields& fields, Object& item, Liquidation& out) {
@@ -65,17 +62,13 @@ namespace scoof::bybit::details {
         }
 
         void read_kline_item(Fields& fields, Object& item, Kline& out) {
-            out.start = fields.time(item, "start");
             out.end = fields.time(item, "end");
-            out.interval = fields.enumeration<KlineInterval>(item, "interval");
             out.open = fields.decimal(item, "open");
             out.close = fields.decimal(item, "close");
             out.high = fields.decimal(item, "high");
             out.low = fields.decimal(item, "low");
             out.volume = fields.decimal(item, "volume");
-            out.turnover = fields.decimal(item, "turnover");
             out.confirm = fields.boolean(item, "confirm");
-            out.timestamp = fields.time(item, "timestamp");
         }
 
         // The whole of `text` as a number.
@@ -110,25 +103,21 @@ namespace scoof::bybit::details {
             read_levels(fields, bids, "b", out.bids);
             read_levels(fields, asks, "a", out.asks);
             out.update_id = fields.optional_count(book, "u");
-            out.seq = fields.optional_count(book, "seq");
         }
         out.cts = fields.optional_time(message, "cts").value_or(std::chrono::milliseconds{});
     }
 
     void read_public_trades(Fields& fields, Object& message, PublicTrades& out) {
-        out.ts = fields.time(message, "ts");
         fields.objects(message, "data", out.trades, read_public_trade);
     }
 
     void read_liquidations(Fields& fields, Object& message, Liquidations& out) {
-        out.ts = fields.time(message, "ts");
         fields.objects(message, "data", out.data, read_liquidation);
     }
 
     void read_ticker(Fields& fields, Object& message, Ticker& out) {
         out.type = fields.enumeration<UpdateType>(message, "type");
         const auto data = fields.require(message, "data");
-        out.cross_seq = fields.optional_count(message, "cs");
         out.ts = fields.time(message, "ts");
         if (!data) {
             return;
@@ -140,31 +129,9 @@ namespace scoof::bybit::details {
         Object ticker(raw_ticker);
 
         out.symbol = fields.string(ticker, "symbol");
-        out.tick_direction = fields.optional_enum<TickDirection>(ticker, "tickDirection");
-        out.price_24h_pcnt = fields.optional_decimal(ticker, "price24hPcnt");
-        out.last_price = fields.optional_decimal(ticker, "lastPrice");
-        out.prev_price_24h = fields.optional_decimal(ticker, "prevPrice24h");
-        out.high_price_24h = fields.optional_decimal(ticker, "highPrice24h");
-        out.low_price_24h = fields.optional_decimal(ticker, "lowPrice24h");
         out.mark_price = fields.optional_decimal(ticker, "markPrice");
-        out.index_price = fields.optional_decimal(ticker, "indexPrice");
-        out.open_interest = fields.optional_decimal(ticker, "openInterest");
-        out.open_interest_value = fields.optional_decimal(ticker, "openInterestValue");
-        out.turnover_24h = fields.optional_decimal(ticker, "turnover24h");
-        out.volume_24h = fields.optional_decimal(ticker, "volume24h");
         out.next_funding_time = fields.optional_time(ticker, "nextFundingTime");
         out.funding_rate = fields.optional_decimal(ticker, "fundingRate");
-
-        // Options name the best bid and ask differently.
-        const auto either = [&](const std::string_view key, const std::string_view option_key) {
-            const auto value = fields.optional_decimal(ticker, key);
-            return value ? value : fields.optional_decimal(ticker, option_key);
-        };
-        out.bid1_price = either("bid1Price", "bidPrice");
-        out.bid1_size = either("bid1Size", "bidSize");
-        out.ask1_price = either("ask1Price", "askPrice");
-        out.ask1_size = either("ask1Size", "askSize");
-        out.usd_index_price = fields.optional_decimal(ticker, "usdIndexPrice");
     }
 
     void read_kline(Fields& fields, Object& message, const std::string_view topic, KlineUpdate& out) {
@@ -178,6 +145,5 @@ namespace scoof::bybit::details {
         out.interval = *parsed;
 
         fields.objects(message, "data", out.klines, read_kline_item);
-        out.ts = fields.time(message, "ts");
     }
 }

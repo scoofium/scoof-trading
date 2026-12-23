@@ -57,7 +57,6 @@ TEST(MarketConverterTest, TradeAggressorIsTheTaker) {
 TEST(MarketConverterTest, OnlyClosedKlinesAreBars) {
     const auto type = *scoof::BarType::from("BTCUSDT-LINEAR.BYBIT-1-MINUTE-LAST-EXTERNAL");
     api::Kline kline;
-    kline.start = 1672324800000ms;
     kline.end = 1672324859999ms;
     kline.open = Decimal(166495, 1);
     kline.high = Decimal(16677, 0);

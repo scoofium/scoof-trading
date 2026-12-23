@@ -14,7 +14,6 @@ namespace scoof::binance {
         std::chrono::milliseconds event_time{};
         std::string symbol;
         protocol::Decimal mark_price{0, 0};
-        std::optional<protocol::Decimal> index_price{};
         std::optional<protocol::Decimal> funding_rate{}; // charged at the next funding time
         std::optional<std::chrono::milliseconds> next_funding_time{};
     };

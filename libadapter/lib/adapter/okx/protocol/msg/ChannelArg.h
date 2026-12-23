@@ -10,6 +10,5 @@ namespace scoof::okx {
         std::string inst_id{};     // e.g. "BTC-USDT-SWAP"
         std::string inst_type{};   // private channels: "SPOT", ..., or "ANY"
         std::string inst_family{}; // e.g. "BTC-USD"
-        std::string uid{};         // private pushes: the account's user id
     };
 }

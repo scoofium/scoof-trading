@@ -1,6 +1,5 @@
 #include <gtest/gtest.h>
 
-#include <chrono>
 #include <cstdint>
 #include <variant>
 
@@ -18,7 +17,6 @@ namespace {
     using scoof::adapter::bybit::details::SkipReason;
     using scoof::adapter::bybit::details::to_instrument;
     using scoof::protocol::Decimal;
-    using namespace std::chrono_literals;
 
     Decimal decimal(const std::int64_t raw, const scoof::FixedPrecision precision) {
         return Decimal(raw, precision);
@@ -39,7 +37,6 @@ namespace {
         info.max_order_qty = decimal(1190000, 3);
         info.max_market_order_qty = decimal(119000, 3);
         info.min_notional = decimal(5, 0);
-        info.launch_time = 1585526400000ms;
         return info;
     }
 
@@ -95,8 +92,6 @@ TEST_F(InstrumentConverterTest, DatedFuturesAreUnsupported) {
     api::InstrumentInfo info = linear_btc();
     info.symbol = "BTCUSDT-28MAR25";
     info.contract_type = api::ContractType::LinearFutures;
-    info.launch_time = 1724227200000ms;
-    info.delivery_time = 1743148800000ms;
     EXPECT_EQ(to_instrument(api::Category::Linear, info, currencies).error(), SkipReason::unsupported);
 }
 
@@ -106,8 +101,6 @@ TEST_F(InstrumentConverterTest, InverseContractsAreUnsupported) {
     info.quote_coin = "USD";
     info.settle_coin = "";
     info.contract_type = api::ContractType::InverseFutures;
-    info.launch_time = 1724227200000ms;
-    info.delivery_time = 1743148800000ms;
     EXPECT_EQ(to_instrument(api::Category::Inverse, info, currencies).error(), SkipReason::unsupported);
 }
 

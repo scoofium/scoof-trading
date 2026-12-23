@@ -20,31 +20,9 @@ namespace scoof::bybit::details {
             out.status = fields.enumeration<InstrumentStatus>(item, "status");
             out.base_coin = fields.string(item, "baseCoin");
             out.quote_coin = fields.string(item, "quoteCoin");
-            out.launch_time = fields.optional_time(item, "launchTime");
-            // "0" for perpetuals, which are never delivered.
-            if (const auto delivery = fields.optional_time(item, "deliveryTime"); delivery && delivery->count() != 0) {
-                out.delivery_time = delivery;
-            }
-            out.delivery_fee_rate = fields.optional_decimal(item, "deliveryFeeRate");
-            if (const auto scale = fields.optional_integer(item, "priceScale")) {
-                if (*scale < 0 || *scale >= PRECISION_LIMIT) {
-                    fields.fail(ParseErrc::invalid_field, "priceScale");
-                } else {
-                    out.price_scale = static_cast<FixedPrecision>(*scale);
-                }
-            }
-
-            if (const auto raw_leverage = fields.optional_object(item, "leverageFilter")) {
-                Object leverage(*raw_leverage);
-                out.min_leverage = fields.optional_decimal(leverage, "minLeverage");
-                out.max_leverage = fields.optional_decimal(leverage, "maxLeverage");
-                out.leverage_step = fields.optional_decimal(leverage, "leverageStep");
-            }
 
             if (const auto raw_price = fields.require_object(item, "priceFilter")) {
                 Object price(*raw_price);
-                out.min_price = fields.optional_decimal(price, "minPrice");
-                out.max_price = fields.optional_decimal(price, "maxPrice");
                 out.tick_size = fields.decimal(price, "tickSize");
             }
 
@@ -52,7 +30,7 @@ namespace scoof::bybit::details {
                 Object lot(*raw_lot);
                 out.max_order_qty = fields.decimal(lot, "maxOrderQty");
                 out.min_order_qty = fields.decimal(lot, "minOrderQty");
-                // Spot names the step basePrecision, and the order values minOrderAmt and maxOrderAmt.
+                // Spot names the step basePrecision, and the least order value minOrderAmt.
                 if (const auto step = fields.optional_decimal(lot, "qtyStep")) {
                     out.qty_step = *step;
                 } else {
@@ -67,16 +45,9 @@ namespace scoof::bybit::details {
                 if (!out.min_notional) {
                     out.min_notional = fields.optional_decimal(lot, "minOrderAmt");
                 }
-                out.max_notional = fields.optional_decimal(lot, "maxOrderAmt");
             }
 
-            if (const auto interval = fields.optional_integer(item, "fundingInterval")) {
-                out.funding_interval = std::chrono::minutes(*interval);
-            }
             out.settle_coin = fields.optional_string(item, "settleCoin");
-            out.upper_funding_rate = fields.optional_decimal(item, "upperFundingRate");
-            out.lower_funding_rate = fields.optional_decimal(item, "lowerFundingRate");
-            out.option_type = fields.optional_enum<OptionType>(item, "optionsType");
         }
 
         // [startTime, open, high, low, close, volume, turnover], all strings.
@@ -102,7 +73,6 @@ namespace scoof::bybit::details {
             out.low = fields.decimal_of(text[3], "list");
             out.close = fields.decimal_of(text[4], "list");
             out.volume = fields.rounded_decimal_of(text[5], "list");
-            out.turnover = fields.rounded_decimal_of(text[6], "list");
         }
 
         // As the publicTrade topic's, under the REST API's names.
@@ -113,20 +83,15 @@ namespace scoof::bybit::details {
             out.size = fields.decimal(item, "size");
             out.side = fields.enumeration<Side>(item, "side");
             out.time = fields.time(item, "time");
-            out.block_trade = fields.optional_bool(item, "isBlockTrade", false);
-            out.seq = fields.optional_count(item, "seq");
         }
     }
 
     void read_instruments(Fields& fields, Object& result, InstrumentsPage& out) {
-        out.category = fields.enumeration<Category>(result, "category");
         fields.objects(result, "list", out.instruments, read_instrument);
         out.next_page_cursor = fields.optional_string(result, "nextPageCursor");
     }
 
     void read_kline_history(Fields& fields, Object& result, KlineHistory& out) {
-        out.symbol = fields.string(result, "symbol");
-        out.category = fields.enumeration<Category>(result, "category");
         const dom::array list = fields.array(result, "list");
         if (fields.failed()) {
             return;
@@ -141,7 +106,6 @@ namespace scoof::bybit::details {
     }
 
     void read_recent_trades(Fields& fields, Object& result, RecentTrades& out) {
-        out.category = fields.enumeration<Category>(result, "category");
         fields.objects(result, "list", out.trades, read_recent_trade);
     }
 
@@ -152,20 +116,17 @@ namespace scoof::bybit::details {
 
     void read_order_ack(Fields& fields, Object& result, OrderAck& out) {
         out.order_id = fields.string(result, "orderId");
-        out.order_link_id = fields.optional_string(result, "orderLinkId");
     }
 
     // The category comes first, so each item, which has none, is read as of it.
     void read_orders_page(Fields& fields, Object& result, OrdersPage& out) {
-        out.category = fields.enumeration<Category>(result, "category");
-        const Category category = out.category;
+        const auto category = fields.enumeration<Category>(result, "category");
         fields.objects(result, "list", out.orders, [category](Fields& item_fields, Object& item, Order& order) { read_rest_order(item_fields, item, order, category); });
         out.next_page_cursor = fields.optional_string(result, "nextPageCursor");
     }
 
     void read_positions_page(Fields& fields, Object& result, PositionsPage& out) {
-        out.category = fields.enumeration<Category>(result, "category");
-        const Category category = out.category;
+        const auto category = fields.enumeration<Category>(result, "category");
         fields.objects(result, "list", out.positions,
                        [category](Fields& item_fields, Object& item, Position& position) { read_rest_position(item_fields, item, position, category); });
         out.next_page_cursor = fields.optional_string(result, "nextPageCursor");
@@ -176,8 +137,7 @@ namespace scoof::bybit::details {
     }
 
     void read_executions_page(Fields& fields, Object& result, ExecutionsPage& out) {
-        out.category = fields.enumeration<Category>(result, "category");
-        const Category category = out.category;
+        const auto category = fields.enumeration<Category>(result, "category");
         fields.objects(result, "list", out.executions,
                        [category](Fields& item_fields, Object& item, Execution& execution) { read_rest_execution(item_fields, item, execution, category); });
         out.next_page_cursor = fields.optional_string(result, "nextPageCursor");

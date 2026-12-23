@@ -1,12 +1,10 @@
 #pragma once
 
-#include <chrono>
 #include <optional>
 #include <string>
 
 #include "adapter/bybit/protocol/enums/ContractType.h"
 #include "adapter/bybit/protocol/enums/InstrumentStatus.h"
-#include "adapter/bybit/protocol/enums/OptionType.h"
 #include "tools/decimal/FixedValue.h"
 #include "tools/protocol/DecimalText.h"
 
@@ -21,13 +19,9 @@ namespace scoof::bybit {
         std::string quote_coin;
         std::string settle_coin;                   // empty for spot
         std::optional<ContractType> contract_type; // linear and inverse
-        std::optional<OptionType> option_type;     // options
 
         // Prices
         protocol::Decimal tick_size{0, 0};
-        std::optional<protocol::Decimal> min_price; // derivatives
-        std::optional<protocol::Decimal> max_price;
-        std::optional<FixedPrecision> price_scale;  // linear and inverse: the decimal places of a price
 
         // Order sizes
         protocol::Decimal qty_step{0, 0}; // spot's basePrecision
@@ -35,19 +29,5 @@ namespace scoof::bybit {
         protocol::Decimal max_order_qty{0, 0}; // of a limit order
         std::optional<protocol::Decimal> max_market_order_qty; // linear's and inverse's maxMktOrderQty, spot's maxMarketOrderQty
         std::optional<protocol::Decimal> min_notional;         // linear's minNotionalValue, spot's minOrderAmt
-        std::optional<protocol::Decimal> max_notional;         // spot's maxOrderAmt
-
-        // Leverage, for linear and inverse
-        std::optional<protocol::Decimal> min_leverage;
-        std::optional<protocol::Decimal> max_leverage;
-        std::optional<protocol::Decimal> leverage_step;
-
-        // Derivatives
-        std::optional<std::chrono::milliseconds> launch_time;
-        std::optional<std::chrono::milliseconds> delivery_time; // absent for perpetuals
-        std::optional<protocol::Decimal> delivery_fee_rate;
-        std::optional<std::chrono::minutes> funding_interval;   // perpetuals
-        std::optional<protocol::Decimal> upper_funding_rate;
-        std::optional<protocol::Decimal> lower_funding_rate;
     };
 }

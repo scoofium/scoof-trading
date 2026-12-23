@@ -12,10 +12,7 @@ namespace scoof::binance {
         std::string symbol;
         protocol::Decimal amount{0, 0}; // below zero for a short
         protocol::Decimal entry_price{0, 0};
-        std::optional<protocol::Decimal> breakeven_price{};
-        std::optional<protocol::Decimal> accumulated_realized{}; // before fees
         std::optional<protocol::Decimal> unrealized_profit{};
-        std::string margin_type; // "cross" or "isolated"
         PositionSide position_side = PositionSide::Both;
     };
 }

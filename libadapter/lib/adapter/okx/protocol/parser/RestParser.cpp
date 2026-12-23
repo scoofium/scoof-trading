@@ -54,24 +54,16 @@ namespace scoof::okx {
             out.contract_value = fields.optional_decimal(item, "ctVal");
             out.contract_value_ccy = fields.optional_string(item, "ctValCcy");
             if (const auto expiry = fields.optional_time(item, "expTime"); expiry && expiry->count() != 0) {
-                out.expiry_time = expiry;
             }
-            out.inst_family = fields.optional_string(item, "instFamily");
             out.inst_id = fields.string(item, "instId");
             out.inst_type = fields.enumeration<InstType>(item, "instType");
-            out.max_leverage = fields.optional_decimal(item, "lever");
-            out.list_time = fields.optional_time(item, "listTime");
             out.lot_size = fields.optional_decimal(item, "lotSz").value_or(protocol::Decimal(0, 0));
-            out.max_limit_amount = fields.optional_decimal(item, "maxLmtAmt");
             out.max_limit_size = fields.optional_decimal(item, "maxLmtSz");
-            out.max_market_amount = fields.optional_decimal(item, "maxMktAmt");
             out.max_market_size = fields.optional_decimal(item, "maxMktSz");
             out.min_size = fields.optional_decimal(item, "minSz").value_or(protocol::Decimal(0, 0));
-            out.option_type = fields.optional_enum<OptionType>(item, "optType");
             out.quote_ccy = fields.optional_string(item, "quoteCcy");
             out.settle_ccy = fields.optional_string(item, "settleCcy");
             out.state = fields.enumeration<InstrumentState>(item, "state");
-            out.strike = fields.optional_decimal(item, "stk");
             out.tick_size = fields.optional_decimal(item, "tickSz").value_or(protocol::Decimal(0, 0));
             out.underlying = fields.optional_string(item, "uly");
         }
@@ -107,9 +99,6 @@ namespace scoof::okx {
             out.ccy = fields.string(item, "ccy");
             out.inst_id = fields.optional_string(item, "instId");
             out.inst_type = fields.optional_string(item, "instType");
-            out.px = fields.optional_decimal(item, "px");
-            out.sub_type = fields.string(item, "subType");
-            out.sz = fields.optional_decimal(item, "sz");
             out.ts = fields.time(item, "ts");
             out.type = fields.string(item, "type");
         }
@@ -120,12 +109,9 @@ namespace scoof::okx {
 
         // Alphabetical, as OKX writes them; the place, amend and cancel answers each have some.
         void read_order_ack(Fields& fields, Object& item, OrderAck& out) {
-            out.cl_ord_id = fields.optional_string(item, "clOrdId");
             out.ord_id = fields.optional_string(item, "ordId");
-            out.req_id = fields.optional_string(item, "reqId");
             out.s_code = fields.number<int>(item, "sCode");
             out.s_msg = fields.optional_string(item, "sMsg");
-            out.tag = fields.optional_string(item, "tag");
             out.ts = fields.optional_time(item, "ts");
         }
 

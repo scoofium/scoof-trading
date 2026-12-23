@@ -1,6 +1,5 @@
 #pragma once
 
-#include <chrono>
 #include <string>
 #include <vector>
 
@@ -12,7 +11,6 @@ namespace scoof::bybit {
     struct KlineUpdate final {
         std::string symbol;
         KlineInterval interval = KlineInterval::Minute1;
-        std::chrono::milliseconds ts{};
         std::vector<Kline> klines;
     };
 }

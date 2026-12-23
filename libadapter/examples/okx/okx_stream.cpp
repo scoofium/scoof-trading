@@ -64,8 +64,7 @@ namespace {
 
         void operator()(const api::TradeUpdate& trades) const {
             for (const auto& trade: trades.data) {
-                std::println("trade {} {:<4} {} at {}{}", trade.inst_id, to_string(trade.side), trade.size, trade.price,
-                             trade.count > 1 ? std::format(" ({} merged)", trade.count) : std::string());
+                std::println("trade {} {:<4} {} at {}", trade.inst_id, to_string(trade.side), trade.size, trade.price);
             }
         }
 
@@ -77,8 +76,8 @@ namespace {
 
         void operator()(const api::FundingRateUpdate& update) const {
             for (const auto& funding: update.data) {
-                std::println("funding {} rate {} at {} ms, next {}", funding.inst_id, funding.funding_rate ? std::format("{}", *funding.funding_rate) : std::string("-"),
-                             funding.funding_time.count(), funding.next_funding_time ? std::format("at {} ms", funding.next_funding_time->count()) : std::string("-"));
+                std::println("funding {} rate {} at {} ms", funding.inst_id, funding.funding_rate ? std::format("{}", *funding.funding_rate) : std::string("-"),
+                             funding.funding_time.count());
             }
         }
 
@@ -103,18 +102,17 @@ namespace {
         // all the same.
         void operator()(const api::OrderUpdate& update) const {
             for (const auto& order: update.data) {
-                std::println("order {} {} {} {} {} at {} {}, filled {}{}", order.inst_id, order.cl_ord_id.empty() ? order.ord_id : order.cl_ord_id,
-                             to_string(order.side), to_string(order.ord_type), order.size, optional(order.price), to_string(order.state), order.acc_fill_size,
+                std::println("order {} {} {} {} {} at {} {}{}", order.inst_id, order.cl_ord_id.empty() ? order.ord_id : order.cl_ord_id,
+                             to_string(order.side), to_string(order.ord_type), order.size, optional(order.price), to_string(order.state),
                              order.trade_id.empty() ? std::string() : std::format(", this fill {} at {}", optional(order.fill_size), optional(order.fill_price)));
             }
         }
 
         void operator()(const api::AccountUpdate& update) const {
             for (const auto& account: update.data) {
-                std::println("account equity {}, frozen in orders {}", optional(account.total_equity), optional(account.order_frozen));
+                std::println("account");
                 for (const auto& balance: account.details) {
-                    std::println("  {} cash {}, available {}, equity {}", balance.ccy, optional(balance.cash_balance), optional(balance.available_balance),
-                                 optional(balance.equity));
+                    std::println("  {} cash {}, frozen {}", balance.ccy, optional(balance.cash_balance), optional(balance.frozen_balance));
                 }
             }
         }

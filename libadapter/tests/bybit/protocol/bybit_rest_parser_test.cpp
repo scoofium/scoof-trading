@@ -52,44 +52,29 @@ TEST_F(BybitRestParserTest, LinearPerpetual) {
         "upperFundingRate":"0.00375","lowerFundingRate":"-0.00375","isPreListing":false,"preListingInfo":null,
         "riskParameters":{"priceLimitRatioX":"0.01","priceLimitRatioY":"0.02"},"displayName":""}],
         "nextPageCursor":"first%3DBTCUSDT%26last%3DBTCUSDT"},"retExtInfo":{},"time":1735809771618})");
-    EXPECT_EQ(page.category, bybit::Category::Linear);
     EXPECT_EQ(page.next_page_cursor, "first%3DBTCUSDT%26last%3DBTCUSDT");
     ASSERT_EQ(page.instruments.size(), 1u);
 
     const auto& btc = page.instruments[0];
     EXPECT_EQ(btc.symbol, "BTCUSDT");
     EXPECT_EQ(btc.contract_type, bybit::ContractType::LinearPerpetual);
-    EXPECT_FALSE(btc.option_type);
     EXPECT_EQ(btc.status, bybit::InstrumentStatus::Trading);
     EXPECT_EQ(btc.base_coin, "BTC");
     EXPECT_EQ(btc.quote_coin, "USDT");
     EXPECT_EQ(btc.settle_coin, "USDT");
-    EXPECT_EQ(btc.launch_time, 1585526400000ms);
-    EXPECT_FALSE(btc.delivery_time); // "0": perpetual
-    EXPECT_FALSE(btc.delivery_fee_rate); // ""
-    EXPECT_EQ(btc.price_scale, 2);
 
     expect_decimal(btc.tick_size, 10, 2);
-    expect_decimal(btc.min_price, 10, 2);
-    expect_decimal(btc.max_price, 199999980, 2);
 
     expect_decimal(btc.qty_step, 1, 3);
     expect_decimal(btc.min_order_qty, 1, 3);
     expect_decimal(btc.max_order_qty, 1190000, 3);
     expect_decimal(btc.max_market_order_qty, 500000, 3);
     expect_decimal(btc.min_notional, 5, 0);
-    EXPECT_FALSE(btc.max_notional);
 
-    expect_decimal(btc.min_leverage, 1, 0);
-    expect_decimal(btc.max_leverage, 10000, 2);
-    expect_decimal(btc.leverage_step, 1, 2);
 
-    EXPECT_EQ(btc.funding_interval, 480min);
-    expect_decimal(btc.upper_funding_rate, 375, 5);
-    expect_decimal(btc.lower_funding_rate, -375, 5);
 }
 
-TEST_F(BybitRestParserTest, InverseFutureHasADeliveryTime) {
+TEST_F(BybitRestParserTest, InverseFuture) {
     const auto page = instruments(R"({"retCode":0,"retMsg":"OK","result":{"category":"inverse","list":[{
         "symbol":"BTCUSDH25","contractType":"InverseFutures","status":"Trading","baseCoin":"BTC","quoteCoin":"USD",
         "launchTime":"1724227200000","deliveryTime":"1743148800000","deliveryFeeRate":"0.0005","priceScale":"1",
@@ -99,23 +84,19 @@ TEST_F(BybitRestParserTest, InverseFutureHasADeliveryTime) {
         "unifiedMarginTrade":false,"fundingInterval":0,"settleCoin":"BTC"}],"nextPageCursor":""},"retExtInfo":{},"time":1})");
     ASSERT_EQ(page.instruments.size(), 1u);
     const auto& future = page.instruments[0];
-    EXPECT_EQ(page.category, bybit::Category::Inverse);
     EXPECT_EQ(page.next_page_cursor, "");
     EXPECT_EQ(future.contract_type, bybit::ContractType::InverseFutures);
-    EXPECT_EQ(future.delivery_time, 1743148800000ms);
-    expect_decimal(future.delivery_fee_rate, 5, 4);
     expect_decimal(future.qty_step, 1, 0);
     EXPECT_FALSE(future.min_notional);
 }
 
-TEST_F(BybitRestParserTest, SpotNamesItsStepAndOrderValuesDifferently) {
+TEST_F(BybitRestParserTest, SpotNamesItsStepAndLeastOrderValueDifferently) {
     const auto page = instruments(R"({"retCode":0,"retMsg":"OK","result":{"category":"spot","list":[{
         "symbol":"BTCUSDT","baseCoin":"BTC","quoteCoin":"USDT","innovation":"0","status":"Trading","marginTrading":"utaOnly",
         "stTag":"0","lotSizeFilter":{"basePrecision":"0.000001","quotePrecision":"0.00000001","minOrderQty":"0.000048",
         "maxOrderQty":"71.73956243","minOrderAmt":"1","maxOrderAmt":"2000000","maxLimitOrderQty":"71.73956243",
         "maxMarketOrderQty":"120"},"priceFilter":{"tickSize":"0.01"},
         "riskParameters":{"priceLimitRatioX":"0.01","priceLimitRatioY":"0.02"}}]},"retExtInfo":{},"time":1672712468011})");
-    EXPECT_EQ(page.category, bybit::Category::Spot);
     EXPECT_EQ(page.next_page_cursor, ""); // spot does not page
     ASSERT_EQ(page.instruments.size(), 1u);
 
@@ -123,16 +104,10 @@ TEST_F(BybitRestParserTest, SpotNamesItsStepAndOrderValuesDifferently) {
     EXPECT_FALSE(spot.contract_type);
     EXPECT_EQ(spot.settle_coin, "");
     expect_decimal(spot.tick_size, 1, 2);
-    EXPECT_FALSE(spot.min_price);
-    EXPECT_FALSE(spot.price_scale);
     expect_decimal(spot.qty_step, 1, 6);
     expect_decimal(spot.min_order_qty, 48, 6);
     expect_decimal(spot.min_notional, 1, 0);
-    expect_decimal(spot.max_notional, 2000000, 0);
     expect_decimal(spot.max_market_order_qty, 120, 0); // maxMarketOrderQty, where linear has maxMktOrderQty
-    EXPECT_FALSE(spot.min_leverage);
-    EXPECT_FALSE(spot.launch_time);
-    EXPECT_FALSE(spot.funding_interval);
 }
 
 TEST_F(BybitRestParserTest, Option) {
@@ -145,10 +120,8 @@ TEST_F(BybitRestParserTest, Option) {
     EXPECT_EQ(page.next_page_cursor, "0%2C2");
     ASSERT_EQ(page.instruments.size(), 1u);
     const auto& option = page.instruments[0];
-    EXPECT_EQ(option.option_type, bybit::OptionType::Call);
     EXPECT_FALSE(option.contract_type);
     EXPECT_EQ(option.settle_coin, "USDC");
-    EXPECT_EQ(option.delivery_time, 1703836800000ms);
     expect_decimal(option.tick_size, 5, 0);
     expect_decimal(option.qty_step, 1, 2);
 }
@@ -187,9 +160,6 @@ TEST_F(BybitRestParserTest, InvalidResponsesAreNamed) {
     EXPECT_EQ(error(R"({"retCode":0,"result":{"category":"linear","list":[{"symbol":"X","status":"Halted","baseCoin":"B",
         "quoteCoin":"Q","priceFilter":{"tickSize":"0.1"},"lotSizeFilter":{"maxOrderQty":"10","minOrderQty":"1","qtyStep":"1"}}]}})"),
               (ParseError{ParseErrc::invalid_field, "status"}));
-    EXPECT_EQ(error(R"({"retCode":0,"result":{"category":"linear","list":[{"symbol":"X","status":"Trading","baseCoin":"B",
-        "quoteCoin":"Q","priceScale":"300","priceFilter":{"tickSize":"0.1"},"lotSizeFilter":{"maxOrderQty":"10","minOrderQty":"1","qtyStep":"1"}}]}})"),
-              (ParseError{ParseErrc::invalid_field, "priceScale"}));
 }
 
 TEST_F(BybitRestParserTest, KlineHistoryIsNewestFirst) {
@@ -199,8 +169,6 @@ TEST_F(BybitRestParserTest, KlineHistoryIsNewestFirst) {
     ASSERT_TRUE(response) << to_string(response.error().errc) << " at " << response.error().field;
     ASSERT_TRUE(response->ok());
     const auto& history = response->result;
-    EXPECT_EQ(history.symbol, "BTCUSD");
-    EXPECT_EQ(history.category, bybit::Category::Inverse);
     ASSERT_EQ(history.klines.size(), 2u);
     const auto& newest = history.klines[0];
     EXPECT_EQ(newest.start, 1670608800000ms);
@@ -209,7 +177,6 @@ TEST_F(BybitRestParserTest, KlineHistoryIsNewestFirst) {
     expect_decimal(newest.low, 17027, 0);
     expect_decimal(newest.close, 170555, 1);
     expect_decimal(newest.volume, 268611, 0);
-    expect_decimal(newest.turnover, 1574462667, 8);
     EXPECT_EQ(history.klines[1].start, 1670605200000ms);
 }
 
@@ -231,7 +198,6 @@ TEST_F(BybitRestParserTest, RecentTradesReadAsPublicTrades) {
                  "time":"1672052955758","isBlockTrade":false}]},"retExtInfo":{},"time":1672053054358})");
     ASSERT_TRUE(response) << to_string(response.error().errc) << " at " << response.error().field;
     ASSERT_TRUE(response->ok());
-    EXPECT_EQ(response->result.category, bybit::Category::Spot);
     ASSERT_EQ(response->result.trades.size(), 1u);
     const auto& trade = response->result.trades[0];
     EXPECT_EQ(trade.trade_id, "2100000000007764263");
@@ -240,9 +206,6 @@ TEST_F(BybitRestParserTest, RecentTradesReadAsPublicTrades) {
     expect_decimal(trade.size, 12, 5);
     EXPECT_EQ(trade.side, bybit::Side::Buy);
     EXPECT_EQ(trade.time, 1672052955758ms);
-    EXPECT_FALSE(trade.block_trade);
-    EXPECT_FALSE(trade.tick_direction);
-    EXPECT_EQ(trade.seq, 0u);
 }
 
 TEST_F(BybitRestParserTest, ServerTime) {
@@ -264,17 +227,16 @@ TEST_F(BybitRestParserTest, NewEndpointsReportRejections) {
 }
 
 
-TEST_F(BybitRestParserTest, OrderAckHasTheOrdersIds) {
+TEST_F(BybitRestParserTest, OrderAckHasTheOrdersId) {
     const auto response = parser.order_ack(R"({"retCode":0,"retMsg":"OK","result":{"orderId":"1321003749386327552","orderLinkId":"abc1"},)"
                                            R"("retExtInfo":{},"time":1672211918471})");
     ASSERT_TRUE(response) << to_string(response.error().errc) << " at '" << response.error().field << "'";
     ASSERT_TRUE(response->ok());
     EXPECT_EQ(response->result.order_id, "1321003749386327552");
-    EXPECT_EQ(response->result.order_link_id, "abc1");
     EXPECT_EQ(response->time, std::chrono::milliseconds(1672211918471));
 }
 
-TEST_F(BybitRestParserTest, ARefusedOrderHasItsReasonAndNoIds) {
+TEST_F(BybitRestParserTest, ARefusedOrderHasItsReasonAndNoId) {
     const auto response = parser.order_ack(R"({"retCode":110007,"retMsg":"ab not enough for new order","result":{},"retExtInfo":{},"time":1})");
     ASSERT_TRUE(response);
     EXPECT_FALSE(response->ok());
@@ -294,7 +256,6 @@ TEST_F(BybitRestParserTest, OrdersPageItemsTakeThePagesCategory) {
                                         R"("retExtInfo":{},"time":1684766282976})");
     ASSERT_TRUE(response) << to_string(response.error().errc) << " at '" << response.error().field << "'";
     ASSERT_TRUE(response->ok());
-    EXPECT_EQ(response->result.category, bybit::Category::Linear);
     EXPECT_EQ(response->result.next_page_cursor, "page_args%3Dfd4300ae");
     ASSERT_EQ(response->result.orders.size(), 1u);
     const auto& order = response->result.orders[0];
@@ -342,7 +303,6 @@ TEST_F(BybitRestParserTest, WalletBalanceHasEachWalletAsTheTopicSendsIt) {
     ASSERT_TRUE(response) << to_string(response.error().errc) << " at '" << response.error().field << "'";
     ASSERT_EQ(response->result.wallets.size(), 1u);
     const auto& wallet = response->result.wallets[0];
-    EXPECT_EQ(wallet.account_type, "UNIFIED");
     ASSERT_EQ(wallet.coins.size(), 1u);
     EXPECT_EQ(wallet.coins[0].coin, "BTC");
     expect_decimal(wallet.coins[0].wallet_balance, 2457540, 8);

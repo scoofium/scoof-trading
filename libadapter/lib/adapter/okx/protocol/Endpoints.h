@@ -81,10 +81,8 @@ namespace scoof::okx {
         return details::candles_target("/api/v5/market/history-candles", inst_id, bar, after, before, limit);
     }
 
-    // The bills' types and sub-types of funding, as OKX numbers them.
+    // The bills' type of funding, paid or received, as OKX numbers it.
     inline constexpr std::string_view FUNDING_BILL_TYPE = "8";
-    inline constexpr std::string_view FUNDING_PAID_SUB_TYPE = "173";
-    inline constexpr std::string_view FUNDING_RECEIVED_SUB_TYPE = "174";
 
     // The target of GET /api/v5/account/bills, signed: the account's bills of the last 7 days
     // of `inst_type`'s instruments and of `type`, newest first, read by RestParser::bills().

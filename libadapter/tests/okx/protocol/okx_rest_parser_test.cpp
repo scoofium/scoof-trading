@@ -56,12 +56,7 @@ TEST_F(OkxRestParserTest, Swap) {
     expect_decimal(swap.tick_size, 1, 1);
     expect_decimal(swap.lot_size, 1, 1);
     expect_decimal(swap.min_size, 1, 1);
-    expect_decimal(swap.max_leverage, 100, 0);
     expect_decimal(swap.max_market_size, 12000, 0);
-    EXPECT_FALSE(swap.max_market_amount);
-    EXPECT_EQ(swap.list_time, 1573557408000ms);
-    EXPECT_FALSE(swap.expiry_time);
-    EXPECT_FALSE(swap.option_type);
 }
 
 TEST_F(OkxRestParserTest, SpotAndOption) {
@@ -82,9 +77,6 @@ TEST_F(OkxRestParserTest, SpotAndOption) {
     expect_decimal(spot.lot_size, 1, 8);
 
     const auto& option = list[1];
-    EXPECT_EQ(option.option_type, okx::OptionType::Call);
-    expect_decimal(option.strike, 80000, 0);
-    EXPECT_EQ(option.expiry_time, 1703836800000ms);
     expect_decimal(option.tick_size, 5, 4);
 }
 
@@ -151,7 +143,6 @@ TEST_F(OkxRestParserTest, TradesAreSingleTrades) {
     expect_decimal(trade.size, 1, 5);
     expect_decimal(trade.price, 299632, 1);
     EXPECT_EQ(trade.ts, 1654161646974ms);
-    EXPECT_EQ(trade.count, 1u);
 }
 
 TEST_F(OkxRestParserTest, FundingBillsSayWhatTheBalanceChangedBy) {
@@ -170,9 +161,6 @@ TEST_F(OkxRestParserTest, FundingBillsSayWhatTheBalanceChangedBy) {
     EXPECT_EQ(bill.ccy, "USDT");
     EXPECT_EQ(bill.inst_id, "BTC-USDT-SWAP");
     EXPECT_EQ(bill.inst_type, "SWAP");
-    EXPECT_FALSE(bill.px);
-    EXPECT_EQ(bill.sub_type, okx::FUNDING_PAID_SUB_TYPE);
-    expect_decimal(bill.sz, 31, 2);
     EXPECT_EQ(bill.ts, 1695033476167ms);
     EXPECT_EQ(bill.type, okx::FUNDING_BILL_TYPE);
 }
@@ -192,14 +180,13 @@ TEST_F(OkxRestParserTest, OrderAcksSayPerOrderWhetherItWasTaken) {
     ASSERT_TRUE(placed->ok());
     ASSERT_EQ(placed->data.size(), 1u);
     EXPECT_TRUE(placed->data[0].ok());
-    EXPECT_EQ(placed->data[0].cl_ord_id, "abc1");
     EXPECT_EQ(placed->data[0].ord_id, "312269865356374016");
     EXPECT_EQ(placed->data[0].ts, 1695190491421ms);
 
-    // An amend's answer has its reqId.
+    // An amend's answer has its reqId too, which is not read.
     const auto amended = parser.order_acks(R"({"code":"0","msg":"","data":[{"clOrdId":"abc1","ordId":"1","reqId":"r1","sCode":"0","sMsg":"","ts":"1"}]})");
     ASSERT_TRUE(amended);
-    EXPECT_EQ(amended->data.at(0).req_id, "r1");
+    EXPECT_EQ(amended->data.at(0).ord_id, "1");
 }
 
 TEST_F(OkxRestParserTest, AFailedOrderKeepsItsReason) {

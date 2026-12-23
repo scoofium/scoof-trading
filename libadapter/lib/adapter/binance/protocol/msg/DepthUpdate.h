@@ -14,7 +14,6 @@ namespace scoof::binance {
     // whose final update id is its `previous_final_update_id`; a book starts from GET
     // /fapi/v1/depth.
     struct DepthUpdate final {
-        std::chrono::milliseconds event_time{};
         std::chrono::milliseconds time{}; // of the last change, by the matching engine
         std::string symbol;
         std::uint64_t first_update_id = 0;                       // U

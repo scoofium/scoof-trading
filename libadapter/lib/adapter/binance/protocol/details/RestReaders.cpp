@@ -34,8 +34,6 @@ namespace scoof::binance::details {
         void read_filter(Fields& fields, Object& filter, SymbolInfo& out) {
             const std::string_view type = fields.view(filter, "filterType");
             if (type == "PRICE_FILTER") {
-                out.min_price = fields.optional_decimal(filter, "minPrice");
-                out.max_price = fields.optional_decimal(filter, "maxPrice");
                 out.tick_size = fields.decimal(filter, "tickSize");
             } else if (type == "LOT_SIZE") {
                 out.min_quantity = fields.decimal(filter, "minQty");
@@ -50,15 +48,11 @@ namespace scoof::binance::details {
 
         void read_symbol(Fields& fields, Object& item, SymbolInfo& out) {
             out.symbol = fields.string(item, "symbol");
-            out.pair = fields.optional_string(item, "pair");
             out.contract_type = lenient_enum<ContractType>(fields, item, "contractType");
-            out.delivery_date = fields.optional_time(item, "deliveryDate").value_or(std::chrono::milliseconds{});
-            out.onboard_date = fields.optional_time(item, "onboardDate").value_or(std::chrono::milliseconds{});
             out.status = lenient_enum<ContractStatus>(fields, item, "status");
             out.base_asset = fields.string(item, "baseAsset");
             out.quote_asset = fields.string(item, "quoteAsset");
             out.margin_asset = fields.optional_string(item, "marginAsset");
-            out.underlying_type = fields.optional_string(item, "underlyingType");
             const dom::array filters = fields.array(item, "filters");
             if (fields.failed()) {
                 return;
@@ -80,8 +74,6 @@ namespace scoof::binance::details {
             out.id = fields.number<std::uint64_t>(item, "a");
             out.price = fields.decimal(item, "p");
             out.quantity = fields.decimal(item, "q");
-            out.first_trade_id = fields.number<std::uint64_t>(item, "f");
-            out.last_trade_id = fields.number<std::uint64_t>(item, "l");
             out.time = fields.time(item, "T");
             out.buyer_maker = fields.boolean(item, "m");
         }
@@ -92,7 +84,6 @@ namespace scoof::binance::details {
             out.status = fields.enumeration<OrderStatus>(item, "status");
             out.client_order_id = fields.string(item, "clientOrderId");
             out.price = fields.decimal(item, "price");
-            out.average_price = fields.optional_decimal(item, "avgPrice");
             out.quantity = fields.decimal(item, "origQty");
             out.executed_quantity = fields.decimal(item, "executedQty");
             out.time_in_force = lenient_enum<TimeInForce>(fields, item, "timeInForce");
@@ -111,20 +102,15 @@ namespace scoof::binance::details {
             out.position_side = fields.enumeration<PositionSide>(item, "positionSide");
             out.amount = fields.decimal(item, "positionAmt");
             out.entry_price = fields.decimal(item, "entryPrice");
-            out.breakeven_price = fields.optional_decimal(item, "breakEvenPrice");
             out.mark_price = fields.optional_decimal(item, "markPrice");
             out.unrealized_profit = fields.optional_decimal(item, "unRealizedProfit");
             out.liquidation_price = fields.optional_decimal(item, "liquidationPrice");
-            out.margin_asset = fields.optional_string(item, "marginAsset");
             out.update_time = fields.optional_time(item, "updateTime").value_or(std::chrono::milliseconds{});
         }
 
         void read_balance(Fields& fields, Object& item, AssetBalance& out) {
             out.asset = fields.string(item, "asset");
             out.balance = fields.decimal(item, "balance");
-            out.cross_wallet_balance = fields.decimal(item, "crossWalletBalance");
-            out.available_balance = fields.decimal(item, "availableBalance");
-            out.update_time = fields.optional_time(item, "updateTime").value_or(std::chrono::milliseconds{});
         }
 
         void read_income(Fields& fields, Object& item, Income& out) {
@@ -141,7 +127,6 @@ namespace scoof::binance::details {
             out.id = fields.number<std::uint64_t>(item, "id");
             out.order_id = fields.number<std::uint64_t>(item, "orderId");
             out.side = fields.enumeration<Side>(item, "side");
-            out.position_side = fields.enumeration<PositionSide>(item, "positionSide");
             out.price = fields.decimal(item, "price");
             out.quantity = fields.decimal(item, "qty");
             out.commission = fields.decimal(item, "commission");
@@ -173,7 +158,6 @@ namespace scoof::binance::details {
 
     void read_exchange_info(Fields& fields, const dom::element root, ExchangeInfo& out) {
         read_object(fields, root, "exchangeInfo", out, [](Fields& f, Object& object, ExchangeInfo& info) {
-            info.server_time = f.optional_time(object, "serverTime").value_or(std::chrono::milliseconds{});
             f.objects(object, "symbols", info.symbols, read_symbol);
         });
     }
@@ -181,7 +165,6 @@ namespace scoof::binance::details {
     void read_book_snapshot(Fields& fields, const dom::element root, BookSnapshot& out) {
         read_object(fields, root, "depth", out, [](Fields& f, Object& object, BookSnapshot& book) {
             book.last_update_id = f.number<std::uint64_t>(object, "lastUpdateId");
-            book.event_time = f.optional_time(object, "E").value_or(std::chrono::milliseconds{});
             book.time = f.optional_time(object, "T").value_or(std::chrono::milliseconds{});
             const dom::array bids = f.array(object, "bids");
             if (!f.failed()) {
