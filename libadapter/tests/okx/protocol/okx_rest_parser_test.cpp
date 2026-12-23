@@ -94,6 +94,13 @@ TEST_F(OkxRestParserTest, AnInstrumentNotTradingYetHasNoSizes) {
     EXPECT_EQ(response->data[0].min_size.raw(), 0);
 }
 
+TEST_F(OkxRestParserTest, WhatIsNotReadMayBeUnreadable) {
+    // Fields nothing uses are not read, so that OKX changing them loses no list.
+    const auto list = instruments(R"({"code":"0","msg":"","data":[{"baseCcy":"BTC","expTime":"never","instId":"BTC-USDT","instType":"SPOT",
+        "lever":"max","listTime":"soon","lotSz":"1","minSz":"1","optType":"X","quoteCcy":"USDT","state":"live","stk":"none","tickSz":"0.1"}]})");
+    EXPECT_EQ(list.size(), 1u);
+}
+
 TEST_F(OkxRestParserTest, RejectionIsAResponseWithoutData) {
     const auto response = parser.instruments(R"({"code":"51000","msg":"Parameter instType error","data":[]})");
     ASSERT_TRUE(response);

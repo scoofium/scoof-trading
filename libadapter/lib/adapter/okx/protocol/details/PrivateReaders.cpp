@@ -10,8 +10,8 @@ namespace scoof::okx::details {
         }
     }
 
-    // Prices and sizes are read exactly; computed values, such as averages, fees and
-    // balances, rounded to fit, as OKX writes them to more digits than a Decimal holds.
+    // Prices and sizes are read exactly; computed values, such as averages, fees and balances,
+    // rounded to fit, as OKX writes them to more digits than a Decimal holds.
 
     void read_order(Fields& fields, Object& item, Order& out) {
         out.inst_type = fields.enumeration<InstType>(item, "instType");

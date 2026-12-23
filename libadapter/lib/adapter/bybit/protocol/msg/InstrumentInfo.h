@@ -5,7 +5,6 @@
 
 #include "adapter/bybit/protocol/enums/ContractType.h"
 #include "adapter/bybit/protocol/enums/InstrumentStatus.h"
-#include "tools/decimal/FixedValue.h"
 #include "tools/protocol/DecimalText.h"
 
 namespace scoof::bybit {
