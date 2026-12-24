@@ -48,14 +48,28 @@ set(ARROW_THIRDPARTY BOOST LZ4 RAPIDJSON SNAPPY THRIFT XSIMD ZLIB ZSTD)
 
 # Downloads `url`, or the next of `ARGN` if it fails, to `path`, which must have `sha256`. A file
 # already there with that hash is not downloaded again.
+#
+# The hash is checked here rather than by file(DOWNLOAD)'s EXPECTED_HASH, for which another one is
+# an error that fails the configuration even when the next URL would do: a site that is gone often
+# answers with a page of its own instead of failing.
 function(arrow_download path sha256 url)
-    foreach (candidate IN ITEMS ${url} ${ARGN})
-        file(DOWNLOAD ${candidate} ${path} EXPECTED_HASH SHA256=${sha256} TLS_VERIFY ON STATUS status)
-        list(GET status 0 code)
-        if (code EQUAL 0)
+    if (EXISTS ${path})
+        file(SHA256 ${path} actual)
+        if (actual STREQUAL "${sha256}")
             return()
         endif ()
+    endif ()
+    foreach (candidate IN ITEMS ${url} ${ARGN})
+        file(DOWNLOAD ${candidate} ${path} TLS_VERIFY ON STATUS status)
+        list(GET status 0 code)
         list(GET status 1 reason)
+        if (code EQUAL 0)
+            file(SHA256 ${path} actual)
+            if (actual STREQUAL "${sha256}")
+                return()
+            endif ()
+            set(reason "its SHA256 is ${actual}, not ${sha256}")
+        endif ()
         message(STATUS "Downloading ${candidate} failed: ${reason}")
         file(REMOVE ${path})
     endforeach ()
@@ -98,6 +112,9 @@ function(arrow_download_thirdparty out_env)
         if (name STREQUAL "THRIFT")
             # Apache's archive keeps every release, after the mirrors have dropped it.
             set(fallbacks https://archive.apache.org/dist/thrift/${ARROW_THRIFT_BUILD_VERSION}/${archive})
+        elseif (name STREQUAL "ZLIB")
+            # zlib.net has been suspended by its host; zlib's author releases the same archive here.
+            set(fallbacks https://github.com/madler/zlib/releases/download/v${ARROW_ZLIB_BUILD_VERSION}/${archive})
         endif ()
 
         set(path ${SCOOF_ARROW_THIRDPARTY_DIR}/${archive})
