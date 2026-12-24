@@ -7,6 +7,8 @@
 #include <optional>
 #include <string_view>
 
+#include "tools/Config.h"
+
 namespace scoof::details {
     // The length of a char array read as a C string: up to its first NUL, and at most N - 1, so
     // that a literal's terminator is never counted. A buffer filled by snprintf converts as the
@@ -51,7 +53,12 @@ namespace scoof::details {
 
         [[nodiscard]]
         constexpr std::string_view view() const noexcept {
-            return std::string_view(_data, _size);
+            // All that the compiler can see of the size is a byte, which holds up to 255, whatever
+            // MAX is: without this, it keeps the paths of longer texts than fit, and GCC's
+            // link-time optimization warned of what one of them would read.
+            const std::size_t size = _size;
+            SCOOF_ASSUME(size <= MAX);
+            return std::string_view(_data, size);
         }
 
         [[nodiscard]]

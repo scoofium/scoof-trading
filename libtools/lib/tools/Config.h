@@ -22,3 +22,12 @@
 #else
 #define SCOOF_NOINLINE [[gnu::noinline]]
 #endif
+
+// Tells the compiler that the condition always holds, for it to optimize by, and to warn of
+// nothing that it rules out. It is not checked at run time: undefined when it does not hold. MSVC
+// has not the standard spelling, and warns of it as of any attribute it does not know.
+#if defined(_MSC_VER) && !defined(__clang__)
+#define SCOOF_ASSUME(...) __assume(__VA_ARGS__)
+#else
+#define SCOOF_ASSUME(...) [[assume(__VA_ARGS__)]]
+#endif
